@@ -19,6 +19,7 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
         referenceRight: Double,
         noteScale: Double,
         metrics: GrandStaffEngravingMetrics,
+        inheritedMusicSize: Double? = nil,
         inheritedARGB: UInt32? = nil,
         dimensions: GrandStaffStaffGeometry.Dimensions = .standard
     ) -> [Self] {
@@ -26,7 +27,8 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
         var additionalAdvance = 0.0
         return (0 ..< count).map { index in
             let source = index < attributes.count ? attributes[index] : [:]
-            let ratio = GrandStaffWrittenFontSize.ratio(source["font-size"])
+            let ratio = metrics.musicFontRatio(source["font-size"], inherited: inheritedMusicSize)
+                / (inheritedMusicSize ?? metrics.musicSizeRatio)
             let scale = noteScale * ratio
             let position = GrandStaffWrittenPosition(source)
             let automaticX = referenceRight + metrics.dotNoteheadGap - bounds.minX * scale
@@ -47,7 +49,8 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
                 staffStep: 2 * dimensions.localY(position, automaticStep: step),
                 scale: scale,
                 argb: GrandStaffWrittenColor.argb(source["color"]) ?? inheritedARGB,
-                hasWrittenGeometry: position != nil || ratio != 1 || dimensions != .standard
+                hasWrittenGeometry: position != nil || ratio != 1 || metrics.musicSizeRatio != 1
+                    || inheritedMusicSize != nil || dimensions != .standard
             )
         }
     }

@@ -4,6 +4,21 @@ import Foundation
 /// The package owns the exact SMuFL face used by its renderer.
 public enum PianoNotationFont {
     static let postScriptName = "Bravura"
+
+    struct Resolution: Equatable, Sendable {
+        let postScriptName: String
+        let usesFallback: Bool
+    }
+
+    static func resolve(_ attributes: [String: String]) -> Resolution {
+        let names = attributes["font-family"]?.split(separator: ",").map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\"'")).lowercased()
+        } ?? []
+        let compatible = names.isEmpty || names.contains(postScriptName.lowercased())
+        let fallback = !compatible || attributes["font-style"] == "italic" || attributes["font-weight"] == "bold"
+        return .init(postScriptName: postScriptName, usesFallback: fallback)
+    }
     static var resourceURL: URL? { Bundle.module.url(forResource: postScriptName, withExtension: "otf") }
 
     private static let registration: Result<Void, Error> = Result {

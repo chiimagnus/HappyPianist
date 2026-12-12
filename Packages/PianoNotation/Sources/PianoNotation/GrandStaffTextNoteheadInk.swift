@@ -139,12 +139,16 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
                 music = true
             }
             let attributes = music ? run.attributes : metrics.wordAttributes(run.attributes)
-            let ink = GrandStaffWrittenTextInk.measure(text, attributes: attributes, musicFont: music, metrics: metrics)
+            // The head supplies the outer music-font scale. Keep run sizing local
+            // so an inherited accidental glyph is not enlarged a second time.
+            let outer = music ? metrics.musicSizeRatio : 1
+            let ink = GrandStaffWrittenTextInk.measure(text, attributes: attributes, musicFont: music,
+                metrics: metrics, normalizedBy: outer)
             var transform = CGAffineTransform(translationX: cursor, y: 0)
             if !ink.path.isEmpty, let path = ink.path.copy(using: &transform) {
                 let bounds = path.boundingBoxOfPath
                 extent = extent.union(bounds)
-                let ratio = music ? GrandStaffWrittenFontSize.ratio(attributes["font-size"])
+                let ratio = music ? metrics.musicFontRatio(attributes["font-size"]) / outer
                     : metrics.wordFontRatio(attributes["font-size"], referenceEmStaffSpaces: 0.72)
                 referenceMinY = min(referenceMinY, bounds.minY / ratio)
                 referenceMaxY = max(referenceMaxY, bounds.maxY / ratio)

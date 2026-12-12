@@ -398,7 +398,8 @@ public enum GrandStaffScorePaperRenderer {
             attributes["valign"] = attributes["valign"] ?? "middle"
             drawText(GrandStaffGlyphToken.systemDivider.glyph, attributes: attributes,
                      anchor: CGPoint(x: x, y: y), automaticY: 0,
-                     unit: frame.unit, musicFont: true, in: context)
+                     unit: frame.unit, musicFont: true,
+                     metrics: system.presentation.viewportLayout.engravingMetrics, in: context)
         }
     }
 

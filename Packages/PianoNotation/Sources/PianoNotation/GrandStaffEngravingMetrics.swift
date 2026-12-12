@@ -19,15 +19,28 @@ struct GrandStaffGlyphBounds: Equatable, Sendable {
 struct GrandStaffEngravingMetrics: Equatable, Sendable {
     let defaults: ScoreEngravingDefaults
     let physicalStaffSpacePoints: Double?
+    let musicFontResolution: PianoNotationFont.Resolution
+    private(set) var musicSizeRatio: Double
+
+    /// Only the bundled face has verified catalog bounds and attachment anchors.
+    /// A source family preference cannot select an unverified text or music face.
+    var musicFontUsesFallback: Bool { musicFontResolution.usesFallback }
+
+    func musicFont(local: [String: String] = [:]) -> PianoNotationFont.Resolution {
+        local.isEmpty ? musicFontResolution : PianoNotationFont.resolve(defaults.musicFont.merging(local) { _, explicit in explicit })
+    }
 
     init(defaults: ScoreEngravingDefaults = .init(), millimeters: Double? = nil, tenths: Double? = nil) {
         self.defaults = defaults
+        musicFontResolution = PianoNotationFont.resolve(defaults.musicFont)
         if let millimeters, let tenths, millimeters > 0, tenths > 0 {
             let points = millimeters * (72 / 25.4) * (10 / tenths)
             physicalStaffSpacePoints = points.isFinite && points > 0 ? points : nil
         } else {
             physicalStaffSpacePoints = nil
         }
+        musicSizeRatio = 1
+        musicSizeRatio = explicitMusicSizeRatio(defaults.musicFont["font-size"]) ?? 1
     }
 
     init(printLayout: ScorePrintLayout) {
@@ -43,6 +56,28 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
             if ratio.isFinite, ratio > 0 { return ratio }
         }
         return GrandStaffWrittenFontSize.ratio(token)
+    }
+
+    /// A full SMuFL em is four staff spaces. CSS sizes select a ratio to
+    /// that automatic em; a numeric value denotes points in the written score.
+    func explicitMusicSizeRatio(_ token: String?) -> Double? {
+        if let points = physicalStaffSpacePoints, let token, let size = Double(token),
+           size.isFinite, size > 0 {
+            let ratio = size / points / smuflEmSize
+            return ratio.isFinite && ratio > 0 ? ratio : nil
+        }
+        return GrandStaffWrittenFontSize.explicitRatio(token)
+    }
+
+    func musicFontRatio(_ token: String?, inherited: Double? = nil) -> Double {
+        explicitMusicSizeRatio(token) ?? inherited ?? musicSizeRatio
+    }
+
+    func withMusicSizeRatio(_ ratio: Double?) -> Self {
+        guard let ratio, ratio != musicSizeRatio else { return self }
+        var resolved = self
+        resolved.musicSizeRatio = ratio
+        return resolved
     }
 
     func lineWidth(_ type: String, fallback: Double) -> Double {
@@ -98,6 +133,14 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
     let noteheadColumnWidth = 1.18
 
     func glyphScale(size: ScoreNoteSize) -> Double {
+        glyphScale(size: size, musicSizeRatio: nil)
+    }
+
+    func glyphScale(size: ScoreNoteSize, musicSizeRatio: Double?) -> Double {
+        noteSizeRatio(size) * (musicSizeRatio ?? self.musicSizeRatio)
+    }
+
+    func noteSizeRatio(_ size: ScoreNoteSize) -> Double {
         let fallback: Double = switch size {
         case .full: 1
         case .cue, .grace: 0.70
@@ -118,7 +161,7 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
         guard let chord, let stem = chord.stem(on: placement), chord.noteType.grandStaffHasStem,
               let end = stemEndItem, end.staffNumber == item.staffNumber
         else { return nil }
-        let scale = glyphScale(size: chord.noteSize)
+        let scale = chord.glyphScale(metrics: self)
         let stemX = stem.xOffset * noteheadColumnWidth * scale
         let halfStroke = stemThickness / 2
         let horizontal = stem.written?.horizontalBounds(automatic: stemX, halfStroke: halfStroke)

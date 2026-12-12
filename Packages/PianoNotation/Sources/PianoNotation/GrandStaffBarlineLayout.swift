@@ -29,13 +29,16 @@ struct GrandStaffBarlineAppearance: Equatable, Sendable {
     let forward: Bool
     let backward: Bool
     var wings: [Wing] = []
+    var repeatDotFontRatio: Double = 1
+
+    var repeatDotOffset: Double { strokeExtent + 0.35 * repeatDotFontRatio }
 
     var strokeExtent: Double {
         layers.map { abs($0.offset) + $0.ink.horizontalExtent }.max() ?? 0
     }
 
     var horizontalExtent: Double {
-        max(strokeExtent + (forward || backward ? 0.65 : 0),
+        max(strokeExtent + (forward || backward ? 0.65 * repeatDotFontRatio : 0),
             wings.map(\.horizontalExtent).max() ?? 0)
     }
 
@@ -134,7 +137,8 @@ enum GrandStaffBarlineLayout {
                         if !wings.contains(wing) { wings.append(wing) }
                     }
                 }
-                return .init(layers: inks, forward: forward, backward: backward, wings: wings)
+                return .init(layers: inks, forward: forward, backward: backward, wings: wings,
+                    repeatDotFontRatio: forward || backward ? metrics.musicSizeRatio : 1)
             }
 
             let upper = staffAppearance(1)

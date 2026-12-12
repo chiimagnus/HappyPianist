@@ -23,8 +23,8 @@ enum GrandStaffClusterLayout {
                     source: textRunsByOccurrenceID[result[index].id] ?? [])
             }
             guard let ink = GrandStaffTextNoteheadInk.make(base: owner.noteheadInk, members: members,
-                metrics: metrics, staffStep: owner.staffStep, noteSize: owner.noteSize) else { continue }
-            let scale = metrics.glyphScale(size: owner.noteSize)
+                metrics: metrics.withMusicSizeRatio(owner.musicSize.headOverride), staffStep: owner.staffStep, noteSize: owner.noteSize) else { continue }
+            let scale = owner.glyphScale(metrics: metrics)
             for index in indices {
                 let dy = Double(owner.staffStep - result[index].staffStep) / (2 * scale)
                 result[index].noteheadInk = .text(ink.translatedVertically(by: dy))
@@ -78,7 +78,7 @@ enum GrandStaffClusterLayout {
     }
 
     private static func compatible(_ lhs: GrandStaffNotationItem, _ rhs: GrandStaffNotationItem) -> Bool {
-        guard lhs.voice == rhs.voice && lhs.noteSize == rhs.noteSize &&
+        guard lhs.voice == rhs.voice && lhs.noteSize == rhs.noteSize && lhs.musicSize.headOverride == rhs.musicSize.headOverride &&
               lhs.noteheadARGB == rhs.noteheadARGB && lhs.noteheadParenthesized == rhs.noteheadParenthesized &&
               lhs.noteType == rhs.noteType && lhs.durationTicks == rhs.durationTicks &&
               lhs.dotCount == rhs.dotCount && lhs.isGrace == rhs.isGrace else { return false }

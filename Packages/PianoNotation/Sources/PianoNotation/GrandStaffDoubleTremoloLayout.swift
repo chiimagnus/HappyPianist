@@ -110,7 +110,7 @@ struct GrandStaffDoubleTremoloLayout {
                     return a.staffStep > b.staffStep
                 }[isAbove ? 0 : items.count - 1]
             }
-            let scale = metrics.glyphScale(size: chord.noteSize)
+            let scale = chord.glyphScale(metrics: metrics)
             let x = (spacing.rhythmicPositionsByTick[chord.tick] ?? spacing.position(at: Double(chord.tick)))
                 + (hasStem ? chord.stem.xOffset : 0) * metrics.noteheadColumnWidth * scale
             let height = stackHeight(strokes: strokes, metrics: metrics) * scale
@@ -127,7 +127,7 @@ struct GrandStaffDoubleTremoloLayout {
                     strokes: visit.span.strokes),
                   let end = endpoint(last, b, placement: visit.span.stopEndpoints.first?.notation.placementToken,
                     strokes: visit.span.strokes), end.x > start.x else { return nil }
-            let scale = min(metrics.glyphScale(size: first.noteSize), metrics.glyphScale(size: last.noteSize))
+            let scale = min(first.glyphScale(metrics: metrics), last.glyphScale(metrics: metrics))
             // Detach the strokes from both entire chord ink boxes, not just the
             // stems. Interpolating y during this horizontal trim would move the
             // stroke stack toward the higher/lower notehead and cause collisions.

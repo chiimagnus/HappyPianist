@@ -128,6 +128,12 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     let stem: GrandStaffNotationStem
     let noteType: ScoreNoteType
     let noteSize: ScoreNoteSize
+    var musicSizeRatio: Double? = nil
+
+    func glyphScale(metrics: GrandStaffEngravingMetrics) -> Double {
+        metrics.glyphScale(size: noteSize, musicSizeRatio: musicSizeRatio)
+    }
+
     var hasGraceSlash = false
     var singleTremolos: [GrandStaffSingleTremolo] = []
     var doubleTremoloStrokes: Int = 0
@@ -141,7 +147,7 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     }
 
     func writtenStemHorizontalBounds(metrics: GrandStaffEngravingMetrics) -> ClosedRange<Double>? {
-        let scale = metrics.noteheadColumnWidth * metrics.glyphScale(size: noteSize)
+        let scale = metrics.noteheadColumnWidth * glyphScale(metrics: metrics)
         let halfStroke = metrics.stemThickness / 2
         let bounds = ([stem] + [oppositeStem].compactMap { $0 }).compactMap { shaft -> ClosedRange<Double>? in
             guard shaft.isVisible, oppositeStem != nil || shaft.written?.position?.hasHorizontal == true
@@ -182,6 +188,12 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let isHighlighted: Bool
     let staffStep: Int
     let noteSize: ScoreNoteSize
+    var musicSizeRatio: Double? = nil
+
+    func glyphScale(metrics: GrandStaffEngravingMetrics) -> Double {
+        metrics.glyphScale(size: noteSize, musicSizeRatio: musicSizeRatio)
+    }
+
     var isBodyVisible = true
     var stemlets: [GrandStaffRestStemlet] = []
     var argb: UInt32? = nil
@@ -208,9 +220,18 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
         return noteType.grandStaffRestGlyphToken
     }
 
+    func measuredBodyStaffSteps(metrics: GrandStaffEngravingMetrics,
+                                dimensions: GrandStaffStaffGeometry.Dimensions) -> [Int] {
+        guard metrics.musicSizeRatio != 1 || musicSizeRatio != nil,
+              let token = glyphToken, let bounds = metrics.bounds(for: token) else { return [] }
+        let scale = glyphScale(metrics: metrics) * dimensions.inkScale
+        let baseline = dimensions.baseline(staffStep)
+        return dimensions.staffSteps(lower: baseline + bounds.minY * scale, upper: baseline + bounds.maxY * scale)
+    }
+
     func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {
         let bounds = anchorGlyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
-        let scale = metrics.glyphScale(size: noteSize)
+        let scale = glyphScale(metrics: metrics)
         let dots = augmentationDots.compactMap { $0.inkBounds(metrics: metrics) }
         let shafts = stemlets.map { $0.horizontalBounds(metrics: metrics) }
         let minX = min(bounds.minX * scale, dots.map(\.minX).min() ?? 0, shafts.map(\.lowerBound).min() ?? 0)
@@ -481,12 +502,13 @@ public struct GrandStaffNotationContext: Equatable {
         return .init(clef, x: 0.6, headerStaff: staffNumber, dimensions: dimensions, metrics: metrics)
     }
 
-    func keyRun(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> GrandStaffKeyLayout.Run? {
+    func keyRun(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+                metrics: GrandStaffEngravingMetrics = .init()) -> GrandStaffKeyLayout.Run? {
         guard let key = keySignatures[staffNumber], key.isPrintObjectVisible else { return nil }
         let written = staffNumber >= 2 ? bassClef : trebleClef
         let clef = GrandStaffClefPlacement(signToken: written?.signToken,
             line: written?.line, staffNumber: staffNumber, octaveChange: written?.octaveChange, lineCount: dimensions.lineCount)
-        let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef, dimensions: dimensions)
+        let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef, dimensions: dimensions, metrics: metrics)
         guard !run.glyphs.isEmpty else { return nil }
         let position = GrandStaffWrittenPosition(key.attributes)
         return run.placed(at: position?.x(automatic: 0, origin: 0) ?? 0,
@@ -540,25 +562,31 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let durationTicks: Int
     let isGrace: Bool
     let noteSize: ScoreNoteSize
+    var musicSize: GrandStaffNoteMusicSize = .init()
     let articulations: [ScoreArticulationAppearance]
     let dotCount: Int
 
     var noteheadGlyphToken: GrandStaffGlyphToken? { noteheadInk?.glyphToken }
 
+    func glyphScale(metrics: GrandStaffEngravingMetrics) -> Double {
+        musicSize.headScale(size: noteSize, metrics: metrics)
+    }
+
     func noteheadBounds(metrics: GrandStaffEngravingMetrics) -> GrandStaffGlyphBounds? {
-        noteheadInk?.bounds(metrics: metrics, staffStep: staffStep, noteSize: noteSize, enclosures: noteheadEnclosures)
+        noteheadInk?.bounds(metrics: metrics.withMusicSizeRatio(musicSize.headOverride), staffStep: staffStep, noteSize: noteSize, enclosures: noteheadEnclosures)
     }
 
     /// Extents for the stable viewport, not additional written pitches.
-    func measuredHeadStaffSteps(metrics: GrandStaffEngravingMetrics) -> [Int] {
+    func measuredHeadStaffSteps(metrics: GrandStaffEngravingMetrics,
+                                dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> [Int] {
         guard let ink = noteheadInk, let bounds = noteheadBounds(metrics: metrics) else { return [] }
         switch ink {
         case .text, .measuredGlyph: break
-        default: return []
+        default: guard metrics.musicSizeRatio != 1 || musicSize.headOverride != nil else { return [] }
         }
-        let scale = 2 * metrics.glyphScale(size: noteSize)
-        return [floor(Double(staffStep) + bounds.minY * scale),
-                ceil(Double(staffStep) + bounds.maxY * scale)].compactMap { Int(exactly: $0) }
+        let scale = glyphScale(metrics: metrics) * dimensions.inkScale
+        let baseline = dimensions.baseline(staffStep)
+        return dimensions.staffSteps(lower: baseline + bounds.minY * scale, upper: baseline + bounds.maxY * scale)
     }
 
     var noteheadEnclosures: [GrandStaffGlyphEnclosure] {
@@ -566,7 +594,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     }
 
     func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {
-        let scale = metrics.glyphScale(size: noteSize)
+        let scale = glyphScale(metrics: metrics)
         let noteheadBounds = self.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
         let noteheadCenter = noteheadXOffset * metrics.noteheadColumnWidth * scale
         var minX = noteheadCenter + noteheadBounds.minX * scale

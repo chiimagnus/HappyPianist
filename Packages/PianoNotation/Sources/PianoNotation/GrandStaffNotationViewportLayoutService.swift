@@ -39,7 +39,7 @@ struct GrandStaffNotationViewportLayoutService {
                 let dimensions = GrandStaffStaffGeometry.Dimensions(staffState.definition(staff))
                 guard dimensions.inkScale > 0 else { continue }
                 clefs[staff] = context?.headerClef(staffNumber: staff, dimensions: dimensions, metrics: metrics)
-                keys[staff] = context?.keyRun(staffNumber: staff, dimensions: dimensions)
+                keys[staff] = context?.keyRun(staffNumber: staff, dimensions: dimensions, metrics: metrics)
                 if let meter = context?.meters[staff] {
                     meters[staff] = GrandStaffMeterInk.make(meter, metrics: metrics)?.placed(meter.attributes,
                         automaticX: 0, scale: 1, dimensions: dimensions)

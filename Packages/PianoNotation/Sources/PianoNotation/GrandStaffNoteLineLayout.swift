@@ -10,13 +10,14 @@ struct GrandStaffNoteLineSegment: Equatable, Sendable {
         let tile: GrandStaffGlyphToken
         let leading: GrandStaffGlyphToken?
         let trailing: GrandStaffGlyphToken?
+        var fontScale: Double = 1
 
         func halfHeight(metrics: GrandStaffEngravingMetrics) -> Double {
             guard let bounds = metrics.lineGlyphMetrics(for: tile)?.bounds else { return 0 }
             let baseline = (bounds.minY + bounds.maxY) / 2
             return [tile, leading, trailing].compactMap { $0 }.compactMap {
                 metrics.lineGlyphMetrics(for: $0)?.bounds
-            }.map { max(abs($0.minY - baseline), abs($0.maxY - baseline)) }.max() ?? 0
+            }.map { max(abs($0.minY - baseline), abs($0.maxY - baseline)) * fontScale }.max() ?? 0
         }
     }
 
@@ -139,7 +140,7 @@ struct GrandStaffNoteLineLayout {
             guard let anchor = anchors[visit.noteID] else { return nil }
             let item = itemsByID[visit.noteID.description]
             let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.definition(staffNumber: anchor.staff, atTick: anchor.tick))
-            let scale = (item.map { metrics.glyphScale(size: $0.noteSize) } ?? 1) * dimensions.inkScale
+            let scale = (item.map { $0.glyphScale(metrics: metrics) } ?? 1) * dimensions.inkScale
             let noteBounds = item?.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
             let center = item.map { $0.noteheadXOffset * metrics.noteheadColumnWidth * scale } ?? 0
             let noteLeft = center + noteBounds.minX * scale
@@ -251,7 +252,8 @@ struct GrandStaffNoteLineLayout {
                     wave = .init(tile: tile,
                         leading: startName.flatMap { $0.isCap ? lineGlyph($0) : nil },
                         trailing: i == endpoints.count - 2
-                            ? endName.flatMap { $0.isCap || capTile($0) != tileName ? lineGlyph($0) : nil } : nil)
+                            ? endName.flatMap { $0.isCap || capTile($0) != tileName ? lineGlyph($0) : nil } : nil,
+                        fontScale: metrics.musicFontRatio(styleToken("font-size")))
                 } else { wave = nil }
                 return (appearance, wave)
             }

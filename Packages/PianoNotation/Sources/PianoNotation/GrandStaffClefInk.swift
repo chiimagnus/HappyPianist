@@ -37,9 +37,9 @@ struct GrandStaffClefInk: Equatable, Sendable {
             let line = source.isAdditional ? defaultLine : source.line.flatMap { (1...max(1, dimensions.lineCount)).contains($0) ? $0 : nil } ?? defaultLine
             staffStep = (line - 1) * 2
             let baseScale = headerStaff != nil ? 1 : source.isAdditional
-                ? metrics.glyphScale(size: ScoreNoteSize(writtenToken: source.attributes["size"] ?? "") ?? .full)
+                ? metrics.noteSizeRatio(ScoreNoteSize(writtenToken: source.attributes["size"] ?? "") ?? .full)
                 : 0.78
-            scale = baseScale * GrandStaffWrittenFontSize.ratio(source.attributes["font-size"]) * dimensions.inkScale
+            scale = baseScale * metrics.musicFontRatio(source.attributes["font-size"]) * dimensions.inkScale
             let written = GrandStaffWrittenPosition(source.attributes)
             let automaticX = beforeBarline ? x - max(ink.advance, ink.bounds.maxX) * scale : x
             self.x = written?.x(automatic: automaticX, origin: beforeBarline ? automaticX : 0) ?? automaticX
@@ -92,7 +92,7 @@ struct GrandStaffClefInk: Equatable, Sendable {
         let textAttributes = metrics.wordAttributes(attributes.filter { ["font-family", "font-style", "font-weight", "font-size"].contains($0.key) })
         if key.number != nil, !textAttributes.isEmpty {
             return measure(key, textAttributes: textAttributes, metrics: metrics,
-                           outerFontScale: GrandStaffWrittenFontSize.ratio(attributes["font-size"]))
+                           outerFontScale: metrics.musicFontRatio(attributes["font-size"]))
         }
         return catalog[key] ?? measure(key)
     }
