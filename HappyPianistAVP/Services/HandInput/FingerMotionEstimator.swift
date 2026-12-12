@@ -45,7 +45,7 @@ struct FingerMotionEstimator {
     // Add a tracked-device profile only if another hand provider has different timing or jump characteristics.
     init(
         minimumSampleIntervalSeconds: TimeInterval = 1.0 / 240.0,
-        maximumSampleIntervalSeconds: TimeInterval = 0.2,
+        maximumSampleIntervalSeconds: TimeInterval = FingerTipsSnapshot.maximumSampleAge,
         maximumTrackingJumpMeters: Float = 0.15,
         minimumConfidence: Float = 0.5
     ) {
@@ -58,34 +58,34 @@ struct FingerMotionEstimator {
     mutating func estimate(
         fingerID: TrackedFingerID,
         position: SIMD3<Float>,
-        at timestamp: PerformanceMonotonicInstant,
+        at delivery: PerformanceMonotonicInstant,
+        sampleTime: Double? = nil,
         confidence: Float = 1
     ) -> FingerMotionEstimate {
         let clampedConfidence = min(1, max(0, confidence))
         guard clampedConfidence >= minimumConfidence else {
             stateByFinger.removeValue(forKey: fingerID)
-            return invalidEstimate(
+            return estimateWithoutMotion(
                 status: .lowConfidence,
                 position: position,
                 confidence: clampedConfidence
             )
         }
 
+        let timestamp = sampleTime.map { PerformanceMonotonicInstant(seconds: $0) } ?? delivery
+        // A snapshot contains both hands, but ARKit updates only one at a time.
+        // Keep an unchanged sample available for holds without inventing velocity.
+        if sampleTime != nil, let last = stateByFinger[fingerID],
+           last.timestamp == timestamp, last.position == position {
+            return estimateWithoutMotion(status: .initializing, position: position, confidence: clampedConfidence)
+        }
         guard let previous = stateByFinger[fingerID] else {
             stateByFinger[fingerID] = State(
                 position: position,
                 timestamp: timestamp,
                 normalVelocityMetersPerSecond: nil
             )
-            return FingerMotionEstimate(
-                status: .initializing,
-                position: position,
-                previousPosition: nil,
-                sampleIntervalSeconds: nil,
-                normalVelocityMetersPerSecond: nil,
-                normalAccelerationMetersPerSecondSquared: nil,
-                confidence: clampedConfidence
-            )
+            return estimateWithoutMotion(status: .initializing, position: position, confidence: clampedConfidence)
         }
 
         let intervalNanoseconds = timestamp.nanoseconds - previous.timestamp.nanoseconds
@@ -96,7 +96,7 @@ struct FingerMotionEstimator {
                 timestamp: timestamp,
                 normalVelocityMetersPerSecond: nil
             )
-            return invalidEstimate(
+            return estimateWithoutMotion(
                 status: .invalidInterval,
                 position: position,
                 previousPosition: previous.position,
@@ -105,7 +105,7 @@ struct FingerMotionEstimator {
             )
         }
         guard interval >= minimumSampleIntervalSeconds else {
-            return invalidEstimate(
+            return estimateWithoutMotion(
                 status: .invalidInterval,
                 position: position,
                 previousPosition: previous.position,
@@ -121,7 +121,7 @@ struct FingerMotionEstimator {
                 timestamp: timestamp,
                 normalVelocityMetersPerSecond: nil
             )
-            return invalidEstimate(
+            return estimateWithoutMotion(
                 status: .trackingJump,
                 position: position,
                 previousPosition: previous.position,
@@ -158,7 +158,7 @@ struct FingerMotionEstimator {
         stateByFinger.removeAll(keepingCapacity: true)
     }
 
-    private func invalidEstimate(
+    private func estimateWithoutMotion(
         status: FingerMotionEstimate.Status,
         position: SIMD3<Float>,
         previousPosition: SIMD3<Float>? = nil,

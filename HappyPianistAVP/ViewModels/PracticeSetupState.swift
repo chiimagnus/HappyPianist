@@ -7,7 +7,6 @@ import Practice
 final class PracticeSetupState {
     var selectedPianoModeID: String?
     var isCalibrationCompleted = false
-    var isVirtualPianoPlaced = false
     var bluetoothMIDISourceCount = 0
 
     var importedFile: ImportedMusicXMLFile?

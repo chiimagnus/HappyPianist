@@ -1,12 +1,13 @@
 import Foundation
 import Practice
 @testable import HappyPianistAVP
+import RealityKit
 import simd
 import Testing
 
 @MainActor
 @Test
-func virtualPianoToggleOffStopsAllLiveNotes() async {
+func stoppingVirtualPianoStopsAllLiveNotes() async {
     let playbackService = LiveNoteCapturingPlaybackService()
     let viewModel = PracticeSessionViewModel(
         chordAttemptAccumulator: NoopChordAttemptAccumulator(),
@@ -57,7 +58,7 @@ func virtualPianoNoteOnTriggersLiveStart() async throws {
     )
     viewModel.startGuidingIfReady()
 
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
     viewModel.applyVirtualKeyboardGeometry(geometry)
 
     let c4Key = try #require(geometry.key(for: 60))
@@ -86,7 +87,7 @@ func virtualPianoNoteOnTriggersLiveStart() async throws {
 
 @MainActor
 @Test
-func physicalPianoPathUnaffectedByVirtualPiano() {
+func physicalPianoPathUnaffectedByVirtualPiano() throws {
     let playbackService = LiveNoteCapturingPlaybackService()
     let viewModel = PracticeSessionViewModel(
         chordAttemptAccumulator: NoopChordAttemptAccumulator(),
@@ -94,7 +95,7 @@ func physicalPianoPathUnaffectedByVirtualPiano() {
         sequencerPlaybackService: playbackService
     )
 
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
     let calibration = PianoCalibration(
         a0: .init(x: 0, y: 0, z: 0),
         c8: .init(x: 1.2, y: 0, z: 0),
@@ -120,7 +121,7 @@ func physicalPianoPathUnaffectedByVirtualPiano() {
 @Test
 func keyContactDetectionStartedEndedHysteresis() throws {
     let service = KeyContactDetectionService()
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
     let c4Key = try #require(geometry.key(for: 60))
 
     let atSurface = FingerTipsSnapshot(
@@ -197,7 +198,7 @@ func keyContactDetectionStartedEndedHysteresis() throws {
 @Test
 func keyContactDetectionTracksSameKeyPerFingerAndDebouncesRetrigger() throws {
     let service = KeyContactDetectionService()
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
     let key = try #require(geometry.key(for: 60))
     let position = SIMD3<Float>(key.hitCenterLocal.x, key.surfaceLocalY, key.hitCenterLocal.z)
     let abovePosition = SIMD3<Float>(position.x, position.y + 0.02, position.z)
@@ -274,7 +275,7 @@ func keyContactDetectionTracksSameKeyPerFingerAndDebouncesRetrigger() throws {
 @Test
 func keyContactDetectionBlackKeyPriority() throws {
     let service = KeyContactDetectionService()
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
 
     let blackKey = try #require(geometry.keys.first { $0.kind == .black })
     let blackMin = blackKey.hitCenterLocal - blackKey.hitSizeLocal / 2
@@ -311,9 +312,9 @@ func keyContactDetectionBlackKeyPriority() throws {
 
 @MainActor
 @Test
-func keyContactDetectionNoFingerNoDown() {
+func keyContactDetectionNoFingerNoDown() throws {
     let service = KeyContactDetectionService()
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
 
     let result = service.detect(fingerTips: .empty, keyboardGeometry: geometry, at: .init(seconds: 1))
     #expect(result.isEmpty)
@@ -333,7 +334,7 @@ func virtualPianoDoesNotTriggerLiveNotesDuringAutoplay() throws {
         [TestScorePerformanceNote(midiNote: 60, onTick: 0)]
     )
 
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
     viewModel.applyVirtualKeyboardGeometry(geometry)
     viewModel.setAutoplayEnabled(true)
 
@@ -350,7 +351,7 @@ func virtualPianoDoesNotTriggerLiveNotesDuringAutoplay() throws {
 
 @MainActor
 @Test
-func arGuideViewModelToggleOffClearsVirtualKeyboardAndStopsLiveNotes() async throws {
+func disconnectingTheVolumeClearsVirtualKeyboardAndStopsLiveNotes() async throws {
     let playbackService = LiveNoteCapturingPlaybackService()
     let session = PracticeSessionViewModel(
         chordAttemptAccumulator: NoopChordAttemptAccumulator(),
@@ -359,14 +360,15 @@ func arGuideViewModelToggleOffClearsVirtualKeyboardAndStopsLiveNotes() async thr
     )
     let appState = AppState()
     let practiceSetupState = PracticeSetupState()
+    practiceSetupState.selectedPianoModeID = PianoModeID.virtualPiano.rawValue
     let viewModel = ARGuideViewModel(
         appState: appState,
         practiceSetupState: practiceSetupState,
-        pianoModeRegistry: PianoModeRegistryService(modes: []),
+        pianoModeRegistry: PianoModeRegistryService(modes: PianoModeCatalogService.makeDefaultModes()),
         makePracticeSessionViewModel: SinglePracticeSessionViewModelProvider(session: session).callAsFunction
     )
 
-    let geometry = makeTestKeyboardGeometry()
+    let geometry = try practiceTestKeyboard()
     session.applyVirtualKeyboardGeometry(geometry)
 
     let c4Key = try #require(geometry.key(for: 60))
@@ -389,7 +391,7 @@ func arGuideViewModelToggleOffClearsVirtualKeyboardAndStopsLiveNotes() async thr
     await Task.yield()
     #expect(playbackService.startedLiveNotes.contains(60))
 
-    viewModel.setPracticeVirtualPianoEnabled(false)
+    viewModel.disconnectPracticePiano()
     await Task.yield()
     #expect(playbackService.stopAllLiveNotesCount >= 1)
     #expect(session.keyboardGeometry == nil)
@@ -397,32 +399,128 @@ func arGuideViewModelToggleOffClearsVirtualKeyboardAndStopsLiveNotes() async thr
 
 @MainActor
 @Test
-func hidingVirtualPianoPreservesPlacedKeyboardForLaterPractice() async {
+func movingOrClosingThePianoReleasesHeldKeysAndOnlyNewStrikesPlay() async throws {
+    let playback = LiveNoteCapturingPlaybackService()
     let session = PracticeSessionViewModel(
-        chordAttemptAccumulator: NoopChordAttemptAccumulator(),
-        sleeper: TaskSleeper(),
-        sequencerPlaybackService: LiveNoteCapturingPlaybackService()
+        chordAttemptAccumulator: NoopChordAttemptAccumulator(), sleeper: TaskSleeper(), sequencerPlaybackService: playback
     )
-    let viewModel = ARGuideViewModel(
-        appState: AppState(),
-        practiceSetupState: PracticeSetupState(),
-        pianoModeRegistry: PianoModeRegistryService(modes: []),
+    let tracking = LifecycleTrackingService()
+    let app = AppState(arTrackingService: tracking)
+    let setup = app.practiceSetupState
+    setup.selectedPianoModeID = PianoModeID.virtualPiano.rawValue
+    setup.setImportedSteps(from: makeTestPreparedPractice())
+    let model = ARGuideViewModel(
+        appState: app, practiceSetupState: setup,
+        pianoModeRegistry: PianoModeRegistryService(modes: PianoModeCatalogService.makeDefaultModes()),
         makePracticeSessionViewModel: SinglePracticeSessionViewModelProvider(session: session).callAsFunction
     )
+    await model.enterPracticeStep(openImmersiveSpace: { _ in .opened }, dismissImmersiveSpace: {})
+    let claim = try #require(model.practicePianoClaim)
+    tracking.providerStateByName["hand"] = .running
+    let source = try practiceGeometry()
+    var mapping = try PracticePianoMapping(geometry: source)
+    let before = matrix_identity_float4x4
+    let after = Transform(scale: SIMD3(repeating: 0.85), rotation: simd_quatf(angle: 0.81, axis: [0, 1, 0]),
+                          translation: [0.36, -0.1, -0.5]).matrix
 
-    viewModel.setPracticeVirtualPianoEnabled(true)
+    // Inject the original asset's key tops in immersive space, not a precomputed hit result.
+    func hands(_ pose: simd_float4x4, height: Float) -> FingerTipsSnapshot {
+        func tip(_ midi: Int) -> SIMD3<Float> {
+            let key = source.keys[midi - 21]
+            return transformPoint(pose, [key.x, key.top + height, key.front - 0.02])
+        }
+        return FingerTipsSnapshot(left: HandTips(index: tip(48)), right: HandTips(index: tip(61)))
+    }
+    func sample(_ fingers: FingerTipsSnapshot, _ time: Double) -> Set<Int> {
+        session.handleFingerTipPositions(fingers, isVirtualPiano: true, at: .init(seconds: time))
+    }
 
-    await viewModel.enterPracticeStep(
-        openImmersiveSpace: { _ in .opened },
-        dismissImmersiveSpace: {}
-    )
-    session.applyVirtualKeyboardGeometry(makeTestKeyboardGeometry())
-    #expect(viewModel.shouldShowVirtualPiano)
+    model.updatePracticePiano(mapping.located(in: before), claim: claim)
+    #expect(sample(hands(before, height: 0.02), 1).isEmpty)
+    #expect(sample(hands(before, height: -0.001), 1.05) == [48, 61])
+    #expect(sample(hands(before, height: -0.001), 1.07) == [48, 61])
+    await session.virtualPianoInputController?.waitForPendingPlayback()
+    #expect(playback.attackCounts == [48: 1, 61: 1])
+    let movedPose = mapping.located(in: after)
+    let moved = try #require(movedPose)
+    model.updatePracticePiano(moved, claim: claim)
+    model.updatePracticePiano(moved, claim: claim)
+    #expect(session.pressedNotes.isEmpty)
+    #expect(sample(.empty, 1.10).isEmpty)
+    #expect(sample(hands(after, height: -0.001), 1.12).isEmpty)
+    await session.virtualPianoInputController?.waitForPendingPlayback()
+    #expect(playback.releaseCounts == [48: 1, 61: 1])
+    #expect(playback.attackCounts == [48: 1, 61: 1])
 
-    viewModel.hideVirtualPiano()
+    #expect(sample(hands(after, height: 0.02), 1.15).isEmpty)
+    #expect(sample(hands(after, height: -0.001), 1.20) == [48, 61])
+    #expect(sample(.empty, 1.23).isEmpty)
+    await session.virtualPianoInputController?.waitForPendingPlayback()
+    #expect(playback.releaseCounts == [48: 2, 61: 2])
+    #expect(playback.attackCounts == [48: 2, 61: 2])
+    model.onImmersiveDisappear()
+    await model.closeImmersiveForStep(expectedClaim: claim, dismissImmersiveSpace: {})
+    await model.enterPracticeStep(openImmersiveSpace: { _ in .opened }, dismissImmersiveSpace: {})
+    let reopened = try #require(model.practicePianoClaim)
+    model.updatePracticePiano(moved, claim: reopened)
+    model.updatePracticePiano(nil, claim: claim)
+    #expect(sample(hands(after, height: 0.02), 2.00).isEmpty)
+    #expect(sample(hands(after, height: -0.001), 2.05) == [48, 61])
+    model.disconnectPracticePiano()
+    await session.virtualPianoInputController?.waitForPendingPlayback()
+    #expect(session.pressedNotes.isEmpty)
+    #expect(session.keyboardGeometry == nil)
+    #expect(playback.attackCounts == [48: 3, 61: 3])
+    #expect(playback.releaseCounts == playback.attackCounts)
+    await model.closeImmersiveForStep(expectedClaim: reopened, dismissImmersiveSpace: {})
+}
 
-    #expect(viewModel.shouldShowVirtualPiano == false)
-    #expect(session.keyboardGeometry != nil)
+@MainActor
+@Test
+func practiceLaunchStartsGuidanceOnlyAfterItsInstrumentIsReady() async throws {
+    let keyboard = try practiceTestKeyboard()
+    let calibration = PianoCalibration(a0: .zero, c8: SIMD3<Float>(1.2, 0, 0), planeHeight: 0)
+    for mode in [PianoModeID.realAudio, .bluetoothMIDI, .virtualPiano] {
+        let tracking = LifecycleTrackingService()
+        let app = AppState(arTrackingService: tracking)
+        let setup = app.practiceSetupState
+        setup.selectedPianoModeID = mode.rawValue
+        let session = PracticeSessionViewModel(
+            chordAttemptAccumulator: NoopChordAttemptAccumulator(), sleeper: TaskSleeper(),
+            sequencerPlaybackService: LiveNoteCapturingPlaybackService()
+        )
+        let model = ARGuideViewModel(
+            appState: app, practiceSetupState: setup,
+            pianoModeRegistry: PianoModeRegistryService(modes: PianoModeCatalogService.makeDefaultModes()),
+            makePracticeSessionViewModel: SinglePracticeSessionViewModelProvider(session: session).callAsFunction
+        )
+        #expect(await model.applyPreparedPracticeForLaunch(
+            makeTestPreparedPractice(), restorePolicy: .freshDefaults, isCurrent: { true }
+        ) == .applied)
+        #expect(session.state == .ready)
+        app.onApplyKeyboardGeometry?(keyboard, calibration)
+        #expect(session.state == .ready)
+        let claim = try #require(app.claimImmersiveSpace(id: app.immersiveSpaceID))
+        app.immersiveSpaceState = .open
+        if mode == .virtualPiano {
+            tracking.providerStateByName["hand"] = .unauthorized
+            model.updatePracticePiano(keyboard, claim: claim)
+            #expect(session.state == .ready)
+            model.setPracticeAutoplayEnabled(true)
+            model.updatePracticePiano(keyboard, claim: claim)
+            #expect(model.practiceLocalizationState == .failed(reason: .handTrackingDenied))
+            #expect(session.pressedNotes.isEmpty)
+        } else {
+            app.immersiveMode = .calibration
+            app.onApplyKeyboardGeometry?(keyboard, calibration)
+            #expect(session.state == .ready)
+            app.immersiveMode = .practice
+            app.onApplyKeyboardGeometry?(keyboard, calibration)
+        }
+        #expect(session.state == .guiding(stepIndex: 0))
+        model.setPracticeAutoplayEnabled(false)
+        session.shutdown()
+    }
 }
 
 @MainActor
@@ -444,29 +542,12 @@ private func transformPoint(_ matrix: simd_float4x4, _ point: SIMD3<Float>) -> S
     return SIMD3<Float>(v4.x, v4.y, v4.z)
 }
 
-// MARK: - Helpers
-
-private func makeTestKeyboardGeometry() -> PianoKeyboardGeometry {
-    let xAxis = SIMD3<Float>(1, 0, 0)
-    let yAxis = SIMD3<Float>(0, 1, 0)
-    let zAxis = SIMD3<Float>(0, 0, 1)
-    let origin = SIMD3<Float>(0, 0, 0)
-    let transform = simd_float4x4(columns: (
-        SIMD4<Float>(xAxis, 0),
-        SIMD4<Float>(yAxis, 0),
-        SIMD4<Float>(zAxis, 0),
-        SIMD4<Float>(origin, 1)
-    ))
-    let frame = KeyboardFrame(worldFromKeyboard: transform)
-    let service = VirtualPianoKeyGeometryService()
-    return service.generateKeyboardGeometry(from: frame)!
-}
-
 @MainActor
 private final class LiveNoteCapturingPlaybackService: TestPracticeSequencerPlaybackService {
     private(set) var stopAllLiveNotesCount = 0
     private(set) var startedLiveNotes: Set<Int> = []
-    private(set) var stoppedLiveNotes: Set<Int> = []
+    private(set) var attackCounts: [Int: Int] = [:]
+    private(set) var releaseCounts: [Int: Int] = [:]
 
     func warmUp() throws {}
     func stop(resetCommands _: [PerformanceTransportCommand]) {}
@@ -483,8 +564,9 @@ private final class LiveNoteCapturingPlaybackService: TestPracticeSequencerPlayb
             switch command.kind {
             case let .noteOn(midi, _):
                 startedLiveNotes.insert(midi)
+                attackCounts[midi, default: 0] += 1
             case let .noteOff(midi):
-                stoppedLiveNotes.insert(midi)
+                releaseCounts[midi, default: 0] += 1
             case .controlChange, .programChange, .pitchBend, .polyPressure, .channelPressure:
                 break
             }

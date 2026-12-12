@@ -11,7 +11,6 @@ final class ARGuidePracticeViewModel {
     private let appState: AppState
     private let practiceSetupState: PracticeSetupState
     private let practiceLocalizationViewModel: PracticeLocalizationViewModel
-    private let placementViewModel: VirtualPianoPlacementViewModel
     private var spaceClaim: AppState.ImmersiveSpaceClaim?
     private var spaceOpening: Task<String?, Never>?
     private var spaceClosing: Task<Void, Never>?
@@ -22,14 +21,12 @@ final class ARGuidePracticeViewModel {
         appState: AppState,
         practiceSetupState: PracticeSetupState,
         practiceSessionViewModel: PracticeSessionViewModel,
-        practiceLocalizationViewModel: PracticeLocalizationViewModel,
-        placementViewModel: VirtualPianoPlacementViewModel
+        practiceLocalizationViewModel: PracticeLocalizationViewModel
     ) {
         self.appState = appState
         self.practiceSetupState = practiceSetupState
         self.practiceSessionViewModel = practiceSessionViewModel
         self.practiceLocalizationViewModel = practiceLocalizationViewModel
-        self.placementViewModel = placementViewModel
     }
 
     var practiceLocalizationState: PracticeLocalizationState {
@@ -146,7 +143,7 @@ final class ARGuidePracticeViewModel {
             return .missingImportedSteps
         }
 
-        if placementViewModel.isVirtualPianoEnabled == false, appState.storedCalibration == nil {
+        if practiceSetupState.selectedPianoModeID != PianoModeID.virtualPiano.rawValue, appState.storedCalibration == nil {
             return .missingStoredCalibration
         }
 
@@ -158,9 +155,6 @@ final class ARGuidePracticeViewModel {
         dismissImmersiveSpace: @escaping PracticeImmersiveDismissHandler,
         onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     ) async {
-        if placementViewModel.isVirtualPianoEnabled {
-            placementViewModel.showVirtualPianoForPractice()
-        }
         await beginPracticeLocalization(
             openImmersiveSpace: openImmersiveSpace,
             dismissImmersiveSpace: dismissImmersiveSpace,
@@ -178,34 +172,6 @@ final class ARGuidePracticeViewModel {
             dismissImmersiveSpace: dismissImmersiveSpace,
             onClaim: onClaim
         )
-    }
-
-    func enterVirtualPianoPlacement(
-        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
-        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
-    ) async {
-        if placementViewModel.isVirtualPianoEnabled == false {
-            placementViewModel.isVirtualPianoPlaced = false
-            placementViewModel.setPracticeVirtualPianoEnabled(true)
-        } else {
-            #if DEBUG && targetEnvironment(simulator)
-                if placementViewModel.practiceSessionViewModel.keyboardGeometry == nil {
-                    placementViewModel.applyVirtualPianoGeometryAtDefaultPositionForSimulator()
-                }
-            #endif
-        }
-
-        placementViewModel.showVirtualPianoForPlacement()
-
-        practiceLocalizationViewModel.setPracticeLocalizationState(.openingImmersive)
-        let openError = await openImmersiveForStep(mode: .practice, openImmersiveSpace: openImmersiveSpace, onClaim: onClaim)
-        guard !Task.isCancelled else { return }
-        if let openError {
-            practiceLocalizationViewModel.setPracticeLocalizationState(.failed(reason: .immersiveOpenFailed(message: openError)))
-            return
-        }
-
-        practiceLocalizationViewModel.setPracticeLocalizationState(.ready)
     }
 
     func resetPracticeLocalizationState() {
@@ -297,7 +263,7 @@ final class ARGuidePracticeViewModel {
     ) async {
         var requestClaim: AppState.ImmersiveSpaceClaim?
         await practiceLocalizationViewModel.beginPracticeLocalization(
-            isVirtualPianoEnabled: placementViewModel.isVirtualPianoEnabled,
+            isVirtualPianoEnabled: practiceSetupState.selectedPianoModeID == PianoModeID.virtualPiano.rawValue,
             blockingReason: practiceEntryBlockingReason(),
             openImmersiveSpace: openImmersiveSpace,
             dismissImmersiveSpace: dismissImmersiveSpace,

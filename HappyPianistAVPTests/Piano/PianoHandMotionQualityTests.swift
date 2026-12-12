@@ -70,7 +70,7 @@ private struct HandMotionCorpus: Decodable {
                 c8World: [1, 0, 0],
                 planeHeight: 0
             ))
-            let geometry = try #require(VirtualPianoKeyGeometryService().generateKeyboardGeometry(from: frame))
+            let geometry = try practiceTestKeyboard(frame: frame)
             let keyboardLayout = PianoHandMotionClipBuilder.KeyboardLayout(keyboardGeometry: geometry)
             let contactPositionByMIDINote = Dictionary(uniqueKeysWithValues: keyboardLayout.keys.map {
                 ($0.midiNote, $0.contactPositionLocal)

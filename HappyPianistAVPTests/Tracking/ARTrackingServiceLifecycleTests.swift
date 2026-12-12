@@ -19,7 +19,6 @@ func restartingTrackingReplacesStoppedARKitProviders() {
     #expect(firstRuntime?.session !== secondRuntime?.session)
     #expect(firstRuntime?.worldTrackingProvider !== secondRuntime?.worldTrackingProvider)
     #expect(firstRuntime?.handTrackingProvider !== secondRuntime?.handTrackingProvider)
-    #expect(firstRuntime?.planeDetectionProvider !== secondRuntime?.planeDetectionProvider)
 
     service.stop()
 }

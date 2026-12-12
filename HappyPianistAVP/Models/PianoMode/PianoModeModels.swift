@@ -15,19 +15,17 @@ struct PianoModePickerCard: Equatable {
 enum PianoModePreparationRoute: Equatable {
     case realPiano
     case bluetoothMIDI
-    case virtualPiano
 }
 
 struct PianoModeReadinessContext: Equatable {
     let isCalibrationCompleted: Bool
-    let isVirtualPianoPlaced: Bool
     let bluetoothMIDISourceCount: Int
 }
 
 struct PianoModeDescriptor: Equatable {
     let id: PianoModeID
     let pickerCard: PianoModePickerCard
-    let preparationRoute: PianoModePreparationRoute
+    let preparationRoute: PianoModePreparationRoute?
     let usesBluetoothMIDIInput: Bool
     let isVirtualPianoMode: Bool
     let recordingSourceText: String?
@@ -47,7 +45,7 @@ extension PianoModeProtocol {
         descriptor.pickerCard
     }
 
-    var preparationRoute: PianoModePreparationRoute {
+    var preparationRoute: PianoModePreparationRoute? {
         descriptor.preparationRoute
     }
 
@@ -60,7 +58,8 @@ extension PianoModeProtocol {
     }
 
     var practiceTrackingRequirements: ARTrackingRequirements {
-        descriptor.usesBluetoothMIDIInput ? [.world] : [.hand, .world]
+        if isVirtualPianoMode { return [.hand] }
+        return descriptor.usesBluetoothMIDIInput ? [.world] : [.hand, .world]
     }
 
     func recordingSourceText() -> String? {

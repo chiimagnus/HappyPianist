@@ -35,7 +35,8 @@ struct PianoKeyContactTracker {
         releaseThresholdMeters: Float,
         retriggerDebounceSeconds: TimeInterval,
         calibrationID: UUID,
-        velocityResolver: PianoTouchVelocityResolver
+        velocityResolver: PianoTouchVelocityResolver,
+        requireKeyBody: Bool = false
     ) -> [PianoKeyContactObservation] {
         let keyboardFromWorld = keyboardGeometry.frame.keyboardFromWorld
         if let cachedGeometryID, cachedGeometryID != keyboardGeometry.cacheID {
@@ -65,11 +66,13 @@ struct PianoKeyContactTracker {
             let motion = motionEstimator.estimate(
                 fingerID: fingerID,
                 position: localPoint,
-                at: timestamp
+                at: timestamp,
+                sampleTime: fingerTips[fingerID.hand].sampleTime
             )
             motionByFinger[fingerID] = motion
             guard motion.isPositionReliable else { return }
-            guard let region = index.firstRegion(containingXZ: localPoint) else { return }
+            guard let region = index.firstRegion(containingXZ: localPoint),
+                  !requireKeyBody || localPoint.y >= region.minY else { return }
 
             let previous = previousContacts[fingerID]
             let continuesPreviousContact = previous?.midiNote == region.midiNote

@@ -12,10 +12,9 @@ Development and acceptance currently target visionOS 27.2 only; compatibility wi
 ## How to use
 
 1. The library shows an inline 3D piano and performer preview. Select a score using the score menu or the previous/next buttons; use the import button to add MusicXML files (.musicxml, .xml, .mxl).
-2. Choose a piano: an acoustic piano (microphone input) requires spatial calibration;
-   a Bluetooth MIDI piano also requires a MIDI input connection;
-   a virtual piano requires spatial placement.
-   Once ready, select a piece and start practicing.
+2. Calibrate the keyboard for a real piano. For Bluetooth MIDI, also connect the MIDI input.
+   If you choose the virtual piano, select a piece and start practicing to open the grand piano.
+   Allow hand tracking to play with both hands. No tabletop is required.
 3. Read grand staff notation, keyboard highlights, and spatial guidance in the practice window.
    Use Settings to adjust hands, advancement, tempo, and looping for the next round,
    or apply the changes and restart the round.

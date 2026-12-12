@@ -21,9 +21,9 @@ struct PreparationWindowRootView: View {
         )
 
         Group {
-            if let selectedMode = pianoSetupCoordinator.selectedMode {
+            if let route = pianoSetupCoordinator.selectedMode?.preparationRoute {
                 PianoModePreparationRouterView(
-                    route: selectedMode.preparationRoute,
+                    route: route,
                     arGuideViewModel: arGuideViewModel
                 )
             } else {
@@ -58,8 +58,6 @@ struct PianoModePreparationRouterView: View {
             RealPianoPreparationView(viewModel: arGuideViewModel)
         case .bluetoothMIDI:
             BluetoothMIDIPreparationView(viewModel: arGuideViewModel)
-        case .virtualPiano:
-            VirtualPianoPreparationView(viewModel: arGuideViewModel)
         }
     }
 }

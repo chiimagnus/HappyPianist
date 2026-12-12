@@ -50,7 +50,6 @@ private final class FakeKeyContactDetector: KeyContactDetectingProtocol {
 @MainActor
 private final class FakeSequencerPlaybackService: TestPracticeSequencerPlaybackService {
     private(set) var commands: [[PracticePlaybackCommand]] = []
-    private(set) var oneShots: [([PracticePlaybackCommand], TimeInterval)] = []
 
     func warmUp() throws {}
     func stop(resetCommands _: [PerformanceTransportCommand]) {}
@@ -60,9 +59,7 @@ private final class FakeSequencerPlaybackService: TestPracticeSequencerPlaybackS
         0
     }
 
-    func playOneShot(commands: [PracticePlaybackCommand], durationSeconds: TimeInterval) throws {
-        oneShots.append((commands, durationSeconds))
-    }
+    func playOneShot(commands _: [PracticePlaybackCommand], durationSeconds _: TimeInterval) throws {}
     func execute(commands: [PracticePlaybackCommand]) throws {
         self.commands.append(commands)
     }
@@ -151,60 +148,6 @@ private func sourceEventPrefix(for hand: TrackedHandSide) -> String {
 
 @Test
 @MainActor
-func virtualPianoGestureTapPlaysOneShotWithoutFabricatingContactEvidence() async throws {
-    let store = PracticeSessionHostState()
-    let sequencer = FakeSequencerPlaybackService()
-    let controller = VirtualPianoInputController(
-        detector: FakeKeyContactDetector(resultToReturn: []),
-        sequencerPlaybackService: sequencer,
-        stateStore: store,
-        handGateController: PracticeHandGateController(
-            activityGate: HandPianoActivityGate(),
-            chordAttemptAccumulator: AlwaysMatchChordAttemptAccumulator(),
-            stateStore: store,
-            effectHandler: CapturingEffectHandler()
-        )
-    )
-
-    controller.handleGestureTap(midiNote: 60)
-    await controller.waitForPendingPlayback()
-
-    let oneShot = try #require(sequencer.oneShots.first)
-    #expect(oneShot.1 == 0.35)
-    #expect(oneShot.0.count == 1)
-    #expect(oneShot.0[0].sourceEventID.hasPrefix("virtual-piano-gesture-60-"))
-    #expect(oneShot.0[0].kind == .noteOn(midi: 60, velocity: 90))
-    #expect(store.latestKeyContactObservations.isEmpty)
-    #expect(store.pressedNotes.isEmpty)
-    #expect(store.latestNoteOnMIDINotes.isEmpty)
-}
-
-@Test
-@MainActor
-func virtualPianoGestureTapIsSuppressedDuringAutoplay() async {
-    let store = PracticeSessionHostState()
-    store.autoplayState = .playing
-    let sequencer = FakeSequencerPlaybackService()
-    let controller = VirtualPianoInputController(
-        detector: FakeKeyContactDetector(resultToReturn: []),
-        sequencerPlaybackService: sequencer,
-        stateStore: store,
-        handGateController: PracticeHandGateController(
-            activityGate: HandPianoActivityGate(),
-            chordAttemptAccumulator: AlwaysMatchChordAttemptAccumulator(),
-            stateStore: store,
-            effectHandler: CapturingEffectHandler()
-        )
-    )
-
-    controller.handleGestureTap(midiNote: 60)
-    await controller.waitForPendingPlayback()
-
-    #expect(sequencer.oneShots.isEmpty)
-}
-
-@Test
-@MainActor
 func virtualPianoPlaysLiveNotesWhenNotSuppressed() async throws {
     let store = PracticeSessionHostState()
     store.autoplayState = .off
@@ -242,6 +185,7 @@ func virtualPianoPlaysLiveNotesWhenNotSuppressed() async throws {
     )
     await controller.waitForPendingPlayback()
 
+    #expect(controller.liveOutput.notes == [60])
     let started = try #require(detector.resultToReturn.first { $0.phase == .started })
     #expect(sequencer.commands == [[
         PracticeLiveNoteEvent(
@@ -411,6 +355,16 @@ func virtualPianoDoesNotPlayLiveNotesDuringAutoplay() async {
     await controller.waitForPendingPlayback()
 
     #expect(sequencer.commands.isEmpty)
+    #expect(store.pressedNotes == [60])
+    #expect(controller.liveOutput.notes.isEmpty)
+    store.autoplayState = .off
+    store.isManualReplayPlaying = true
+    _ = controller.handleFingerTips(
+        .empty, keyboardGeometry: makeMinimalKeyboardGeometry(), at: .init(seconds: 2), practiceHandMode: .both
+    )
+    await controller.waitForPendingPlayback()
+    #expect(sequencer.commands.isEmpty)
+    #expect(controller.liveOutput.notes.isEmpty)
 }
 
 @Test
@@ -484,11 +438,7 @@ func virtualPianoPreservesIndependentChordVelocityAndRejectsSlowPress() async {
 @MainActor
 func syntheticHandContactTracesCoverVelocityLifecycleAndUncertainty() async throws {
     let fixture = try SyntheticHandContactTraceFixtureLoader().load()
-    let keyboardGeometry = try #require(
-        VirtualPianoKeyGeometryService().generateKeyboardGeometry(
-            from: KeyboardFrame(worldFromKeyboard: matrix_identity_float4x4)
-        )
-    )
+    let keyboardGeometry = try practiceTestKeyboard()
     var resultByID: [String: SyntheticTraceReplayResult] = [:]
     for trace in fixture.traces {
         resultByID[trace.id] = try await replaySyntheticTrace(

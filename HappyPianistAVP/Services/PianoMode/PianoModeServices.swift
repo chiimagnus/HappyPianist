@@ -93,16 +93,16 @@ struct VirtualPianoMode: PianoModeProtocol {
         id: .virtualPiano,
         pickerCard: PianoModePickerCard(
             title: "虚拟钢琴",
-            subtitle: "在空间中放置虚拟钢琴",
+            subtitle: "在三角钢琴上用双手练习",
             iconSystemName: "arkit"
         ),
-        preparationRoute: .virtualPiano,
+        preparationRoute: nil,
         usesBluetoothMIDIInput: false,
         isVirtualPianoMode: true,
         recordingSourceText: "录制来源：虚拟钢琴触键"
     )
 
     func isSetupReady(context: PianoModeReadinessContext) -> Bool {
-        context.isVirtualPianoPlaced
+        true
     }
 }

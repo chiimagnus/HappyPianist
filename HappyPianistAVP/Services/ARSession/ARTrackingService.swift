@@ -20,19 +20,15 @@ final class ARTrackingService: ARTrackingServiceProtocol {
         let session = ARKitSession()
         let worldTrackingProvider = WorldTrackingProvider()
         let handTrackingProvider = HandTrackingProvider()
-        let planeDetectionProvider = PlaneDetectionProvider(alignments: [.horizontal])
     }
 
     private(set) var fingerTipsSnapshot = FingerTipsSnapshot.empty
     private(set) var handSkeletonSnapshot = HandSkeletonSnapshot.empty
     private(set) var worldAnchorsByID: [UUID: WorldAnchor] = [:]
-    private(set) var planeAnchorsByID: [UUID: PlaneAnchor] = [:]
-    private(set) var detectedPlanes: [DetectedPlane] = []
     private(set) var authorizationStatusByType: [ARKitSession.AuthorizationType: ARKitSession.AuthorizationStatus] = [:]
     private(set) var providerStateByName: [String: ARTrackingProviderState] = [
         "hand": .idle,
         "world": .idle,
-        "plane": .idle,
     ]
     private(set) var activeRequirements: ARTrackingRequirements = []
 
@@ -47,7 +43,6 @@ final class ARTrackingService: ARTrackingServiceProtocol {
     private var sessionTask: Task<Void, Never>?
     private var handUpdatesTask: Task<Void, Never>?
     private var worldAnchorUpdatesTask: Task<Void, Never>?
-    private var planeAnchorUpdatesTask: Task<Void, Never>?
     private var sessionGeneration = 0
     private var isSessionRunning = false
 
@@ -83,16 +78,16 @@ final class ARTrackingService: ARTrackingServiceProtocol {
     }
 
     func start(requirements: ARTrackingRequirements) {
-        if requirements == activeRequirements, sessionTask != nil || isSessionRunning {
+        if requirements == activeRequirements, sessionTask != nil || isSessionRunning,
+           !(requirements == [.hand] && providerStateByName["hand"] == .stopped) {
             return
         }
 
         sessionGeneration += 1
         let generation = sessionGeneration
         stopProviderRuntime()
-        clearHandTrackingState()
+        clearAllTrackingState()
         activeRequirements = requirements
-        clearStateForDisabledProviders(requirements: requirements)
         configureInitialProviderStates(requirements: requirements)
 
         guard requirements.isEmpty == false else { return }
@@ -109,20 +104,13 @@ final class ARTrackingService: ARTrackingServiceProtocol {
 
             let includesHand = requirements.contains(.hand)
             let includesWorld = requirements.contains(.world)
-            let includesPlane = requirements.contains(.horizontalPlanes)
 
             let handSupported = includesHand && HandTrackingProvider.isSupported
             let worldSupported = includesWorld && WorldTrackingProvider.isSupported
-            let planeSupported = includesPlane && PlaneDetectionProvider.isSupported
 
             let handAuthorizations = handSupported ? HandTrackingProvider.requiredAuthorizations : []
             let worldAuthorizations = worldSupported ? WorldTrackingProvider.requiredAuthorizations : []
-            let planeAuthorizations = planeSupported ? PlaneDetectionProvider.requiredAuthorizations : []
-            let requiredAuthorizations = deduplicatedRequiredAuthorizations(
-                includeHand: handSupported,
-                includeWorld: worldSupported,
-                includePlane: planeSupported
-            )
+            let requiredAuthorizations = Array(Set(handAuthorizations + worldAuthorizations))
             let statuses: [ARKitSession.AuthorizationType: ARKitSession.AuthorizationStatus] =
                 requiredAuthorizations.isEmpty ? [:] : await runtime.session.requestAuthorization(for: requiredAuthorizations)
 
@@ -137,25 +125,17 @@ final class ARTrackingService: ARTrackingServiceProtocol {
                 requiredAuthorizations: worldAuthorizations,
                 statuses: statuses
             )
-            let planeAllowed = planeSupported && isAuthorized(
-                requiredAuthorizations: planeAuthorizations,
-                statuses: statuses
-            )
-
             updateAuthorizationStates(
                 requirements: requirements,
                 handSupported: handSupported,
                 worldSupported: worldSupported,
-                planeSupported: planeSupported,
                 handAllowed: handAllowed,
-                worldAllowed: worldAllowed,
-                planeAllowed: planeAllowed
+                worldAllowed: worldAllowed
             )
 
             var providersToRun: [any DataProvider] = []
             if handAllowed { providersToRun.append(runtime.handTrackingProvider) }
             if worldAllowed { providersToRun.append(runtime.worldTrackingProvider) }
-            if planeAllowed { providersToRun.append(runtime.planeDetectionProvider) }
             guard providersToRun.isEmpty == false else { return }
 
             do {
@@ -167,8 +147,40 @@ final class ARTrackingService: ARTrackingServiceProtocol {
                 isSessionRunning = true
                 if handAllowed { providerStateByName["hand"] = .running }
                 if worldAllowed { providerStateByName["world"] = .running }
-                if planeAllowed { providerStateByName["plane"] = .running }
                 startUpdateTasks(runtime: runtime, generation: generation)
+                for await event in runtime.session.events {
+                    guard !Task.isCancelled, sessionGeneration == generation else { return }
+                    switch event {
+                    case let .authorizationChanged(type, status):
+                        authorizationStatusByType[type] = status
+                        if type == .handTracking, status != .allowed, handAllowed {
+                            providerStateByName["hand"] = .unauthorized
+                            clearHandTrackingState()
+                        }
+                    case let .dataProviderStateChanged(providers, state, error):
+                        let stateValue: ARTrackingProviderState = switch state {
+                        case .running: .running
+                        case .initialized, .paused: .idle
+                        case .stopped: error.map { .failed(reason: $0.localizedDescription) } ?? .stopped
+                        @unknown default: .stopped
+                        }
+                        for provider in providers {
+                            if provider === runtime.handTrackingProvider, providerStateByName["hand"] != .unauthorized {
+                                providerStateByName["hand"] = stateValue
+                                if state != .running { clearHandTrackingState() }
+                            } else if provider === runtime.worldTrackingProvider {
+                                providerStateByName["world"] = stateValue
+                                if state != .running { worldAnchorsByID.removeAll() }
+                            }
+                        }
+                    @unknown default: break
+                    }
+                    if requirements == [.hand], providerStateByName["hand"] != .running,
+                       providerStateByName["hand"] != .idle {
+                        isSessionRunning = false
+                        return
+                    }
+                }
             } catch {
                 guard sessionGeneration == generation else { return }
                 isSessionRunning = false
@@ -177,7 +189,6 @@ final class ARTrackingService: ARTrackingServiceProtocol {
                 } else {
                     if handAllowed { providerStateByName["hand"] = .failed(reason: error.localizedDescription) }
                     if worldAllowed { providerStateByName["world"] = .failed(reason: error.localizedDescription) }
-                    if planeAllowed { providerStateByName["plane"] = .failed(reason: error.localizedDescription) }
                 }
             }
         }
@@ -196,12 +207,10 @@ final class ARTrackingService: ARTrackingServiceProtocol {
     private func stopProviderRuntime() {
         handUpdatesTask?.cancel()
         worldAnchorUpdatesTask?.cancel()
-        planeAnchorUpdatesTask?.cancel()
         sessionTask?.cancel()
 
         handUpdatesTask = nil
         worldAnchorUpdatesTask = nil
-        planeAnchorUpdatesTask = nil
         sessionTask = nil
 
         activeRuntime?.session.stop()
@@ -212,8 +221,6 @@ final class ARTrackingService: ARTrackingServiceProtocol {
     private func clearAllTrackingState() {
         clearHandTrackingState()
         worldAnchorsByID.removeAll(keepingCapacity: false)
-        planeAnchorsByID.removeAll(keepingCapacity: false)
-        detectedPlanes.removeAll(keepingCapacity: false)
     }
 
     private func clearHandTrackingState() {
@@ -221,19 +228,6 @@ final class ARTrackingService: ARTrackingServiceProtocol {
         fingerTipUpdates.yield(.empty)
         handSkeletonSnapshot = .empty
         handSkeletonUpdates.yield(.empty)
-    }
-
-    private func clearStateForDisabledProviders(requirements: ARTrackingRequirements) {
-        if requirements.contains(.hand) == false {
-            clearHandTrackingState()
-        }
-        if requirements.contains(.world) == false {
-            worldAnchorsByID.removeAll(keepingCapacity: false)
-        }
-        if requirements.contains(.horizontalPlanes) == false {
-            planeAnchorsByID.removeAll(keepingCapacity: false)
-            detectedPlanes.removeAll(keepingCapacity: false)
-        }
     }
 
     private func configureInitialProviderStates(requirements: ARTrackingRequirements) {
@@ -244,10 +238,6 @@ final class ARTrackingService: ARTrackingServiceProtocol {
         providerStateByName["world"] = initialState(
             isRequired: requirements.contains(.world),
             isSupported: WorldTrackingProvider.isSupported
-        )
-        providerStateByName["plane"] = initialState(
-            isRequired: requirements.contains(.horizontalPlanes),
-            isSupported: PlaneDetectionProvider.isSupported
         )
     }
 
@@ -260,10 +250,8 @@ final class ARTrackingService: ARTrackingServiceProtocol {
         requirements: ARTrackingRequirements,
         handSupported: Bool,
         worldSupported: Bool,
-        planeSupported: Bool,
         handAllowed: Bool,
-        worldAllowed: Bool,
-        planeAllowed: Bool
+        worldAllowed: Bool
     ) {
         if requirements.contains(.hand), handSupported, handAllowed == false {
             providerStateByName["hand"] = .unauthorized
@@ -271,13 +259,10 @@ final class ARTrackingService: ARTrackingServiceProtocol {
         if requirements.contains(.world), worldSupported, worldAllowed == false {
             providerStateByName["world"] = .unauthorized
         }
-        if requirements.contains(.horizontalPlanes), planeSupported, planeAllowed == false {
-            providerStateByName["plane"] = .unauthorized
-        }
     }
 
     private func markRunningProvidersStopped() {
-        for name in ["hand", "world", "plane"] where providerStateByName[name] == .running {
+        for name in ["hand", "world"] where providerStateByName[name] == .running {
             providerStateByName[name] = .stopped
         }
     }
@@ -288,8 +273,12 @@ final class ARTrackingService: ARTrackingServiceProtocol {
                 guard let self else { return }
                 for await update in runtime.handTrackingProvider.anchorUpdates {
                     guard Task.isCancelled == false, sessionGeneration == generation else { return }
-                    updateHandTracking(from: update.anchor)
+                    guard providerStateByName["hand"] == .running else { continue }
+                    updateHandTracking(from: update.anchor, removed: update.event == .removed, timestamp: update.timestamp)
                 }
+                guard !Task.isCancelled, sessionGeneration == generation else { return }
+                if providerStateByName["hand"] == .running { providerStateByName["hand"] = .stopped }
+                clearHandTrackingState()
             }
         }
 
@@ -309,27 +298,9 @@ final class ARTrackingService: ARTrackingServiceProtocol {
                 }
             }
         }
-
-        if planeAnchorUpdatesTask == nil, providerStateByName["plane"] == .running {
-            planeAnchorUpdatesTask = Task { [weak self] in
-                guard let self else { return }
-                for await update in runtime.planeDetectionProvider.anchorUpdates {
-                    guard Task.isCancelled == false, sessionGeneration == generation else { return }
-                    switch update.event {
-                    case .removed:
-                        planeAnchorsByID.removeValue(forKey: update.anchor.id)
-                    case .added, .updated:
-                        planeAnchorsByID[update.anchor.id] = update.anchor
-                    @unknown default:
-                        planeAnchorsByID[update.anchor.id] = update.anchor
-                    }
-                    rebuildDetectedPlanes()
-                }
-            }
-        }
     }
 
-    private func updateHandTracking(from anchor: HandAnchor) {
+    private func updateHandTracking(from anchor: HandAnchor, removed: Bool, timestamp: TimeInterval) {
         let side: TrackedHandSide
         switch anchor.chirality {
         case .left:
@@ -340,9 +311,13 @@ final class ARTrackingService: ARTrackingServiceProtocol {
             return
         }
 
-        fingerTipsSnapshot[side] = anchor.isTracked ? extractHandTips(from: anchor) : HandTips()
+        let tracked = !removed && anchor.isTracked
+        let tips = tracked ? extractHandTips(from: anchor) : HandTips()
+        if let stale = fingerTipsSnapshot.receive(tips, hand: side, at: timestamp) {
+            handSkeletonSnapshot[stale] = TrackedHandSkeleton()
+        }
         fingerTipUpdates.yield(fingerTipsSnapshot)
-        handSkeletonSnapshot[side] = extractHandSkeleton(from: anchor)
+        handSkeletonSnapshot[side] = tracked ? extractHandSkeleton(from: anchor) : TrackedHandSkeleton()
         handSkeletonUpdates.yield(handSkeletonSnapshot)
     }
 
@@ -360,31 +335,6 @@ final class ARTrackingService: ARTrackingServiceProtocol {
             joints[jointName] = SIMD3<Float>(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
         }
         return TrackedHandSkeleton(isTracked: true, joints: joints)
-    }
-
-    private func rebuildDetectedPlanes() {
-        detectedPlanes = planeAnchorsByID.values.map { anchor in
-            DetectedPlane(id: anchor.id, worldFromPlane: anchor.originFromAnchorTransform)
-        }
-    }
-
-    private func deduplicatedRequiredAuthorizations(
-        includeHand: Bool,
-        includeWorld: Bool,
-        includePlane: Bool
-    ) -> [ARKitSession.AuthorizationType] {
-        var seen: Set<ARKitSession.AuthorizationType> = []
-        var ordered: [ARKitSession.AuthorizationType] = []
-        var required: [ARKitSession.AuthorizationType] = []
-
-        if includeHand { required += HandTrackingProvider.requiredAuthorizations }
-        if includeWorld { required += WorldTrackingProvider.requiredAuthorizations }
-        if includePlane { required += PlaneDetectionProvider.requiredAuthorizations }
-
-        for type in required where seen.insert(type).inserted {
-            ordered.append(type)
-        }
-        return ordered
     }
 
     private func isAuthorized(

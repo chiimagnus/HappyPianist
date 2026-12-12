@@ -91,11 +91,7 @@ func syntheticHandReplayConfusionMatrixPreservesInsufficientEvidence() throws {
         from: Data(contentsOf: testFixtureURL("SyntheticHandContactTraces.json"))
     )
     try requireMatrix(document.confusionMatrix.schemaVersion == 1, caseID: "hand-schema", detail: "unsupported matrix schema")
-    let keyboardGeometry = try #require(
-        VirtualPianoKeyGeometryService().generateKeyboardGeometry(
-            from: KeyboardFrame(worldFromKeyboard: matrix_identity_float4x4)
-        )
-    )
+    let keyboardGeometry = try practiceTestKeyboard()
     let tracesByID = Dictionary(uniqueKeysWithValues: fixture.traces.map { ($0.id, $0) })
 
     for matrixCase in document.confusionMatrix.cases {

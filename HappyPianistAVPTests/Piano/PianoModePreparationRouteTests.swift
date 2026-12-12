@@ -9,7 +9,7 @@ func routerRendersAllPreparationRoutes() {
     let practiceSetupState = PracticeSetupState()
     let arGuideViewModel = ARGuideViewModel(appState: appState, practiceSetupState: practiceSetupState)
 
-    for route in [PianoModePreparationRoute.realPiano, .bluetoothMIDI, .virtualPiano] {
+    for route in [PianoModePreparationRoute.realPiano, .bluetoothMIDI] {
         let router = PianoModePreparationRouterView(route: route, arGuideViewModel: arGuideViewModel)
         _ = router.body
     }
@@ -22,5 +22,5 @@ func routerRendersAllPreparationRoutes() {
 func defaultPianoModesExposeExpectedPreparationRoutes() {
     #expect(RealAudioPianoMode().preparationRoute == .realPiano)
     #expect(BluetoothMIDIPianoMode().preparationRoute == .bluetoothMIDI)
-    #expect(VirtualPianoMode().preparationRoute == .virtualPiano)
+    #expect(VirtualPianoMode().preparationRoute == nil)
 }

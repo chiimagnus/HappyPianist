@@ -19,6 +19,7 @@ final class PracticePlaybackControlService {
     private let diagnosticsReporter: (any DiagnosticsReporting)?
     private let transportReducer = PerformanceTransportReducer()
 
+    private(set) var piano = PracticePianoSequence()
     private var autoplayTask: Task<Void, Never>?
     private var pendingResetTask: Task<Void, Never>?
     private var transportState = PerformanceTransportReducer.TransportState.idle
@@ -297,6 +298,7 @@ final class PracticePlaybackControlService {
         autoplayTask?.cancel()
         autoplayTask = nil
         playbackPositionSeconds = 0
+        piano = .init()
         playbackPositionCapturedAt = nil
         autoplayTimeSchedule = nil
         autoplayContactTimeline = nil
@@ -529,7 +531,9 @@ final class PracticePlaybackControlService {
             try await sequencerPlaybackService.load(sequence: sequence)
             try await sequencerPlaybackService.setPlaybackRate(autoplayPlaybackRate)
             try await sequencerPlaybackService.play(fromSeconds: 0)
+            guard !Task.isCancelled, autoplayTaskGeneration == generation else { return }
             requiresResetBeforeLoad = true
+            piano = PracticePianoSequence(sequence.events)
             autoplayTimeSchedule = timeSchedule
             autoplayContactTimeline = contactTimeline
             autoplayGuideSnapshot = guides
@@ -563,6 +567,7 @@ final class PracticePlaybackControlService {
             }
 
             let nowSeconds = await sequencerPlaybackService.currentSeconds()
+            guard !Task.isCancelled, autoplayTaskGeneration == generation else { return }
             recordPlaybackPosition(nowSeconds)
 
             if let isDown = pedalCursor.advance(toSeconds: nowSeconds) {
@@ -590,6 +595,7 @@ final class PracticePlaybackControlService {
             transportState = transition.state
             executeResetIfNeeded(transition)
             autoplayTask = nil
+            piano = .init()
             playbackPositionCapturedAt = nil
             autoplayTimeSchedule = nil
             autoplayContactTimeline = nil
@@ -601,6 +607,7 @@ final class PracticePlaybackControlService {
     private func recordPlaybackPosition(_ seconds: TimeInterval) {
         guard seconds.isFinite else { return }
         playbackPositionSeconds = max(0, seconds)
+        piano.advance(to: playbackPositionSeconds)
         playbackPositionCapturedAt = performanceClock.now()
     }
 

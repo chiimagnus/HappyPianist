@@ -29,7 +29,6 @@ final class ARGuideViewModel: PracticeLaunchApplying {
 
     let calibrationGuideViewModel: CalibrationGuideViewModel
     let practiceLocalizationViewModel: PracticeLocalizationViewModel
-    let placementViewModel: VirtualPianoPlacementViewModel
     let practiceViewModel: ARGuidePracticeViewModel
     let recordingViewModel: ARGuideRecordingViewModel
     let aiPerformanceViewModel: ARGuideAIPerformanceViewModel
@@ -45,6 +44,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
 
     @ObservationIgnored private var handTrackingConsumerTask: Task<Void, Never>?
     @ObservationIgnored private var preparedPracticeApplicationID: UUID?
+    @ObservationIgnored private var configuredPianoModeID: String?
     @ObservationIgnored private var currentTrackingRequirements: ARTrackingRequirements = []
     @ObservationIgnored private var isImmersiveRuntimeSuspended = false
     @ObservationIgnored private var shouldResumeVirtualPerformer = false
@@ -54,10 +54,6 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         practiceSetupState: PracticeSetupState,
         pianoModeRegistry: PianoModeRegistryProtocol,
         makePracticeSessionViewModel: @escaping @MainActor (String?) -> PracticeSessionViewModel,
-        gazePlaneDiskConfirmation: GazePlaneDiskConfirmationViewModel? = nil,
-        gazePlaneHitTestService: (any GazePlaneHitTestingProtocol)? = nil,
-        virtualKeyboardPoseService: (any VirtualKeyboardPoseServiceProtocol)? = nil,
-        virtualPianoKeyGeometryService: (any VirtualPianoKeyGeometryServiceProtocol)? = nil,
         aiPlaybackServiceFactory: (@MainActor () -> DuetAIPlaybackServiceFactory)? = nil,
         takeLibraryViewModel: TakeLibraryViewModel? = nil,
         takePlaybackViewModel: TakePlaybackViewModel? = nil,
@@ -69,20 +65,12 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         self.diagnosticsReporter = diagnosticsReporter
         self.makePracticeSessionViewModel = makePracticeSessionViewModel
 
-        let initialSession = makePracticeSessionViewModel(practiceSetupState.selectedPianoModeID)
+        configuredPianoModeID = practiceSetupState.selectedPianoModeID
+        let initialSession = makePracticeSessionViewModel(configuredPianoModeID)
         practiceSessionViewModel = initialSession
 
         let calibration = CalibrationGuideViewModel(appState: appState)
         let localization = PracticeLocalizationViewModel(appState: appState)
-        let placement = VirtualPianoPlacementViewModel(
-            appState: appState,
-            practiceSessionViewModel: initialSession,
-            practiceLocalizationViewModel: localization,
-            gazePlaneDiskConfirmation: gazePlaneDiskConfirmation,
-            gazePlaneHitTestService: gazePlaneHitTestService,
-            virtualKeyboardPoseService: virtualKeyboardPoseService,
-            virtualPianoKeyGeometryService: virtualPianoKeyGeometryService
-        )
         let ai = ARGuideAIPerformanceViewModel(
             aiPlaybackServiceFactory: aiPlaybackServiceFactory,
             diagnosticsReporter: diagnosticsReporter
@@ -90,7 +78,6 @@ final class ARGuideViewModel: PracticeLaunchApplying {
 
         calibrationGuideViewModel = calibration
         practiceLocalizationViewModel = localization
-        placementViewModel = placement
         aiPerformanceViewModel = ai
         recordingViewModel = ARGuideRecordingViewModel(
             takeLibraryViewModel: takeLibraryViewModel,
@@ -107,13 +94,9 @@ final class ARGuideViewModel: PracticeLaunchApplying {
             appState: appState,
             practiceSetupState: practiceSetupState,
             practiceSessionViewModel: initialSession,
-            practiceLocalizationViewModel: localization,
-            placementViewModel: placement
+            practiceLocalizationViewModel: localization
         )
 
-        placement.onTrackingRequirementsChanged = { [weak self] in
-            self?.startTrackingIfNeeded()
-        }
         setupAppStateCallbacks()
 
         // Ensure Bluetooth MIDI input events are subscribed immediately for the initial practice session.
@@ -144,10 +127,6 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         recordingViewModel.takePlaybackViewModel
     }
 
-    var gazePlaneDiskConfirmation: GazePlaneDiskConfirmationViewModel {
-        placementViewModel.gazePlaneDiskConfirmation
-    }
-
     private func setupAppStateCallbacks() {
         appState.onCalibrationCleared = { [weak self] in
             self?.practiceSessionViewModel.clearCalibration()
@@ -160,7 +139,12 @@ final class ARGuideViewModel: PracticeLaunchApplying {
             }
         }
         appState.onApplyKeyboardGeometry = { [weak self] geometry, calibration in
-            self?.practiceSessionViewModel.applyKeyboardGeometry(geometry, calibration: calibration)
+            guard let self, !self.isVirtualPianoMode else { return }
+            self.practiceSessionViewModel.applyKeyboardGeometry(geometry, calibration: calibration)
+            if self.immersiveMode == .practice, self.immersiveSpaceState == .open,
+               self.appState.immersiveSpaceClaim?.id == self.appState.immersiveSpaceID {
+                self.practiceSessionViewModel.startGuidingIfReady()
+            }
         }
     }
 
@@ -192,7 +176,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         }
 
         practiceSetupState.setImportedSteps(from: prepared)
-        appState.applySessionIfPossible()
+        if !isVirtualPianoMode { appState.applySessionIfPossible() }
         latestPreparedPractice = prepared
         latestPracticeRestorePolicy = restorePolicy
         preparedPracticeApplicationID = nil
@@ -290,7 +274,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         latestPreparedPractice = nil
         latestPracticeRestorePolicy = nil
         practiceSetupState.clearSongAndSteps()
-        if practiceSessionViewModel.hasShutdown {
+        if practiceSessionViewModel.hasShutdown || configuredPianoModeID != practiceSetupState.selectedPianoModeID {
             let replacementResult = await replacePracticeSessionViewModel()
             if replacementResult == .progressSaveFailed {
                 return .failed(message: "Practice progress could not be saved.")
@@ -320,10 +304,10 @@ final class ARGuideViewModel: PracticeLaunchApplying {
             return .progressSaveFailed
         }
         practiceProgressSaveErrorMessage = nil
-        let next = makePracticeSessionViewModel(practiceSetupState.selectedPianoModeID)
+        configuredPianoModeID = practiceSetupState.selectedPianoModeID
+        let next = makePracticeSessionViewModel(configuredPianoModeID)
         next.setGuidingStartBlocked(practiceGuidingStartIsBlocked)
         practiceSessionViewModel = next
-        placementViewModel.updatePracticeSession(next)
         practiceViewModel.updatePracticeSession(next)
         aiPerformanceViewModel.updatePracticeSession(next)
 
@@ -346,10 +330,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
             preparedPracticeApplicationID = nil
         }
 
-        appState.applySessionIfPossible()
-        if isVirtualPianoEnabled {
-            placementViewModel.setPracticeVirtualPianoEnabled(true)
-        }
+        if !isVirtualPianoMode { appState.applySessionIfPossible() }
         if isVirtualPerformerEnabled {
             setPracticeVirtualPerformerEnabled(true)
         }
@@ -462,63 +443,61 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         practiceSessionViewModel.setAutoplayEnabled(isEnabled)
     }
 
-    var isVirtualPianoEnabled: Bool {
-        placementViewModel.isVirtualPianoEnabled
+    var practicePianoClaim: AppState.ImmersiveSpaceClaim? {
+        guard isVirtualPianoMode, immersiveMode == .practice, immersiveSpaceState == .open,
+              appState.immersiveSpaceClaim?.id == appState.immersiveSpaceID else { return nil }
+        return appState.immersiveSpaceClaim
     }
 
-    var shouldShowVirtualPiano: Bool {
-        placementViewModel.isVirtualPianoEnabled && placementViewModel.presentation != .hidden
+    var practicePianoRetry = 0
+
+    func disconnectPracticePiano() {
+        guard isVirtualPianoMode, practiceSessionViewModel.keyboardGeometry != nil else { return }
+        endVirtualContacts()
+        practiceSessionViewModel.clearCalibration()
     }
 
-    var isVirtualPianoPlaced: Bool {
-        placementViewModel.isVirtualPianoPlaced
-    }
-
-    var gazePlaneDiskStatusText: String? {
-        placementViewModel.gazePlaneDiskStatusText
-    }
-
-    var isGazePlaneDiskVisible: Bool {
-        placementViewModel.isGazePlaneDiskVisible
-    }
-
-    var gazePlaneDiskWorldTransform: simd_float4x4? {
-        placementViewModel.gazePlaneDiskWorldTransform
-    }
-
-    var gazePlaneDiskOverlayText: String? {
-        placementViewModel.gazePlaneDiskOverlayText
-    }
-
-    var gazePlaneDiskCameraWorldPosition: SIMD3<Float>? {
-        placementViewModel.gazePlaneDiskCameraWorldPosition
-    }
-
-    func setPracticeVirtualPianoEnabled(_ isEnabled: Bool) {
-        placementViewModel.setPracticeVirtualPianoEnabled(isEnabled)
-    }
-
-    func hideVirtualPiano() {
-        placementViewModel.hideVirtualPiano()
-    }
-
-    func retryVirtualPianoPlacement() {
-        placementViewModel.retryPlacement()
-    }
-
-    func startVirtualPianoGuidanceIfNeeded() {
-        placementViewModel.startGuidanceIfNeeded()
-    }
-
-    func stopVirtualPianoGuidance() {
-        placementViewModel.stopGuidance()
-    }
-
-    #if DEBUG && targetEnvironment(simulator)
-        func applyVirtualPianoGeometryAtDefaultPositionForSimulator() {
-            placementViewModel.applyVirtualPianoGeometryAtDefaultPositionForSimulator()
+    /// Finish the same contacts in the sampler, recorder and assessment before changing coordinates.
+    private func endVirtualContacts() {
+        let session = practiceSessionViewModel
+        if session.latestKeyContactObservations.contains(where: { $0.phase != .ended }) {
+            _ = session.handleFingerTipPositions(.empty, isVirtualPiano: true)
+            recordPhraseIfNeeded()
+            recordTakeIfNeeded()
         }
-    #endif
+        session.keyContactDetectionService.reset()
+        session.handGateController?.reset()
+    }
+
+    func updatePracticePiano(_ geometry: PianoKeyboardGeometry?, claim: AppState.ImmersiveSpaceClaim) {
+        guard practicePianoClaim == claim, !isImmersiveRuntimeSuspended else { return }
+        let session = practiceSessionViewModel
+        guard let geometry else {
+            disconnectPracticePiano()
+            practiceLocalizationViewModel.setPracticeLocalizationState(.failed(reason:
+                .virtualPianoUnavailable("未定位到钢琴，请重新打开。")))
+            return
+        }
+        if session.keyboardGeometry?.cacheID != geometry.cacheID {
+            if session.keyboardGeometry != nil { endVirtualContacts() }
+            session.applyVirtualKeyboardGeometry(geometry)
+        } else if session.keyboardGeometry?.frame != geometry.frame {
+            endVirtualContacts()
+            session.keyboardGeometry = geometry
+        }
+        let state: PracticeLocalizationState = switch arTrackingService.providerStateByName["hand"] {
+        case .running: .ready
+        case .unauthorized: .failed(reason: .handTrackingDenied)
+        case .unsupported: .failed(reason: .virtualPianoUnavailable("当前设备不支持手部追踪。"))
+        case .failed, .stopped: .failed(reason: .virtualPianoUnavailable("手部追踪已停止，请重试。"))
+        default: .waitingForProviders
+        }
+        practiceLocalizationViewModel.setPracticeLocalizationState(state)
+        // Playback needs a located piano, not permission to observe the player's fingers.
+        if session.state == .ready, state == .ready || session.autoplayState == .playing {
+            session.startGuidingIfReady()
+        }
+    }
 
     var isVirtualPerformerEnabled: Bool {
         aiPerformanceViewModel.isVirtualPerformerEnabled
@@ -617,13 +596,6 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         )
     }
 
-    func enterVirtualPianoPlacement(
-        openImmersiveSpace: @escaping PracticeImmersiveOpenHandler,
-        onClaim: @escaping @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
-    ) async {
-        await practiceViewModel.enterVirtualPianoPlacement(openImmersiveSpace: openImmersiveSpace, onClaim: onClaim)
-    }
-
     func resetPracticeLocalizationState() {
         practiceViewModel.resetPracticeLocalizationState()
     }
@@ -698,7 +670,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
     private func cleanUpPracticePresentation() {
         recordingViewModel.stop()
         setPracticeAutoplayEnabled(false)
-        hideVirtualPiano()
+        disconnectPracticePiano()
         setPracticeVirtualPerformerEnabled(false)
         resetPracticeLocalizationState()
     }
@@ -708,7 +680,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
     }
 
     var canRecord: Bool {
-        isVirtualPianoEnabled == false
+        isVirtualPianoMode == false
     }
 
     var recordingSourceText: String? {
@@ -786,7 +758,8 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         shouldResumeVirtualPerformer = false
         calibrationGuideViewModel.shutdown()
         practiceLocalizationViewModel.shutdown()
-        practiceSessionViewModel.stopVirtualPianoInput()
+        if isVirtualPianoMode { disconnectPracticePiano() }
+        else { practiceSessionViewModel.stopVirtualPianoInput() }
         recordingViewModel.stop()
         aiPerformanceViewModel.shutdown()
         stopTracking()
@@ -798,7 +771,8 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         shouldResumeVirtualPerformer = isVirtualPerformerEnabled
         calibrationGuideViewModel.shutdown()
         practiceLocalizationViewModel.shutdown()
-        practiceSessionViewModel.stopVirtualPianoInput()
+        if isVirtualPianoMode { disconnectPracticePiano() }
+        else { practiceSessionViewModel.stopVirtualPianoInput() }
         recordingViewModel.stop()
         aiPerformanceViewModel.shutdown()
         stopTracking()
@@ -830,12 +804,10 @@ final class ARGuideViewModel: PracticeLaunchApplying {
 
         guard desiredRequirements.contains(.hand) else {
             cancelHandTrackingConsumer()
-            stopVirtualPianoGuidance()
             return
         }
         guard handTrackingConsumerTask == nil else { return }
 
-        startVirtualPianoGuidanceIfNeeded()
         let updates = arTrackingService.fingerTipUpdatesStream()
         handTrackingConsumerTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -853,7 +825,6 @@ final class ARGuideViewModel: PracticeLaunchApplying {
     private func stopTracking() {
         cancelHandTrackingConsumer()
         currentTrackingRequirements = []
-        stopVirtualPianoGuidance()
         calibrationGuideViewModel.stopHandTracking()
         arTrackingService.stop()
     }
@@ -868,11 +839,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
         case .calibration:
             .calibration
         case .practice:
-            .practice(
-                base: selectedPianoMode?.practiceTrackingRequirements ?? [.hand, .world],
-                requiresHorizontalPlanePlacement: isVirtualPianoEnabled
-                    && practiceSessionViewModel.keyboardGeometry == nil
-            )
+            selectedPianoMode?.practiceTrackingRequirements ?? [.hand, .world]
         }
     }
 
@@ -882,26 +849,23 @@ final class ARGuideViewModel: PracticeLaunchApplying {
             calibrationGuideViewModel.handleHandUpdates()
 
         case .practice:
-            placementViewModel.updateLatestFingerSnapshot(fingerTips)
-
-            if isVirtualPianoEnabled {
-                if practiceSessionViewModel.keyboardGeometry != nil {
-                    _ = practiceSessionViewModel.handleFingerTipPositions(fingerTips, isVirtualPiano: true)
-                    recordPhraseIfNeeded()
-                    recordTakeIfNeeded()
+            if isVirtualPianoMode {
+                guard practicePianoClaim != nil, practiceSessionViewModel.keyboardGeometry != nil else { return }
+                guard arTrackingService.providerStateByName["hand"] == .running else {
+                    endVirtualContacts()
+                    return
                 }
-            } else {
-                _ = practiceSessionViewModel.handleFingerTipPositions(fingerTips)
-                recordPhraseIfNeeded()
-                recordTakeIfNeeded()
             }
+            _ = practiceSessionViewModel.handleFingerTipPositions(fingerTips, isVirtualPiano: isVirtualPianoMode)
+            recordPhraseIfNeeded()
+            recordTakeIfNeeded()
         }
     }
 
     private func recordPhraseIfNeeded() {
         aiPerformanceViewModel.recordKeyContactForPhraseRecordingIfNeeded(
             usesBluetoothMIDIInput: selectedPianoMode?.usesBluetoothMIDIInput == true,
-            isVirtualPianoEnabled: isVirtualPianoEnabled,
+            isVirtualPianoEnabled: isVirtualPianoMode,
             observations: practiceSessionViewModel.latestKeyContactObservations
         )
     }
@@ -909,7 +873,7 @@ final class ARGuideViewModel: PracticeLaunchApplying {
     private func recordTakeIfNeeded() {
         recordingViewModel.recordTakeFromKeyContactIfNeeded(
             usesBluetoothMIDIInput: selectedPianoMode?.usesBluetoothMIDIInput == true,
-            isVirtualPianoEnabled: isVirtualPianoEnabled,
+            isVirtualPianoEnabled: isVirtualPianoMode,
             observations: practiceSessionViewModel.latestKeyContactObservations
         )
     }

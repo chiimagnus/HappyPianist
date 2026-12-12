@@ -34,7 +34,8 @@ final class KeyContactDetectionService {
             releaseThresholdMeters: calibration.releaseThresholdMeters,
             retriggerDebounceSeconds: calibration.retriggerDebounceSeconds,
             calibrationID: calibration.id,
-            velocityResolver: velocityResolver
+            velocityResolver: velocityResolver,
+            requireKeyBody: true
         )
     }
 }

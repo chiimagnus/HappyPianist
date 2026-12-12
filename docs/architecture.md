@@ -76,7 +76,7 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 | 准备与会话 | `PracticeLaunchViewModel` 管启动、曲谱准备和返回；`ARGuideViewModel` 协调设备、校准与会话。 |
 | 练习核心 | `PracticeRoundSessionController` 拥有范围、配置、尝试、评估、指导与小节事实；`PracticeSessionRecorder` 管访问会话的 checkpoint 和最终保存。 |
 | 平台输入输出 | AVP adapter 负责 ARKit、接触识别、麦克风和本地音频；独立 MIDIIO 提供 CoreMIDI 事件及输出；Practice 拥有输出度量与产品诊断映射。 |
-| 空间呈现 | `ImmersiveView` 装配琴键、高亮、手部和人物 renderer；它们读取运行期事实，不拥有曲谱、练习进度或评分。 |
+| 空间呈现 | `GrandPiano` 装配琴键、制音器和踏板；`ImmersiveView` 呈现练习引导和手部。这些呈现层不拥有曲谱、练习进度或评分。 |
 
 两个 App target 直接编译 [Shared](../Shared/) 下的同一份源码，不从彼此的目录挑文件，也不另发 Swift 包。
 `Recital/` 管会话、曲目归档、播放进度和乐谱；其中 [Stage](../Shared/Recital/Stage/) 管 RealityKit 舞台、琴键与光柱，[Motion](../Shared/Recital/Motion/) 读取已有动作和可选的离线触点。两端共用同一播放时钟；触点在对应琴键的局部坐标中显示，不参与驱动琴键、求解或运行时碰撞。
@@ -96,6 +96,8 @@ AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台
 
 正式 App 启动 Library 窗口，从曲库选曲或导入 MusicXML，选择钢琴模式并完成必要准备，
 进入 Practice 窗口。校准和练习使用同一个 mixed ImmersiveSpace。
+选择虚拟钢琴时，练习窗口取得空间后再打开三角琴 Volume；欣赏与练习互斥，不同时展示两台琴。
+关闭三角琴会结束本次虚拟琴追踪，可在练习窗口重新打开。坐标与输入见[空间表现](data-flow.md#空间表现)。
 空间实体的显示由当前会话与 tracking 状态驱动；退出须关闭本次输入输出和空间资源，
 并按[存储契约](storage.md)结束并保存会话。
 `AppState` 为练习／校准沉浸空间发放带代次的唯一所有权凭据；欣赏 Volume 不占用该空间。
