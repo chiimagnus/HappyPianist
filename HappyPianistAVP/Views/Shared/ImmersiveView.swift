@@ -9,7 +9,6 @@ struct ImmersiveView: View {
     @State private var keyboardAxesDebugOverlayController = KeyboardAxesDebugOverlayController()
     @State private var neonHandOverlayController = NeonHandOverlayController()
     @State private var pianoDemonstrationHandsOverlayController: PianoDemonstrationHandsOverlayController?
-    @State private var virtualPerformerOverlayController: VirtualPerformerOverlayController
     @AppStorage("debugKeyboardAxesOverlayEnabled") private var debugKeyboardAxesOverlayEnabled = false
     @AppStorage(PianoDemonstrationHandsSettings.userDefaultsKey)
     private var pianoDemonstrationHandsEnabled = PianoDemonstrationHandsSettings.defaultValue
@@ -18,15 +17,8 @@ struct ImmersiveView: View {
 
     init(viewModel: ARGuideViewModel) {
         self.viewModel = viewModel
-        let keyEntityFactory = PianoKeyEntityFactory()
         _overlayController = State(
             initialValue: PianoGuideOverlayController(
-                diagnosticsReporter: viewModel.diagnosticsReporter
-            )
-        )
-        _virtualPerformerOverlayController = State(
-            initialValue: VirtualPerformerOverlayController(
-                keyEntityFactory: keyEntityFactory,
                 diagnosticsReporter: viewModel.diagnosticsReporter
             )
         )
@@ -131,13 +123,6 @@ struct ImmersiveView: View {
             content: content
         )
         overlayController.updateRestorationEffect(event: session.latestFeedbackEvent)
-        virtualPerformerOverlayController.update(
-            isEnabled: viewModel.isVirtualPerformerEnabled,
-            isPerforming: viewModel.isAIPerformanceActive,
-            keyboardGeometry: keyboardGeometry,
-            performanceSchedule: viewModel.latestAIPerformanceSchedule,
-            content: content
-        )
     }
 
     private func resetOverlayControllers() {
@@ -147,7 +132,6 @@ struct ImmersiveView: View {
         neonHandOverlayController.reset()
         pianoDemonstrationHandsOverlayController?.reset()
         pianoDemonstrationHandsOverlayController = nil
-        virtualPerformerOverlayController.reset()
     }
 
     private func updateDemonstrationHandsOverlayController() {

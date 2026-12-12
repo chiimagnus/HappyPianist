@@ -74,7 +74,7 @@ struct PracticeStepView: View {
         ) {
             PracticeSettingsView(
                 roundConfigurationController: session.roundConfigurationController,
-                virtualPerformerEnabled: virtualPerformerEnabled,
+                duetEnabled: duetEnabled,
                 pianoDemonstrationHandsEnabled: $pianoDemonstrationHandsEnabled,
                 backendStatusText: viewModel.backendStatusText,
                 companionDecisionBackendStatusText: viewModel.companionDecisionBackendStatusText,
@@ -318,10 +318,10 @@ struct PracticeStepView: View {
         }
     }
 
-    private var virtualPerformerEnabled: Binding<Bool> {
+    private var duetEnabled: Binding<Bool> {
         Binding(
-            get: { viewModel.aiPerformanceViewModel.isVirtualPerformerEnabled },
-            set: { viewModel.setPracticeVirtualPerformerEnabled($0) }
+            get: { viewModel.aiPerformanceViewModel.isDuetEnabled },
+            set: { viewModel.setPracticeDuetEnabled($0) }
         )
     }
 

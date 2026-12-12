@@ -18,7 +18,7 @@ struct PracticeSettingsView: View {
     }
 
     @Bindable var roundConfigurationController: PracticeRoundConfigurationController
-    @Binding var virtualPerformerEnabled: Bool
+    @Binding var duetEnabled: Bool
     @Binding var pianoDemonstrationHandsEnabled: Bool
     let backendStatusText: String?
     let companionDecisionBackendStatusText: String?
@@ -212,9 +212,9 @@ struct PracticeSettingsView: View {
 
                 case .improvDuet:
                     VStack(alignment: .leading, spacing: 12) {
-                        Toggle("AI 即兴演奏（虚拟演奏家）", isOn: $virtualPerformerEnabled)
+                        Toggle("AI 即兴伴奏", isOn: $duetEnabled)
 
-                        if virtualPerformerEnabled {
+                        if duetEnabled {
                             Picker("音乐生成后端", selection: $improvBackendKindRawValue) {
                                 ForEach(ImprovBackendKind.allCases) { kind in
                                     Text(backendTitle(kind)).tag(kind.rawValue)
@@ -337,7 +337,7 @@ struct PracticeSettingsView: View {
     )
     PracticeSettingsView(
         roundConfigurationController: controller,
-        virtualPerformerEnabled: .constant(false),
+        duetEnabled: .constant(false),
         pianoDemonstrationHandsEnabled: .constant(false),
         backendStatusText: nil,
         companionDecisionBackendStatusText: nil,

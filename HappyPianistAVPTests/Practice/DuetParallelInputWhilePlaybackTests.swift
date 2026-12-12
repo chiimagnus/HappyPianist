@@ -196,7 +196,7 @@ private final class HoldingTakeoverPlaybackService: TestPracticeSequencerPlaybac
         isPlaying = true
     }
 
-    func currentSeconds() -> TimeInterval { 0 }
+    func currentSeconds() -> TimeInterval { 0.1 }
     func playOneShot(commands _: [PracticePlaybackCommand], durationSeconds _: TimeInterval) throws {}
     func execute(commands _: [PracticePlaybackCommand]) throws {}
     func stopAllLiveNotes() {}
@@ -234,7 +234,7 @@ func companionPlaybackPolicyPreservesCurrentAudioUntilExplicitYield() async thro
     nowUptime = 0.3
 
     await TestAsyncWait.until("AI playback starts") {
-        await MainActor.run { states.last?.isAIPlaybackActive == true && playbackService.isPlaying }
+        await MainActor.run { states.last?.isAIPlaybackActive == true && playbackService.isPlaying && service.pianoOutput.notes == [72] }
     }
     await TestAsyncWait.until("post-start Companion state resets reentry") {
         let calls = await companionBackend.recordedCalls()
@@ -302,6 +302,7 @@ func companionPlaybackPolicyPreservesCurrentAudioUntilExplicitYield() async thro
     #expect(playbackService.isPlaying)
     #expect(playbackService.stopCallCount == stopCountBeforeReentry)
 
+    #expect(service.pianoOutput.notes == [72])
     await companionBackend.setAction(.yield)
     await TestAsyncWait.until("yield stops current playback") {
         await MainActor.run {
@@ -309,6 +310,7 @@ func companionPlaybackPolicyPreservesCurrentAudioUntilExplicitYield() async thro
         }
     }
     #expect(playbackService.stopCallCount > stopCountBeforeReentry)
+    #expect(service.pianoOutput == .init())
 }
 
 @MainActor
@@ -498,38 +500,27 @@ private actor PlaybackIdentityStaleBackend: CompanionDecisionBackendProtocol {
     nonisolated let kind: CompanionDecisionBackendKind = .ruleBased
     nonisolated let displayName = "Playback identity stale fake"
 
-    private var shouldBlockActiveWithoutReentry = false
-    private var activeDecisionBlocked = false
-    private var releaseContinuation: CheckedContinuation<Void, Never>?
+    private var reenter: (@MainActor @Sendable () -> Void)?
+    private(set) var sawReentry = false
 
     func decide(
         _ input: CompanionDecisionInput,
         deadline _: ContinuousClock.Instant
     ) async throws -> CompanionDecision {
-        if shouldBlockActiveWithoutReentry,
-           input.isAIPlaybackActive,
-           input.userNoteOnSinceAIPlaybackStarted == false
-        {
-            shouldBlockActiveWithoutReentry = false
-            activeDecisionBlocked = true
-            await withCheckedContinuation { continuation in
-                releaseContinuation = continuation
+        if input.isAIPlaybackActive {
+            if input.userNoteOnSinceAIPlaybackStarted {
+                sawReentry = true
+            } else if let reenter {
+                self.reenter = nil
+                await reenter()
+                return CompanionDecision(action: .yield)
             }
-            activeDecisionBlocked = false
-            return CompanionDecision(action: .yield)
         }
         return CompanionDecision(action: .support)
     }
 
-    func armActiveDecisionBlock() {
-        shouldBlockActiveWithoutReentry = true
-    }
-
-    func isActiveDecisionBlocked() -> Bool { activeDecisionBlocked }
-
-    func releaseActiveDecision() {
-        releaseContinuation?.resume()
-        releaseContinuation = nil
+    func beforeReturningYield(_ action: @escaping @MainActor @Sendable () -> Void) {
+        reenter = action
     }
 }
 
@@ -648,16 +639,14 @@ func pendingPlaybackDecisionIsDiscardedWhenPostStartNoteOnChangesIdentity() asyn
         await MainActor.run { states.last?.isAIPlaybackActive == true && playbackService.isPlaying }
     }
 
-    await companionBackend.armActiveDecisionBlock()
-    await TestAsyncWait.until("active Companion decision is blocked") {
-        await companionBackend.isActiveDecisionBlocked()
-    }
     let stopCountBeforeReentry = playbackService.stopCallCount
-
     nowUptime = 0.31
-    recordUserMIDI(.noteOn(note: 64, velocity: 92), at: 0.31, service: service)
-    await companionBackend.releaseActiveDecision()
-    try? await Task.sleep(for: .milliseconds(150))
+    await companionBackend.beforeReturningYield {
+        recordUserMIDI(.noteOn(note: 64, velocity: 92), at: 0.31, service: service)
+    }
+    await TestAsyncWait.until("next decision sees the new note without yielding current audio") {
+        await companionBackend.sawReentry
+    }
 
     #expect(playbackService.isPlaying)
     #expect(playbackService.stopCallCount == stopCountBeforeReentry)
@@ -707,7 +696,7 @@ func secondPendingCompanionDecisionIsDiscardedAfterPhraseGenerationChanges() asy
     try? await Task.sleep(for: .milliseconds(250))
 
     #expect(playbackService.playCallCount == 0)
-    #expect(states.last?.latestSchedule.isEmpty == true)
+    #expect(service.pianoOutput == .init())
     let events = await diagnostics.events
     #expect(events.contains { $0.stage == "continuousDuet.decision" } == false)
 }

@@ -17,14 +17,13 @@ final class ARGuideAIPerformanceViewModel {
 
     var localCoreMLDuetAvailability: LocalCoreMLDuetAvailability = .idle
 
-    var isVirtualPerformerEnabled = false
+    var isDuetEnabled = false
     var duetPianoOutput: PracticePianoOutput {
-        isVirtualPerformerEnabled ? aiPerformanceService.pianoOutput : .init()
+        isDuetEnabled ? aiPerformanceService.pianoOutput : .init()
     }
     var isAIPerformanceActive = false
     var isAIGenerating = false
     var isAIPlaybackActive = false
-    var latestAIPerformanceSchedule: [PracticeSequencerMIDIEvent] = []
     var lastImprovStatusText: String?
 
     @ObservationIgnored
@@ -51,7 +50,6 @@ final class ARGuideAIPerformanceViewModel {
             isAIPerformanceActive = state.isAIPerformanceActive
             isAIGenerating = state.isAIGenerating
             isAIPlaybackActive = state.isAIPlaybackActive
-            latestAIPerformanceSchedule = state.latestSchedule
             lastImprovStatusText = state.lastImprovStatusText
         }
     )
@@ -152,8 +150,8 @@ final class ARGuideAIPerformanceViewModel {
         aiPerformanceService.updatePracticeSession(practiceSessionViewModel)
     }
 
-    func setVirtualPerformerEnabled(_ isEnabled: Bool, practiceSessionViewModel: PracticeSessionViewModel) {
-        isVirtualPerformerEnabled = isEnabled
+    func setDuetEnabled(_ isEnabled: Bool, practiceSessionViewModel: PracticeSessionViewModel) {
+        isDuetEnabled = isEnabled
         aiPerformanceService.updatePracticeSession(practiceSessionViewModel)
         aiPerformanceService.setEnabled(isEnabled)
         if isEnabled,
@@ -167,7 +165,7 @@ final class ARGuideAIPerformanceViewModel {
 
     #if DEBUG
         func debugInjectImprovTestPhraseIfPossible() {
-            guard isVirtualPerformerEnabled else { return }
+            guard isDuetEnabled else { return }
 
             diagnosticsReporter?.recordSystem(
                 severity: .debug,

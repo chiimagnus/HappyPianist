@@ -100,7 +100,6 @@ final class AIPerformanceService {
         var isAIPerformanceActive: Bool
         var isAIGenerating: Bool
         var isAIPlaybackActive: Bool
-        var latestSchedule: [PracticeSequencerMIDIEvent]
         var lastImprovStatusText: String?
     }
 
@@ -226,7 +225,6 @@ final class AIPerformanceService {
     private var isAIPlaybackActive: Bool {
         playbackPhase == .playing
     }
-    private var latestSchedule: [PracticeSequencerMIDIEvent] = []
     private var lastImprovStatusText: String?
     private var generationFailureStatusText: String?
     private var latestCandidateDiagnostics: CandidateDiagnostics?
@@ -289,7 +287,6 @@ final class AIPerformanceService {
             resetPhraseInput()
 
             pianoOutput = .init()
-            latestSchedule = []
             latestCandidateDiagnostics = nil
             notifyStateChanged()
             Task { @MainActor [aiPlaybackQueue] in
@@ -317,7 +314,6 @@ final class AIPerformanceService {
             pianoOutput = .init()
             resetPhraseInput()
 
-            latestSchedule = []
             lastImprovStatusText = nil
             generationFailureStatusText = nil
             latestCandidateDiagnostics = nil
@@ -335,7 +331,6 @@ final class AIPerformanceService {
         activationID += 1
         _ = invalidatePhraseGeneration()
         resetPhraseInput()
-        latestSchedule = []
         lastImprovStatusText = "AI 即兴：连续共演模式已启用"
         generationFailureStatusText = nil
         latestCandidateDiagnostics = nil
@@ -466,7 +461,6 @@ final class AIPerformanceService {
                 isAIPerformanceActive: isGenerating || playbackPhase != .idle,
                 isAIGenerating: isGenerating,
                 isAIPlaybackActive: isAIPlaybackActive,
-                latestSchedule: latestSchedule,
                 lastImprovStatusText: lastImprovStatusText
             )
         )
@@ -595,9 +589,6 @@ final class AIPerformanceService {
         } catch {
             reportCompanionDecisionFailure(error)
             await aiPlaybackQueue.clearUnstartedWindows()
-            if playbackPhase != .playing {
-                latestSchedule = []
-            }
             return
         }
 
@@ -606,12 +597,8 @@ final class AIPerformanceService {
             break
         case .clearUnstarted:
             await aiPlaybackQueue.clearUnstartedWindows()
-            if playbackPhase != .playing {
-                latestSchedule = []
-            }
         case .yieldCurrent:
             await aiPlaybackQueue.stopCurrentPlaybackAndClearPending()
-            latestSchedule = []
         }
 
         let requestPolicy = DuetPhrasePolicy.requestPolicy(for: decision, noteSnapshot: noteSnapshot)
@@ -824,14 +811,13 @@ final class AIPerformanceService {
             return
         }
 
-        let result = await aiPlaybackQueue.submitWindow(
+        let accepted = await aiPlaybackQueue.submitWindow(
             schedule: shapedSchedule,
             routing: practiceSession.settingsProvider.soundRoutingSettings,
-            submittedAtUptimeSeconds: now,
             provider: kind,
             requestGeneration: phraseGenerationAtRequest
         )
-        guard result.wasAccepted else {
+        guard accepted else {
             reportGenerationDiscard(provider: kind, outcome: .stalePlayback)
             return
         }
@@ -843,7 +829,6 @@ final class AIPerformanceService {
             reportGenerationDiscard(provider: kind, outcome: outcome)
             return
         }
-        latestSchedule = result.shiftedSchedule
         latestCandidateDiagnostics = CandidateDiagnostics(
             band: bestCandidate.assessment.band,
             candidateCount: evaluations.count,

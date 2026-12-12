@@ -9,7 +9,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>用于在 App 内连接钢琴的蓝牙 MIDI，并接收你弹奏的音符用于练习引导。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>用于在局域网中自动发现并连接本机运行的 AI 即兴后端服务（A.I. Duet），以生成虚拟演奏家回应。</string>
+	<string>用于发现并连接局域网内的 AI 服务，生成即兴伴奏。</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_lpduet._tcp</string>
