@@ -22,13 +22,13 @@
 复用记谱 P0 的五曲、40 组冻结指纹、萨蒂 24 区间及 P1 第 82 批完整源/语义/墨迹证据；基线若因之后真实功能提交变化，以当前真实版本重新记录差异，不能覆写历史 golden。复用 R1 当前完整归档、455 音萨蒂、四首公开基准与合法 Debug 私谱（仅本机）；冻结逻辑音符、书写 occurrence、物理击键 owner、时序/力度/踏板、指法与规划失败状态、序列 MIDI、派生归档身份、显示与动作采样。量测已有失败及无动作静态回放、Hand-thesia Debug 研究播放和独立求解单元，不要求 T22 短段成功。
 
 纸面栅格按[迁移对照协议](../../../docs/testing.md#纸面栅格的迁移对照)固定新进程首次／后续身份、调用顺序和几何；已证有效 RGB 差异保留为迁移前 Red，原图及三进程复验见[纸面诊断](research/p1-raster-diagnosis/README.md)。Host 标准 Golden 保留同原二进制定向复验的稳定 Red，不改写历史值。
-旧 KnownDeviationManifest 的 40 次失效引用按[原需求归属](research/p1-source-fixture/README.md)冻结，交 P5-T1 清理退役清单并重绑仍适用的消费者、P5-T2 复验；不为路径存在恢复退役业务，不把历史 planned 状态改称已覆盖。
+旧 KnownDeviationManifest 的 40 次失效引用按[原需求归属](research/p1-source-fixture/README.md)保留历史证据；P2-T1 即退役过时清单及其专用存在性测试，仍适用的真实语义断言由对应任务保留，不等 P5（P1 已完成任务的旧 Todo 回执仅记录当时安排，以本计划新归属为准）。不得为了清单路径存在恢复退役业务或把历史 planned 状态改称已覆盖。
 
 依 [测试文档](../../../docs/testing.md) 建立同一版本的 package/Host/原生交互及离线生成基线；完整核对两个 App 的欣赏、曲库与存档读写、音频/舞台生命周期和真实日志；核对旧入口、资源、权限和运行依赖未进入 App。音频路由/冲突按 P4 所需先测；不能把既有故障归咎新架构，也不能无故将其排除。真机、受限网络或许可不可得则逐项记阻塞及替代证据。
 
 交付：一次冻结输入、环境与可复验回执，必要原始证据放本 Feature research，不复制整个构建缓存或旧 Feature 的证据。确认实际测试执行数、退出码和最终结果。任何基线未建立的必要领域须在其迁移前补齐。
 完整运行、终态及启动失败侧车由[唯一回执索引](research/p1-baseline/receipt-index.json)定位；[原 22 方法覆盖表](research/p1-baseline/ui-method-coverage.json)分别保留实际执行、最新结果、历史失败、未运行项和临时诊断，不累计成一次全绿。
-真实用户曲谱导入／删除 UI 链尚缺基线，必须在 P2-T4 或宿主 Library 入口首次迁移前，按[导入与删除判据](../../../docs/testing.md#用户曲库导入与删除)补齐；内置 Petzold 的无归档观察不替代真实导入项。当前替代证据仅为 Core Library 37 定义的事务／导入／恢复和 Host RecitalArchiveIntegration 26 定义的归档／请求／owner；Host NativeImport 20 定义属于人物几何，不能计入曲谱导入。回执与缺口见[行为基线](research/p1-baseline/baseline.md#用户曲库和删除入口的具体边界)。
+真实用户曲谱导入／删除 UI 链尚缺基线，必须在首次实际改变该链依赖的格式校验、文件事务或宿主 Library 入口前（最迟 P2-T4），按[导入与删除判据](../../../docs/testing.md#用户曲库导入与删除)补齐；内置 Petzold 的无归档观察不替代真实导入项。当前替代证据仅为 Core Library 37 定义的事务／导入／恢复和 Host RecitalArchiveIntegration 26 定义的归档／请求／owner；Host NativeImport 20 定义属于人物几何，不能计入曲谱导入。回执与缺口见[行为基线](research/p1-baseline/baseline.md#用户曲库和删除入口的具体边界)。
 
 Roamer 空间原 Red（拖动前像素候选为 0、结果包缺 Info）及语义取景缺口随[独立核验](research/p1-phase-audit/roamer-independent.json)保留，未到达的 Scene／SDK 操作不核销。Viewpoints 单项 XCTest 通过不等于四个命名视角均符合目标，fullStage 亦保留底缘裁切；notation 的跟随／关闭通过不证明整页可见。
 [原生 Slider 单次回执](research/p1-baseline/ui-native-slider-probe-once.json)及[独立核验](research/p1-phase-audit/native-slider-independent.json)保留有效 xcresult 的 1 test／1 failure、make 2：唯一 `adjust(.6)` 在 `isHittable=true` 时因 Min／Max 端点均为 `(0,0)` 而事件合成失败。未到达实际 seek、after 附件及后续播放链，不计 Green，也不据此判定真实用户手势失败；XCTest 内部三次合成不是测试代码重试。
