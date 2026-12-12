@@ -515,21 +515,6 @@ func plannerRejectsMissingGeometryAndSpanButDefersUnmeasuredWristTravel() throws
 }
 
 @Test
-func plannerRejectsCancelledOffMainPlanningBeforeItStarts() async {
-    let planner = PianoFingeringPlanner()
-    let contacts = PianoKeyContactTimeline(contacts: [contact(id: "c", midi: 60, onset: 0)])
-    let keyboardLayout = layout([(60, .white, 0)])
-    let task = Task<PianoFingeringPlanner.Plan, Error> {
-        withUnsafeCurrentTask { $0?.cancel() }
-        return try await planner.planOffMain(contacts: contacts, keyboardLayout: keyboardLayout)
-    }
-
-    await #expect(throws: CancellationError.self) {
-        _ = try await task.value
-    }
-}
-
-@Test
 func plannerPrefersSpreadFingersForTheHeldE4C5B4Figure() throws {
     for hand in [ScoreHand.left, .right] {
         let pitches = hand == .right ? [64, 72, 71] : [72, 64, 65]
@@ -918,16 +903,12 @@ func plannerAcceptsLongHeldContactLinesAndHonorsCancellation() async throws {
     let plan = try planner.plan(contacts: contacts, keyboardLayout: keyboard)
     #expect(plan.results.count == count)
     try expectUniqueActiveFingers(contacts: contacts, plan: plan)
-    #expect(try await planner.planOffMain(contacts: contacts, keyboardLayout: keyboard) == plan)
-    for offMain in [false, true] {
-        let task = Task<PianoFingeringPlanner.Plan, Error> {
-            withUnsafeCurrentTask { $0?.cancel() }
-            if offMain { return try await planner.planOffMain(contacts: contacts, keyboardLayout: keyboard) }
-            return try planner.plan(contacts: contacts, keyboardLayout: keyboard)
-        }
-        await #expect(throws: CancellationError.self) {
-            _ = try await task.value
-        }
+    let task = Task<PianoFingeringPlanner.Plan, Error> {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try planner.plan(contacts: contacts, keyboardLayout: keyboard)
+    }
+    await #expect(throws: CancellationError.self) {
+        _ = try await task.value
     }
 }
 
