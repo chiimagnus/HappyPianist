@@ -161,6 +161,10 @@ struct RecitalWindowView: View {
                     .disabled(!playbackReady)
                     RecitalPlaybackProgress(session: session)
                         .disabled(!playbackReady)
+                    #if DEBUG
+                    RecitalTouchToggle(session: session)
+                        .disabled(!playbackReady)
+                    #endif
                     Button {
                         showsScore.toggle()
                     } label: {
@@ -191,6 +195,9 @@ struct RecitalWindowView: View {
                     Spacer(minLength: 0)
                     programStatus
                 }
+                #if DEBUG
+                RecitalTouchStatus(session: session)
+                #endif
             } else {
                 Text("当前曲谱尚无同版完整演出")
                     .font(.subheadline)

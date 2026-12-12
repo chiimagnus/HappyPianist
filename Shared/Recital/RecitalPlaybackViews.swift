@@ -3,6 +3,66 @@ import PianoNotation
 import Practice
 import SwiftUI
 
+#if DEBUG
+struct RecitalTouchToggle: View {
+    let session: RecitalSession
+
+    var body: some View {
+        if session.program?.researchMotion?.touches != nil {
+            Toggle(isOn: Binding(get: { session.touchesEnabled }, set: { session.setTouchesEnabled($0) })) {
+                Label("指腹触点", systemImage: "hand.point.down.fill")
+                    .labelStyle(.iconOnly)
+                    #if os(visionOS)
+                    .frame(minWidth: 60, minHeight: 60)
+                    #endif
+            }
+            .toggleStyle(.button)
+            #if os(visionOS)
+            .buttonBorderShape(.circle)
+            .controlSize(.extraLarge)
+            #endif
+            .accessibilityIdentifier("recital.touches")
+            .accessibilityValue(session.touchesEnabled ? "开启" : "关闭")
+            .help("指腹触点")
+        }
+    }
+}
+
+struct RecitalTouchStatus: View {
+    let session: RecitalSession
+
+    var body: some View {
+        if session.touchesEnabled, let program = session.program, let track = program.researchMotion?.touches {
+            Group {
+                if let frame = track.frame(at: session.positionSeconds) {
+                    let summary = frame.comparison(planned: program.activeKeys(at: frame.time))
+                    HStack(spacing: 12) {
+                        Text("对应 \(summary.matching.count)").foregroundStyle(.teal)
+                        Text("谱外 \(summary.extra.count)").foregroundStyle(.purple)
+                        Text("穿模 \(summary.penetrating.count)").foregroundStyle(.orange)
+                        Text("待定 \(summary.uncertain.count)").foregroundStyle(.secondary)
+                        if !summary.absent.isEmpty {
+                            Text("未触 " + summary.absent.sorted().map(noteName).joined(separator: " "))
+                        }
+                    }
+                    .monospacedDigit()
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Text("此段没有触点测量数据")
+                }
+            }
+            .font(.caption)
+            .accessibilityIdentifier("recital.touchStatus")
+        }
+    }
+
+    private func noteName(_ midi: Int) -> String {
+        let names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+        return names[midi % 12] + String(midi / 12 - 1)
+    }
+}
+#endif
+
 struct RecitalScorePlaybackView: View {
     let session: RecitalSession
     let program: LoadedRecital

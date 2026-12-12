@@ -82,7 +82,7 @@ satie-gymnopedie-1/
       motion.json
 ```
 
-Rain 当前仅静态预览；建立同版可信动态绑定后，使用当前人物、钢琴与音乐归档生成 `research-local-trs/v1` 动作，并将结果保存为 `motion.json`。从仓库根目录注册：
+可用当前人物、钢琴与音乐归档生成 `research-local-trs/v1` 动作，并将结果保存为 `motion.json`。从仓库根目录注册：
 
 ```sh
 python3 Tools/PerformanceExport/register_research_motion.py \
@@ -93,7 +93,9 @@ python3 Tools/PerformanceExport/register_research_motion.py \
 
 使用 `Tools/Build/stage-rain-research.json` 重新构建 Debug App，进入对应曲目的欣赏界面，从「演奏动作版本」菜单选择。仅匹配当前音乐归档及真实人物、钢琴、标定的版本可用；切换暂停播放，在新范围内保持原播放位置，超出范围回到起点，复用原有音频。也可选择「仅音乐与琴键」恢复完整音乐播放。
 
-本地生成的研究动作与本机清单默认不进入 Git，Release 不打包这些动作。研究结果的原始证据另按 Feature 归档；只保存真实生成的候选，不能用旧物理身份的动作替代当前结果。
+可选的[离线指腹测量](../../docs/testing.md#离线指腹测量)与动作文件同目录，文件名将末尾 `motion.json` 换成 `touches.json`。增删后重新注册。动作哈希或曲谱、演奏与舞台身份不一致时，构建跳过旧测量。
+
+本地生成的研究动作、触点与本机清单默认不进入 Git，Release 不打包这些数据。研究结果的原始证据另按 Feature 归档；只保存真实生成的候选，不能用旧物理身份的动作替代当前结果。
 
 ## 重建、打包与验证
 

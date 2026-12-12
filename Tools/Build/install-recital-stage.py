@@ -111,6 +111,14 @@ def registered_motion_files(music_root):
         yield motion, scores, candidate_id
 
 
+def touch_file(motion):
+    name = motion.name.removesuffix("motion.json") + "touches.json"
+    path = motion.with_name(name)
+    if path.is_symlink():
+        raise ValueError("invalid touch track location")
+    return path if path.is_file() else None
+
+
 def motion_metadata(path, scores):
     """The trajectory itself owns its title and binding; no sidecar manifest."""
     if not 0 < path.stat().st_size <= 64 << 20:
@@ -136,6 +144,17 @@ def discover_research_motions(music_root, stage):
         if candidate["identities"]["physicalConfiguration"] != physical:
             continue
         candidate["id"] = candidate_id
+        touches = touch_file(motion)
+        if touches:
+            if not 0 < touches.stat().st_size <= 16 << 20:
+                raise ValueError("invalid touch track size")
+            data = touches.read_bytes()
+            track = json.loads(data)
+            if (track["version"] == 1 and track["motionSHA256"] == candidate["motion"]["sha256"]
+                    and track["identities"] == candidate["identities"]):
+                candidate["touches"] = {"file": touches.name, "sha256": hashlib.sha256(data).hexdigest()}
+            else:
+                print("Skipping stale touch track:", candidate_id)
         selected.append((motion, candidate))
     if selected and stage["performer"]["binding"] != "verifiedNativeBinding":
         raise ValueError("research motions require a verified native binding")
@@ -177,6 +196,8 @@ def install(source_root, resources_root, configuration, selection=None, asset_ro
         staged["researchMotions"] = [candidate for _, candidate in motions]
         for source, candidate in motions:
             checked.append((source, candidate["motion"], "Motion/" + candidate["id"] + ".json"))
+            if touches := candidate.get("touches"):
+                checked.append((source.with_name(touches["file"]), touches, "Touches/" + candidate["id"] + ".json"))
     resources_root = resources_root.resolve()
     if not any(path.suffix == ".app" for path in (resources_root, *resources_root.parents)) or resources_root.is_relative_to(source_root / "Resources"):
         raise ValueError("destination must be a built App resource directory, outside source resources")

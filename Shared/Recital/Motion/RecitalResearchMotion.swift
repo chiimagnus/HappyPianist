@@ -112,6 +112,7 @@ struct RecitalResearchMotion: Sendable {
 
     let document: Document
     let window: ClosedRange<Double>
+    var touches: RecitalTouchTrack?
     private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
     private let times: [Double]
     private let animatedIndexes: [Int]
@@ -249,7 +250,18 @@ extension RecitalArchiveLoader {
         }
         let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
         guard document.title == candidate.title else { throw RecitalCompleteMotionError.identity }
-        result.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
+        var clip = try RecitalResearchMotion(document: document, stage: stage, program: program)
+        if let file = candidate.touches, let root = stageConfigurationURL?.deletingLastPathComponent() {
+            let path = try file.resolvedURL(relativeTo: root)
+            let bytes = try limitedData(path, limit: 16 * 1_048_576)
+            guard RecitalStageResources.digest(bytes) == file.sha256 else {
+                throw RecitalArchiveError.hashMismatch(path.lastPathComponent)
+            }
+            let touches = try JSONDecoder().decode(RecitalTouchTrack.self, from: bytes)
+            try touches.validate(candidate: candidate, clip: clip, keys: stage.geometry.keys)
+            clip.touches = touches
+        }
+        result.researchMotion = clip
         result.researchMotionID = candidate.id
         return result
     }

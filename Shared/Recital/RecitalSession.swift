@@ -9,6 +9,16 @@ final class RecitalSession {
     private static let noteBeamsKey = "recital.noteBeamsEnabled"
     @ObservationIgnored private let defaults: UserDefaults
     private(set) var noteBeamsEnabled: Bool
+    #if DEBUG
+    private static let touchesKey = "recital.touchesEnabled"
+    private(set) var touchesEnabled: Bool
+
+    func setTouchesEnabled(_ enabled: Bool) {
+        touchesEnabled = enabled
+        defaults.set(enabled, forKey: Self.touchesKey)
+        sharedStage?.updateTouches(at: positionSeconds)
+    }
+    #endif
     private(set) var selectedID: String?
     private(set) var program: LoadedRecital?
     private(set) var isLoading = false
@@ -48,6 +58,9 @@ final class RecitalSession {
          defaults: UserDefaults = .standard) {
         self.defaults = defaults
         noteBeamsEnabled = defaults.bool(forKey: Self.noteBeamsKey)
+        #if DEBUG
+        touchesEnabled = defaults.bool(forKey: Self.touchesKey)
+        #endif
         self.loader = loader
         self.diagnostics = diagnostics
         self.initiallyMuted = initiallyMuted

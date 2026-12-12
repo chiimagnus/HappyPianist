@@ -95,6 +95,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         public let title: String
         public let identities: Identities
         public let motion: File
+        public let touches: File?
 
         public func matches(score: String, plan: String, performance: String) -> Bool {
             identities.score == score && identities.plan == plan && identities.performance == performance
@@ -114,7 +115,9 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
 
     public var files: [File] {
         [performer.model, performer.rig, performer.calibration, performer.nativeImportContract,
-         piano.model, piano.geometry].compactMap { $0 } + (researchMotions ?? []).map(\.motion)
+         piano.model, piano.geometry].compactMap { $0 } + (researchMotions ?? []).flatMap { candidate in
+             [candidate.motion, candidate.touches].compactMap { $0 }
+         }
     }
 
     public func validate(allowResearch: Bool) throws {

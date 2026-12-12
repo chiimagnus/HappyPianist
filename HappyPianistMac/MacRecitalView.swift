@@ -128,6 +128,9 @@ struct MacRecitalView: View {
                     .labelStyle(.iconOnly)
                     .help("音符光柱")
                     .accessibilityIdentifier("recital.noteBeams")
+                    #if DEBUG
+                    RecitalTouchToggle(session: session)
+                    #endif
                     Button("乐谱", systemImage: "music.note.list") { showsScore.toggle() }
                         .labelStyle(.iconOnly)
                         .popover(isPresented: $showsScore) {
@@ -155,6 +158,9 @@ struct MacRecitalView: View {
             }
             .labelStyle(.iconOnly)
             .disabled(!ready)
+            #if DEBUG
+            RecitalTouchStatus(session: session)
+            #endif
         }
         .buttonStyle(.borderless)
         .controlSize(.large)
