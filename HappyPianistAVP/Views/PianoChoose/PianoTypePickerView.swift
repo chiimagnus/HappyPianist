@@ -3,6 +3,8 @@ import SwiftUI
 struct PianoTypePickerView: View {
     @Environment(PianoSetupCoordinator.self) private var pianoSetupCoordinator
 
+    @Environment(\.preparationNavigationActions) private var navigation
+
     var body: some View {
         VStack(spacing: 32) {
             Text("选择钢琴类型")
@@ -23,6 +25,7 @@ struct PianoTypePickerView: View {
     private func typeCard(mode: any PianoModeProtocol) -> some View {
         Button {
             pianoSetupCoordinator.practiceSetupState.selectedPianoModeID = mode.id
+            if mode.preparationRoute == nil { navigation.finishSetup() }
         } label: {
             let card = mode.pickerCard
             VStack(spacing: 16) {

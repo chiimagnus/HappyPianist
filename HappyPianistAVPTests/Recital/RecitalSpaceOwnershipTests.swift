@@ -118,7 +118,7 @@ struct RecitalSpaceOwnershipTests {
         await model.closeImmersiveForStep(expectedClaim: current, dismissImmersiveSpace: {})
     }
 
-    @Test func cancelledVirtualPreparationCannotOpenAfterPreviousDismiss() async throws {
+    @Test func cancelledVirtualPracticeCannotOpenAfterPreviousDismiss() async throws {
         let state = AppState()
         let model = ARGuideViewModel(appState: state, practiceSetupState: PracticeSetupState())
         var old: AppState.ImmersiveSpaceClaim?
@@ -129,9 +129,11 @@ struct RecitalSpaceOwnershipTests {
         try await waitForRecitalState { gate.continuation != nil }
         var opens = 0
         var acquired: AppState.ImmersiveSpaceClaim?
+        model.practiceSetupState.selectedPianoModeID = PianoModeID.virtualPiano.rawValue
+        model.practiceSetupState.setImportedSteps(from: makeTestPreparedPractice())
         let opening = Task {
-            await model.enterVirtualPianoPlacement(openImmersiveSpace: { _ in opens += 1; return .opened },
-                                                  onClaim: { acquired = $0 })
+            await model.enterPracticeStep(openImmersiveSpace: { _ in opens += 1; return .opened },
+                                          dismissImmersiveSpace: {}, onClaim: { acquired = $0 })
         }
         await Task.yield()
         opening.cancel()
@@ -143,14 +145,16 @@ struct RecitalSpaceOwnershipTests {
         #expect(state.immersiveSpaceClaim == nil)
     }
 
-    @Test func cancelledVirtualPreparationClosesOnlyItsPendingOpen() async throws {
+    @Test func cancelledVirtualPracticeClosesOnlyItsPendingOpen() async throws {
         let state = AppState()
         let model = ARGuideViewModel(appState: state, practiceSetupState: PracticeSetupState())
         let gate = SpaceOpenGate()
         var acquired: AppState.ImmersiveSpaceClaim?
+        model.practiceSetupState.selectedPianoModeID = PianoModeID.virtualPiano.rawValue
+        model.practiceSetupState.setImportedSteps(from: makeTestPreparedPractice())
         let opening = Task {
-            await model.enterVirtualPianoPlacement(openImmersiveSpace: { _ in await gate.wait() },
-                                                  onClaim: { acquired = $0 })
+            await model.enterPracticeStep(openImmersiveSpace: { _ in await gate.wait() },
+                                          dismissImmersiveSpace: {}, onClaim: { acquired = $0 })
         }
         try await waitForRecitalState { gate.continuation != nil }
         opening.cancel()

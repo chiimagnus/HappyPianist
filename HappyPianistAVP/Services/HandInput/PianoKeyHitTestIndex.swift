@@ -4,6 +4,7 @@ import simd
 struct PianoKeyHitRegion: Equatable {
     let midiNote: Int
     let surfaceLocalY: Float
+    let minY: Float
     let minX: Float
     let maxX: Float
     let minZ: Float
@@ -14,6 +15,7 @@ struct PianoKeyHitRegion: Equatable {
         midiNote = key.midiNote
         surfaceLocalY = key.surfaceLocalY
         let halfSize = key.hitSizeLocal / 2
+        minY = key.hitCenterLocal.y - halfSize.y
         minX = key.hitCenterLocal.x - halfSize.x
         maxX = key.hitCenterLocal.x + halfSize.x
         minZ = key.hitCenterLocal.z - halfSize.z

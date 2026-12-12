@@ -1,6 +1,8 @@
 import simd
 
 struct HandTips: Equatable {
+    /// ARKit delivers one hand per update. The other side is a snapshot, not another observation.
+    var sampleTime: Double?
     var thumb: SIMD3<Float>?
     var index: SIMD3<Float>?
     var middle: SIMD3<Float>?
@@ -59,6 +61,17 @@ struct HandTips: Equatable {
 
 struct FingerTipsSnapshot: Equatable {
     static let empty = FingerTipsSnapshot()
+    static let maximumSampleAge = 0.2
+
+    /// ARKit delivers each hand independently. Keep the other side only while its observation is fresh.
+    mutating func receive(_ tips: HandTips, hand: TrackedHandSide, at timestamp: Double) -> TrackedHandSide? {
+        self[hand] = tips
+        self[hand].sampleTime = timestamp
+        let other: TrackedHandSide = hand == .left ? .right : .left
+        guard let previous = self[other].sampleTime, timestamp - previous > Self.maximumSampleAge else { return nil }
+        self[other] = HandTips()
+        return other
+    }
 
     var left = HandTips()
     var right = HandTips()

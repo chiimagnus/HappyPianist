@@ -25,16 +25,13 @@ struct PracticeSettingsView: View {
     let lastImprovStatusText: String?
     let recordingSourceText: String?
     let isAIPerformanceActive: Bool
-    let isVirtualPianoMode: Bool
     let isBluetoothMIDIMode: Bool
-    let gazePlaneDiskStatusText: String?
     let isRecording: Bool
     let recordingElapsedText: String
     let canStartRecording: Bool
     let onStartRecording: () -> Void
     let onStopRecording: () -> Void
     let onOpenTakeLibrary: () -> Void
-    let onRetryVirtualPianoPlacement: () -> Void
     let onApplyPendingConfiguration: () -> Void
     let onDebugInjectAIImprovPhrase: () -> Void
     let measureMap: PracticeMeasureMapViewModel?
@@ -213,22 +210,6 @@ struct PracticeSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if isVirtualPianoMode {
-                        VStack(alignment: .leading, spacing: 12) {
-                            if let gazePlaneDiskStatusText {
-                                Text(gazePlaneDiskStatusText)
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Button("重试放置", systemImage: "arrow.clockwise") {
-                                onRetryVirtualPianoPlacement()
-                            }
-                            .buttonStyle(.borderedProminent)
-                        }
-                        .disabled(isAIPerformanceActive)
-                    }
-
                 case .improvDuet:
                     VStack(alignment: .leading, spacing: 12) {
                         Toggle("AI 即兴演奏（虚拟演奏家）", isOn: $virtualPerformerEnabled)
@@ -363,16 +344,13 @@ struct PracticeSettingsView: View {
         lastImprovStatusText: nil,
         recordingSourceText: "录制来源：Bluetooth MIDI（弹奏琴键即可录制）",
         isAIPerformanceActive: false,
-        isVirtualPianoMode: true,
         isBluetoothMIDIMode: true,
-        gazePlaneDiskStatusText: "GazePlaneDisk: OK",
         isRecording: false,
         recordingElapsedText: "00:00",
         canStartRecording: true,
         onStartRecording: {},
         onStopRecording: {},
         onOpenTakeLibrary: {},
-        onRetryVirtualPianoPlacement: {},
         onApplyPendingConfiguration: {},
         onDebugInjectAIImprovPhrase: {},
         measureMap: nil

@@ -61,7 +61,8 @@ final class HandPianoActivityGate {
             let motion = motionEstimator.estimate(
                 fingerID: fingerID,
                 position: localPoint,
-                at: timestamp
+                at: timestamp,
+                sampleTime: fingerTips[fingerID.hand].sampleTime
             )
             guard motion.isPositionReliable else { return }
 

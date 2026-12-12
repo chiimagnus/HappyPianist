@@ -12,6 +12,7 @@ final class PracticeManualReplayService {
     private let diagnosticsReporter: (any DiagnosticsReporting)?
     private weak var effectHandler: (any PracticeSessionEffectHandlerProtocol)?
 
+    private(set) var piano = PracticePianoSequence()
     private var manualReplayTask: Task<Void, Never>?
     private var pendingStopTask: Task<Void, Never>?
     private var hasShutdown = false
@@ -91,6 +92,7 @@ final class PracticeManualReplayService {
                         setCurrentHighlightGuideForStepIndex(startIndex)
                     }
 
+                    piano = .init()
                     manualReplayTask = nil
                     stateStore.isManualReplayPlaying = false
 
@@ -150,6 +152,8 @@ final class PracticeManualReplayService {
                 return
             }
 
+            guard !Task.isCancelled, stateStore.manualReplayGeneration == generation else { return }
+            piano = PracticePianoSequence(sequence.events)
             var cursor = ManualReplayTimeCursor(
                 steps: stepsSnapshot,
                 tempoMap: tempoMapSnapshot,
@@ -162,6 +166,8 @@ final class PracticeManualReplayService {
                 guard stateStore.isManualReplayPlaying else { break }
 
                 let nowSeconds = await sequencerPlaybackService.currentSeconds()
+                guard !Task.isCancelled, stateStore.manualReplayGeneration == generation else { return }
+                piano.advance(to: nowSeconds)
 
                 if let stepIndex = cursor.advance(toSeconds: nowSeconds) {
                     stateStore.currentStepIndex = stepIndex
@@ -186,6 +192,7 @@ final class PracticeManualReplayService {
     func stopManualReplayTask(restoreAudioRecognition: Bool = true) {
         stateStore.manualReplayGeneration += 1
         manualReplayTask?.cancel()
+        piano = .init()
         manualReplayTask = nil
 
         if stateStore.isManualReplayPlaying {

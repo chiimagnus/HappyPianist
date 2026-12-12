@@ -44,6 +44,8 @@ struct HappyPianistAVPApp: App {
     init() {
         RecitalFrameComponent.registerComponent()
         RecitalFrameSystem.registerSystem()
+        PracticePianoComponent.registerComponent()
+        PracticePianoSystem.registerSystem()
         let graph = LiveAppGraph.make()
         self.graph = graph
         _appState = State(initialValue: graph.appState)
@@ -68,10 +70,22 @@ struct HappyPianistAVPApp: App {
         }
         .windowResizability(.contentSize)
 
-        Window("欣赏", id: WindowID.recital) {
-            RecitalWindowView(session: graph.recitalSession, resolver: graph.songLibraryEntryResolver)
+        Window("三角钢琴", id: WindowID.recital) {
+            if let claim = graph.arGuideViewModel.practicePianoClaim {
+                PracticePianoVolume(viewModel: graph.arGuideViewModel, claim: claim)
+                    .id(claim.generation)
+            } else {
+                RecitalWindowView(session: graph.recitalSession, resolver: graph.songLibraryEntryResolver)
+            }
         }
         .windowStyle(.volumetric)
+        .defaultWindowPlacement { _, context in
+            if let practice = context.windows.first(where: { $0.id == WindowID.practice }) {
+                WindowPlacement(.trailing(practice))
+            } else {
+                WindowPlacement()
+            }
+        }
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
         .volumeWorldAlignment(.gravityAligned)

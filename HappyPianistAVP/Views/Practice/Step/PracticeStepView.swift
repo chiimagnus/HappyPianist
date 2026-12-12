@@ -10,8 +10,9 @@ struct PracticeStepView: View {
     var onSpaceClaim: @MainActor (AppState.ImmersiveSpaceClaim) -> Void = { _ in }
     @Environment(\.dismissImmersiveSpace) private var dismissImmersiveSpace
     @Environment(\.openImmersiveSpace) private var openImmersiveSpace
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
-    @State private var hasRequestedImmersiveOpen = false
     @State private var isStepVisible = false
     @State private var spaceClaim: AppState.ImmersiveSpaceClaim?
     @State private var openTask: Task<Void, Never>?
@@ -80,9 +81,7 @@ struct PracticeStepView: View {
                 lastImprovStatusText: viewModel.lastImprovStatusText,
                 recordingSourceText: viewModel.recordingSourceText,
                 isAIPerformanceActive: viewModel.isAIPerformanceActive,
-                isVirtualPianoMode: viewModel.isVirtualPianoMode,
                 isBluetoothMIDIMode: viewModel.isBluetoothMIDIMode,
-                gazePlaneDiskStatusText: viewModel.gazePlaneDiskStatusText,
                 isRecording: viewModel.isRecording,
                 recordingElapsedText: viewModel.recordingElapsedText,
                 canStartRecording: viewModel.canRecord && viewModel.isAIPerformanceActive == false && viewModel.takePlaybackViewModel.isPlaying == false,
@@ -94,9 +93,6 @@ struct PracticeStepView: View {
                 },
                 onOpenTakeLibrary: {
                     isTakeLibraryPresented = true
-                },
-                onRetryVirtualPianoPlacement: {
-                    viewModel.retryVirtualPianoPlacement()
                 },
                 onApplyPendingConfiguration: {
                     let requiresSessionRebuild = session.applyPendingRoundConfiguration()
@@ -156,42 +152,34 @@ struct PracticeStepView: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
 
-                if viewModel.isVirtualPianoMode, let status = viewModel.gazePlaneDiskStatusText {
-                    Text(status)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if viewModel.isVirtualPianoMode, viewModel.practiceLocalizationState != .ready {
+                    if let status = viewModel.practiceLocalizationStatusText {
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if viewModel.canRetryPracticeLocalization || viewModel.immersiveSpaceState == .closed
+                        || viewModel.practiceLocalizationState == .waitingForProviders {
+                        Button("重新打开钢琴", systemImage: "arrow.clockwise") {
+                            if viewModel.practicePianoClaim != nil { viewModel.stopHandTracking() }
+                            requestSpace()
+                        }
+                        .disabled(openTask != nil)
+                    }
                 }
             }
         }
         .onAppear {
             isStepVisible = true
-            guard hasRequestedImmersiveOpen == false else { return }
-            hasRequestedImmersiveOpen = true
-
-            let identity = UUID()
-            openIdentity = identity
-            openTask = Task { @MainActor in
-                var acquiredClaim: AppState.ImmersiveSpaceClaim?
-                let openHandler = makePracticeImmersiveOpenHandler(openImmersiveSpace)
-                let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
-                viewModel.setPracticeVirtualPianoEnabled(viewModel.isVirtualPianoMode)
-                viewModel.setPracticeAutoplayEnabled(isAutoplayEnabled)
-                await viewModel.enterPracticeStep(
-                    openImmersiveSpace: openHandler,
-                    dismissImmersiveSpace: dismissHandler,
-                    onClaim: { claim in
-                        acquiredClaim = claim
-                        if openIdentity == identity {
-                            spaceClaim = claim
-                            onSpaceClaim(claim)
-                        }
-                    }
-                )
-
-                if Task.isCancelled || !isStepVisible || openIdentity != identity {
-                    await viewModel.closeImmersiveForStep(expectedClaim: acquiredClaim, dismissImmersiveSpace: dismissHandler)
+            requestSpace()
+        }
+        .onChange(of: viewModel.immersiveSpaceState) {
+            if viewModel.isVirtualPianoMode, viewModel.immersiveSpaceState == .closed,
+               spaceClaim != nil, viewModel.appState.immersiveSpaceClaim == nil {
+                if viewModel.practiceLocalizationState == .ready {
+                    viewModel.practiceLocalizationViewModel.setPracticeLocalizationState(.failed(reason:
+                        .virtualPianoUnavailable("练习空间已关闭。")))
                 }
-                if openIdentity == identity { openTask = nil }
+                dismissWindow(id: WindowID.recital)
+                self.spaceClaim = nil
             }
         }
         .onChange(of: isAutoplayEnabled) {
@@ -263,9 +251,9 @@ struct PracticeStepView: View {
             viewModel.practiceFeedbackViewModel.cancel()
             session.setPracticeSettingsPresented(false)
             isStepVisible = false
-            hasRequestedImmersiveOpen = false
             openTask?.cancel()
             let claim = spaceClaim
+            if let claim, viewModel.practicePianoClaim == claim { dismissWindow(id: WindowID.recital) }
             spaceClaim = nil
             Task { @MainActor in
                 await viewModel.closeImmersiveForStep(expectedClaim: claim,
@@ -296,6 +284,37 @@ struct PracticeStepView: View {
                 }
             }
             .frame(minWidth: 400, minHeight: 500)
+        }
+    }
+
+    private func requestSpace() {
+        guard openTask == nil, isStepVisible else { return }
+        let identity = UUID()
+        openIdentity = identity
+        openTask = Task { @MainActor in
+            var acquiredClaim: AppState.ImmersiveSpaceClaim?
+            let openHandler = makePracticeImmersiveOpenHandler(openImmersiveSpace)
+            let dismissHandler = makePracticeImmersiveDismissHandler(dismissImmersiveSpace)
+            viewModel.setPracticeAutoplayEnabled(isAutoplayEnabled)
+            await viewModel.enterPracticeStep(
+                openImmersiveSpace: openHandler,
+                dismissImmersiveSpace: dismissHandler,
+                onClaim: { claim in
+                    acquiredClaim = claim
+                    if openIdentity == identity {
+                        spaceClaim = claim
+                        onSpaceClaim(claim)
+                    }
+                }
+            )
+            if Task.isCancelled || !isStepVisible || openIdentity != identity {
+                await viewModel.closeImmersiveForStep(expectedClaim: acquiredClaim, dismissImmersiveSpace: dismissHandler)
+            } else if let acquiredClaim, acquiredClaim == viewModel.practicePianoClaim {
+                viewModel.startTrackingIfNeeded()
+                viewModel.practicePianoRetry += 1
+                openWindow(id: WindowID.recital)
+            }
+            if openIdentity == identity { openTask = nil }
         }
     }
 

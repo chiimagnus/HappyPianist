@@ -58,7 +58,7 @@ private struct YieldingSleeper: SleeperProtocol {
 @MainActor
 func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() async throws {
     let sequencer = FakeSequencerPlaybackService()
-    sequencer.currentSecondsValue = 999
+    sequencer.currentSecondsValue = 0.125
 
     let stateStore = PracticeSessionHostState()
     stateStore.steps = [
@@ -142,7 +142,23 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
         effectHandler: effectHandler
     )
 
+    stateStore.pressedNotes = [81] // A silent, observed user contact is not a replayed key.
     service.startManualReplay(with: ManualReplayPlan(stepRange: 1 ..< 2))
+    for _ in 0 ..< 240 {
+        if service.piano.output.notes == [55, 62, 65] { break }
+        try? await Task.sleep(for: .milliseconds(1))
+    }
+    #expect(service.piano.output.notes == [55, 62, 65])
+    #expect(!service.piano.output.sustain)
+    sequencer.currentSecondsValue = 0.25
+    for _ in 0 ..< 240 {
+        if service.piano.output.sustain { break }
+        try? await Task.sleep(for: .milliseconds(1))
+    }
+    #expect(service.piano.output.notes == [55, 65])
+    #expect(service.piano.output.sustain)
+    #expect(stateStore.pressedNotes == [81])
+    sequencer.currentSecondsValue = 999
     for _ in 0 ..< 240 {
         if stateStore.isManualReplayPlaying == false, sequencer.loadCallCount == 1 { break }
         try? await Task.sleep(for: .milliseconds(1))
@@ -154,6 +170,7 @@ func manualReplayProjectsCanonicalPlanAndRestoresRecognitionAfterCompletion() as
     #expect(stateStore.currentStepIndex == 1)
     #expect(sequencer.loadCallCount == 1)
     #expect(sequencer.playCallCount == 1)
+    #expect(service.piano.output == .init())
 
     let events = try #require(sequencer.loadedSequence?.events)
     #expect(events.map(\.kind) == [

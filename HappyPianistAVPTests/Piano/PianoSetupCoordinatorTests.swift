@@ -8,7 +8,6 @@ func resetPianoSetupClearsPracticeSetupState() {
     let practiceSetupState = PracticeSetupState()
     practiceSetupState.selectedPianoModeID = "dummy"
     practiceSetupState.isCalibrationCompleted = true
-    practiceSetupState.isVirtualPianoPlaced = true
     practiceSetupState.bluetoothMIDISourceCount = 2
     practiceSetupState.importErrorMessage = "error"
     practiceSetupState.setImportedSteps(from: makeTestPreparedPractice())
@@ -23,7 +22,6 @@ func resetPianoSetupClearsPracticeSetupState() {
 
     #expect(practiceSetupState.selectedPianoModeID == nil)
     #expect(practiceSetupState.isCalibrationCompleted == false)
-    #expect(practiceSetupState.isVirtualPianoPlaced == false)
     #expect(practiceSetupState.bluetoothMIDISourceCount == 0)
     #expect(practiceSetupState.importedSteps.isEmpty)
     #expect(practiceSetupState.importedFile == nil)
@@ -55,8 +53,8 @@ func setupReadinessUsesOnlySelectedModeRequirements() {
     #expect(coordinator.isSetupReady)
 
     state.selectedPianoModeID = PianoModeID.virtualPiano.rawValue
-    #expect(coordinator.isSetupReady == false)
-    state.isVirtualPianoPlaced = true
+    state.isCalibrationCompleted = false
+    state.bluetoothMIDISourceCount = 0
     #expect(coordinator.isSetupReady)
 }
 

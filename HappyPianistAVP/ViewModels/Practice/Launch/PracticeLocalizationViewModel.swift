@@ -9,6 +9,7 @@ final class PracticeLocalizationViewModel {
         case missingImportedSteps
         case missingStoredCalibration
         case handTrackingDenied
+        case virtualPianoUnavailable(String)
         case worldTrackingUnsupported
         case providerNotRunning(state: String)
         case anchorMissing(id: UUID)
@@ -23,6 +24,8 @@ final class PracticeLocalizationViewModel {
                 "请先导入 MusicXML。"
             case .missingStoredCalibration:
                 "未发现校准数据，请先 Step 1 校准。"
+            case let .virtualPianoUnavailable(reason):
+                reason
             case .handTrackingDenied:
                 "无法定位：Hand Tracking 权限未授权（请在系统设置中允许本 App 访问）。"
             case .worldTrackingUnsupported:
@@ -81,7 +84,7 @@ final class PracticeLocalizationViewModel {
     }
 
     func setPracticeLocalizationState(_ state: PracticeLocalizationState) {
-        practiceLocalizationState = state
+        if practiceLocalizationState != state { practiceLocalizationState = state }
     }
 
     func resetPracticeLocalizationState() {
@@ -113,7 +116,7 @@ final class PracticeLocalizationViewModel {
             }
 
             if isVirtualPianoEnabled {
-                practiceLocalizationState = .ready
+                practiceLocalizationState = .waitingForProviders
                 return
             }
 

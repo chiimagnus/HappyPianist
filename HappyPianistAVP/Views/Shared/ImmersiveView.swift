@@ -9,8 +9,6 @@ struct ImmersiveView: View {
     @State private var keyboardAxesDebugOverlayController = KeyboardAxesDebugOverlayController()
     @State private var neonHandOverlayController = NeonHandOverlayController()
     @State private var pianoDemonstrationHandsOverlayController: PianoDemonstrationHandsOverlayController?
-    @State private var virtualPianoOverlayController: VirtualPianoOverlayController
-    @State private var gazePlaneDiskOverlayController = GazePlaneDiskOverlayController()
     @State private var virtualPerformerOverlayController: VirtualPerformerOverlayController
     @AppStorage("debugKeyboardAxesOverlayEnabled") private var debugKeyboardAxesOverlayEnabled = false
     @AppStorage(PianoDemonstrationHandsSettings.userDefaultsKey)
@@ -25,9 +23,6 @@ struct ImmersiveView: View {
             initialValue: PianoGuideOverlayController(
                 diagnosticsReporter: viewModel.diagnosticsReporter
             )
-        )
-        _virtualPianoOverlayController = State(
-            initialValue: VirtualPianoOverlayController(keyEntityFactory: keyEntityFactory)
         )
         _virtualPerformerOverlayController = State(
             initialValue: VirtualPerformerOverlayController(
@@ -58,15 +53,6 @@ struct ImmersiveView: View {
         } update: { content in
             updateOverlays(content: content)
         }
-        .gesture(
-            SpatialTapGesture()
-                .targetedToAnyEntity()
-                .onEnded { value in
-                    guard ownsSpace,
-                          let midiNote = virtualPianoOverlayController.midiNote(for: value.entity) else { return }
-                    viewModel.practiceSessionViewModel.handleVirtualPianoGestureTap(midiNote: midiNote)
-                }
-        )
         .onAppear {
             guard let claim = viewModel.appState.immersiveSpaceClaim,
                   claim.id == viewModel.appState.immersiveSpaceID else { return }
@@ -145,18 +131,6 @@ struct ImmersiveView: View {
             content: content
         )
         overlayController.updateRestorationEffect(event: session.latestFeedbackEvent)
-        gazePlaneDiskOverlayController.update(
-            isVisible: viewModel.isGazePlaneDiskVisible,
-            diskWorldTransform: viewModel.gazePlaneDiskWorldTransform,
-            statusText: viewModel.gazePlaneDiskOverlayText,
-            cameraWorldPosition: viewModel.gazePlaneDiskCameraWorldPosition,
-            content: content
-        )
-        virtualPianoOverlayController.update(
-            isEnabled: viewModel.shouldShowVirtualPiano,
-            keyboardGeometry: keyboardGeometry,
-            content: content
-        )
         virtualPerformerOverlayController.update(
             isEnabled: viewModel.isVirtualPerformerEnabled,
             isPerforming: viewModel.isAIPerformanceActive,
@@ -173,8 +147,6 @@ struct ImmersiveView: View {
         neonHandOverlayController.reset()
         pianoDemonstrationHandsOverlayController?.reset()
         pianoDemonstrationHandsOverlayController = nil
-        virtualPianoOverlayController.reset()
-        gazePlaneDiskOverlayController.reset()
         virtualPerformerOverlayController.reset()
     }
 

@@ -280,7 +280,7 @@ func builderLiftsThePalmByOnlyTheRequiredKeyboardClearance() throws {
 
 private func productionKeyboardGeometry() throws -> PianoKeyboardGeometry {
     let frame = KeyboardFrame(worldFromKeyboard: matrix_identity_float4x4)
-    return try #require(VirtualPianoKeyGeometryService().generateKeyboardGeometry(from: frame))
+    return try practiceTestKeyboard(frame: frame)
 }
 
 private func contactPosition(

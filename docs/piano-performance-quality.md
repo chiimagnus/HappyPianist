@@ -252,7 +252,6 @@ Apple 的 [`blendShapeNames`](https://developer.apple.com/documentation/realityk
 | Bluetooth MIDI | pitch、onset、release、velocity、controller、polyphony | hand、finger、姿势 |
 | 定向麦克风 | 目标音集合、有限 onset/confidence | 逐音 release、velocity、复杂复调、完整踏板 |
 | 手部接触 | 键位、接触生命周期、hand/finger、估算 velocity | 精确力度、姿势质量、踏板 |
-| 空间点击 | 触发的键位 | 手部接触、手别、指法 |
 
 未观察、低置信度、证据不足与降级能力不能当作用户错误。
 真实钢琴 MIDI、声学输入及虚拟琴质量的差异须在真机测量；

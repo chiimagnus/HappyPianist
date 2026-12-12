@@ -2,18 +2,10 @@
 import Testing
 
 @Test
-func trackingRequirementsOnlyEnablePlaneDetectionDuringVirtualPianoPlacement() {
-    let base: ARTrackingRequirements = [.hand, .world]
-
-    #expect(ARTrackingRequirements.calibration == base)
-    #expect(ARTrackingRequirements.practice(
-        base: base,
-        requiresHorizontalPlanePlacement: false
-    ) == base)
-    #expect(ARTrackingRequirements.practice(
-        base: base,
-        requiresHorizontalPlanePlacement: true
-    ) == [.hand, .world, .horizontalPlanes])
+func trackingRequirementsFollowPhysicalCalibrationOrVirtualHands() {
+    #expect(ARTrackingRequirements.calibration == [.hand, .world])
+    #expect(RealAudioPianoMode().practiceTrackingRequirements == [.hand, .world])
+    #expect(VirtualPianoMode().practiceTrackingRequirements == [.hand])
 }
 
 @Test

@@ -147,7 +147,7 @@ struct PianoKeyGeometry: Equatable, Identifiable {
 
 struct PianoKeyboardGeometry: Equatable {
     let cacheID: UUID
-    let frame: KeyboardFrame
+    var frame: KeyboardFrame
     let keys: [PianoKeyGeometry]
 
     init(frame: KeyboardFrame, keys: [PianoKeyGeometry]) {

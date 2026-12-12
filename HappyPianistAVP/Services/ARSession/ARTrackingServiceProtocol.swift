@@ -7,8 +7,6 @@ protocol ARTrackingServiceProtocol: AnyObject {
     var fingerTipsSnapshot: FingerTipsSnapshot { get }
     var handSkeletonSnapshot: HandSkeletonSnapshot { get }
     var worldAnchorsByID: [UUID: WorldAnchor] { get }
-    var planeAnchorsByID: [UUID: PlaneAnchor] { get }
-    var detectedPlanes: [DetectedPlane] { get }
     var authorizationStatusByType: [ARKitSession.AuthorizationType: ARKitSession.AuthorizationStatus] { get }
     var providerStateByName: [String: ARTrackingProviderState] { get }
     var activeRequirements: ARTrackingRequirements { get }

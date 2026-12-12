@@ -46,7 +46,6 @@ final class PianoSetupCoordinator {
     func reset() {
         practiceSetupState.clearSongAndSteps()
         practiceSetupState.isCalibrationCompleted = false
-        practiceSetupState.isVirtualPianoPlaced = false
         practiceSetupState.bluetoothMIDISourceCount = 0
         practiceSetupState.selectedPianoModeID = nil
     }

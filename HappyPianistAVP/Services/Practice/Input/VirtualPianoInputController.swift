@@ -17,16 +17,13 @@ extension RealPianoContactDetectionService: KeyContactDetectingProtocol {}
 
 @MainActor
 final class VirtualPianoInputController {
-    private static let gestureVelocity: UInt8 = 90
-    private static let gestureDurationSeconds: TimeInterval = 0.35
-
     private let detector: any KeyContactDetectingProtocol
     private let sequencerPlaybackService: PracticeSequencerPlaybackServiceProtocol
     private let stateStore: PracticeSessionHostState
     private let handGateController: PracticeHandGateController
+    private(set) var liveOutput = PracticePianoOutput()
     private var playbackTask: Task<Void, Never>?
     private var soundingContactByMIDINote: [Int: PianoKeyContactID] = [:]
-    private var gestureSequence: UInt64 = 0
     private var hasShutdown = false
 
     init(
@@ -53,12 +50,14 @@ final class VirtualPianoInputController {
         playbackTask = Task {
             await previousPlaybackTask?.value
             await sequencerPlaybackService.stopAllLiveNotes()
+            liveOutput = .init()
         }
         detector.reset()
         stateStore.latestKeyContactObservations = []
         stateStore.pressedNotes.removeAll()
         stateStore.latestNoteOnMIDINotes.removeAll()
         soundingContactByMIDINote.removeAll()
+        liveOutput = .init()
     }
 
     func handleFingerTips(
@@ -103,33 +102,6 @@ final class VirtualPianoInputController {
         )
 
         return activeMIDINotes
-    }
-
-    func handleGestureTap(midiNote: Int) {
-        guard hasShutdown == false,
-              (0 ... 127).contains(midiNote),
-              stateStore.autoplayState == .off,
-              stateStore.isManualReplayPlaying == false
-        else { return }
-
-        gestureSequence &+= 1
-        let command = PracticePlaybackCommand(
-            sourceEventID: "virtual-piano-gesture-\(midiNote)-\(gestureSequence)",
-            kind: .noteOn(midi: midiNote, velocity: Self.gestureVelocity)
-        )
-        let previousPlaybackTask = playbackTask
-        let sequencerPlaybackService = sequencerPlaybackService
-        playbackTask = Task {
-            await previousPlaybackTask?.value
-            do {
-                try await sequencerPlaybackService.playOneShot(
-                    commands: [command],
-                    durationSeconds: Self.gestureDurationSeconds
-                )
-            } catch {
-                stateStore.recordPlaybackError(error)
-            }
-        }
     }
 
     func waitForPendingPlayback() async {
@@ -202,7 +174,9 @@ final class VirtualPianoInputController {
             await previousPlaybackTask?.value
             do {
                 try await sequencerPlaybackService.execute(liveNoteEvents: liveNoteEvents)
+                for event in liveNoteEvents { liveOutput.apply(event.playbackCommand.kind) }
             } catch {
+                liveOutput = .init()
                 stateStore.recordPlaybackError(error)
             }
         }

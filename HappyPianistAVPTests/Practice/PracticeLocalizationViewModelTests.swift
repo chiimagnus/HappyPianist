@@ -142,13 +142,10 @@ private final class FakeARTrackingService: ARTrackingServiceProtocol {
     var fingerTipsSnapshot = FingerTipsSnapshot.empty
     var handSkeletonSnapshot = HandSkeletonSnapshot.empty
     var worldAnchorsByID: [UUID: WorldAnchor] = [:]
-    var planeAnchorsByID: [UUID: PlaneAnchor] = [:]
-    var detectedPlanes: [DetectedPlane] = []
     var authorizationStatusByType: [ARKitSession.AuthorizationType: ARKitSession.AuthorizationStatus] = [:]
     var providerStateByName: [String: HappyPianistAVP.ARTrackingProviderState] = [
         "hand": .idle,
         "world": .idle,
-        "plane": .idle,
     ]
     var activeRequirements: ARTrackingRequirements = []
 

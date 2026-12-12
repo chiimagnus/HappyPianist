@@ -4,7 +4,7 @@ import Practice
 extension ARGuideViewModel {
     @MainActor
     convenience init(appState: AppState, practiceSetupState: PracticeSetupState) {
-        let registry = PianoModeRegistryService(modes: [])
+        let registry = PianoModeRegistryService(modes: PianoModeCatalogService.makeDefaultModes())
         self.init(
             appState: appState,
             practiceSetupState: practiceSetupState,
