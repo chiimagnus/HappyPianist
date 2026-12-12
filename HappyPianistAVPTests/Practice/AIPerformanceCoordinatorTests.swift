@@ -414,27 +414,23 @@ func disableCancelsPendingPlaybackAndStopsSequencer() async {
 
     nowUptime = 1
 
-    for _ in 0 ..< 500 {
-        await Task.yield()
-        if aiPlaybackService.playCallCount > 0 {
-            break
-        }
+    await TestAsyncWait.until("AI playback has started") {
+        await MainActor.run { aiPlaybackService.playCallCount > 0 && states.last?.isAIPlaybackActive == true }
     }
-
-    #expect(aiPlaybackService.playCallCount > 0)
+    aiPlaybackService.currentSecondsValue = 0.1
+    await TestAsyncWait.until("AI note has reached the piano") {
+        await MainActor.run { !service.pianoOutput.notes.isEmpty }
+    }
+    let stopsBeforeDisable = aiPlaybackService.stopCallCount
     let didBecomeActive = states.contains { $0.isAIPerformanceActive }
     #expect(didBecomeActive)
 
     service.setEnabled(false)
 
-    for _ in 0 ..< 500 {
-        await Task.yield()
-        if aiPlaybackService.stopCallCount > 0 {
-            break
-        }
+    #expect(service.pianoOutput == .init())
+    await TestAsyncWait.until("disable stops the active sequencer") {
+        await MainActor.run { aiPlaybackService.stopCallCount > stopsBeforeDisable }
     }
-
-    #expect(aiPlaybackService.stopCallCount > 0)
     #expect(states.last?.isAIPerformanceActive == false)
 }
 

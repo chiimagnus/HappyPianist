@@ -29,6 +29,7 @@ actor DuetAIPlaybackQueue {
     private let sleepFor: @Sendable (Duration) async -> Void
     private let buildSequence: @Sendable ([PracticeSequencerMIDIEvent]) async throws -> PracticeSequencerSequence
     private let playbackServiceFactory: @MainActor () -> DuetAIPlaybackServiceFactory
+    private let onPianoChanged: @Sendable @MainActor (PracticePianoOutput) -> Void
     private let onPlaybackPhaseChanged: @Sendable @MainActor (PlaybackPhase) -> Void
 
     private var pendingWindow: WindowItem?
@@ -49,10 +50,12 @@ actor DuetAIPlaybackQueue {
         sleepFor: @escaping @Sendable (Duration) async -> Void = { duration in try? await Task.sleep(for: duration) },
         buildSequence: @escaping @Sendable ([PracticeSequencerMIDIEvent]) async throws -> PracticeSequencerSequence = { schedule in
             try await Task.detached(priority: .userInitiated) {
-                try PracticeSequencerSequenceBuilder().buildSequence(from: schedule)
+                try PracticeSequencerSequenceBuilder(midiChannel: DuetAIPlaybackServiceFactory.midiChannel)
+                    .buildSequence(from: schedule)
             }.value
         },
         playbackServiceFactory: @escaping @MainActor () -> DuetAIPlaybackServiceFactory,
+        onPianoChanged: @escaping @Sendable @MainActor (PracticePianoOutput) -> Void = { _ in },
         onPlaybackPhaseChanged: @escaping @Sendable @MainActor (PlaybackPhase) -> Void
     ) {
         self.diagnosticsReporter = diagnosticsReporter
@@ -60,6 +63,7 @@ actor DuetAIPlaybackQueue {
         self.sleepFor = sleepFor
         self.buildSequence = buildSequence
         self.playbackServiceFactory = playbackServiceFactory
+        self.onPianoChanged = onPianoChanged
         self.onPlaybackPhaseChanged = onPlaybackPhaseChanged
     }
 
@@ -107,14 +111,23 @@ actor DuetAIPlaybackQueue {
         }
         playbackGeneration &+= 1
         preparationEpoch &+= 1
+        let generation = playbackGeneration
         playbackLoopTask?.cancel()
-        playbackLoopTask = nil
         preparingRequestGeneration = nil
         pendingWindow = nil
 
-        let serviceFactory = await MainActor.run { playbackServiceFactory() }
-        await serviceFactory.stopAll()
+        // A new submission can arrive while stop is suspended. Do not let it
+        // load into the same sampler until the previous reset has completed.
+        let reset = Task { @MainActor [playbackServiceFactory] in
+            await playbackServiceFactory().stopAll()
+        }
+        playbackLoopTask = reset
+        await reset.value
+        guard generation == playbackGeneration else { return }
         await transition(to: .idle)
+        guard generation == playbackGeneration else { return }
+        playbackLoopTask = nil
+        if pendingWindow != nil { ensurePlaybackLoop() }
     }
 
     func submitWindow(
@@ -176,6 +189,7 @@ actor DuetAIPlaybackQueue {
             preparingRequestGeneration = item.requestGeneration
             await transition(to: .preparing)
             await play(item, playbackGeneration: generation, preparationEpoch: epoch)
+            guard generation == playbackGeneration else { return }
             if preparingRequestGeneration == item.requestGeneration {
                 preparingRequestGeneration = nil
             }
@@ -228,7 +242,7 @@ actor DuetAIPlaybackQueue {
             requestGeneration: item.requestGeneration
         ) else { return }
 
-        let playbackTask = Task { @MainActor [weak self, diagnosticsReporter, playbackServiceFactory, sleepFor] in
+        let playbackTask = Task { @MainActor [weak self, diagnosticsReporter, playbackServiceFactory, sleepFor, onPianoChanged] in
             guard let self,
                   Task.isCancelled == false,
                   await self.isUnstartedCurrent(
@@ -273,7 +287,9 @@ actor DuetAIPlaybackQueue {
                     preparationEpoch: epoch,
                     requestGeneration: item.requestGeneration
                 ) else {
-                    await service.stop(resetCommands: PerformanceTransportReducer.fullResetCommands)
+                    if await self.isPlaybackLifecycleCurrent(generation) {
+                        await service.stop(resetCommands: PerformanceTransportReducer.fullResetCommands)
+                    }
                     return
                 }
             } catch {
@@ -293,9 +309,14 @@ actor DuetAIPlaybackQueue {
             }
 
             let endSeconds = max(0, sequence.durationSeconds)
+            var piano = PracticePianoSequence(sequence.events)
             while Task.isCancelled == false {
-                guard await self.isPlaybackLifecycleCurrent(generation) else { return }
-                if await service.currentSeconds() >= endSeconds { break }
+                let position = await service.currentSeconds()
+                guard await self.isPlaybackLifecycleCurrent(generation), !Task.isCancelled else { return }
+                if position >= endSeconds { break }
+                let previous = piano.output
+                piano.advance(to: position)
+                if previous != piano.output { onPianoChanged(piano.output) }
                 await sleepFor(.milliseconds(16))
                 await Task.yield()
             }
@@ -351,6 +372,7 @@ actor DuetAIPlaybackQueue {
         guard playbackPhase != nextPhase else { return }
         playbackPhase = nextPhase
         await MainActor.run {
+            if nextPhase == .idle { onPianoChanged(.init()) }
             onPlaybackPhaseChanged(nextPhase)
         }
     }

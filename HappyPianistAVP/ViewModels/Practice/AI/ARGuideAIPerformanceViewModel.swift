@@ -18,6 +18,9 @@ final class ARGuideAIPerformanceViewModel {
     var localCoreMLDuetAvailability: LocalCoreMLDuetAvailability = .idle
 
     var isVirtualPerformerEnabled = false
+    var duetPianoOutput: PracticePianoOutput {
+        isVirtualPerformerEnabled ? aiPerformanceService.pianoOutput : .init()
+    }
     var isAIPerformanceActive = false
     var isAIGenerating = false
     var isAIPlaybackActive = false
@@ -87,7 +90,7 @@ final class ARGuideAIPerformanceViewModel {
                         isRunningUnitTests
                             ? NoopPracticeSequencerPlaybackService()
                             : AVAudioSequencerPracticePlaybackService(
-                                channel: 1,
+                                channel: DuetAIPlaybackServiceFactory.midiChannel,
                                 diagnosticsReporter: diagnosticsReporter
                             )
                     return service
@@ -99,7 +102,7 @@ final class ARGuideAIPerformanceViewModel {
                             : CoreMIDIPracticePlaybackService(
                                 destinationUniqueID: destinationUniqueID,
                                 diagnosticsReporter: diagnosticsReporter,
-                                channel: 1
+                                channel: DuetAIPlaybackServiceFactory.midiChannel
                             )
                     return service
                 }

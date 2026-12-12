@@ -102,6 +102,7 @@ final class PracticePianoBridge {
         let pose = instrument.entity.transformMatrix(relativeTo: .immersiveSpace)
         viewModel.updatePracticePiano(mapping.located(in: pose), claim: claim)
         let output = viewModel.practiceSessionViewModel.pianoOutput
+            .merging(viewModel.aiPerformanceViewModel.duetPianoOutput)
         let notes = output.notes
         let sustain = output.sustain
         guard notes != previousNotes || sustain != previousSustain else { return }

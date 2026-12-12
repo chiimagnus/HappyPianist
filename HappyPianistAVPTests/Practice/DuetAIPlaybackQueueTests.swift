@@ -455,14 +455,28 @@ private final class HoldingPlaybackService: TestPracticeSequencerPlaybackService
         isPlaying = false
     }
 
-    func load(sequence _: PracticeSequencerSequence) throws {}
+    private(set) var loaded: PracticeSequencerSequence?
+    var time: TimeInterval = 0
+    func load(sequence: PracticeSequencerSequence) throws { loaded = sequence }
 
     func play(fromSeconds _: TimeInterval) throws {
         playCallCount += 1
         isPlaying = true
     }
 
-    func currentSeconds() -> TimeInterval { 0 }
+    var clockGate: PlaybackStartGate?
+    var returnedLateClock = false
+    var frames: [PracticePianoOutput] = []
+
+    func currentSeconds() async -> TimeInterval {
+        let position = time
+        if let gate = clockGate {
+            clockGate = nil
+            await gate.block()
+            returnedLateClock = true
+        }
+        return position
+    }
     func playOneShot(commands _: [PracticePlaybackCommand], durationSeconds _: TimeInterval) throws {}
     func execute(commands _: [PracticePlaybackCommand]) throws {}
     func stopAllLiveNotes() {}
@@ -718,5 +732,112 @@ func duetAIPlaybackQueueSameGenerationInvalidationDoesNotCancelCurrentPreparatio
         await MainActor.run { fakeService.playCallCount == 1 }
     }
     #expect(await MainActor.run { fakeService.playCallCount } == 1)
+    await queue.stopAll()
+}
+
+@Test @MainActor
+func duetPlaybackEmbedsTheAIChannelInSamplerMIDI() async throws {
+    let service = HoldingPlaybackService()
+    let factory = DuetAIPlaybackServiceFactory(
+        makeLocalSamplerPlaybackService: { service },
+        makeExternalMIDIPlaybackService: { _ in service }
+    )
+    let queue = DuetAIPlaybackQueue(playbackServiceFactory: { factory }, onPlaybackPhaseChanged: { _ in })
+    _ = await queue.submitWindow(
+        schedule: [
+            .init(timeSeconds: 0, kind: .noteOn(midi: 60, velocity: 90)),
+            .init(timeSeconds: 1, kind: .noteOff(midi: 60)),
+        ],
+        routing: .init(outputRoute: .localSampler, midiDestinationUniqueID: nil, sendLocalControlOff: false)
+    )
+    await TestAsyncWait.until("AI sequence to load") { await MainActor.run { service.isPlaying } }
+    await queue.stopAll()
+    let data = try #require(service.loaded?.midiData)
+    #expect(data.range(of: Data([0x91, 60, 90])) != nil)
+    #expect(data.range(of: Data([0x81, 60])) != nil)
+}
+
+@Test @MainActor
+func duetKeysFollowOnlyThePlayingClockAndPreservePlayerOwnership() async {
+    let service = HoldingPlaybackService()
+    let factory = DuetAIPlaybackServiceFactory(
+        makeLocalSamplerPlaybackService: { service },
+        makeExternalMIDIPlaybackService: { _ in service }
+    )
+    let queue = DuetAIPlaybackQueue(
+        playbackServiceFactory: { factory },
+        onPianoChanged: { service.frames.append($0) },
+        onPlaybackPhaseChanged: { _ in }
+    )
+    let routing = PracticeSoundRoutingSettings(outputRoute: .localSampler, midiDestinationUniqueID: nil, sendLocalControlOff: false)
+    _ = await queue.submitWindow(
+        schedule: [
+            .init(timeSeconds: 0, kind: .noteOn(midi: 60, velocity: 90)),
+            .init(timeSeconds: 0.1, kind: .noteOn(midi: 64, velocity: 90)),
+            .init(timeSeconds: 0.2, kind: .noteOff(midi: 60)),
+            .init(timeSeconds: 1, kind: .noteOff(midi: 64)),
+        ],
+        routing: routing,
+        requestGeneration: 1
+    )
+    await TestAsyncWait.until("AI playback to start") { await MainActor.run { service.isPlaying } }
+    #expect(service.frames.isEmpty)
+    service.time = 0.16
+    await TestAsyncWait.until("both AI notes after the lead-in") { await MainActor.run { service.frames.last?.notes == [60, 64] } }
+    _ = await queue.submitWindow(
+        schedule: [.init(timeSeconds: 0, kind: .noteOn(midi: 70, velocity: 90))],
+        routing: routing, requestGeneration: 2
+    )
+    await queue.invalidateUnstartedWindows(through: 3)
+    var player = PracticePianoOutput()
+    player.apply(.noteOn(midi: 60, velocity: 64))
+    player.apply(.controlChange(controller: 64, value: 127))
+    service.time = 0.26
+    await TestAsyncWait.until("AI to release only the shared key") { await MainActor.run { service.frames.last?.notes == [64] } }
+    let combined = player.merging(service.frames.last ?? .init())
+    #expect(combined.notes == [60, 64])
+    #expect(combined.sustain)
+    #expect(player.notes == [60])
+    #expect(!service.frames.contains { $0.notes.contains(70) })
+    await queue.stopCurrentPlaybackAndClearPending()
+    #expect(service.frames.last == PracticePianoOutput())
+    #expect(player.merging(service.frames.last ?? .init()) == player)
+}
+
+@Test @MainActor
+func duetLateClockCannotRepublishNotesAfterStopOrReplacement() async {
+    let service = HoldingPlaybackService()
+    let gate = PlaybackStartGate()
+    service.clockGate = gate
+    service.time = 0.2
+    let factory = DuetAIPlaybackServiceFactory(
+        makeLocalSamplerPlaybackService: { service },
+        makeExternalMIDIPlaybackService: { _ in service }
+    )
+    let queue = DuetAIPlaybackQueue(
+        playbackServiceFactory: { factory },
+        onPianoChanged: { service.frames.append($0) },
+        onPlaybackPhaseChanged: { _ in }
+    )
+    for note in [60, 62] {
+        _ = await queue.submitWindow(
+            schedule: [
+                .init(timeSeconds: 0, kind: .noteOn(midi: note, velocity: 90)),
+                .init(timeSeconds: 1, kind: .noteOff(midi: note)),
+            ],
+            routing: .init(outputRoute: .externalMIDIDestination, midiDestinationUniqueID: 4, sendLocalControlOff: false)
+        )
+        if note == 60 {
+            await gate.waitForStart()
+            await queue.stopAll()
+            #expect(service.frames.last == PracticePianoOutput())
+        }
+    }
+    await TestAsyncWait.until("replacement has started") { await MainActor.run { service.frames.last?.notes == [62] } }
+    await gate.resume()
+    await TestAsyncWait.until("late read returned") { await MainActor.run { service.returnedLateClock } }
+    service.time = 1.1
+    await TestAsyncWait.until("natural completion clears keys") { await MainActor.run { service.frames.last == PracticePianoOutput() } }
+    #expect(!service.frames.contains { $0.notes.contains(60) })
     await queue.stopAll()
 }

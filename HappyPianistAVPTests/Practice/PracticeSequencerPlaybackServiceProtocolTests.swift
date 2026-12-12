@@ -196,6 +196,23 @@ func localSamplerPauseResumeAndPlaybackRateUseTheSameSequencer() async throws {
 }
 
 @Test
+func duetSamplerResetMatchesTheAISequenceChannel() async throws {
+    let output = FakePerformanceOutput(capabilities: .localSampler)
+    let service = AVAudioSequencerPracticePlaybackService(
+        channel: DuetAIPlaybackServiceFactory.midiChannel, platform: output.makeAudioPlatform()
+    )
+    try await service.warmUp()
+    output.removeAllAudioEntries()
+    await service.stop(resetCommands: PerformanceTransportReducer.fullResetCommands)
+    let statuses = output.audioEntriesSnapshot().compactMap { entry -> UInt32? in
+        guard case let .midi(status, _, _) = entry else { return nil }
+        return status
+    }
+    #expect(!statuses.isEmpty)
+    #expect(Set(statuses) == [0xB1])
+}
+
+@Test
 func stopAttemptsEveryResetCommandAndPublishesResetFailure() async throws {
     let output = FakePerformanceOutput(capabilities: .localSampler)
     output.setFailingAudioControllers([64])
