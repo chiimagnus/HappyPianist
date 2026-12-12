@@ -214,6 +214,20 @@ class StageInstallationTests(unittest.TestCase):
         fixture["performer"]["binding"] = "verifiedNativeBinding"
         rows = installer.discover_research_motions(music, fixture)
         self.assertEqual([(p, m["id"]) for p, m in rows], [(motion, "song--hand-thesia")])
+        self.assertNotIn("touches", rows[0][1])
+        touches = folder / "hand-thesia-touches.json"
+        track = {"version": 1, "motionSHA256": installer.digest(motion), "identities": document["identities"]}
+        touches.write_text(json.dumps(track))
+        self.assertEqual(installer.discover_research_motions(music, fixture)[0][1]["touches"]["sha256"],
+                         installer.digest(touches))
+        for stale in (dict(track, motionSHA256="a" * 64), dict(track, identities={}), dict(track, version=2)):
+            touches.write_text(json.dumps(stale))
+            self.assertNotIn("touches", installer.discover_research_motions(music, fixture)[0][1])
+        touches.unlink()
+        touches.symlink_to(score)
+        with self.assertRaisesRegex(ValueError, "touch track location"):
+            installer.discover_research_motions(music, fixture)
+        touches.unlink()
         duplicate = song / "motions/hand-thesia/motion.json"
         duplicate.parent.mkdir(parents=True)
         duplicate.write_text(json.dumps(document))
@@ -225,6 +239,7 @@ class StageInstallationTests(unittest.TestCase):
         installer.install(ROOT, self.output, "Release")
         self.assertNotIn("researchMotions", self.installed_configuration())
         self.assertFalse((self.output / "R1Stage.bundle/Motion").exists())
+        self.assertFalse((self.output / "R1Stage.bundle/Touches").exists())
 
     def test_presentation_does_not_change_physical_identity(self):
         before = installer.physical_identity(self.value)

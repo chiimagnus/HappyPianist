@@ -79,7 +79,7 @@ MusicXML 当前对 MusicCore 的耦合、整改依据和核销条件见 [P0 补�
 | 空间呈现 | `ImmersiveView` 装配琴键、高亮、手部和人物 renderer；它们读取运行期事实，不拥有曲谱、练习进度或评分。 |
 
 两个 App target 直接编译 [Shared](../Shared/) 下的同一份源码，不从彼此的目录挑文件，也不另发 Swift 包。
-`Recital/` 管会话、曲目归档、播放进度和乐谱；其中 [Stage](../Shared/Recital/Stage/) 管 RealityKit 舞台、琴键与光柱，[Motion](../Shared/Recital/Motion/) 只读取和回放已有动作。
+`Recital/` 管会话、曲目归档、播放进度和乐谱；其中 [Stage](../Shared/Recital/Stage/) 管 RealityKit 舞台、琴键与光柱，[Motion](../Shared/Recital/Motion/) 读取已有动作和可选的离线触点。两端共用同一播放时钟；触点在对应琴键的局部坐标中显示，不参与驱动琴键、求解或运行时碰撞。
 [Audio](../Shared/Audio/) 提供钢琴采样图和离线渲染。两端构建共用音乐与舞台装配脚本。
 AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台。AVP 的曲库解析、Volume 与 Mac 的相机各留在宿主内；原生动作生成、手部测量和接触研究不进入 Mac。
 

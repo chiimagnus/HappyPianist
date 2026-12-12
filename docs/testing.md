@@ -340,6 +340,20 @@ Simulator 录像不能证明专业音乐质量、完整人物动作、RealityKit
 AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不隐藏 checker，不以简单修改 QoS 或延长超时替代执行边界与生命周期修复。
 宿主破音须区分源 PCM 削波与实时 I/O 超载；检查 `coreaudiod` 的 HAL 预算、实际耗时和客户端归属，记录运行时、输出路由及并发负载。独立控制宿主播放、仅 Simulator、App 准备／播放／暂停／关闭与双路同时播放，对照相同设备和音量下的实际输出及超载计数。没有时间对齐的声音证据时，不把日志告警等同于已定位的全部破音，也不把无告警或静音测试当作听评通过。
 
+### 离线指腹测量
+
+先[注册研究动作](../Resources/Music/README.md#研究动作版本)，用 Rain 研究配置在 visionOS 27.2 模拟器构建 Debug，再单独运行 `HappyPianistAVPTests/RecitalTouchExportTests`。
+将测试进程环境变量 `HP_TOUCH_MOTION` 设为已安装版本 ID，例如 `satie-gymnopedie-1--hand-thesia`。
+默认抽测萨蒂 0.965–3.441、64.66–66.31、96.7–99.69 秒；全轨另设 `HP_TOUCH_FULL=1`。长轨可只为 Practice 目标启用优化。
+
+测试按原动作帧和琴键事件边界回放 Rain，取十指真实蒙皮与同刻 88 键的有限键面位置。
+键面距离不超过 0.4 mm、投影在内、法线相对且通过 0.05 mm 穿透检查，才记为接触。
+穿模点是穿透见证在键面上的最近投影，不是有效触键。采样结果不保证帧间连续性，也不评判声音。
+
+确认日志有 `TOUCH_OUTPUT`，在测试 App 的 Documents 取出 `<版本 ID>-touches.json`，按动作文件的名称[保存并重新注册](../Resources/Music/README.md#研究动作版本)。
+重新构建两端。运行 `RecitalTouchTrackTests` 核对真实键面、时间窗口、过期文件与舞台交接；无本地触点时不验证真实键面。
+在两端播放和暂停，对照[触点颜色和未触提示](configuration.md#r1-欣赏资源)，再切到仅音乐，确认没有残留。
+
 ### Rain 原生研究求解
 
 `RecitalNativeMotionGenerationTests.actualRainNativeGeneration()` 是同一原生消费者的显式研究入口。

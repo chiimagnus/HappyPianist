@@ -49,4 +49,5 @@ Resources/App/Models/
 # Local offline recital motion candidates and generated Xcode file lists
 Resources/Music/*/motions/
 Resources/Music/*/recital/*-motion.json
+Resources/Music/*/recital/*-touches.json
 Tools/Build/recital-motions.local.*

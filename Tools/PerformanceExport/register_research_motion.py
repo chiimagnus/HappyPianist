@@ -27,7 +27,12 @@ def refresh_filelists() -> None:
     music = ROOT / "Resources/Music"
     inputs.update("$(SRCROOT)/" + p.relative_to(ROOT).as_posix() for p in music.iterdir() if p.is_dir())
     for motion, scores, candidate_id in installer.registered_motion_files(music):
-        for path in (motion, motion.parent, motion.parent.parent, *scores):
+        touches = installer.touch_file(motion)
+        paths = [motion, motion.parent, motion.parent.parent, *scores]
+        if touches:
+            paths.append(touches)
+            outputs.add("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Stage.bundle/Touches/" + candidate_id + ".json")
+        for path in paths:
             relative = path.resolve().relative_to(ROOT.resolve()).as_posix()
             if any(c in relative for c in "\n\r$"):
                 raise ValueError("invalid Xcode input path")

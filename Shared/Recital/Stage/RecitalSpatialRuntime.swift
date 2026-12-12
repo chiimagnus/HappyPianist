@@ -103,6 +103,9 @@ final class RecitalSpatialRuntime {
     private var motion: RecitalPianoMotion?
     private weak var piano: Entity?
     private var noteBeams: RecitalNoteBeams?
+    #if DEBUG
+    private var touchMarkers: RecitalTouchMarkers?
+    #endif
     private let geometry: RecitalPianoGeometry
     private var keys: [(Entity, RecitalPianoGeometry.Key)] = []
     private var dampers: [(Entity, RecitalPianoGeometry.Dampers.Action)] = []
@@ -253,6 +256,10 @@ final class RecitalSpatialRuntime {
         motion = nil
         noteBeams?.root.removeFromParent()
         noteBeams = nil
+        #if DEBUG
+        touchMarkers?.root.removeFromParent()
+        touchMarkers = nil
+        #endif
         applyMechanics(depths: [Float](repeating: 0, count: 88), sustain: 0)
         keyHighlights?.apply(activeKeys: [])
     }
@@ -330,7 +337,27 @@ final class RecitalSpatialRuntime {
         #endif
         applyMechanics(depths: motion.keyDepths(at: seconds), sustain: motion.pedalDepth(at: seconds))
         updateNoteBeams(at: seconds)
+        #if DEBUG
+        updateTouches(at: seconds)
+        #endif
     }
+
+    #if DEBUG
+    func updateTouches(at seconds: Double) {
+        guard session?.touchesEnabled == true, let program,
+              let track = program.researchMotion?.touches, let piano else {
+            touchMarkers?.root.removeFromParent()
+            touchMarkers = nil
+            return
+        }
+        if touchMarkers == nil {
+            let markers = RecitalTouchMarkers()
+            piano.addChild(markers.root)
+            touchMarkers = markers
+        }
+        touchMarkers?.apply(track.frame(at: seconds), program: program, keys: keys)
+    }
+    #endif
 
     func updateNoteBeams(at seconds: Double) {
         guard session?.noteBeamsEnabled == true, let motion, let program, let piano else {
