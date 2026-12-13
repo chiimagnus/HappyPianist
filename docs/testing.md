@@ -382,6 +382,11 @@ xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos27.2 \
 Rain 的固定原材料指腹与语义骨骼映射已通过同版原生小扰动核对；CPU 位置、实际 Float 写出后的表面后验与真实 GPU／连续演出分别验收。映射成立不能代替触键成功。
 
 `RecitalStageHandoffTests` 验证同一舞台实体的曲目绑定、窗口交接、旧入口回调隔离及真正关闭后的最终释放。
+默认静态配置允许候选集合为空；研究回放必须使用实际 `stage-rain-research.json` 安装结果和新生成的 Host 测试产物。
+`RECITAL_HANDOFF_CANDIDATES`／`RECITAL_HANDOFF_BOUND` 记录实际加载并绑定的候选、帧数和范围；
+`RECITAL_TOUCH_BOUND` 记录实际绑定后的触点帧、非空点和已启用标记数。只有候选、动作帧、选中帧触点和标记均非零，才能核销非空回放分支。
+`RECITAL_REPLAY_ENV` 只记录生成与导出开关是否设置；普通回归保持这些开关全部 unset，并照常执行既有生成算法单测。
+默认静态合同测试（如 `bundledRainHasNoUnverifiedDynamicContract()`）与非空研究配置分开运行；空循环、无触点的提前返回和遗留 `.xctestrun` 不能代替该证据。
 必须另外验证真实空间已打开时切曲：`clearProgram` 清除旧音乐绑定、帧请求、光柱与触点，复位琴键和人物静止姿态；加载完成后在同一舞台实体绑定新曲并跟随新音频位置。
 窗口交接保留实体；真正关闭且不再交接时，另行核对 `stop` 移除实体并释放模型与形态引用，不能仅凭旧 runtime 停止核销切曲。
 
@@ -422,6 +427,11 @@ AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不隐
 在两端播放和暂停，对照[触点颜色和未触提示](configuration.md#r1-欣赏资源)，再切到仅音乐，确认没有残留。
 
 ### Rain 原生研究求解
+
+`RecitalNativeMotionGeneration`、`RecitalNativeHandRig`、`RecitalPianoContactSurface` 和 `RecitalSkinSurface+Measurement` 已从 `HappyPianistAVP/Services/Recital/` 迁入现有 `HappyPianistAVPTests/Recital/`。
+测试 target、类名、selector 及 Tools 启动入口不变；研究实现通过 `@testable import HappyPianistAVP` 使用真实生产绑定，不扩大运行时 API。
+R1 T22 的 `pair-reference-anchor/paused-candidate/`、`red/`、原冻结源码及回执保留原样；其中 `run-current-tests.zsh` 的旧源码副本、设备和缓存路径仅代表原运行。
+以后获准恢复时应在新冻结源码上重新核对这些实际参数；不直接重跑旧脚本，也不以应用暂停候选证明迁移等价。
 
 `RecitalNativeMotionGenerationTests.actualRainNativeGeneration()` 是同一原生消费者的显式研究入口。
 它从实际曲库唯一匹配 `SeedScores/R1Reference/manifest.json`，准备真实曲谱与演奏事实，

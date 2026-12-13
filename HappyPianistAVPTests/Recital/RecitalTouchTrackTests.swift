@@ -60,6 +60,7 @@ struct RecitalTouchTrackTests {
         #expect(newSession().touchesEnabled)
         #expect(!newSession().noteBeamsEnabled)
         let config = try await loader.loadStage()
+        print("RECITAL_TOUCH_CANDIDATES count=\(config.configuration.researchMotions?.filter { $0.touches != nil }.count ?? 0)")
         guard let candidate = config.configuration.researchMotions?.first(where: { $0.touches != nil }) else {
             return // The distribution profile has no local observations.
         }
@@ -86,6 +87,8 @@ struct RecitalTouchTrackTests {
             try stage.bind(loaded, id: UUID(), at: frame.time)
             func markers() -> Entity? { stage.root.findEntity(named: "RecitalTouchMarkers") }
             let root = try #require(markers())
+            let observedFrames = track.windows.joined()
+            print("RECITAL_TOUCH_BOUND candidate=\(candidate.id) frames=\(clip.document.frames?.count ?? 0) rotationFrames=\(clip.document.rotationFrames?.count ?? 0) touchFrames=\(observedFrames.count) nonemptyFrames=\(observedFrames.filter { !$0.points.isEmpty }.count) points=\(observedFrames.reduce(0) { $0 + $1.points.count }) selectedTime=\(frame.time) selectedPoints=\(frame.points.count) enabledMarkers=\(root.children.filter(\.isEnabled).count)")
             #expect(root.children.filter(\.isEnabled).count == frame.points.count)
             for (marker, point) in zip(root.children, frame.points) {
                 let key = try #require(stage.root.findEntity(named: keys[point.midi - 21].node))

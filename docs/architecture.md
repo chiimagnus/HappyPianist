@@ -120,7 +120,8 @@ MusicXML 在 P1 冻结版本中对 MusicCore 的耦合、整改依据和核销�
 [Audio](../Shared/Audio/) 提供钢琴采样图和离线渲染。两端构建共用音乐与舞台装配脚本。
 AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台。AVP 的曲库解析、Volume 与 Mac 的相机各留在宿主内。
 共享 `RecitalSession` 当前仍持有曲库请求及窗口返回状态；这些宿主导航职责由 P3 收敛。
-原生动作生成、手部测量和接触研究仍位于 AVP 的 `Services/Recital/`，随 AVP 源码同步组编译，不进入 Mac；当前尚未建立研究与 AVP 正式 target 的编译隔离。
+原生动作生成、手骨架、键面接触与蒙皮测量的四份研究实现归现有 `HappyPianistAVPTests/Recital/`，只由 AVP Host 测试编译，通过既有 `@testable` 入口消费共享算法与原生绑定；两个 App 均不编译这些实现。
+生产链使用的 `RecitalSkinSurface` 捕获、原材料身份和蒙皮读取继续留在 Shared；`RecitalPoseSampling` 仍由正式完整动作和 Debug 研究回放共用。Debug 只读取已有候选，不承担生成或测量。
 `PianoGeometry` 保留唯一的真实键盘、键程、踏板与制音器值合同；`GrandPiano` 只绑定传入的原生琴实体并应用键深／踏板深度，不处理曲目时序、人物或归档。
 两者不引用 Recital。几何校验和原生绑定使用各自的错误，现有资源解析、舞台加载及研究键面捕获入口才映射为原欣赏错误；资源编码、机构数学与各自校验阈值保持不变。
 

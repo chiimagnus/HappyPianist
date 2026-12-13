@@ -6,6 +6,7 @@ import ScorePreparation
 import RecitalAssets
 import RealityKit
 import simd
+@testable import HappyPianistAVP
 
 /// A bounded research consumer of the native material solver. Numerical iterations
 /// are never animation frames; each recorded time has its own actual solve.

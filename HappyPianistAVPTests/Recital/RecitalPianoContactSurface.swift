@@ -1,6 +1,7 @@
 import PianoPerformance
 import RealityKit
 import simd
+@testable import HappyPianistAVP
 
 /// Immutable search geometry copied once from the actual native piano import.
 /// Coordinates are relative to the piano root, in metres, with +Y up and +Z toward the pianist.

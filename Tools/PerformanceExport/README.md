@@ -298,7 +298,10 @@ source identity and known limitations; do not retarget old motion by replacing h
 The actual Rain import binding and its capture/export procedure are owned by
 [Performer authoring](../Performer/README.md#rain-研究绑定).
 
-The native research entry is
+The native research implementations live in the existing
+`HappyPianistAVPTests/Recital` Host target, which imports the production binding with
+`@testable`; the App targets keep only runtime capture, binding, and playback.
+The native research entry remains
 `RecitalNativeMotionGenerationTests.actualRainNativeGeneration` in the Debug
 `stage-rain-research.json` configuration. Its test-host environment uses
 `HAPPYPIANIST_RAIN_MOTION_MODE` (`probe` or `generate`),

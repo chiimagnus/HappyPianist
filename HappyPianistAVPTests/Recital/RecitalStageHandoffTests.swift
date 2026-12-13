@@ -10,6 +10,16 @@ import Testing
 @MainActor
 struct RecitalStageHandoffTests {
     @Test func stageSurvivesSongAndMotionBindingAndWindowHandoff() async throws {
+        let researchSwitches = [
+            "HAPPYPIANIST_RAIN_MOTION_MODE", "HAPPYPIANIST_RAIN_MOTION_ITERATIONS",
+            "HAPPYPIANIST_RAIN_MOTION_OUTPUT", "HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT",
+            "HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256", "HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS",
+            "HAPPYPIANIST_NATIVE_PAD_OUTPUT", "HP_TOUCH_MOTION", "HP_TOUCH_FULL"
+        ]
+        let switchState = researchSwitches.map {
+            "\($0)=\(ProcessInfo.processInfo.environment[$0] == nil ? "unset" : "set")"
+        }.joined(separator: ",")
+        print("RECITAL_REPLAY_ENV \(switchState)")
         let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: bundle,
             preparation: ScorePreparationService(),
@@ -57,9 +67,13 @@ struct RecitalStageHandoffTests {
         try stage.bind(first, id: UUID(), at: first.performance.notes.first?.time ?? 0)
         #expect(root.components[RecitalFrameComponent.self] != nil)
         #if DEBUG
+        print("RECITAL_HANDOFF_CANDIDATES count=\(first.availableResearchMotions.count)")
         for candidate in first.availableResearchMotions {
             let animated = try await loader.attachingResearchMotion(to: first, candidateID: candidate.id)
             try stage.bind(animated, id: UUID(), at: animated.researchPlaybackRange?.lowerBound ?? 0)
+            if let clip = animated.researchMotion {
+                print("RECITAL_HANDOFF_BOUND candidate=\(candidate.id) frames=\(clip.document.frames?.count ?? 0) rotationFrames=\(clip.document.rotationFrames?.count ?? 0) first=\(clip.window.lowerBound) last=\(clip.window.upperBound) models=\(stage.models.count)")
+            }
             #expect(root.findEntity(named: RecitalScorePaper.entityName) === paper)
             #expect(stage.models.map(ObjectIdentifier.init) == originalModels)
             try stage.bind(first, id: UUID(), at: 0)
