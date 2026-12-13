@@ -2,7 +2,6 @@ import Foundation
 import MusicCore
 import ScorePerformance
 import CryptoKit
-import MusicXML
 import PianoPerformance
 
 /// A read-only planner comparison, not a new score or a way around wrist-evidence validation.
@@ -35,11 +34,6 @@ enum FingeringProbe {
         let midis: [Int]
         let results: [Result]
     }
-    private struct ReleasePreview: Encodable {
-        let status: String
-        let notes: [ExportNote]?
-        let error: String?
-    }
     private struct Report: Encodable {
         let interpretation: String
         let inputSHA256: String
@@ -47,14 +41,12 @@ enum FingeringProbe {
         let keyboardSHA256: String
         let results: [Result]
         let scales: [Scale]
-        let releaseInitialization: ReleasePreview?
     }
 
     static func run(_ arguments: [String]) throws {
-        guard arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--initialize-release") else {
-            throw failure("Usage: PerformanceExport --fingering-probe frozen-performance.json report.json [--initialize-release]")
+        guard arguments.count == 2 else {
+            throw failure("Usage: PerformanceExport --fingering-probe frozen-performance.json report.json")
         }
-        let previewRelease = arguments.count > 2
         let input = URL(fileURLWithPath: arguments[0])
         let output = URL(fileURLWithPath: arguments[1])
         guard !PerformancePreparation.sameFile(input, output) else {
@@ -127,57 +119,21 @@ enum FingeringProbe {
             "PianoFingeringPlanner.swift": hash(plannerBytes),
             "ScorePerformance/PianoFingeringValues.swift": hash(plannerValuesBytes),
         ])
-        var releasePreview: ReleasePreview?
-        let previewSnapshots: [URL: Data] = [
+        let snapshots: [URL: Data] = [
             input: bytes, exportKeyboardGeometryURL: keyboardData,
             plannerSource: plannerBytes, plannerValuesSource: plannerValuesBytes,
         ]
-        if previewRelease {
-            do {
-                var candidate = try JSONDecoder().decode(ExportPiece.self, from: bytes)
-                guard candidate.leadInSeconds.isFinite, candidate.leadInSeconds >= 0,
-                      zip(candidate.notes, candidate.notes.dropFirst()).allSatisfy({ a, b in
-                          a.time < b.time || (a.time == b.time && a.id < b.id)
-                      }), candidate.notes.allSatisfy({ note in
-                          let nativeEnd = note.nativeRelease + candidate.leadInSeconds
-                          return nativeEnd.isFinite && nativeEnd > note.time
-                              && note.release <= nativeEnd + 1e-8 && abs(note.release - note.physicalRelease) <= 1e-8
-                              && abs(note.duration - (note.release - note.time)) <= 1e-8
-                              && note.soundOff.isFinite && note.soundOff >= note.release
-                      }) else { throw failure("Invalid or unordered release diagnostic facts") }
-                let native = Dictionary(uniqueKeysWithValues: contacts.contacts.map { ($0.occurrenceID, $0) })
-                for index in candidate.notes.indices {
-                    let id = candidate.notes[index].id
-                    guard case let .planned(hand, finger, source) = plan.result(forOccurrenceID: id)?.resolution else {
-                        throw failure("Native input fingering is unresolved: \(id)")
-                    }
-                    candidate.notes[index].hand = hand.rawValue
-                    candidate.notes[index].finger = finger
-                    candidate.notes[index].fingeringSource = source.rawValue
-                    candidate.notes[index].performanceHandAssignment = .init(hand: hand, provenance: .heuristic)
-                }
-                try PerformancePreparation.preparePhysicalReleases(&candidate, layout: layout)
-                let resolutions = try PerformancePreparation.resolveFingers(&candidate.notes, nativeContacts: native, layout: layout)
-                let (_, issues) = PerformancePreparation.audit(candidate.notes, layout: layout)
-                guard issues.isEmpty, resolutions.allSatisfy({ $0.unplannedReason == nil }) else {
-                    throw failure("Initialized contacts have unresolved fingering or mechanical occupancy")
-                }
-                releasePreview = .init(status: "provisional-requires-actual-wrist-endpoints", notes: candidate.notes, error: nil)
-            } catch {
-                releasePreview = .init(status: "blocked", notes: nil, error: error.localizedDescription)
-            }
-        }
         let report = Report(
-            interpretation: "Read-only native planner and optional release-helper diagnostics. Source MusicXML is not verified here; output is not publishable performance or wrist/motion evidence.",
+            interpretation: "Read-only native planner diagnostics. Source MusicXML is not verified here; output is not publishable performance or wrist/motion evidence.",
             inputSHA256: hash(bytes), plannerSHA256: hash(plannerSources),
             keyboardSHA256: hash(keyboardData),
-            results: plan.results.map(exportResult), scales: scales, releaseInitialization: releasePreview)
+            results: plan.results.map(exportResult), scales: scales)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard previewSnapshots.keys.allSatisfy({ !PerformancePreparation.sameFile($0, output) }) else {
+        guard snapshots.keys.allSatisfy({ !PerformancePreparation.sameFile($0, output) }) else {
             throw failure("Probe output must not replace a captured input")
         }
-        guard try previewSnapshots.allSatisfy({ try Data(contentsOf: $0.key) == $0.value }) else {
+        guard try snapshots.allSatisfy({ try Data(contentsOf: $0.key) == $0.value }) else {
             throw failure("A diagnostic input changed before report output")
         }
         try encoder.encode(report).write(to: output, options: .atomic)

@@ -135,8 +135,9 @@ Its exact configuration and candidate index are part of the plan identity.
 Each candidate is a whole-score decision: changing one requires fresh complete
 motion evidence, rather than splicing a few new fingers into an old trajectory.
 
-The R1 profile is opt-in. Generic `.referencePlayback` retains
-`generic-score-v1`; the CLI also accepts that profile explicitly.
+Native recital candidate export requires the R1 profile. Generic
+`.referencePlayback` and `generic-score-v1` remain independent score interpretation
+capabilities, not alternate recital archive generation routes.
 The R1 profile shortens only eligible same-key zero-gap repeats in the
 native plan after tie processing, including shared unison attack groups.
 It retains written ticks and adds interpretation provenance with the original and performed off ticks.
@@ -313,51 +314,26 @@ and use [the registration and playback guide](../../Resources/Music/README.md#ча
 Native Debug playback verifies binding and coverage; this does not replace the
 formal complete-motion quality gate.
 
-## Replan actual hands or initialize mechanical gates
+## Native decisions and read-only diagnostics
 
-The existing comparison command checks the selected MusicXML against every frozen
-occurrence before replanning. Unsupported JSON fields are rejected.
+`--source-candidate` projects the selected native physical strokes and their
+mechanical gates directly into schema 2. `--recital-plan` verifies every frozen
+logical note, physical owner, hand, finger, gate and timing against the actual
+source and planning configuration; unsupported JSON fields are rejected.
+The exporter neither replans fingers independently nor adjusts releases.
 
-```sh
-HP_CANDIDATE_DIR="$(mktemp -d /tmp/happypianist-mechanical-candidate.XXXXXX)"
-swift run --package-path Tools/PerformanceExport \
-  --triple arm64-apple-macosx15.0 PerformanceExport \
-  --hand-allocation-probe \
-  "/path/to/the-exact-source.musicxml" /tmp/happypianist-native-candidate.json \
-  Resources/Piano/piano-geometry.json \
-  "$HP_CANDIDATE_DIR/candidate.json" "$HP_CANDIDATE_DIR/report.json" \
-  --hand-policy native-source/v1 --initialize-mechanical-gates
-```
-
-For current R1 candidates, `--initialize-mechanical-gates` checks the Core-owned
-gates and selected hands/fingers without replacing them.
-Generic diagnostic candidates use the same mechanical helper while retaining
-native and physical releases. The report is discrete planning evidence only;
-it cannot make a legacy exporter-shortened off eligible for the native R1 plan.
-
-Current `performanceSchemaVersion: 2` accepts only `native-source/v1`:
-changing its physical hand ownership requires rebuilding the Core plan.
-Legacy keyboard-distance release initialization cannot rewrite canonical strokes.
-
-For generic legacy diagnostics, `wide-chord-highest-note/v1` considers left-hand chords with at
-least three simultaneous attacks and a span wider than an octave.
-It can move the unique highest pitch to the right hand only when explicit source,
-user or teacher instructions permit it, the maximum span strictly decreases at
-affected boundaries, and full native planning/occupancy checks pass.
-The comparison default remains this named wide-chord policy; native archive export requires the canonical plan.
-
-In the current R1 physical table, `sourceHandAssignment` retains the source
-physical owner's hand before joint selection, identified by `handSourceEventID`;
-the raw logical assignments remain in `logicalNotes`.
-`performanceHandAssignment`, the selected `finger` and `handAssignmentReason`
-record the Core decision separately. Source fingering remains source notation.
-In generic legacy diagnostics, `sourceHandAssignment` retains the logical assignment.
-Replanning clears old transfer and wrist metadata and records
-`motionEvidenceInvalidation`. Existing experiment outputs are not overwritten.
+`sourceHandAssignment` retains the physical owner's hand before joint selection,
+identified by `handSourceEventID`; the raw logical assignments remain in
+`logicalNotes`. `performanceHandAssignment`, the selected `finger` and
+`handAssignmentReason` record the engine decision separately. Candidate receipts
+retain source/keyboard/planner identities and record `motionEvidenceInvalidation`.
+Changing a decision requires a fresh native plan and complete motion evidence.
 
 The read-only `--fingering-probe frozen.json report.json` remains available for
-native planner comparisons. It does not verify source MusicXML and cannot produce
+planner comparisons. It does not verify source MusicXML and cannot produce
 a publishable performance or actual motion evidence.
+The old hand-allocation and release/gate initialization commands are retired;
+historical outputs are not valid inputs to native archive generation.
 
 New planner source fingerprints include the actual ScorePerformance value
 files alongside the independent PianoPerformance implementation. The fingering probe captures
