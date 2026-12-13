@@ -10,10 +10,11 @@ AVP 仍有 Models、Services、ViewModels、Views 横向分组；Mac 宿主只�
 <a id="p4-t1"></a>
 ### P4-T1 · 统一欣赏所需的音频资源所有权
 
-承接原 R1 T6 的音频治理。现有 `RecitalAudioPlayer` 已是独占文件、输出图及样本时钟的 actor，`RecitalAudioExecutor` 隔离同步 AVAudio 文件、graph 和 RPC 工作；以 `Shared/Audio/` 及两端装配核对 AVAudioSession/engine 创建、激活、路由、中断及关闭的真实所有权。先验证已有正确实现，不重复搭建音频引擎、actor、协调器、时钟、消息总线或防御框架；仅对可定位根因与真正无用途的旧分支做最小修正。
-复现既有音频告警，区分系统音路、设备负载与 App 资源竞争；不能以一次正常播放证明破音解决。结合 Apple Docs 核对 SDK 契约；Mac 使用实际平台 API。离线合成与硬件输出分离；静止准备/seek 不创建输出图，暂停/曲终/退出按已确认的资源释放要求释放输出图，恢复从最后呈现样本继续。播放器负责真实呈现样本与硬件生命周期，会话负责用户播放意图、定位和代次；纯 ScorePerformance 调度、谱面、ECS、舞台均不另建播放时钟。释放/重建不能丢失实际演奏区间应恢复的持音、踏板或控制器状态，也不能重复发声或由旧异步回执复活已关闭的输出。按平台契约及同输入测量区分 App 资源泄漏、系统音路竞争与外部 Simulator 故障，不为无法归因的系统现象引入全局协调层。保留真实持音、踏板、音源、错误反馈与必要研发测量；不靠重试、固定延时或无条件重启掩盖问题。
+承接原 R1 T6 的音频治理；P2、P3 阶段审计 Go 后进入本任务。`Shared/Recital/RecitalAudioPlayer.swift` 中的播放器 actor 已独占文件、输出图及样本时钟，`RecitalAudioExecutor` 隔离同步 AVAudio 文件、graph 和 RPC 工作；以该播放器、`Shared/Audio/` 及两端装配核对 AVAudioSession/engine 创建、激活、路由、中断及关闭的真实所有权。先验证已有正确实现，不重复搭建音频引擎、actor、协调器、时钟、消息总线或防御框架；仅对可定位根因与真正无用途的旧分支做最小修正。当前 `PianoSamplerGraph.live()` 无真实消费者，进入 P4 再次核对后删除该旧入口。
+复现既有音频告警，区分系统音路、设备负载与 App 资源竞争；不能以一次正常播放证明破音解决。结合 Apple Docs 核对 SDK 契约；Mac 使用实际平台 API。离线合成与硬件输出分离；静止准备/seek 不创建输出图，暂停/曲终/退出按已确认的资源释放要求释放输出图，恢复从最后呈现样本继续。播放器负责真实呈现样本与硬件生命周期，会话负责用户播放意图、定位和代次；纯 ScorePerformance 调度、谱面、ECS、舞台均不另建播放时钟。释放/重建不能丢失实际演奏区间应恢复的持音、踏板或控制器状态，也不能重复发声或由旧异步回执复活已关闭的输出。按平台契约及同输入测量区分 App 资源泄漏、系统音路竞争与外部 Simulator 故障，不为无法归因的系统现象引入全局协调层。保留真实持音、踏板、音源、错误反馈与必要研发测量；不靠重试、固定延时或无条件重启掩盖问题。历史故障及证据限制见[音频回执](../r1-recital-performer/research/2026-12-11/audio-host-overload/receipt.json)与[P1 基线](research/p1-baseline/baseline.md)。
+先按[引擎配置变化](https://developer.apple.com/documentation/foundation/nsnotification/name-swift.struct/avaudioengineconfigurationchange)与[`lastRenderTime`](https://developer.apple.com/documentation/avfaudio/avaudionode/lastrendertime)契约验证“系统先停 engine，再收到通知”：Mac 当前缺少配置变化处理，须覆盖输出采样率/声道变化导致的停图；样本时间不可用后不得退回旧调度起点，也不得把停止触发的完成回调误判为自然曲终。通知处理须核对当前图身份与代次，回到播放器执行器清理，不在引擎内部通知回调中同步销毁图。AVP 当前只有激活、无显式停用；停用策略及当前 SDK 的新失活/恢复建议通知须实际核验，[旧中断通知已废弃](https://developer.apple.com/documentation/avfaudio/avaudiosession/interruptionnotification)不等于当前通知失效，也不能据此宣称破音根因已定位或修复。
 
-验收：稳定可复现问题 Red→Green；播放、快速切换/重开、取消、中断、路由变化、前后台、复位、失败恢复及长时播放。主机与 Simulator 双路播放、HAL/RPC、起声/尾音、持音、实际同步及获授权真机分别取证；无法复现或归因的系统破音如实记录。R1 保留完整演出的专业听评及音画验收。
+验收：稳定可复现问题 Red→Green；复用现有播放器/会话测试，先覆盖真实停图后的非零位置与持音/踏板恢复、停止回调与自然 EOF 区分、旧图迟到通知，再核销播放、快速切换/重开、取消、中断、路由变化、前后台、复位、失败恢复及长时播放。通知注入不能替代实际停图或硬件路由变化。主机与 Simulator 双路播放、HAL/RPC、起声/尾音、持音、实际同步及获授权真机分别取证；无法复现或归因的系统破音如实记录。R1 保留完整演出的专业听评及音画验收。
 
 <a id="p4-t3"></a>
 ### P4-T3 · 取消四类横向目录，按功能整理双端宿主
