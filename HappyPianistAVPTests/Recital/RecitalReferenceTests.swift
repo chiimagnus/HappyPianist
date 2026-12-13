@@ -79,7 +79,7 @@ struct RecitalReferenceTests {
         }
         let keys = try (21...108).map { try #require(piano.findEntity(named: "key_\($0)")) }
         let recitals = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
-        let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: Data(contentsOf:
+        let geometry = try JSONDecoder().decode(PianoGeometry.self, from: Data(contentsOf:
             recitals.appending(path: "SeedScores/R1Reference/piano-geometry.json")))
         try geometry.validate()
         let nodes = geometry.keys.map { ($0.node, $0.pivot) }

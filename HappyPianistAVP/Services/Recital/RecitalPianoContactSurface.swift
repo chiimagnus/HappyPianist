@@ -52,8 +52,12 @@ struct RecitalPianoContactSurface: Sendable {
 
     /// Capture before any key animation. Native reads stay on MainActor; geometry preparation does not.
     @MainActor
-    init(piano: Entity, geometry: RecitalPianoGeometry) async throws {
-        try geometry.validate()
+    init(piano: Entity, geometry: PianoGeometry) async throws {
+        do {
+            try geometry.validate()
+        } catch PianoGeometry.Failure.invalid {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         let names = Set(geometry.keys.map(\.node))
         var named: [String: [Entity]] = [:]
         var queue = [piano]

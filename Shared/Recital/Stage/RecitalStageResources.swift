@@ -9,7 +9,7 @@ struct LoadedRecitalStage: Sendable {
     let performerURL: URL
     let pianoURL: URL
     let geometryURL: URL
-    let geometry: RecitalPianoGeometry
+    let geometry: PianoGeometry
     let assets: RecitalSpatialAssets?
     let nativeImportContract: RecitalNativeImportContract?
     let researchMotionURLs: [String: URL]
@@ -49,14 +49,18 @@ enum RecitalStageResources {
     struct Piano: Sendable {
         let modelURL: URL
         let geometryURL: URL
-        let geometry: RecitalPianoGeometry
+        let geometry: PianoGeometry
     }
 
     private static func resolvePiano(configuration: RecitalStageConfiguration, root: URL) throws -> Piano {
         let piano = try validated(configuration.piano.model, root: root, limit: 256 * 1_048_576)
         let geometryURL = try validated(configuration.piano.geometry, root: root, limit: 1_048_576)
-        let geometry = try JSONDecoder().decode(RecitalPianoGeometry.self, from: Data(contentsOf: geometryURL))
-        try geometry.validate()
+        let geometry = try JSONDecoder().decode(PianoGeometry.self, from: Data(contentsOf: geometryURL))
+        do {
+            try geometry.validate()
+        } catch PianoGeometry.Failure.invalid {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         return Piano(modelURL: piano, geometryURL: geometryURL, geometry: geometry)
     }
 

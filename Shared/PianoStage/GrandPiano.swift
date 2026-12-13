@@ -4,13 +4,15 @@ import simd
 /// A bound instrument, independent of the source of key movement.
 @MainActor
 struct GrandPiano {
+    enum Failure: Error, Equatable, Sendable { case binding }
+
     let entity: Entity
-    let geometry: RecitalPianoGeometry
-    let keys: [(Entity, RecitalPianoGeometry.Key)]
-    private let dampers: [(Entity, RecitalPianoGeometry.Dampers.Action)]
+    let geometry: PianoGeometry
+    let keys: [(Entity, PianoGeometry.Key)]
+    private let dampers: [(Entity, PianoGeometry.Dampers.Action)]
     private let pedal: Entity
 
-    init(entity piano: Entity, geometry: RecitalPianoGeometry) throws {
+    init(entity piano: Entity, geometry: PianoGeometry) throws {
         entity = piano
         self.geometry = geometry
         keys = try geometry.keys.map { spec in
@@ -45,14 +47,14 @@ struct GrandPiano {
     }
 
     private static func required(_ name: String, in root: Entity) throws -> Entity {
-        guard let entity = root.findEntity(named: name) else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        guard let entity = root.findEntity(named: name) else { throw Failure.binding }
         return entity
     }
 
     private static func checkMatrix(_ actual: simd_float4x4, expected: simd_float4x4) throws {
         for column in 0..<4 {
             guard simd_reduce_max(simd_abs(actual[column] - expected[column])) < 0.0001 else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
+                throw Failure.binding
             }
         }
     }

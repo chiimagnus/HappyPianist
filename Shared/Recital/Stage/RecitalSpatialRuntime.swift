@@ -151,7 +151,11 @@ final class RecitalSpatialRuntime {
         try current()
         let performer = try await Entity(contentsOf: stage.performerURL)
         try current()
-        self.piano = try GrandPiano(entity: piano, geometry: stage.geometry)
+        do {
+            self.piano = try GrandPiano(entity: piano, geometry: stage.geometry)
+        } catch GrandPiano.Failure.binding {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         if let contract = stage.nativeImportContract,
            let assets = stage.assets {
             let prepared = try contract.prepare(performer, assets: assets)

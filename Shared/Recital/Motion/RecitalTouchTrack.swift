@@ -45,7 +45,7 @@ struct RecitalTouchTrack: Codable, Sendable {
     let windows: [[Frame]]
 
     func validate(candidate: RecitalStageConfiguration.ResearchMotion,
-                  clip: RecitalResearchMotion, keys: [RecitalPianoGeometry.Key]) throws {
+                  clip: RecitalResearchMotion, keys: [PianoGeometry.Key]) throws {
         guard version == 1, motionSHA256 == candidate.motion.sha256,
               identities == candidate.identities, !windows.isEmpty else {
             throw RecitalCompleteMotionError.identity
