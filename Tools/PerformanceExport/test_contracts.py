@@ -19,17 +19,8 @@ ROOT = REPO
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
 HISTORICAL_PERFORMANCE = Path(__file__).resolve().parent / 'Fixtures/historical-satie-performance.json'
 SCORES = REPO / 'Resources/Music/satie-gymnopedie-1'
-LEGACY_SOURCE = SCORES / 'satie-gymnopedie-1.performance.musicxml'
+SATIE_SOURCE = SCORES / 'satie-gymnopedie-1.performance.musicxml'
 GEOMETRY = REPO / 'Resources/Piano/piano-geometry.json'
-MOTION_CONTRACT = {
-    'kind': 'wrist-quintic/v2',
-    'maximumPlaybackRate': 1.25,
-    'maximumLinearMetersPerSecond': 2.5,
-    'maximumAngularRadiansPerSecond': 6,
-    'commonWristRotationToleranceRadians': 1e-4,
-    'commonWristPositionToleranceMeters': .00005,
-    'quinticPeakFactor': 1.875,
-}
 
 
 def digest(data):
@@ -93,23 +84,17 @@ CONTRACT_SCORE = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def legacy_contract_piece(source, output):
+def canonical_contract_piece(source, output):
     source_bytes = source.read_bytes()
     result = subprocess.run([str(BINARY), '--source-candidate', str(source), str(output),
-                             '--interpretation-profile', 'generic-score-v1',
+                             '--interpretation-profile', 'r1-piano-physical-ownership-v6',
                              '--keyboard-geometry', str(GEOMETRY)],
                             cwd=ROOT, text=True, capture_output=True, timeout=90)
     if result.returncode:
         raise AssertionError(result.stderr)
     if source.read_bytes() != source_bytes:
         raise AssertionError('Source-candidate changed its input MusicXML')
-    value = json.loads(output.read_text())
-    # Only omit the optional event gates to exercise the retained v2 diagnostic
-    # format. Native plan facts, fingers, audio offs and releases stay untouched.
-    for note in value['notes']:
-        del note['attackStart']
-        del note['releaseEnd']
-    return value
+    return json.loads(output.read_text())
 
 
 class ExportContracts(unittest.TestCase):
@@ -125,8 +110,8 @@ class ExportContracts(unittest.TestCase):
         cls.source = fixture_root / 'contract-score.musicxml'
         cls.source.write_text(CONTRACT_SCORE)
         cls.fixture_source_bytes = cls.source.read_bytes()
-        cls.original = legacy_contract_piece(cls.source, fixture_root / 'native-candidate.json')
-        cls.fixture_input = save(fixture_root / 'legacy-format.json', cls.original)
+        cls.original = canonical_contract_piece(cls.source, fixture_root / 'native-candidate.json')
+        cls.fixture_input = save(fixture_root / 'canonical-format.json', cls.original)
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix='hp-export-contract-', dir='/tmp')
@@ -142,306 +127,41 @@ class ExportContracts(unittest.TestCase):
         return subprocess.run([str(BINARY), *map(str, arguments)], cwd=ROOT,
                               text=True, capture_output=True, timeout=90)
 
-    def probe(self, piece=None, source=None, geometry=None, policy=None, initialize=False):
+    def validate_plan(self, piece=None, source=None, geometry=None):
         self.sequence += 1
         folder = self.root / str(self.sequence)
         folder.mkdir()
         source = self.source if source is None else source
         input_path = self.fixture_input if piece is None else save(folder / 'input.json', piece)
         keyboard = GEOMETRY if geometry is None else save(folder / 'geometry.json', geometry)
-        output, report = folder / 'candidate.json', folder / 'report.json'
-        arguments = ['--hand-allocation-probe', source, input_path, keyboard, output, report]
-        if policy is not None:
-            arguments += ['--hand-policy', policy]
-        if initialize:
-            arguments.append('--initialize-release')
-        result = self.run_tool(arguments)
-        return result, output, report
+        output = folder / 'plan.json'
+        snapshots = {p: p.read_bytes() for p in (source, input_path, keyboard)}
+        result = self.run_tool(['--recital-plan', source, input_path, keyboard, output])
+        for path, data in snapshots.items():
+            self.assertEqual(path.read_bytes(), data)
+        return result, output
 
-    def release_preview(self, notes, sustain=True):
-        # Synthetic notes exercise the real native planner and shared Swift helper.
-        # This probe does not verify MusicXML and never emits a publishable score.
-        value = copy.deepcopy(self.original)
-        value.update(leadInSeconds=0, duration=3,
-                     pedals=[{'time': 0, 'value': 1}, {'time': 3, 'value': 0}] if sustain else [])
-        value['notes'] = []
-        for index, (midi, onset, release, finger, hand) in enumerate(notes):
-            note = copy.deepcopy(self.original['notes'][0])
-            note.update(id=f'fixture-{index}', occurrenceID=f'fixture-{index}',
-                        sourceID=f'fixture-source-{index}', midi=midi, time=onset,
-                        nativeTime=onset, nativeRelease=release, release=release,
-                        physicalRelease=release, duration=release-onset, soundOff=3 if sustain else release,
-                        hand=hand, staff=1 if hand == 'right' else 2, finger=finger,
-                        fingeringSource='score' if finger is not None else 'planned',
-                        releaseSource='native-transport', timingProvenance=[])
-            if finger is None:
-                note.pop('finger')
-            value['notes'].append(note)
-        self.sequence += 1
-        path = save(self.root / f'release-preview-{self.sequence}.json', value)
-        report = self.root / f'release-preview-{self.sequence}-report.json'
-        result = self.run_tool(['--fingering-probe', path, report, '--initialize-release'])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return value, json.loads(report.read_text())
-
-    def test_fast_different_finger_initialization_keeps_native_contacts(self):
-        for hand in ('left', 'right'):
-            for explicit in (True, False):
-                with self.subTest(hand=hand, explicit=explicit):
-                    pitches = [60, 62, 64, 65, 67] if hand == 'right' else [67, 65, 64, 62, 60]
-                    notes = [(midi, 1+i*.1, 1+(i+1)*.1, i+1 if explicit else None, hand)
-                             for i, midi in enumerate(pitches)]
-                    value, report = self.release_preview(notes)
-                    self.assertTrue(all(not row.get('unplannedReason') for row in report['results']))
-                    preview = report['releaseInitialization']
-                    self.assertEqual(preview['status'], 'provisional-requires-actual-wrist-endpoints', preview)
-                    self.assertEqual([n['release'] for n in preview['notes']],
-                                     [n['nativeRelease'] for n in value['notes']])
-                    for note in preview['notes']:
-                        self.assertNotIn('transferWristDistanceMeters', note)
-                        self.assertNotIn('transferWristAngleRadians', note)
-                    for note in preview['notes'][:-1]:
-                        self.assertEqual(note.get('transferKind'), 'unmeasured-finger-transition')
-                        self.assertNotIn('transferPreparationSeconds', note)
-                        self.assertNotIn('transferAirSeconds', note)
-
-    def test_fast_held_contact_and_trill_are_not_assumed_full_hand_flights(self):
-        cases = [
-            [(60, 1, 1.6, 1, 'right'), (62, 1.1, 1.18, 2, 'right'),
-             (64, 1.2, 1.28, 3, 'right'), (67, 1.3, 1.38, 5, 'right')],
-            [(60 if i%2 == 0 else 62, 1+i*.1, 1+i*.1+.06, 1 if i%2 == 0 else 2, 'right')
-             for i in range(6)],
-        ]
-        for index, notes in enumerate(cases):
-            with self.subTest(case=index):
-                value, report = self.release_preview(notes)
-                preview = report['releaseInitialization']
-                self.assertEqual(preview['status'], 'provisional-requires-actual-wrist-endpoints', preview)
-                self.assertEqual([n['release'] for n in preview['notes']],
-                                 [n['nativeRelease'] for n in value['notes']])
-
-    def test_fast_different_finger_without_pedal_preserves_sound_and_native_release(self):
-        notes = [(60, 1, 1.1, 1, 'right'), (62, 1.3, 1.4, 2, 'right')]
-        value, report = self.release_preview(notes, sustain=False)
-        preview = report['releaseInitialization']
-        self.assertEqual(preview['status'], 'provisional-requires-actual-wrist-endpoints', preview)
-        self.assertEqual([(n['release'], n['soundOff']) for n in preview['notes']],
-                         [(n['release'], n['soundOff']) for n in value['notes']])
-
-    def test_fast_same_finger_or_same_key_still_requires_mechanical_turnover(self):
-        cases = [
-            [(60, 1, 1.1, 1, 'right'), (62, 1.1, 1.2, 1, 'right')],
-            [(60, 1, 1.1, 1, 'right'), (60, 1.1, 1.2, 2, 'right')],
-            [(60, 1, 1.1, 1, 'right'), (60, 1.1, 1.2, 1, 'left')],
-            [(60, 1, 1.1, 1, 'right'), (62, 1.06, 1.14, 2, 'right'), (64, 1.15, 1.25, 1, 'right')],
-        ]
-        for index, notes in enumerate(cases):
-            with self.subTest(case=index):
-                _, report = self.release_preview(notes)
-                self.assertEqual(report['releaseInitialization']['status'], 'blocked')
-                self.assertNotIn('notes', report['releaseInitialization'])
-
-    def test_fast_initialization_rejects_overlap_and_keeps_unmeasured_jumps_provisional(self):
-        _, overlap = self.release_preview([(60, 1, 1.100001, 1, 'right'), (62, 1.1, 1.2, 1, 'right')])
-        self.assertTrue(any(row.get('unplannedReason') for row in overlap['results']))
-        self.assertEqual(overlap['releaseInitialization']['status'], 'blocked')
-        # The old neutral-finger anchor was not an actual wrist. This diagnostic
-        # can retain discrete fingers, but cannot approve the unmeasured jump.
-        original, jump = self.release_preview([(48, 1, 1.1, 1, 'right'), (84, 1.1, 1.2, 5, 'right')])
-        preview = jump['releaseInitialization']
-        self.assertEqual(preview['status'], 'provisional-requires-actual-wrist-endpoints')
-        self.assertEqual(preview['notes'][0]['transferKind'], 'unmeasured-finger-transition')
-        self.assertNotIn('transferWristDistanceMeters', preview['notes'][0])
-        self.assertEqual([note['release'] for note in preview['notes']], [note['release'] for note in original['notes']])
-
-
-    def test_initialized_release_breaks_new_hand_overlap_without_changing_music(self):
-        first, output, report_path = self.probe(initialize=True)
-        self.assertEqual(first.returncode, 0, first.stderr)
-        candidate = json.loads(output.read_text())
-        report = json.loads(report_path.read_text())
-        self.assertEqual(len(candidate['notes']), 30)
-        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 4)
-        self.assertFalse(report['issues'])
-        self.assertEqual(report['candidateSHA256'], digest(output.read_bytes()))
-        self.assertNotIn('transferGeometry', candidate['source'])
-        preparation = candidate['source']['releaseInitialization']
-        self.assertEqual(preparation['kind'], 'keyboard-geometry-initialization/v1')
-        self.assertEqual(preparation['keyboardSHA256'], digest(GEOMETRY.read_bytes()))
-        self.assertEqual(preparation['motionContract'], MOTION_CONTRACT)
-        self.assertEqual(preparation['status'], 'provisional-requires-actual-wrist-endpoints')
-        self.assertEqual(preparation['unmeasured'], ['wrist-position', 'wrist-rotation', 'skin-and-continuous-motion'])
-        mutable_note = {
-            'hand', 'finger', 'fingeringSource', 'unplannedReason',
-            'sourceHandAssignment', 'performanceHandAssignment', 'handAssignmentReason',
-            'release', 'physicalRelease', 'duration', 'releaseSource',
-            'transferTargets', 'transferPreparationSeconds', 'transferDistanceMeters',
-            'transferWristDistanceMeters', 'transferWristAngleRadians',
-            'transferDerivativeBoundMeters', 'transferAirSeconds',
-        }
-        changed = []
-        for old, new in zip(self.original['notes'], candidate['notes']):
-            self.assertEqual({k: v for k, v in old.items() if k not in mutable_note},
-                             {k: v for k, v in new.items() if k not in mutable_note})
-            self.assertEqual(new['physicalRelease'], new['release'])
-            self.assertAlmostEqual(new['duration'], new['release'] - new['time'])
-            self.assertGreaterEqual(new['duration'] + 1e-9, .035)
-            self.assertNotIn('transferWristDistanceMeters', new)
-            self.assertNotIn('transferWristAngleRadians', new)
-            if abs(old['release'] - new['release']) > 1e-8:
-                changed.append(new['id'])
-            native_release = new['nativeRelease'] + candidate['leadInSeconds']
-            if new['release'] < native_release - 1e-8:
-                self.assertEqual(new['releaseSource'], 'pedal-assisted-hand-transfer')
-                before = [p for p in candidate['pedals'] if p['time'] <= new['release']]
-                self.assertGreaterEqual(before[-1]['value'] if before else 0, .5)
-                self.assertFalse(any(new['release'] < p['time'] < native_release and p['value'] < .5
-                                     for p in candidate['pedals']))
-        self.assertTrue(changed)
-        for key in ('pedals', 'tempos', 'measures', 'duration', 'leadInSeconds'):
-            self.assertEqual(candidate[key], self.original[key])
-        # Both repetitions must release the prior right-hand octave before the transferred attack.
-        incoming = [n for n in candidate['notes'] if n['measure'] == 1 and n['staff'] == 2 and n['midi'] == 62]
-        self.assertEqual(len(incoming), 2)
-        for lower in incoming:
-            self.assertEqual(lower['hand'], 'right')
-            upper = next(n for n in candidate['notes']
-                         if n['measure'] == 1 and n['staff'] == 1 and n['midi'] == 74
-                         and n['time'] < lower['time'] < n['nativeRelease'] + candidate['leadInSeconds'])
-            self.assertLess(upper['release'], lower['time'] - .08)
-        # Independently scan all half-open contacts; the native summary is not the oracle.
-        for time in sorted({n[k] for n in candidate['notes'] for k in ('time', 'release')}):
-            for hand in ('left', 'right'):
-                active = [n for n in candidate['notes'] if n['hand'] == hand and n['time'] <= time < n['release']]
-                self.assertLessEqual(len(active), 5)
-                self.assertEqual(len(active), len({n['finger'] for n in active}))
-                self.assertEqual(len(active), len({n['midi'] for n in active}))
-
-    def test_initialized_release_rebuilds_deterministically_from_actual_key_distances(self):
-        # A small, still-valid geometry change must affect the calculation, not a second nominal keyboard.
-        keyboard = copy.deepcopy(self.original_geometry)
-        for key in keyboard['keys']:
-            key['x'] *= 1.01
-            key['pivot'][0] = key['x']
-        first, output, _ = self.probe(geometry=keyboard, initialize=True)
-        self.assertEqual(first.returncode, 0, first.stderr)
-        candidate = json.loads(output.read_text())
-        repeat, repeated, _ = self.probe(geometry=keyboard, initialize=True)
-        self.assertEqual(repeat.returncode, 0, repeat.stderr)
-        self.assertEqual(output.read_bytes(), repeated.read_bytes())
-        rerun, rebuilt, _ = self.probe(candidate, geometry=keyboard, initialize=True)
-        self.assertEqual(rerun.returncode, 0, rerun.stderr)
-        self.assertEqual(candidate['notes'], json.loads(rebuilt.read_text())['notes'])
-        x = {key['midi']: key['x'] for key in keyboard['keys']}
-        for note in candidate['notes']:
-            future = [n for n in candidate['notes']
-                      if n['time'] > note['time'] + 1e-8 and (n['hand'] == note['hand'] or n['midi'] == note['midi'])]
-            if not future:
-                self.assertNotIn('transferTargets', note)
-                continue
-            next_time = future[0]['time']
-            targets = [n for n in future if abs(n['time'] - next_time) < 1e-8]
-            distance = max(abs(x[n['midi']] - x[note['midi']]) for n in targets)
-            lift = min(.028, .15 * distance)
-            derivative = math.hypot(distance, math.pi * lift)
-            air = max(.045 + distance / 1.2, 1.875 * derivative * 1.25 / 2.5)
-            self.assertEqual(note['transferTargets'], [n['id'] for n in targets])
-            self.assertAlmostEqual(note['transferDistanceMeters'], distance)
-            self.assertAlmostEqual(note['transferDerivativeBoundMeters'], derivative)
-            self.assertAlmostEqual(note['transferAirSeconds'], air)
-            self.assertAlmostEqual(note['transferPreparationSeconds'], .08 + air)
-            self.assertAlmostEqual(note['release'],
-                                   min(note['nativeRelease'] + candidate['leadInSeconds'], next_time - .08 - air))
-        # Initialization never runs implicitly in the existing comparison command.
-        plain, comparison, _ = self.probe(candidate, geometry=keyboard)
-        self.assertEqual(plain.returncode, 0, plain.stderr)
-        self.assertEqual([n['release'] for n in candidate['notes']],
-                         [n['release'] for n in json.loads(comparison.read_text())['notes']])
-
-    def test_initialized_release_preserves_explicit_hand_and_source_fingering(self):
-        tree = ET.parse(self.source)
-        measure = tree.find("./part/measure[@number='2']")
-        note = next(n for n in measure.findall('note')
-                    if n.findtext('staff') == '2' and n.findtext('pitch/step') == 'E'
-                    and n.findtext('pitch/octave') == '4')
-        notation = note.find('notations')
-        if notation is None:
-            notation = ET.SubElement(note, 'notations')
-        technical = ET.SubElement(notation, 'technical')
-        ET.SubElement(technical, 'fingering').text = '1'
-        modified_source = self.root / 'explicit-initialization.performance.musicxml'
-        tree.write(modified_source, encoding='utf-8', xml_declaration=True)
-        piece = legacy_contract_piece(modified_source, self.root / 'explicit-initialization-native.json')
-        score_ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
-        teacher_ids = {n['id'] for n in piece['notes'] if n['measure'] == 1 and n['staff'] == 2 and n['midi'] == 62}
-        self.assertEqual(len(score_ids), 2)
-        self.assertEqual(len(teacher_ids), 2)
+    def assert_plan_matches_piece(self, output, piece):
+        plan = json.loads(output.read_text())
+        self.assertEqual(plan['id']['rawValue'], piece['source']['nativePlanID'])
+        self.assertEqual(len(plan['noteEvents']), len(piece['logicalNotes']))
+        strokes = {n['performance']['mechanicalGate']['occurrenceID']: n for n in plan['physicalKeyPlan']['strokes']}
+        self.assertEqual(set(strokes), {n['id'] for n in piece['notes']})
         for n in piece['notes']:
-            if n['id'] in teacher_ids:
-                n['performanceHandAssignment'] = {'hand': 'left', 'provenance': 'teacher'}
-        result, output, _ = self.probe(piece, source=modified_source, initialize=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for n in json.loads(output.read_text())['notes']:
-            if n['id'] in score_ids:
-                self.assertEqual((n['hand'], n['finger'], n['fingeringSource']), ('left', 1, 'score'))
-            if n['id'] in teacher_ids:
-                self.assertEqual(n['hand'], 'left')
-                self.assertEqual(n['performanceHandAssignment']['provenance'], 'teacher')
+            stroke = strokes[n['id']]
+            perf = stroke['performance']
+            self.assertEqual((stroke['midiNote'], stroke['onTick'], stroke['physicalReleaseTick']),
+                             (n['midi'], n['tick'], n['offTick']))
+            self.assertEqual(stroke['sourceHandAssignment'], n['sourceHandAssignment'])
+            self.assertEqual(stroke['handAssignment'], n['performanceHandAssignment'])
+            self.assertEqual((perf['finger'], perf['fingeringSource']), (n['finger'], n['fingeringSource']))
+            self.assertEqual((perf['mechanicalGate']['attackStart'], perf['mechanicalGate']['releaseEnd']),
+                             (n['attackStart'], n['releaseEnd']))
+        return plan
 
-    def test_initialized_release_flag_is_explicit_and_protects_existing_evidence(self):
-        output, report = self.root / 'candidate.json', self.root / 'report.json'
-        base = ['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY, output, report]
-        for suffix in (
-            ['--initialize-release', '--initialize-release'],
-            ['--initialize-release', '--unknown'],
-            ['--hand-policy', 'native-source/v1', '--hand-policy', 'native-source/v1'],
-        ):
-            result = self.run_tool(base + suffix)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertFalse(output.exists())
-            self.assertFalse(report.exists())
-        result = self.run_tool(base + ['--initialize-release', '--hand-policy', 'wide-chord-highest-note/v1'])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        saved = output.read_bytes(), report.read_bytes()
-        again = self.run_tool(base + ['--hand-policy', 'wide-chord-highest-note/v1', '--initialize-release'])
-        self.assertNotEqual(again.returncode, 0)
-        self.assertEqual((output.read_bytes(), report.read_bytes()), saved)
-
-    def test_initialized_release_rejects_a_source_valid_but_uncovered_pedal_window(self):
-        # Native source remains complete and valid when pedal-down is delayed.
-        # Legacy earlier hand release must still require sustain over the whole gap.
-        tree = ET.parse(self.source)
-        measure = tree.find("./part/measure[@number='1']")
-        down = next(d for d in measure.findall('direction')
-                    if d.find('sound') is not None and d.find('sound').get('damper-pedal') == '100')
-        down.find('offset').text = '358'  # Before the 0.75 s native off, after required hand release.
-        changed_source = self.root / 'late-pedal.performance.musicxml'
-        tree.write(changed_source, encoding='utf-8', xml_declaration=True)
-        piece = legacy_contract_piece(changed_source, self.root / 'late-pedal-native.json')
-        basses = [n for n in piece['notes'] if n['measure'] == 1 and n['midi'] == 43]
-        downs = [p for p in piece['pedals'] if p['value'] == 1]
-        self.assertEqual(len(basses), 2)
-        self.assertEqual(len(downs), 2)
-        for bass, pedal in zip(basses, downs):
-            self.assertEqual(bass['release'], bass['nativeRelease'] + piece['leadInSeconds'])
-            self.assertEqual(bass['physicalRelease'], bass['release'])
-            self.assertAlmostEqual(pedal['time'], bass['time'] + 358/480)
-            self.assertLess(pedal['time'], bass['release'])
-        plain, accepted, _ = self.probe(piece, source=changed_source)
-        self.assertEqual(plain.returncode, 0, plain.stderr)
-        self.assertTrue(accepted.exists())
-        attempted, output, report = self.probe(piece, source=changed_source, initialize=True)
-        self.assertNotEqual(attempted.returncode, 0)
-        self.assertIn('Earlier physical release lacks continuous sustain', attempted.stderr)
-        self.assertFalse(output.exists())
-        self.assertFalse(report.exists())
-
-    def test_initialized_native_policy_remains_explicit(self):
-        result, output, report_path = self.probe(policy='native-source/v1', initialize=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        candidate, report = json.loads(output.read_text()), json.loads(report_path.read_text())
-        self.assertEqual(report['policy'], 'native-source/v1')
-        self.assertFalse(report['attempts'])
+    def test_native_planner_source_identity_is_exact(self):
+        candidate = self.original
+        self.assertEqual(candidate['source']['handAllocation']['policy'], 'native-source/v1')
         self.assertFalse(candidate['source']['handAllocation']['transferredOccurrenceIDs'])
         planner_root = ROOT / 'Packages/PianoPerformance/Sources/PianoPerformance'
         values_root = ROOT / 'Packages/PianoPerformance/Sources/ScorePerformance'
@@ -453,11 +173,44 @@ class ExportContracts(unittest.TestCase):
             'PianoFingeringValues.swift', 'PianoMechanicalValues.swift', 'PianoPerformancePlanningValues.swift',
             'ScorePhysicalKeyPlan.swift', 'PianoKeyContactTimeline.swift', 'ScorePerformancePlan+Playback.swift')})
         planner_sha = digest(json.dumps(planner_sources, sort_keys=True, separators=(',', ':')).encode())
-        self.assertEqual(report['plannerSourceSHA256'], planner_sha)
         self.assertEqual(candidate['source']['handAllocation']['plannerSourceSHA256'], planner_sha)
-        self.assertEqual([(n['id'], n['hand']) for n in candidate['notes']],
-                         [(n['id'], n['hand']) for n in self.original['notes']])
-        self.assertIn('releaseInitialization', candidate['source'])
+        self.assertNotIn('releaseInitialization', candidate['source'])
+        result, output = self.validate_plan()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_plan_matches_piece(output, candidate)
+
+    def test_retired_generation_commands_cannot_write(self):
+        output, report = self.root / 'retired.json', self.root / 'retired-report.json'
+        for tail in ([], ['--hand-policy', 'wide-chord-highest-note/v1'],
+                     ['--hand-policy', 'native-source/v1', '--initialize-release'],
+                     ['--initialize-mechanical-gates']):
+            with self.subTest(tail=tail):
+                result = self.run_tool(['--hand-allocation-probe', self.source, self.fixture_input,
+                                        GEOMETRY, output, report, *tail])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(output.exists())
+                self.assertFalse(report.exists())
+        result = self.run_tool(['--fingering-probe', self.fixture_input, output, '--initialize-release'])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+
+    def test_native_plan_rejects_legacy_transfer_and_release_fields(self):
+        for field, value in (('transferGeometry', {}), ('releaseInitialization', {}),
+                             ('legacyRelease', 1)):
+            with self.subTest(field=field):
+                piece = copy.deepcopy(self.original)
+                piece['source'][field] = value
+                rejected, output = self.validate_plan(piece)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertFalse(output.exists())
+        for field, value in (('transferTargets', []), ('transferDistanceMeters', 0.0),
+                             ('releaseIssue', 'legacy')):
+            with self.subTest(field=field):
+                piece = copy.deepcopy(self.original)
+                piece['notes'][0][field] = value
+                rejected, output = self.validate_plan(piece)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertFalse(output.exists())
 
 
     def test_source_candidate_uses_score_title_and_composer_across_xml_and_mxl(self):
@@ -506,48 +259,44 @@ class ExportContracts(unittest.TestCase):
                         archive.writestr('different-inner-name.xml', payload)
                 else:
                     source.write_bytes(payload)
-                piece = legacy_contract_piece(source, self.root / (stem + '.json'))
+                piece = canonical_contract_piece(source, self.root / (stem + '.json'))
                 self.assertEqual(piece['title'], title if title is not None else stem)
                 self.assertEqual(piece['composer'], composer)
                 for key in ('notes', 'pedals', 'tempos', 'measures', 'duration', 'leadInSeconds'):
                     self.assertEqual(piece[key], self.original[key])
 
     def test_complete_candidate_is_deterministic_and_preserves_music(self):
-        first, output, report_path = self.probe()
-        self.assertEqual(first.returncode, 0, first.stderr)
-        second, repeated, _ = self.probe()
-        self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertEqual(output.read_bytes(), repeated.read_bytes())
-        candidate, report = json.loads(output.read_text()), json.loads(report_path.read_text())
+        first, second = self.root / 'first.json', self.root / 'second.json'
+        candidate = canonical_contract_piece(self.source, first)
+        self.assertEqual(canonical_contract_piece(self.source, second), candidate)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        self.assertEqual(candidate, self.original)
         self.assertEqual(len(candidate['notes']), 30)
-        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 4)
-        self.assertEqual([row['time'] for row in report['boundaries']],
-                         sorted({n[k] for n in self.original['notes'] for k in ('time', 'release')})[:-1])
-        self.assertFalse(report['issues'])
-        self.assertEqual(report['candidateSHA256'], digest(output.read_bytes()))
-        self.assertEqual(report['keyboardSHA256'], digest(GEOMETRY.read_bytes()))
-        mutable_note = {'hand', 'finger', 'fingeringSource', 'unplannedReason',
-                        'sourceHandAssignment', 'performanceHandAssignment', 'handAssignmentReason',
-                        'transferTargets', 'transferPreparationSeconds', 'transferDistanceMeters',
-                        'transferWristDistanceMeters'}
-        for old, new in zip(self.original['notes'], candidate['notes']):
-            self.assertEqual({k: v for k, v in old.items() if k not in mutable_note},
-                             {k: v for k, v in new.items() if k not in mutable_note})
-            self.assertEqual(new['sourceHandAssignment']['hand'], 'unknown')
-            self.assertEqual(new['performanceHandAssignment']['hand'], new['hand'])
-            self.assertNotIn('transferTargets', new)
-        for key in ('pedals', 'tempos', 'measures', 'duration', 'leadInSeconds'):
-            self.assertEqual(candidate[key], self.original[key])
+        self.assertEqual(len(candidate['logicalNotes']), 30)
+        self.assertEqual(candidate['source']['handAllocation']['keyboardSHA256'], digest(GEOMETRY.read_bytes()))
+        self.assertFalse(candidate['source']['handAllocation']['transferredOccurrenceIDs'])
+        for n in candidate['notes']:
+            self.assertEqual(n['performanceHandAssignment']['hand'], n['hand'])
+            self.assertNotIn('transferTargets', n)
+            self.assertLess(n['attackStart'], n['time'])
+            self.assertLess(n['time'], n['release'])
+            self.assertLess(n['release'], n['releaseEnd'])
         self.assertNotIn('transferGeometry', candidate['source'])
         self.assertTrue(candidate['source']['motionEvidenceInvalidation']['requiresFreshWristAndClip'])
-        # Independently sweep half-open physical contacts; source report is not the oracle.
-        times = sorted({n[k] for n in candidate['notes'] for k in ('time', 'release')})
+        times = sorted({n[k] for n in candidate['notes'] for k in ('attackStart', 'time', 'release', 'releaseEnd')})
         for time in times:
+            active = [n for n in candidate['notes'] if n['attackStart'] <= time < n['releaseEnd']]
+            self.assertEqual(len(active), len({n['midi'] for n in active}))
             for hand in ('left', 'right'):
-                active = [n for n in candidate['notes'] if n['hand'] == hand and n['time'] <= time < n['release']]
-                self.assertLessEqual(len(active), 5)
-                self.assertEqual(len(active), len({n['finger'] for n in active}))
-                self.assertEqual(len(active), len({n['midi'] for n in active}))
+                contacts = [n for n in active if n['hand'] == hand]
+                self.assertLessEqual(len(contacts), 5)
+                self.assertEqual(len(contacts), len({n['finger'] for n in contacts}))
+        result, output = self.validate_plan(candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_plan_matches_piece(output, candidate)
+        repeat, rebuilt = self.validate_plan(candidate)
+        self.assertEqual(repeat.returncode, 0, repeat.stderr)
+        self.assertEqual(output.read_bytes(), rebuilt.read_bytes())
 
     def test_explicit_source_fingering_is_preserved_in_every_repeat(self):
         tree = ET.parse(self.source)
@@ -559,36 +308,39 @@ class ExportContracts(unittest.TestCase):
         if notation is None:
             notation = ET.SubElement(note, 'notations')
         technical = ET.SubElement(notation, 'technical')
-        ET.SubElement(technical, 'fingering').text = '1'
-        modified_source = self.root / 'explicit.performance.musicxml'
-        tree.write(modified_source, encoding='utf-8', xml_declaration=True)
-        piece = legacy_contract_piece(modified_source, self.root / 'explicit-fingering-native.json')
-        ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
-        self.assertEqual(len(ids), 2)
-        result, output, report_path = self.probe(piece, source=modified_source, initialize=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        report = json.loads(report_path.read_text())
-        self.assertEqual(sum(row['accepted'] for row in report['attempts']), 2)
-        candidate = json.loads(output.read_text())
-        for n in candidate['notes']:
-            if n['id'] in ids:
-                self.assertEqual((n['hand'], n['finger'], n['fingeringSource']), ('left', 1, 'score'))
+        fingering = ET.SubElement(technical, 'fingering')
+        fingering.text = '1'
+        for explicit_hand in (False, True):
+            with self.subTest(explicit_hand=explicit_hand):
+                if explicit_hand:
+                    fingering.set('hand', 'left')
+                modified_source = self.root / f'explicit-{explicit_hand}.performance.musicxml'
+                tree.write(modified_source, encoding='utf-8', xml_declaration=True)
+                piece = canonical_contract_piece(modified_source, self.root / f'explicit-fingering-{explicit_hand}.json')
+                ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
+                self.assertEqual(len(ids), 2)
+                result, output = self.validate_plan(piece, source=modified_source)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_plan_matches_piece(output, piece)
+                for n in piece['notes']:
+                    if n['id'] in ids:
+                        self.assertEqual((n['finger'], n['fingeringSource']), (1, 'score'))
+                        if explicit_hand:
+                            self.assertEqual(n['hand'], 'left')
+                            self.assertEqual(n['sourceHandAssignment'], {'hand': 'left', 'provenance': 'score'})
 
-    def test_explicit_user_and_teacher_hand_assignments_are_not_reallocated(self):
+    def test_forged_user_and_teacher_hand_assignments_cannot_reallocate_frozen_plan(self):
         for provenance in ('user', 'teacher'):
             with self.subTest(provenance=provenance):
                 piece = copy.deepcopy(self.original)
                 ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
+                self.assertEqual(len(ids), 2)
                 for n in piece['notes']:
                     if n['id'] in ids:
                         n['performanceHandAssignment'] = {'hand': 'left', 'provenance': provenance}
-                result, output, report_path = self.probe(piece, initialize=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(sum(row['accepted'] for row in json.loads(report_path.read_text())['attempts']), 2)
-                for n in json.loads(output.read_text())['notes']:
-                    if n['id'] in ids:
-                        self.assertEqual(n['hand'], 'left')
-                        self.assertEqual(n['performanceHandAssignment']['provenance'], provenance)
+                result, output = self.validate_plan(piece)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(output.exists())
 
     def test_complete_native_fingering_probe_covers_long_contact_lines(self):
         # Exercise the actual executable without claiming synthetic notes are a source score.
@@ -622,18 +374,13 @@ class ExportContracts(unittest.TestCase):
                         self.assertEqual(report['results'], first)
 
     def test_historical_469_satie_snapshot_is_rejected_by_current_native_plan(self):
-        # The declared phrase release edition now has a new source identity.
-        # Its unchanged historical default must fail that exact boundary first.
         legacy = json.loads(self.historical_performance_bytes)
         self.assertEqual(len(legacy['notes']), 469)
-        self.assertNotEqual(legacy['source']['sha256'], digest(LEGACY_SOURCE.read_bytes()))
-        output, report = self.root / 'stale-satie.json', self.root / 'stale-satie-report.json'
-        result = self.run_tool(['--hand-allocation-probe', LEGACY_SOURCE, HISTORICAL_PERFORMANCE, GEOMETRY,
-                                output, report])
+        self.assertNotEqual(legacy['source']['sha256'], digest(SATIE_SOURCE.read_bytes()))
+        output = self.root / 'stale-satie-plan.json'
+        result = self.run_tool(['--recital-plan', SATIE_SOURCE, HISTORICAL_PERFORMANCE, GEOMETRY, output])
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Frozen performance does not match the native source plan', result.stderr)
         self.assertFalse(output.exists())
-        self.assertFalse(report.exists())
 
     def test_split_cross_measure_tie_occurrence_is_rejected_with_current_source_identity(self):
         # A terminal tie is a real written source note, but is not a second attack.
@@ -651,12 +398,12 @@ class ExportContracts(unittest.TestCase):
 <measure number="2">{end}</measure></part></score-partwise>""")
         output = self.root / 'current-tie-plan.json'
         result = self.run_tool(['--source-candidate', source, output,
-                                '--interpretation-profile', 'generic-score-v1'])
+                                '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
         self.assertEqual(result.returncode, 0, result.stderr)
         current = json.loads(output.read_text())
         self.assertEqual(len(current['notes']), 1)
-        self.assertEqual(current['notes'][0]['writtenOffTick'], 8*3840)
-        valid, _, _ = self.probe(current, source=source, policy='native-source/v1')
+        self.assertEqual(current['logicalNotes'][0]['writtenOffTick'], 8*3840)
+        valid, _ = self.validate_plan(current, source=source)
         self.assertEqual(valid.returncode, 0, valid.stderr)
         stale = copy.deepcopy(current)
         continuation = copy.deepcopy(stale['notes'][0])
@@ -664,11 +411,10 @@ class ExportContracts(unittest.TestCase):
                             sourceID='P1:2:2:1:1:0')
         stale['notes'].append(continuation)
         before = source.read_bytes(), output.read_bytes()
-        rejected, candidate, report = self.probe(stale, source=source, policy='native-source/v1')
+        rejected, candidate = self.validate_plan(stale, source=source)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertIn('every native occurrence exactly once', rejected.stderr)
         self.assertFalse(candidate.exists())
-        self.assertFalse(report.exists())
         self.assertEqual((source.read_bytes(), output.read_bytes()), before)
 
     def test_phrase_release_generator_is_reproducible_and_protects_explicit_source(self):
@@ -689,7 +435,7 @@ class ExportContracts(unittest.TestCase):
         accepted = generate()
         self.assertEqual(accepted.returncode, 0, accepted.stderr)
         self.assertEqual(json.loads(accepted.stdout)['phraseHandoverReleaseOffsets'], 6)
-        self.assertEqual(output.read_bytes(), LEGACY_SOURCE.read_bytes())
+        self.assertEqual(output.read_bytes(), SATIE_SOURCE.read_bytes())
         self.assertEqual(source.read_bytes(), original)
         saved = output.read_bytes()
         edition = ET.fromstring(saved)
@@ -795,11 +541,10 @@ class ExportContracts(unittest.TestCase):
             note.update(id=f'foreign-{index:03d}', occurrenceID=f'foreign-{index:03d}')
             piece['notes'].append(note)
         piece['notes'].sort(key=lambda note: (note['time'], note['id']))
-        result, output, report = self.probe(piece)
+        result, output = self.validate_plan(piece)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('every native occurrence exactly once', result.stderr)
         self.assertFalse(output.exists())
-        self.assertFalse(report.exists())
 
     def test_source_fact_and_input_integrity_failures_write_no_candidate(self):
         changes = [
@@ -824,10 +569,9 @@ class ExportContracts(unittest.TestCase):
             with self.subTest(case=label):
                 piece = copy.deepcopy(self.original)
                 change(piece)
-                result, output, report = self.probe(piece)
+                result, output = self.validate_plan(piece)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(output.exists())
-                self.assertFalse(report.exists())
 
     def test_invalid_keyboard_is_rejected(self):
         changes = [
@@ -840,10 +584,16 @@ class ExportContracts(unittest.TestCase):
         for change in changes:
             geometry = copy.deepcopy(self.original_geometry)
             change(geometry)
-            result, output, report = self.probe(geometry=geometry)
+            result, output = self.validate_plan(geometry=geometry)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(output.exists())
-            self.assertFalse(report.exists())
+            keyboard = save(output.parent / 'bad-geometry.json', geometry)
+            candidate = output.parent / 'candidate.json'
+            source_result = self.run_tool(['--source-candidate', self.source, candidate,
+                                           '--interpretation-profile', 'r1-piano-physical-ownership-v6',
+                                           '--keyboard-geometry', keyboard])
+            self.assertNotEqual(source_result.returncode, 0)
+            self.assertFalse(candidate.exists())
 
     def test_aliases_and_existing_experiment_evidence_are_protected(self):
         symlink = self.root / 'production-symlink.json'
@@ -856,18 +606,13 @@ class ExportContracts(unittest.TestCase):
         except OSError as error:
             print(f'Hard-link alias check unavailable on this filesystem: {error}', file=sys.stderr)
         for output in outputs:
-            result = self.run_tool(['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY,
-                                    output, self.root / 'report.json'])
+            snapshot = output.read_bytes()
+            result = self.run_tool(['--recital-plan', self.source, self.fixture_input, GEOMETRY, output])
             self.assertNotEqual(result.returncode, 0)
-            self.assertFalse((self.root / 'report.json').exists())
-        same = self.root / 'same.json'
-        result = self.run_tool(['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY, same, same])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(same.exists())
+            self.assertEqual(output.read_bytes(), snapshot)
         sentinel = self.root / 'existing.json'
         sentinel.write_text('keep historical evidence')
-        result = self.run_tool(['--hand-allocation-probe', self.source, self.fixture_input, GEOMETRY,
-                                sentinel, self.root / 'report.json'])
+        result = self.run_tool(['--recital-plan', self.source, self.fixture_input, GEOMETRY, sentinel])
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(sentinel.read_text(), 'keep historical evidence')
 
@@ -998,14 +743,17 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(GEOMETRY.read_bytes(), default_bytes)
         self.assertEqual(selected.read_bytes(), default_bytes + b'\n')
 
-    def test_source_candidate_selected_geometry_keeps_generic_profile(self):
-        result, source, baseline = self.native_source_candidate(self.native_note(duration=8, kind='quarter'), profile='generic-score-v1')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        output = self.root / 'generic-selected.json'
-        result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile',
+    def test_source_candidate_rejects_generic_profile_for_native_archive(self):
+        result, source, output = self.native_source_candidate(
+            self.native_note(duration=8, kind='quarter'), profile='generic-score-v1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Unsupported interpretation profile', result.stderr)
+        self.assertFalse(output.exists())
+        selected = self.root / 'generic-selected.json'
+        result = self.run_tool(['--source-candidate', source, selected, '--interpretation-profile',
                                 'generic-score-v1', '--keyboard-geometry', GEOMETRY])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(output.read_text()), json.loads(baseline.read_text()))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(selected.exists())
 
     def test_source_candidate_rejects_bad_selected_geometry_and_protects_its_bytes(self):
         result, source, _ = self.native_source_candidate(self.native_note())
@@ -1074,21 +822,19 @@ class ExportContracts(unittest.TestCase):
                                 '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(output.read_bytes(), replay.read_bytes())
-        reconstructed, candidate, _ = self.probe(piece, source=source, policy='native-source/v1')
+        reconstructed, plan = self.validate_plan(piece, source=source)
         self.assertEqual(reconstructed.returncode, 0, reconstructed.stderr)
-        rebuilt = json.loads(candidate.read_text())
-        self.assertEqual(rebuilt['notes'], piece['notes'])
-        self.assertEqual(rebuilt['logicalNotes'], piece['logicalNotes'])
+        self.assert_plan_matches_piece(plan, piece)
         self.assertTrue(piece['source']['motionEvidenceInvalidation']['requiresFreshWristAndClip'])
         self.assertNotIn('transferGeometry', piece['source'])
 
     def test_satie_physical_ownership_keeps_complete_ties_and_explicit_logical_releases(self):
         output = self.root / 'satie-canonical-physical.json'
-        before = LEGACY_SOURCE.read_bytes()
-        result = self.run_tool(['--source-candidate', LEGACY_SOURCE, output,
+        before = SATIE_SOURCE.read_bytes()
+        result = self.run_tool(['--source-candidate', SATIE_SOURCE, output,
                                 '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(LEGACY_SOURCE.read_bytes(), before)
+        self.assertEqual(SATIE_SOURCE.read_bytes(), before)
         value = json.loads(output.read_text())
         self.assertEqual(value['performanceSchemaVersion'], 2)
         self.assertEqual(len(value['notes']), 455)
@@ -1132,115 +878,107 @@ class ExportContracts(unittest.TestCase):
                 else:
                     self.assertEqual(stroke['offTick'], held['performedOffTick'])
                     self.assertNotIn('rearmForEventID', stroke)
-        rebuilt, candidate, report = self.probe(value, source=LEGACY_SOURCE, policy='native-source/v1')
+        rebuilt, plan = self.validate_plan(value, source=SATIE_SOURCE)
         self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
-        self.assertEqual(json.loads(candidate.read_text())['notes'], value['notes'])
-        self.assertEqual(json.loads(report.read_text())['issues'], [])
+        self.assert_plan_matches_piece(plan, value)
 
     def test_source_candidate_sound_off_uses_native_note_off_before_same_tick_pedal(self):
         quarter = self.native_note(duration=8, kind='quarter')
         rest = '<note><rest/><duration>16</duration><voice>1</voice><type>half</type><staff>1</staff></note>'
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v6'):
-            for offset in ('-0.25', '0', '0.25'):
-                with self.subTest(profile=profile, pedal_down_offset=offset):
-                    down = (f'<direction><offset sound="yes">{offset}</offset><staff>1</staff>'
-                            '<sound damper-pedal="100"/></direction>')
-                    up = '<direction><offset sound="yes">8</offset><staff>1</staff><sound damper-pedal="0"/></direction>'
-                    notes = quarter + down + self.native_note('D', duration=8, kind='quarter') + up + rest
-                    result, source, output = self.native_source_candidate(notes, profile=profile, tempo=60)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    value = json.loads(output.read_text())
-                    first, second = value['notes']
-                    self.assertEqual(first['release'], 2)
-                    self.assertEqual(first['soundOff'], 4 if offset == '-0.25' else 2)
-                    self.assertEqual(second['release'], 3)
-                    self.assertEqual(second['soundOff'], 4)
-                    reconstructed, _, _ = self.probe(value, source=source, policy='native-source/v1')
-                    self.assertEqual(reconstructed.returncode, 0, reconstructed.stderr)
-            with self.subTest(profile=profile, pedal_up_at_release=True):
-                down = '<direction><staff>1</staff><sound damper-pedal="100"/></direction>'
-                up = '<direction><staff>1</staff><sound damper-pedal="0"/></direction>'
-                notes = down + quarter + up + self.native_note('D', duration=8, kind='quarter') + rest
-                result, _, output = self.native_source_candidate(notes, profile=profile, tempo=60)
+        for offset in ('-0.25', '0', '0.25'):
+            with self.subTest(pedal_down_offset=offset):
+                down = (f'<direction><offset sound="yes">{offset}</offset><staff>1</staff>'
+                        '<sound damper-pedal="100"/></direction>')
+                up = '<direction><offset sound="yes">8</offset><staff>1</staff><sound damper-pedal="0"/></direction>'
+                notes = quarter + down + self.native_note('D', duration=8, kind='quarter') + up + rest
+                result, source, output = self.native_source_candidate(notes, tempo=60)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 value = json.loads(output.read_text())
-                self.assertEqual(value['notes'][0]['soundOff'], value['notes'][0]['release'])
-                self.assertEqual(value['notes'][1]['soundOff'], value['notes'][1]['release'])
+                first, second = value['notes']
+                self.assertEqual(first['release'], 2)
+                self.assertEqual(first['soundOff'], 4 if offset == '-0.25' else 2)
+                self.assertEqual(second['release'], 3)
+                self.assertEqual(second['soundOff'], 4)
+                reconstructed, plan = self.validate_plan(value, source=source)
+                self.assertEqual(reconstructed.returncode, 0, reconstructed.stderr)
+        with self.subTest(pedal_up_at_release=True):
+            down = '<direction><staff>1</staff><sound damper-pedal="100"/></direction>'
+            up = '<direction><staff>1</staff><sound damper-pedal="0"/></direction>'
+            notes = down + quarter + up + self.native_note('D', duration=8, kind='quarter') + rest
+            result, _, output = self.native_source_candidate(notes, tempo=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            value = json.loads(output.read_text())
+            self.assertEqual(value['notes'][0]['soundOff'], value['notes'][0]['release'])
+            self.assertEqual(value['notes'][1]['soundOff'], value['notes'][1]['release'])
 
     def test_mechanical_sources_reject_recognized_tie_time_only_in_xml_and_mxl(self):
         cases = [('comment', None, None, False)]
         cases += [(f'{tag}-{value or "empty"}-{prefix}', tag, value, prefix)
                   for tag in ('tie', 'tied') for value in ('1', '') for prefix in (False, True)]
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v6'):
-            for format in ('partwise', 'timewise', 'utf16-partwise', 'utf16-timewise',
-                           'mxl-partwise', 'mxl-timewise', 'mxl-utf16-partwise', 'mxl-utf16-timewise'):
-                for label, tag, value, prefix in cases:
-                    with self.subTest(profile=profile, format=format, case=label):
-                        self.sequence += 1
-                        folder = self.root / f'tie-attribute-{self.sequence}'
-                        folder.mkdir()
-                        note = self.native_note(duration=8, kind='quarter')
-                        if tag is None:
-                            note = '<!-- <tie time-only="1"/> -->' + note
-                        else:
-                            name = f'mx:{tag}' if prefix else tag
-                            namespace = ' xmlns:mx="http://www.musicxml.org/ns/musicxml"' if prefix else ''
-                            element = f'<{name}{namespace} type="start" time-only="{value}"/>'
-                            note = note.replace('</duration>', '</duration>'+element, 1) if tag == 'tie' else note.replace('<notations>', '<notations>'+element, 1)
-                        content = ('<attributes><divisions>8</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
-                                   '<direction><sound tempo="60"/></direction>' + note
-                                   + '<note><rest/><duration>24</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>')
-                        timewise = format.endswith('timewise')
-                        root = 'score-timewise' if timewise else 'score-partwise'
-                        body = f'<measure number="1"><part id="P1">{content}</part></measure>' if timewise else f'<part id="P1"><measure number="1">{content}</measure></part>'
-                        document = (f'<{root} version="4.0"><part-list><score-part id="P1"><part-name>Guard contract</part-name></score-part></part-list>'
-                                    + body + f'</{root}>')
-                        xml = ('<?xml version="1.0" encoding="UTF-16"?>'+document).encode('utf-16') if 'utf16' in format else document.encode()
-                        source = folder / ('source.mxl' if format.startswith('mxl') else 'source.musicxml')
-                        if format.startswith('mxl'):
-                            with zipfile.ZipFile(source, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-                                archive.writestr('META-INF/container.xml',
-                                                 '<container><rootfiles><rootfile full-path="score/main.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>')
-                                archive.writestr('score/main.musicxml', xml)
-                        else:
-                            source.write_bytes(xml)
-                        before = source.read_bytes()
-                        output = folder / 'candidate.json'
-                        result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile', profile])
-                        self.assertEqual(source.read_bytes(), before)
-                        # The SDK retains qualified names in partwise input; its
-                        # timewise conversion dispatches these elements by local name.
-                        if tag is None or (prefix and not timewise):
-                            self.assertEqual(result.returncode, 0, result.stderr)
-                            notes = json.loads(output.read_text())['notes']
-                            self.assertEqual(len(notes), 1)
-                            self.assertEqual(notes[0]['midi'], 60)
-                        else:
-                            self.assertNotEqual(result.returncode, 0)
-                            self.assertIn('cannot represent MusicXML tie time-only', result.stderr)
-                            self.assertFalse(output.exists())
+        for format in ('partwise', 'timewise', 'utf16-partwise', 'utf16-timewise',
+                       'mxl-partwise', 'mxl-timewise', 'mxl-utf16-partwise', 'mxl-utf16-timewise'):
+            for label, tag, value, prefix in cases:
+                with self.subTest(format=format, case=label):
+                    self.sequence += 1
+                    folder = self.root / f'tie-attribute-{self.sequence}'
+                    folder.mkdir()
+                    note = self.native_note(duration=8, kind='quarter')
+                    if tag is None:
+                        note = '<!-- <tie time-only="1"/> -->' + note
+                    else:
+                        name = f'mx:{tag}' if prefix else tag
+                        namespace = ' xmlns:mx="http://www.musicxml.org/ns/musicxml"' if prefix else ''
+                        element = f'<{name}{namespace} type="start" time-only="{value}"/>'
+                        note = note.replace('</duration>', '</duration>'+element, 1) if tag == 'tie' else note.replace('<notations>', '<notations>'+element, 1)
+                    content = ('<attributes><divisions>8</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+                               '<direction><sound tempo="60"/></direction>' + note
+                               + '<note><rest/><duration>24</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>')
+                    timewise = format.endswith('timewise')
+                    root = 'score-timewise' if timewise else 'score-partwise'
+                    body = f'<measure number="1"><part id="P1">{content}</part></measure>' if timewise else f'<part id="P1"><measure number="1">{content}</measure></part>'
+                    document = (f'<{root} version="4.0"><part-list><score-part id="P1"><part-name>Guard contract</part-name></score-part></part-list>'
+                                + body + f'</{root}>')
+                    xml = ('<?xml version="1.0" encoding="UTF-16"?>'+document).encode('utf-16') if 'utf16' in format else document.encode()
+                    source = folder / ('source.mxl' if format.startswith('mxl') else 'source.musicxml')
+                    if format.startswith('mxl'):
+                        with zipfile.ZipFile(source, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                            archive.writestr('META-INF/container.xml',
+                                             '<container><rootfiles><rootfile full-path="score/main.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>')
+                            archive.writestr('score/main.musicxml', xml)
+                    else:
+                        source.write_bytes(xml)
+                    before = source.read_bytes()
+                    output = folder / 'candidate.json'
+                    result = self.run_tool(['--source-candidate', source, output, '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
+                    self.assertEqual(source.read_bytes(), before)
+                    # The SDK retains qualified names in partwise input; its
+                    # timewise conversion dispatches these elements by local name.
+                    if tag is None or (prefix and not timewise):
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        notes = json.loads(output.read_text())['notes']
+                        self.assertEqual(len(notes), 1)
+                        self.assertEqual(notes[0]['midi'], 60)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn('cannot represent MusicXML tie time-only', result.stderr)
+                        self.assertFalse(output.exists())
 
-    def test_source_candidate_preserves_explicit_zero_and_generic_default(self):
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v6'):
-            with self.subTest(profile=profile):
-                notes = self.native_note(attributes=' release="0"') + self.native_note()
-                result, _, output = self.native_source_candidate(notes, profile=profile)
+    def test_source_candidate_preserves_explicit_release_and_rejects_overlap(self):
+        notes = self.native_note(attributes=' release="0"') + self.native_note()
+        result, _, output = self.native_source_candidate(notes)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('physical-key-rearm-gap-missing', result.stderr)
+        self.assertFalse(output.exists())
+        for slurred in (False, True):
+            with self.subTest(explicit_overlap=slurred):
+                start = '<slur type="start" number="1"/>' if slurred else ''
+                stop = '<slur type="stop" number="1"/>' if slurred else ''
+                notes = self.native_note(attributes=' release="0.25"', notations=start)
+                notes += self.native_note(notations=stop)
+                result, _, output = self.native_source_candidate(notes)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('physical-key-rearm-gap-missing' if profile == 'r1-piano-physical-ownership-v6'
-                              else 'no positive native rearm window', result.stderr)
+                self.assertIn('physical-key-overlapping-logical-owners-unsupported', result.stderr)
                 self.assertFalse(output.exists())
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v6'):
-            for slurred in (False, True):
-                with self.subTest(profile=profile, explicit_overlap=slurred):
-                    start = '<slur type="start" number="1"/>' if slurred else ''
-                    stop = '<slur type="stop" number="1"/>' if slurred else ''
-                    notes = self.native_note(attributes=' release="0.25"', notations=start)
-                    notes += self.native_note(notations=stop)
-                    result, _, output = self.native_source_candidate(notes, profile=profile)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn('physical-key-overlapping-logical-owners-unsupported' if profile == 'r1-piano-physical-ownership-v6'
-                                  else 'Native transport changed ScorePerformancePlan onset/release', result.stderr)
-                    self.assertFalse(output.exists())
         # A written positive offset across a different key does not use retrigger reduction.
         notes = self.native_note(attributes=' release="0.25"') + self.native_note('D')
         result, _, output = self.native_source_candidate(notes)
@@ -1271,9 +1009,9 @@ class ExportContracts(unittest.TestCase):
         self.assertTrue(all(n['fingeringSource'] == 'score' for n in piece['notes']))
         self.assertGreater(piece['notes'][0]['releaseEnd'], piece['notes'][2]['attackStart'])
         self.assertEqual(piece['notes'][0]['offTick'], piece['logicalNotes'][0]['writtenOffTick'])
-        reconstructed, _, report = self.probe(piece, source=source, policy='native-source/v1')
+        reconstructed, plan = self.validate_plan(piece, source=source)
         self.assertEqual(reconstructed.returncode, 0, reconstructed.stderr)
-        self.assertEqual(json.loads(report.read_text())['issues'], [])
+        self.assert_plan_matches_piece(plan, piece)
 
     def test_source_candidate_rejects_invalid_gates_profile_or_changed_native_release(self):
         result, source, output = self.native_source_candidate(self.native_note() * 4)
@@ -1297,7 +1035,7 @@ class ExportContracts(unittest.TestCase):
             retired_profile['source']['interpretationProfile'] = retired
             variants.append(retired_profile)
         for piece in variants:
-            result, candidate, _ = self.probe(piece, source=source, policy='native-source/v1')
+            result, candidate = self.validate_plan(piece, source=source)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(candidate.exists())
         for profile in ('invented-profile', 'r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2', 'r1-piano-rearticulation-v3', 'r1-piano-physical-ownership-v4'):
@@ -1323,34 +1061,29 @@ class ExportContracts(unittest.TestCase):
         start = '<tie type="start"/>'
         middle = '<tie type="stop"/><tie type="start"/>'
         stop = '<tie type="stop"/>'
-        for profile in ('generic-score-v1', 'r1-piano-physical-ownership-v6'):
-            for position in ('start', 'middle', 'end'):
-                for offset in ('-0.25', '0', '0.25'):
-                    with self.subTest(profile=profile, position=position, release=offset):
-                        notes = ''
-                        for label, tie in (('start', start), ('middle', middle), ('end', stop)):
-                            attributes = f' release="{offset}"' if label == position else ''
-                            note = self.native_note(duration=4, kind='eighth', attributes=attributes)
-                            notes += note.replace('</duration>', '</duration>' + tie, 1)
-                        notes += self.native_note('D')
-                        result, _, output = self.native_source_candidate(notes, profile=profile)
-                        if position != 'end':
-                            self.assertNotEqual(result.returncode, 0)
-                            if profile == 'r1-piano-physical-ownership-v6':
-                                self.assertIn('Native preparation failed at physicalKeyPlan', result.stderr)
-                                self.assertIn('physical-key-tie-start-release-conflict', result.stderr)
-                            else:
-                                self.assertIn('R1 mechanical candidate has conflicting source timing', result.stderr)
-                                self.assertIn('explicit release on a tie-start', result.stderr)
-                            self.assertFalse(output.exists())
-                        else:
-                            self.assertEqual(result.returncode, 0, result.stderr)
-                            value = json.loads(output.read_text())
-                            self.assertEqual(len(value['notes']), 2)
-                            held = value['notes'][0]
-                            logical = next((n for n in value.get('logicalNotes', []) if n['id'] == held['id']), held)
-                            self.assertEqual(held['offTick']-logical['writtenOffTick'], round(float(offset)*480))
-                            self.assertEqual(held['release'], held['nativeRelease']+value['leadInSeconds'])
+        for position in ('start', 'middle', 'end'):
+            for offset in ('-0.25', '0', '0.25'):
+                with self.subTest(position=position, release=offset):
+                    notes = ''
+                    for label, tie in (('start', start), ('middle', middle), ('end', stop)):
+                        attributes = f' release="{offset}"' if label == position else ''
+                        note = self.native_note(duration=4, kind='eighth', attributes=attributes)
+                        notes += note.replace('</duration>', '</duration>' + tie, 1)
+                    notes += self.native_note('D')
+                    result, _, output = self.native_source_candidate(notes)
+                    if position != 'end':
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn('Native preparation failed at physicalKeyPlan', result.stderr)
+                        self.assertIn('physical-key-tie-start-release-conflict', result.stderr)
+                        self.assertFalse(output.exists())
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        value = json.loads(output.read_text())
+                        self.assertEqual(len(value['notes']), 2)
+                        held = value['notes'][0]
+                        logical = next((n for n in value.get('logicalNotes', []) if n['id'] == held['id']), held)
+                        self.assertEqual(held['offTick']-logical['writtenOffTick'], round(float(offset)*480))
+                        self.assertEqual(held['release'], held['nativeRelease']+value['leadInSeconds'])
 
 
 if __name__ == '__main__':

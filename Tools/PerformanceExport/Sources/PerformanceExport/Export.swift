@@ -11,28 +11,18 @@ let exportRepositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 let exportKeyboardGeometryURL = exportRepositoryRoot.appendingPathComponent("Resources/Piano/piano-geometry.json")
-let exportHistoricalFixtureURL = exportRepositoryRoot.appendingPathComponent("Tools/PerformanceExport/Fixtures/historical-satie-performance.json")
 
 func exportKeyboardLayout(from data: Data? = nil) throws -> PianoFingeringKeyboardLayout {
     try PianoFingeringKeyboardLayout.fromPianoGeometry(data ?? Data(contentsOf: exportKeyboardGeometryURL))
 }
 
-func prepareExportSource(at input: URL, interpretationProfileID: String? = nil,
-                         requireMechanicalSourceSupport: Bool = false,
-                         pianoPerformancePlanning: PianoPerformancePlanningRequest? = nil) async throws -> PreparedPractice {
-    let options: PracticePreparationOptions
-    switch interpretationProfileID {
-    case nil, MusicXMLInterpretationProfile.generic.id: options = .referencePlayback
-    case MusicXMLInterpretationProfile.r1PianoReference.id:
-        options = .init(scoreOrder: PracticePreparationOptions.r1ReferencePlayback.scoreOrder,
-            interpretationProfile: .r1PianoReference, pianoPerformancePlanning: pianoPerformancePlanning)
-    default: throw PerformancePreparation.failure("Unsupported interpretation profile")
-    }
+func prepareExportSource(at input: URL,
+                         pianoPerformancePlanning: PianoPerformancePlanningRequest) async throws -> PreparedPractice {
+    let options = PracticePreparationOptions(scoreOrder: PracticePreparationOptions.r1ReferencePlayback.scoreOrder,
+        interpretationProfile: .r1PianoReference, pianoPerformancePlanning: pianoPerformancePlanning)
     let preparation = PracticePreparationService()
     let score = try await preparation.readScore(from: input)
-    if requireMechanicalSourceSupport || interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id {
-        try SourceCandidate.validateSourceTimingSupport(in: score)
-    }
+    try SourceCandidate.validateSourceTimingSupport(in: score)
     return try await preparation.prepare(
         songID: UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211")!,
         parsedScore: score, file: ImportedMusicXMLFile(fileName: input.lastPathComponent, storedURL: input,
@@ -94,58 +84,37 @@ struct ExportNote: Codable {
     let occurrenceID: String
     let sourceID: String
     let midi: Int
-    var time: Double
+    let time: Double
     let nativeTime: Double
-    var duration: Double
+    let duration: Double
     let nativeRelease: Double
-    var release: Double
-    var physicalRelease: Double
-    var releaseSource: String
-    var transferTargets: [String]?
-    var transferKind: String?
-    var transferPreparationSeconds: Double?
-    var transferDistanceMeters: Double?
-    var transferWristDistanceMeters: Double?
-    var transferWristAngleRadians: Double?
-    var transferDerivativeBoundMeters: Double?
-    var transferAirSeconds: Double?
-    var releaseIssue: String?
-    var soundOff: Double
+    let release: Double
+    let physicalRelease: Double
+    let releaseSource: String
+    let soundOff: Double
     let velocity: Double
-    var hand: String
+    let hand: String
     let measure: Int
     let staff: Int
     let voice: Int
     let tick: Int
     let offTick: Int
-    let writtenOnTick: Int?
-    let writtenOffTick: Int?
-    let writtenPitch: ScoreWrittenPitch?
-    let timingProvenance: [ScorePerformanceProvenance]?
-    let velocityResolution: ScorePerformanceVelocityResolution?
-    var finger: Int?
-    var fingeringSource: String?
-    var unplannedReason: String?
-    var presentationIssue: String?
-    var sourceHandAssignment: ScoreHandAssignment? = nil
-    var performanceHandAssignment: ScoreHandAssignment? = nil
-    var handAssignmentReason: String? = nil
-    var attackStart: Double? = nil
-    var releaseEnd: Double? = nil
-    var attackEventID: String? = nil
-    var attackEventIDs: [String]? = nil
-    var owners: [ExportPhysicalOwner]? = nil
-    var handSourceEventID: String? = nil
-    var rearmForEventID: String? = nil
-    var physicalProvenance: [ScorePerformanceProvenance]? = nil
+    let finger: Int
+    let fingeringSource: String
+    let sourceHandAssignment: ScoreHandAssignment
+    let performanceHandAssignment: ScoreHandAssignment
+    let handAssignmentReason: String
+    let attackStart: Double
+    let releaseEnd: Double
+    let attackEventID: String
+    let attackEventIDs: [String]
+    let owners: [ExportPhysicalOwner]
+    let handSourceEventID: String
+    let rearmForEventID: String?
+    let physicalProvenance: [ScorePerformanceProvenance]
 
-    var mechanicalStart: Double { attackStart ?? time - 0.035 }
-    var mechanicalEnd: Double { releaseEnd ?? release + 0.045 }
-    var hasExplicitMechanicalGates: Bool { attackStart != nil && releaseEnd != nil }
     var validMechanicalGates: Bool {
-        if attackStart == nil && releaseEnd == nil { return true }
-        guard let attackStart, let releaseEnd else { return false }
-        return attackStart.isFinite && releaseEnd.isFinite && attackStart >= 0
+        attackStart.isFinite && releaseEnd.isFinite && attackStart >= 0
             && attackStart < time && time < release && release < releaseEnd
     }
 }
@@ -169,45 +138,6 @@ struct ExportMeasure: Codable {
     let beats: Int
     let beatType: Int
 }
-struct WristMotionContract: Codable, Equatable, Sendable {
-    let kind: String
-    let maximumPlaybackRate: Double
-    let maximumLinearMetersPerSecond: Double
-    let maximumAngularRadiansPerSecond: Double
-    let commonWristRotationToleranceRadians: Double
-    let commonWristPositionToleranceMeters: Double
-    let quinticPeakFactor: Double
-    var maximumFingerAngularRadiansPerSecond: Double? = nil
-
-    // Historical keyboard-distance diagnostic limits, not physiological limits.
-    static let current = WristMotionContract(kind: "wrist-quintic/v2",
-        maximumPlaybackRate: 1.25, maximumLinearMetersPerSecond: 2.5,
-        maximumAngularRadiansPerSecond: 6, commonWristRotationToleranceRadians: 1e-4,
-        commonWristPositionToleranceMeters: 0.00005, quinticPeakFactor: 1.875)
-
-}
-
-struct TransferGeometrySource: Codable {
-    let file: String
-    let sha256: String
-    let sourceReportSHA256: String
-    let baselineScoreSHA256: String
-    let performerSHA256: String
-    var averageTravelMetersPerSecond: Double? = nil
-    var minimumContactSeconds: Double? = nil
-    var fixedPreparationSeconds: Double? = nil
-    var evidenceKind: String? = nil
-    var motionContract: WristMotionContract? = nil
-    var mechanicalEventCount: Int? = nil
-}
-struct ReleaseInitializationSource: Codable {
-    let kind: String
-    let inputPerformanceSHA256: String
-    let keyboardSHA256: String
-    let motionContract: WristMotionContract
-    let status: String
-    let unmeasured: [String]
-}
 struct ExportSource: Codable {
     let url: String
     let scoreURL: String
@@ -221,13 +151,11 @@ struct ExportSource: Codable {
     let unplannedFingerings: [String: Int]
     let presentationIssues: [String: Int]
     let releaseIssues: [String: Int]
-    var transferGeometry: TransferGeometrySource?
     var handAllocation: ExportHandAllocation? = nil
     var motionEvidenceInvalidation: ExportMotionInvalidation? = nil
-    var releaseInitialization: ReleaseInitializationSource? = nil
-    var interpretationProfile: String? = nil
-    var physicalKeyPlanSchemaVersion: Int? = nil
-    var jointPlanning: PianoPerformancePlanningConfiguration? = nil
+    let interpretationProfile: String
+    let physicalKeyPlanSchemaVersion: Int
+    let jointPlanning: PianoPerformancePlanningConfiguration
 }
 struct ExportPiece: Codable {
     let id: String
@@ -238,13 +166,13 @@ struct ExportPiece: Codable {
     let key: String
     let leadInSeconds: Double
     let duration: Double
-    var notes: [ExportNote]
+    let notes: [ExportNote]
     let pedals: [ExportPedal]
     let tempos: [ExportTempo]
     let measures: [ExportMeasure]
     var source: ExportSource
-    var performanceSchemaVersion: Int? = nil
-    var logicalNotes: [ExportLogicalNote]? = nil
+    let performanceSchemaVersion: Int
+    let logicalNotes: [ExportLogicalNote]
 }
 
 @main
@@ -284,14 +212,10 @@ private struct PerformanceExport {
             try await SourceCandidate.run(Array(arguments.dropFirst()))
             return
         }
-        if let mode = arguments.first, ["--fingering-probe", "--hand-allocation-probe"].contains(mode) {
-            if mode == "--fingering-probe" {
-                try FingeringProbe.run(Array(arguments.dropFirst()))
-            } else {
-                try await HandAllocationProbe.run(Array(arguments.dropFirst()))
-            }
+        if arguments.first == "--fingering-probe" {
+            try FingeringProbe.run(Array(arguments.dropFirst()))
             return
         }
-        throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate | --recital-plan | --fingering-probe | --hand-allocation-probe")
+        throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate | --recital-plan | --fingering-probe")
     }
 }

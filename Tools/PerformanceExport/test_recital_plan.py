@@ -339,15 +339,16 @@ class RecitalPlanContracts(base.ExportContracts):
 
     def test_v6_grouped_attacks_cannot_hide_in_the_legacy_schema(self):
         legacy = copy.deepcopy(self.original)
-        legacy['notes'][0]['attackEventIDs'] = [legacy['notes'][0]['id']]
-        rejected, output, _ = self.probe(legacy, policy='native-source/v1')
+        legacy.pop('performanceSchemaVersion')
+        legacy.pop('logicalNotes')
+        rejected, output = self.validate_plan(legacy)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertFalse(output.exists())
 
 
     def test_v6_real_satie_requires_complete_logical_ownership_and_declared_gaps(self):
         initial = self.root / 'actual-satie-physical.json'
-        result = self.run_tool(['--source-candidate', base.LEGACY_SOURCE, initial,
+        result = self.run_tool(['--source-candidate', base.SATIE_SOURCE, initial,
                                 '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
         self.assertEqual(result.returncode, 0, result.stderr)
         original = json.loads(initial.read_text())
@@ -359,7 +360,7 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertEqual(len(rearmed), 8)
         self.assertEqual(len(continued), 2)
         plan = self.root / 'real-satie-plan.json'
-        result = self.run_tool(['--recital-plan', base.LEGACY_SOURCE, initial, base.GEOMETRY, plan])
+        result = self.run_tool(['--recital-plan', base.SATIE_SOURCE, initial, base.GEOMETRY, plan])
         self.assertEqual(result.returncode, 0, result.stderr)
         variants = []
         for identity in rearmed:
@@ -378,32 +379,32 @@ class RecitalPlanContracts(base.ExportContracts):
         for index, (label, value, reason) in enumerate(variants):
             with self.subTest(mutation=label):
                 changed = base.save(self.root / f'incomplete-ownership-{index}.json', value)
-                self.reject_plan(base.LEGACY_SOURCE, changed, f'incomplete-ownership-plan-{index}')
+                self.reject_plan(base.SATIE_SOURCE, changed, f'incomplete-ownership-plan-{index}')
 
 
     def test_v6_canonical_ownership_rejects_exporter_hand_and_release_rewriting(self):
         source, piece = self.candidate_fixture()
         original = json.loads(piece.read_text())
-        for policy, initialize in (('wide-chord-highest-note/v1', False), ('native-source/v1', True)):
-            with self.subTest(policy=policy, initialize=initialize):
-                rejected, candidate, report = self.probe(original, source=source, policy=policy, initialize=initialize)
+        for policy, tail in (('wide-chord-highest-note/v1', []),
+                             ('native-source/v1', ['--initialize-release'])):
+            with self.subTest(policy=policy):
+                output, report = self.root / 'legacy-candidate.json', self.root / 'legacy-report.json'
+                rejected = self.run_tool(['--hand-allocation-probe', source, piece, base.GEOMETRY,
+                                          output, report, '--hand-policy', policy, *tail])
                 self.assertNotEqual(rejected.returncode, 0)
-                self.assertIn('Canonical physical ownership requires native-source/v1', rejected.stderr)
-                self.assertFalse(candidate.exists())
+                self.assertFalse(output.exists())
                 self.assertFalse(report.exists())
-        # Even deleting gates cannot make a v6 physical release a legacy helper input.
         stripped = copy.deepcopy(original)
         for note in stripped['notes']:
             note.pop('attackStart')
             note.pop('releaseEnd')
         frozen = base.save(self.root / 'physical-without-gates.json', stripped)
+        self.reject_plan(source, frozen, 'physical-without-gates-plan')
         output = self.root / 'physical-legacy-release-report.json'
         result = self.run_tool(['--fingering-probe', frozen, output, '--initialize-release'])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        preview = json.loads(output.read_text())['releaseInitialization']
-        self.assertEqual(preview['status'], 'blocked')
-        self.assertIn('Canonical physical strokes must not be rewritten', preview['error'])
-        self.assertNotIn('notes', preview)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+        self.assertEqual(json.loads(piece.read_text()), original)
 
 
 if __name__ == '__main__':

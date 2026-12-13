@@ -128,7 +128,7 @@ AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台
 `Practice` 消费类型化结果并映射到 MusicCore，拥有产品的钢琴归并、选择与手别规则。
 P1 冻结版本中的 MusicXML → MusicCore 耦合已移除；P2-T1 已按[本次验收边界](../.github/features/architecture-refactoring/plan-p2.md#p2-t1-acceptance)完成有界核销，原纸面严格 Red、Host 失败及未验设备条件仍保留。
 `Packages/PianoPerformance` 提供 `ScorePerformance` 与 `PianoPerformance` 两个 target/product。前者唯一持有归档计划、物理 stroke/owner、已选规划值及 schema 3/v6/planning v2 的纯一致性校验；依赖仅含 MusicCore 与 Foundation。上层显式把 MusicXML order 映射为中立顺序，产品解释 profile 引用该值合同的身份常量。后者拥有指法、联合手别、机械时序、运动学、接触和连续轨迹求解，仅消费中立值与数值依赖（含私有 C target `CPianoContactQP`）。
-中立速度积分、演奏时间线、范围恢复、调度与接触时间线也由 ScorePerformance 持有；Practice 只选择来源速度声明并准备事实，Shared/Audio 将已调度通道事件编码为 SMF。旧练习 step/guide 已退出。专业引擎已独立；P2-T3 仍需退役离线遗留生成路径。ScorePreparation 在 P2-T4 接续迁移，Library/静态准备尚未解除数值求解的传递依赖。
+中立速度积分、演奏时间线、范围恢复、调度与接触时间线也由 ScorePerformance 持有；Practice 只选择来源速度声明并准备事实，Shared/Audio 将已调度通道事件编码为 SMF。旧练习 step/guide 已退出。专业引擎已独立；离线导出直接投影规范物理计划，旧 hand/release/gate 改写路径已退役。ScorePreparation 在 P2-T4 接续迁移，Library/静态准备尚未解除数值求解的传递依赖。
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有欣赏播放由共享准备层提供确定时基及已排序的通道事件。
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。独立保留，不链接到当前欣赏 App。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
