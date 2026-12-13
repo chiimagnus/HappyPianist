@@ -4,6 +4,7 @@ import ScorePerformance
 import Foundation
 import MusicXML
 import PianoNotation
+import PianoPerformance
 import Practice
 
 struct RecitalCatalog: Codable, Sendable {

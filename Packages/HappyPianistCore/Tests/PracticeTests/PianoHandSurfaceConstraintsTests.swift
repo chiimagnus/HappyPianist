@@ -2,7 +2,7 @@ import Foundation
 import simd
 import Testing
 import HappyPianistTestFixtures
-@testable import Practice
+@testable import PianoPerformance
 
 private func fsJSON(_ name: String) throws -> [String: Any] {
     let url = HappyPianistTestFixtures.url(named: "PianoFullSurface/" + name)

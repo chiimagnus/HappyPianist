@@ -1,6 +1,6 @@
 import Testing
 import simd
-@testable import Practice
+@testable import PianoPerformance
 
 // Frozen independent SOC interaction controls. Numerical/physical gates remain unchanged.
 // The fixed-auxiliary case deliberately checks nonlinear rejection after a valid QP,

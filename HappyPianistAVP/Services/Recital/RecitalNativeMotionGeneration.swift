@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import ScorePerformance
+import PianoPerformance
 import Practice
 import RealityKit
 import simd

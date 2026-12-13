@@ -1,7 +1,7 @@
 import Foundation
 import simd
 import Testing
-import Practice
+import PianoPerformance
 
 private typealias CMCField = PianoCMCCorrectiveField
 

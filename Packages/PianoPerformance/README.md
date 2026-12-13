@@ -1,12 +1,14 @@
 # PianoPerformance
 
-当前包提供独立的 `ScorePerformance` 库，依赖仅为 MusicCore 和 Foundation。
+本包提供两个单向依赖的独立库：`ScorePerformance` 和 `PianoPerformance`。
+`ScorePerformance` 依赖仅为 MusicCore 和 Foundation。
 它拥有唯一的演奏归档值：逻辑音符、物理击键及持有者、来源身份、已选顺序、
 控制器、注释、解释来源，以及需要随计划保存的规划配置、指法来源和机械 gate。
 
-专业规划引擎尚在 HappyPianistCore 的 Practice target；
-其迁移由[架构计划 P2-T3](../../.github/features/architecture-refactoring/plan-p2.md#p2-t3)负责。
-当前没有空的 PianoPerformance 引擎 target，也没有旧类型的转发或重新导出。
+`PianoPerformance` 消费 ScorePerformance 的值，拥有指法、联合手别、机械时序、人体运动学、
+键面接触、连续路径及腕部轨迹求解；数值依赖 Accelerate、simd 与内部 C target `CPianoContactQP` 仅属于引擎。
+公开规划入口 `PianoPerformancePlanPreparation.prepare` 接受中立计划及明确的几何和规划配置；
+原生模型提取、资产验证、文件解释、时钟及播放仍由实际消费者持有。两个库均不转发或重新导出依赖。
 
 ## 公开值与一致性合同
 
@@ -58,9 +60,9 @@ make check:dependencies
 python3 Tools/Build/test-check-spm-dependencies.py
 ```
 
-独立测试通过普通公开 import 验证归档值、无效物理计划、来源手别、机械参数和规划合同。
-实际 Practice、原生归档与离线工具同时消费这里的唯一定义。
+独立测试验证归档值、无效物理计划、来源手别、机械参数和规划合同，以及指法、运动学、接触与数值求解。
+实际 Practice、原生归档与离线工具直接消费所需的库；业务和真实资产夹具的集成测试留在消费者端。
 
-专业指法与动作求解、Library/静态准备和求解器的依赖分离仍由 P2-T3/T4 负责。
+离线遗留生成路径的退役仍由 P2-T3 完成；Library/静态准备和求解器的依赖分离由 P2-T4 负责。
 长期职责与完整独立能力判据见[架构](../../docs/architecture.md#target-package-boundaries)
 和[测试](../../docs/testing.md#independent-capability-acceptance)。

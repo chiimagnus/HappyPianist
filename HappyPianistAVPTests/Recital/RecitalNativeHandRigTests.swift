@@ -1,4 +1,5 @@
 import Foundation
+import PianoPerformance
 import Practice
 import RealityKit
 import simd

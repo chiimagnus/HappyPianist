@@ -3,7 +3,7 @@ import CryptoKit
 import HappyPianistTestFixtures
 import simd
 import Testing
-@testable import Practice
+@testable import PianoPerformance
 
 private typealias Review = PianoSurfaceContactReview
 private typealias ReviewTriangle = PianoContactGeometry.Triangle

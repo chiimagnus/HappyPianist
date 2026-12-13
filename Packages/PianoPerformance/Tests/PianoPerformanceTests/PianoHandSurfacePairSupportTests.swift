@@ -1,7 +1,7 @@
 import Foundation
 import simd
 import Testing
-@testable import Practice
+@testable import PianoPerformance
 
 private typealias C=PianoHandSurfaceConstraints
 private typealias K=PianoHandKinematics

@@ -3,6 +3,7 @@ import MusicCore
 import ScorePerformance
 import CryptoKit
 import MusicXML
+import PianoPerformance
 import Practice
 
 struct ExportHandAllocation: Codable {
@@ -386,7 +387,7 @@ enum PerformancePreparation {
         if initializeMechanicalGates { try SourceCandidate.initializeMechanicalGates(&candidate.notes) }
         let resolutions = try resolveFingers(&candidate.notes, nativeContacts: nativeContacts, layout: layout)
         let (boundaries, issues) = audit(candidate.notes, layout: layout)
-        let plannerRoot = exportRepositoryRoot.appendingPathComponent("Packages/HappyPianistCore/Sources/Practice")
+        let plannerRoot = exportRepositoryRoot.appendingPathComponent("Packages/PianoPerformance/Sources/PianoPerformance")
         var plannerSources = try Dictionary(uniqueKeysWithValues: [
             "PianoFingeringPlanner.swift", "PianoJointFingeringPlanner.swift", "PianoFingeringKeyboardLayout.swift",
             "PianoFingeringKeyboardLayout+Geometry.swift", "PianoMechanicalContactTimeline.swift",

@@ -1,7 +1,7 @@
 import Foundation
 import simd
 import Testing
-@testable import Practice
+@testable import PianoPerformance
 
 @Suite struct PianoSkinSurfaceReviewTests {
     typealias Review = PianoSkinSurfaceReview

@@ -4,6 +4,7 @@ import MusicCore
 import HappyPianistTestFixtures
 import Foundation
 @testable import MusicXML
+import PianoPerformance
 @testable import Practice
 import Testing
 

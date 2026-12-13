@@ -29,7 +29,7 @@
 | SwiftPM / Xcode 依赖边界 | `make check:dependencies`（隔离正反例：`python3 Tools/Build/test-check-spm-dependencies.py`） |
 | 环境与设备 | `make doctor`、`make destinations` |
 | 共享 Swift 核心 | `HappyPianistCore-Package` scheme（见下文） |
-| 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md)、[`PianoNotation`](../Packages/PianoNotation/README.md) 与 [`ScorePerformance`](../Packages/PianoPerformance/README.md) 的独立 scheme |
+| 独立音乐事实与格式包 | [`MusicCore`](../Packages/MusicCore/README.md)、[`MusicXML`](../Packages/MusicXML/README.md)、[`MIDIFile`](../Packages/MIDIFile/README.md)、[`MIDIIO`](../Packages/MIDIIO/README.md)、[`PianoNotation`](../Packages/PianoNotation/README.md) 与 [`ScorePerformance` / `PianoPerformance`](../Packages/PianoPerformance/README.md) 的独立 package tests |
 | visionOS 27.2 Simulator | `make build:simulator SIMULATOR_ID=<udid>`、`make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 XCUITest | `HappyPianistAVPUITests` scheme（见下文） |
 | Roamer 空间 XCUITest | [取景、录制与空间操作](#roamer-取景与录制)（`Tools/Testing/test-roamer.sh`） |
@@ -392,7 +392,7 @@ AVAudioEngine 的运行时告警应保留并追查实际调用与响应，不隐
 
 先[注册研究动作](../Resources/Music/README.md#研究动作版本)，用 Rain 研究配置在 visionOS 27.2 模拟器构建 Debug，再单独运行 `HappyPianistAVPTests/RecitalTouchExportTests`。
 将测试进程环境变量 `HP_TOUCH_MOTION` 设为已安装版本 ID，例如 `satie-gymnopedie-1--hand-thesia`。
-默认抽测萨蒂 0.965–3.441、64.66–66.31、96.7–99.69 秒；全轨另设 `HP_TOUCH_FULL=1`。长轨可只为 Practice 目标启用优化。
+默认抽测萨蒂 0.965–3.441、64.66–66.31、96.7–99.69 秒；全轨另设 `HP_TOUCH_FULL=1`。长轨可只为 PianoPerformance 引擎目标启用优化。
 
 测试按原动作帧和琴键事件边界回放 Rain，取十指真实蒙皮与同刻 88 键的有限键面位置。
 键面距离不超过 0.4 mm、投影在内、法线相对且通过 0.05 mm 穿透检查，才记为接触。

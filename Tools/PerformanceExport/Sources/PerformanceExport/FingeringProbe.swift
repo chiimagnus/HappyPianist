@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import CryptoKit
 import MusicXML
-import Practice
+import PianoPerformance
 
 /// A read-only planner comparison, not a new score or a way around wrist-evidence validation.
 enum FingeringProbe {
@@ -116,7 +116,7 @@ enum FingeringProbe {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let plannerSource = packageRoot.appendingPathComponent(
-            "../../Packages/HappyPianistCore/Sources/Practice/PianoFingeringPlanner.swift").standardizedFileURL
+            "../../Packages/PianoPerformance/Sources/PianoPerformance/PianoFingeringPlanner.swift").standardizedFileURL
         let plannerBytes = try Data(contentsOf: plannerSource)
         let plannerValuesSource = packageRoot.appendingPathComponent(
             "../../Packages/PianoPerformance/Sources/ScorePerformance/PianoFingeringValues.swift").standardizedFileURL

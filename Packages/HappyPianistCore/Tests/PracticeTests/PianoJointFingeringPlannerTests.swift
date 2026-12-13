@@ -2,8 +2,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 import HappyPianistTestFixtures
-import MusicXML
-@testable import Practice
+@testable import PianoPerformance
 import Testing
 
 private func jointContact(_ id: String, _ midi: Int, _ hand: ScoreHand, _ on: Double, _ off: Double,

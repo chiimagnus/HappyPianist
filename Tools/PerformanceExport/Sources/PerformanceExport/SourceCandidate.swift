@@ -3,6 +3,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 import MusicXML
+import PianoPerformance
 import Practice
 
 /// A private candidate from the same native plan, before any wrist or rendered-motion acceptance.

@@ -1,6 +1,6 @@
 import Testing
 import simd
-@testable import Practice
+@testable import PianoPerformance
 
 private enum MaterialBacktrackingFixture {
     typealias K = PianoHandKinematics
