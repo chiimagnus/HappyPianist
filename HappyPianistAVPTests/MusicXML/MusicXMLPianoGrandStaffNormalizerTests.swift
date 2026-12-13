@@ -1,6 +1,7 @@
-@testable import Practice
+@testable import ScorePreparation
 import Foundation
 import MusicCore
+import PianoPerformance
 @testable import MusicXML
 @testable import HappyPianistAVP
 import Testing
@@ -147,11 +148,11 @@ func splitPianoGoldenFixturePreservesAllPartsAndPerformedOccurrences() async thr
         includedPartIDs: Set(piano.memberPartIDs)
     ).score
 
-    let prepared = try await PracticePreparationService().prepare(
-        songID: UUID(), parsedScore: parsed,
-        file: ImportedMusicXMLFile(fileName: fixture.metadata.id, storedURL: fixture.url, importedAt: .now),
-        options: .referencePlayback
-    )
+    let input = try await ScorePreparationService().preparePerformanceSource(
+        songID: UUID(), parsedScore: parsed, options: .referencePlayback)
+    let facts = try input.preparePerformance(
+        handAssignments: PianoHandRouter().assignments(for: input.handRoutingInput))
+    let prepared = try facts.project(performancePlan: facts.performancePlan)
     #expect(prepared.scoreContext.preparedScore.notes.compactMap(\.pianoMIDINote) == [48, 72, 43, 74, 48, 72, 43, 74])
     #expect(Set(performed.notes.map(\.partID)) == ["LH", "RH"])
     #expect(Set(performed.notes.compactMap(\.performedID)).count == performed.notes.count)

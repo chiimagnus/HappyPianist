@@ -15,7 +15,7 @@ let package = Package(
         .product(name: "MusicCore", package: "MusicCore"),
         .product(name: "ScorePerformance", package: "PianoPerformance"),
         .product(name: "PianoPerformance", package: "PianoPerformance"),
-        .product(name: "Practice", package: "HappyPianistCore"),
+        .product(name: "ScorePreparation", package: "HappyPianistCore"),
         .product(name: "RecitalAssets", package: "HappyPianistCore"),
         .product(name: "MusicXML", package: "MusicXML"),
     ])]

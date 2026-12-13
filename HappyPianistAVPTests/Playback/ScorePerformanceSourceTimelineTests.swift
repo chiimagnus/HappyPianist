@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 @testable import ScorePerformance
 @testable import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 import Testing
 
@@ -122,7 +122,8 @@ private func timelineFixturePlan(id: String) throws -> ScorePerformancePlan {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     return makeTestScorePerformancePlan(
         from: score,
-        expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions
+        expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true,
+            arpeggiateEnabled: true, wordsSemanticsEnabled: true)
     )
 }
 

@@ -6,7 +6,7 @@ import Foundation
 import MusicXML
 import PianoNotation
 import PianoPerformance
-import Practice
+import ScorePreparation
 
 struct RecitalCatalog: Codable, Sendable {
     struct Entry: Codable, Identifiable, Equatable, Sendable {
@@ -98,8 +98,8 @@ struct LoadedRecital: Sendable {
     let entry: RecitalCatalog.Entry
     let manifest: RecitalManifest
     let performance: RecitalPerformance
-    let prepared: PreparedPractice
-    let preparationOptions: PracticePreparationOptions
+    let prepared: PreparedScorePerformance
+    let preparationOptions: ScorePreparationOptions
     let audioSequence: RecitalMIDISequence
     let timeline: ScorePerformanceTimeline
     let schedule: ScorePerformanceTimeSchedule
@@ -166,11 +166,11 @@ enum RecitalArchiveError: LocalizedError, Equatable {
 
 actor RecitalArchiveLoader {
     private let rootURL: URL?
-    private let preparation: any PracticePreparationServiceProtocol
+    private let preparation: any ScorePreparationServiceProtocol
     let stageConfigurationURL: URL?
     var loadedStage: LoadedRecitalStage?
 
-    init(rootURL: URL?, preparation: any PracticePreparationServiceProtocol,
+    init(rootURL: URL?, preparation: any ScorePreparationServiceProtocol,
          stageConfigurationURL: URL? = nil) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
         self.preparation = preparation
@@ -208,7 +208,7 @@ actor RecitalArchiveLoader {
     }
 
     func load(_ entry: RecitalCatalog.Entry,
-              reusing previous: (prepared: PreparedPractice, options: PracticePreparationOptions)? = nil) async throws -> LoadedRecital {
+              reusing previous: (prepared: PreparedScorePerformance, options: ScorePreparationOptions)? = nil) async throws -> LoadedRecital {
         guard let rootURL else { throw RecitalArchiveError.invalidCatalog }
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))
@@ -246,21 +246,23 @@ actor RecitalArchiveLoader {
               performance.duration.isFinite, performance.duration > 0 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
-        let file = ImportedMusicXMLFile(fileName: scoreURL.lastPathComponent, storedURL: scoreURL,
-                                        importedAt: Date(timeIntervalSince1970: 0))
-        let options = PracticePreparationOptions(scoreOrder: MusicXMLRealisticPlaybackDefaults.referencePlaybackScoreOrder,
-            interpretationProfile: .r1PianoReference,
-            pianoPerformancePlanning: .init(configuration: performance.source.jointPlanning, keyboardLayout: keyboardLayout))
-        let prepared: PreparedPractice
-        // ponytail: 仅复用当前演出已验证的纯值；来源、完整选项与计划变化必须重新准备。
+        let options = ScorePreparationOptions.r1ReferencePlayback
+        let planningRequest = PianoPerformancePlanningRequest(
+            configuration: performance.source.jointPlanning, keyboardLayout: keyboardLayout)
+        let prepared: PreparedScorePerformance
+        // ponytail: 仅复用当前演出已验证的纯值；来源、完整准备与物理参数或计划变化必须重新准备。
         if let previous, previous.options == options,
            previous.prepared.identity.songID == plan.sourceScoreIdentity.songID,
            previous.prepared.identity.scoreRevision == manifest.score.sha256,
-           previous.prepared.file == file, previous.prepared.performancePlan == plan {
+           previous.prepared.performancePlan == plan {
             prepared = previous.prepared
         } else {
-            prepared = try await preparation.prepare(songID: plan.sourceScoreIdentity.songID, from: scoreURL,
-                file: file, options: options)
+            let input = try await preparation.preparePerformanceSource(
+                songID: plan.sourceScoreIdentity.songID, from: scoreURL, options: options)
+            let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
+            let facts = try input.preparePerformance(handAssignments: handAssignments)
+            let planned = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: planningRequest)
+            prepared = try facts.project(performancePlan: planned)
         }
         try Task.checkCancellation()
         guard prepared.performancePlan == plan else { throw RecitalArchiveError.inconsistentPerformance }
@@ -300,7 +302,7 @@ actor RecitalArchiveLoader {
             try layout.validate(pageCount: layout.paperCentersLocal.count)
             let source = prepared.scoreContext.sourceScore
             scorePaper = RecitalScorePaperContent(layout: layout,
-                projection: try prepared.writtenNotationProjection(),
+                projection: prepared.writtenNotationProjection,
                 measureSpans: prepared.writtenMeasureSpans,
                 attributeTimeline: prepared.scoreContext.logicalInstrument.attributeTimeline(for: source),
                 title: entry.title, composer: entry.composer)
@@ -364,7 +366,7 @@ actor RecitalArchiveLoader {
         return try Data(contentsOf: url)
     }
 
-    private static func validate(performance: RecitalPerformance, prepared: PreparedPractice,
+    private static func validate(performance: RecitalPerformance, prepared: PreparedScorePerformance,
                                  timeline: ScorePerformanceTimeline, schedule: ScorePerformanceTimeSchedule,
                                  contacts: PianoKeyContactTimeline, tickTime: (Int) -> Double) throws {
         let notes = performance.notes

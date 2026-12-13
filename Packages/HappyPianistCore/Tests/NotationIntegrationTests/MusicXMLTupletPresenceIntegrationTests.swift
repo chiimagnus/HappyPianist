@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Suite struct MusicXMLTupletPresenceIntegrationTests {

@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 private enum EditorialDisplay: String, CaseIterable, Sendable {
@@ -71,8 +71,9 @@ private struct EditorialSnapshot {
     init(_ style: EditorialDisplay, timewise: Bool, visible: Bool = true) async throws {
         score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(editorialFixture(style, timewise: timewise, visible: visible).utf8))
         performed = MusicXMLStructureExpander().expandStructureIfPossible(score: score).score
-        plan = makeTestScorePerformancePlan(from: performed, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
-        projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
+        plan = makeTestScorePerformancePlan(from: performed, expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true))
+        projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: plan, sourceScore: score, performedScore: performed)
         let timeline = MusicXMLCoreMapping.attributeTimeline(performed)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
@@ -213,7 +214,8 @@ private func editorialReferenceCurvesDoNotAlterPerformance(timewise: Bool) throw
     #expect(referencePlan.noteEvents == plainPlan.noteEvents)
     #expect(referencePlan.noteEvents.count == 4)
     #expect(activePlan.noteEvents.count == 3)
-    let projection = try ScoreNotationProjection(plan: referencePlan, sourceScore: reference, performedScore: reference)
+    let projection = try ScoreNotationProjection(sourceScore: reference)
+        .associatingPerformance(plan: referencePlan, sourceScore: reference, performedScore: reference)
     #expect(projection.curvePairing.spans.count == 2)
     #expect(projection.curvePairing.spans.allSatisfy { $0.endpoints.allSatisfy(\.isEditorialReference) })
 }
@@ -260,7 +262,8 @@ private func editorialPairingFixture(timewise: Bool) -> String {
 private func editorialSpansDoNotPairAcrossReferenceState(timewise: Bool) throws {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(editorialPairingFixture(timewise: timewise).utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     #expect(projection.nonArpeggiatePairing.spans.count == 1)
     #expect(projection.nonArpeggiatePairing.invalidEndpoints.count == 2)
     #expect(projection.doubleTremoloPairing.spans.count == 1)

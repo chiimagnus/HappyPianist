@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -11,7 +11,8 @@ func tupletDisplayCountsAreIndependentOfPerformedRatio() throws {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/tuplet-notation.musicxml"))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: expanded)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
         measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(layout.tuplets.count == 4)

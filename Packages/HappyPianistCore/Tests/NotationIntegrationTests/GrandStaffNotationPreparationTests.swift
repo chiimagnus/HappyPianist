@@ -3,7 +3,7 @@ import ScorePerformance
 import Foundation
 @testable import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @MainActor
@@ -154,6 +154,7 @@ private final class NotationPreparationGate {
 
 private func preparationInput(_ name: String) throws -> GrandStaffNotationLayoutService.Input {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL(name))
-    return try .init(projection: .init(plan: makeTestScorePerformancePlan(from: score), sourceScore: score),
+    return try .init(projection: ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score),
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure))
 }

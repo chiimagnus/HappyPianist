@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import PianoNotation
 import Testing
 
@@ -36,8 +36,8 @@ func writtenDirectionSpansUseRawSourceAndActualMeasureVisits() throws {
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let q = ScoreTimebase.ticksPerQuarter
     for (score, count) in [(source, 1), (expanded, 2)] {
-        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score),
-            sourceScore: source, performedScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: source, performedScore: score)
         let pairing = projection.directionLinePairing
         #expect(pairing.sourceSpans.count == 3)
         #expect(pairing.performedSpans.count == 3 * count)
@@ -76,7 +76,8 @@ func writtenDirectionLinesAffectNativeLayoutIndependentlyOfPlayback() throws {
         .replacingOccurrences(of: "<direction placement=\"above\"><direction-type><dashes type=\"stop\" number=\"02\"/></direction-type><staff>1</staff></direction>", with: "")
     func layout(_ input: String) throws -> GrandStaffNotationLayout {
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(input.utf8))
-        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
         return GrandStaffNotationLayoutService().makeLayout(projection: projection,
             measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 200, scrollTick: 0)
     }

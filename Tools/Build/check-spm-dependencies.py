@@ -229,6 +229,7 @@ class Graph:
             for item in manifest["targets"]:
                 module = item["name"]
                 key = f"{package}/{module}"
+                require(module not in {"Practice", "PracticeTests"}, f"retired Practice target: {key}")
                 require(key not in self.targets, f"duplicate target {key}")
                 test = item["type"] == "test" or module in {"HappyPianistTestFixtures", "RoamerAutomation"}
                 sources = set()
@@ -241,6 +242,7 @@ class Graph:
                 self.targets[key] = Target(package, module, test, item["type"], sources)
             for item in manifest["products"]:
                 key = (package, item["name"])
+                require(item["name"] != "Practice", f"retired Practice product: {package}/{item['name']}")
                 members = {f"{package}/{module}" for module in item["targets"]}
                 require(key not in self.products and members, f"invalid or duplicate product {key}")
                 for member in members:
@@ -285,12 +287,13 @@ class Graph:
             if target.package == "happypianistcore":
                 for edge in sorted(target.edges):
                     if self.targets[edge].package == "zipfoundation":
-                        require(target.test_only and target.module == "PracticeTests",
+                        require(target.test_only and target.module == "ScorePreparationTests",
                                 f"archive dependency is test-only: {start} -> {edge}")
             score_facts = target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS
             engine = target.package == "pianoperformance" and target.module in ENGINE_TARGETS
             assets = target.package == "happypianistcore" and target.module in ASSET_TARGETS
             library = target.package == "happypianistcore" and target.module == "Library"
+            preparation = target.package == "happypianistcore" and target.module == "ScorePreparation"
             if (target.test_only and not (score_facts or engine or assets)) or target.package == "roamer":
                 continue
             seen = set()
@@ -314,6 +317,10 @@ class Graph:
                         require(edge == "happypianistcore/RecitalAssets", f"recital assets boundary: {path}")
                     if library:
                         require(other.package in {"musicxml", "zipfoundation"}, f"library boundary: {path}")
+                    if preparation:
+                        require(edge == "pianoperformance/ScorePerformance"
+                                or other.package in {"musiccore", "musicxml", "zipfoundation"},
+                                f"score preparation boundary: {path}")
                     if target.package in INDEPENDENT:
                         require(other.package == target.package or other.package in PACKAGE_EDGES[target.package],
                                 f"transitive boundary: {path}")
@@ -346,6 +353,7 @@ class Graph:
             for path in sorted(target.sources):
                 for line, name, exported, guarded in imports(path):
                     where = f"{key} {path.relative_to(self.root)}:{line}"
+                    require(name != "Practice", f"{where}: retired Practice import")
                     if target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS:
                         allowed = {"Swift", "Foundation", "MusicCore"}
                         if target.test_only:
@@ -357,6 +365,9 @@ class Graph:
                         if target.test_only:
                             allowed |= {"PianoPerformance", "Testing"}
                         require(name in allowed, f"{where}: piano performance import boundary {name}")
+                    if target.package == "happypianistcore" and target.module == "ScorePreparation":
+                        require(name in {"Swift", "Foundation", "CryptoKit", "MusicCore", "MusicXML", "ScorePerformance"},
+                                f"{where}: score preparation import boundary {name}")
                     if target.package == "happypianistcore" and target.module == "Library":
                         require(name in {"Swift", "Foundation", "CryptoKit", "MusicXML"},
                                 f"{where}: library import boundary {name}")

@@ -4,7 +4,7 @@ import ScorePerformance
 import HappyPianistTestFixtures
 @testable import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -35,10 +35,8 @@ private struct NotationFidelityModel {
 
 private func notationFidelityModel() throws -> NotationFidelityModel {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("NotationFidelityPiano.musicxml"))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let endTick = score.measures.map(\.endTick).max() ?? 0
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,

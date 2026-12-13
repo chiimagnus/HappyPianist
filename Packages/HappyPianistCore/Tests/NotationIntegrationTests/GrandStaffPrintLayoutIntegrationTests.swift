@@ -5,7 +5,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import SwiftUI
 import Testing
 
@@ -164,8 +164,10 @@ private func writtenPrintLayoutChangesPaperWithoutChangingPerformance(
     let plan = makeTestScorePerformancePlan(from: score)
     let baselinePlan = makeTestScorePerformancePlan(from: baselineScore)
     #expect(plan.noteEvents == baselinePlan.noteEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
-    let baseline = try ScoreNotationProjection(plan: baselinePlan, sourceScore: baselineScore)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
+    let baseline = try ScoreNotationProjection(sourceScore: baselineScore)
+        .associatingPerformance(plan: baselinePlan, sourceScore: baselineScore, performedScore: baselineScore)
     #expect(projection != baseline)
     func pages(_ score: MusicXMLScore, _ projection: ScoreNotationProjection) async throws -> [CGImage] {
         try await GrandStaffScorePaperRenderer.openingPages(
@@ -285,7 +287,8 @@ private func writtenPartNamesFollowSourceAndSystemScope(variant: PartNameCase, t
     let plan = makeTestScorePerformancePlan(from: source)
     let hiddenPlan = makeTestScorePerformancePlan(from: hidden)
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: source)
     let first = projection.printLayout.measure(MusicXMLCoreMapping.measureID(source.measures[0].sourceMeasureID))
     let second = projection.printLayout.measure(MusicXMLCoreMapping.measureID(source.measures[1].sourceMeasureID))
     switch variant {
@@ -318,7 +321,8 @@ private func writtenPartNamesFollowSourceAndSystemScope(variant: PartNameCase, t
             size: CGSize(width: 900, height: 1250), maximumPages: 1)
     }
     let actual = try await pages(source, projection)
-    let control = try await pages(hidden, .init(plan: hiddenPlan, sourceScore: hidden))
+    let control = try await pages(hidden, ScoreNotationProjection(sourceScore: hidden)
+        .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hidden))
     let actualHashes = try actual.map(paperFingerprint)
     let controlHashes = try control.map(paperFingerprint)
     if [.hiddenPlain, .hiddenDisplay, .emptyDisplay].contains(variant) {
@@ -358,7 +362,8 @@ func writtenSplitPartNamesRemainIndependentOfSourcePartOrder(lowerFirst: Bool, t
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: source)
     let instrument = try #require(instruments.first)
     #expect(instruments.count == 1 && instrument.grandStaffPartAssignments.count == 2)
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source, instruments: instruments)
+    let projection = try ScoreNotationProjection(sourceScore: source, instruments: instruments)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: source), sourceScore: source, performedScore: source, instruments: instruments)
     for measure in source.measures {
         let labels = projection.printLayout.measure(MusicXMLCoreMapping.measureID(measure.sourceMeasureID)).partLabels
         #expect(labels.map(\.partID) == ["upper", "lower"])
@@ -385,7 +390,8 @@ func writtenPartLabelPositionUsesGlobalStaffSpaces(timewise: Bool) async throws 
         let body = timewise ? "<measure number=\"1\"><part id=\"P1\">\(attrs)\(note)</part></measure>" : "<part id=\"P1\"><measure number=\"1\">\(attrs)\(note)</measure></part>"
         let root = timewise ? "score-timewise" : "score-partwise"
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data("<\(root) version=\"4.0\">\(header)\(body)</\(root)>".utf8))
-        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
         let page = try #require(try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
             measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score),
             title: "Position", composer: "", size: CGSize(width: 900, height: 1250), maximumPages: 1).first)
@@ -407,8 +413,10 @@ func printLayoutDoesNotChangeRollingNotationGeometry(timewise: Bool) throws {
     let score = try printLayoutSource(.measureWidth, timewise: timewise)
     let plain = try printLayoutSource(nil, timewise: timewise)
     let service = GrandStaffNotationLayoutService()
-    let styled = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
-    let control = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: plain), sourceScore: plain)
+    let styled = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
+    let control = try ScoreNotationProjection(sourceScore: plain)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: plain), sourceScore: plain, performedScore: plain)
     let actual = service.makeLayout(prepared: service.prepare(input: .init(projection: styled, measureSpans: score.measures.map(MusicXMLCoreMapping.measure))),
         viewportWidthStaffSpaces: 1000, scrollTick: 0)
     let baseline = service.makeLayout(prepared: service.prepare(input: .init(projection: control, measureSpans: plain.measures.map(MusicXMLCoreMapping.measure))),

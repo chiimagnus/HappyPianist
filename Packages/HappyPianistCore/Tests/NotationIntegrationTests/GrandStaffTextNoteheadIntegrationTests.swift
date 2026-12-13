@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test(arguments: ["4", "4-extended-label"])
@@ -28,8 +28,10 @@ func writtenNoteheadTextChangesOnlyMeasuredNotation(suffix: String) throws {
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: control)
+        .associatingPerformance(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
     #expect(projection.fallbacks.isEmpty)
     #expect(projection.sourceNotes.first?.appearance.noteheadTextRuns.map(\.text) == ["C", "sharp", suffix])
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
@@ -78,7 +80,8 @@ func namedAccidentalTextRetainsItsSourceAndReportsUnsupportedNames(name: String)
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        let projection = try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
         return (source, plan, projection, GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000))
     }
     let (native, plan, projection, layout) = try prepared(xml)
@@ -128,7 +131,8 @@ func writtenTextFormattingReachesBothOccurrencesWithoutChangingMusic(enclosure: 
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        let projection = try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
         let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
         return (source, plan, projection, layout)
     }
@@ -177,7 +181,8 @@ func positionedTextUsesGlobalTenthsAcrossStavesAndRepeats(size: ScoreNoteSize) t
     let plan = makeTestScorePerformancePlan(from: expanded)
     let controlPlan = makeTestScorePerformancePlan(from: controlExpanded)
     #expect(plan.noteEvents == controlPlan.noteEvents && plan.controllerEvents == controlPlan.controllerEvents && plan.tempoEvents == controlPlan.tempoEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.fallbacks.isEmpty)
     let service = GrandStaffNotationLayoutService()
     let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
@@ -232,7 +237,8 @@ func writtenLabelsPreserveSharedClusterIdentityAndMemberPositions(family: String
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        let projection = try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
         return (source, plan, projection, GrandStaffNotationLayoutService().makeLayout(projection: projection,
             measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000))
     }
@@ -296,7 +302,8 @@ func explicitTextSizeRatiosSurviveRepeatsAndSharedBodies(size: ScoreNoteSize, he
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        let projection = try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
         return (source, plan, projection, GrandStaffNotationLayoutService().makeLayout(projection: projection,
             measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000))
     }

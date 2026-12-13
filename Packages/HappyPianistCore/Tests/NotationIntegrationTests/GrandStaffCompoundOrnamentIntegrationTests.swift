@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -24,7 +24,8 @@ func compoundOrnamentsKeepWrittenModifiersAndDelayedAnchorsAcrossRepeats() throw
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.fallbacks.allSatisfy { $0.reason != .unsupportedPerformanceNotation })
     let service = GrandStaffNotationLayoutService()
     let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 20_000, scrollTick: 0)
@@ -47,7 +48,8 @@ func compoundOrnamentsKeepWrittenModifiersAndDelayedAnchorsAcrossRepeats() throw
         #expect(mark.tick == owner.tick + owner.durationTicks / 2)
         #expect(mark.xPosition > owner.xPosition)
     }
-    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let hiddenProjection = try ScoreNotationProjection(sourceScore: hidden)
+        .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 20_000, scrollTick: 0)
     #expect(hiddenLayout.marks.allSatisfy { if case .ornament = $0.kind { false } else { true } })
 }

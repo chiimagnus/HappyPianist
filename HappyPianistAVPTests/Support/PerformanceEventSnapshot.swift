@@ -1,7 +1,7 @@
 @testable import ScorePerformance
 import Foundation
 import MusicCore
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 
 struct PerformanceEventSnapshot {

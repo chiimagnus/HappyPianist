@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import Foundation
 @testable import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 import Testing
 
@@ -82,7 +82,8 @@ private func makeSnapshotBaseline(_ fixture: PianoPerformanceCorpusFixture) thro
         from: performedOrder.score,
         performanceTimingEnabled: true
     )
-    let notation = try ScoreNotationProjection(plan: plan, sourceScore: parsed, instruments: instruments)
+    let notation = try ScoreNotationProjection(sourceScore: parsed, instruments: instruments)
+        .associatingPerformance(plan: plan, sourceScore: parsed, performedScore: parsed, instruments: instruments)
     let snapshot = MusicXMLScoreSnapshot()
 
     return FixtureScoreSnapshotBaseline(

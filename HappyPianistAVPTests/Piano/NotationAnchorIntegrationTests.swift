@@ -1,7 +1,7 @@
 @testable import MusicXML
 import MusicCore
 import ScorePerformance
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 import Testing
 

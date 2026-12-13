@@ -1,5 +1,4 @@
 import Foundation
-import Practice
 import simd
 
 struct RecitalSourcePrimitive: Codable, Hashable, Sendable {

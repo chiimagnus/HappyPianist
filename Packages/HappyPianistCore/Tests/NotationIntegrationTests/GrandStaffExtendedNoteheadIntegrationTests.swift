@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 private struct HeadCase {
@@ -37,7 +37,8 @@ private func verifyExtendedHeads(_ cases: [HeadCase]) throws {
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 100_000, scrollTick: 0)
     let expected = cases.map(\.expectedGlyph)
     #expect(expanded.notes.count == 2 * cases.count)

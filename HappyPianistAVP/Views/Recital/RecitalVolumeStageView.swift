@@ -1,4 +1,3 @@
-import Practice
 import RealityKit
 import SwiftUI
 

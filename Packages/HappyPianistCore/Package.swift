@@ -9,7 +9,7 @@ let package = Package(
         .macOS(.v15),
     ],
     products: [
-        .library(name: "Practice", targets: ["Practice"]),
+        .library(name: "ScorePreparation", targets: ["ScorePreparation"]),
         .library(name: "Library", targets: ["Library"]),
         .library(name: "RecitalAssets", targets: ["RecitalAssets"]),
         .library(name: "HappyPianistTestFixtures", targets: ["HappyPianistTestFixtures"]),
@@ -25,11 +25,10 @@ let package = Package(
         .target(name: "RecitalAssets"),
         .testTarget(name: "RecitalAssetsTests", dependencies: ["RecitalAssets"]),
         .target(
-            name: "Practice",
+            name: "ScorePreparation",
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "ScorePerformance", package: "PianoPerformance"),
-                .product(name: "PianoPerformance", package: "PianoPerformance"),
                 .product(name: "MusicXML", package: "MusicXML"),
             ]
         ),
@@ -46,13 +45,13 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "PracticeTests",
+            name: "ScorePreparationTests",
             dependencies: [
                 .product(name: "PianoPerformance", package: "PianoPerformance"),
                 .product(name: "ScorePerformance", package: "PianoPerformance"),
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),
-                "Practice",
+                "ScorePreparation",
                 .product(name: "MusicXML", package: "MusicXML"),
                 "HappyPianistTestFixtures",
             ]
@@ -65,7 +64,7 @@ let package = Package(
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "PianoNotation", package: "PianoNotation"),
                 .product(name: "MusicXML", package: "MusicXML"),
-                "Practice",
+                "ScorePreparation",
                 "HappyPianistTestFixtures",
             ]
         ),

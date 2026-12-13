@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -12,7 +12,8 @@ func nonArpeggiatePairsRetainWrittenIdentityAcrossStavesAndRepeats() throws {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: url)
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: expanded)
     let endpoints = projection.sourceNotes.flatMap(\.appearance.nonArpeggiates)
     #expect(endpoints.count == 9)
     #expect(Set(endpoints.map(\.sourceID)).count == 9)

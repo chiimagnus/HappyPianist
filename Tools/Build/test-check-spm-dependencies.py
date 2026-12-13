@@ -42,9 +42,9 @@ class Fixture:
             target("PianoPerformanceTests", ['"PianoPerformance"', '"ScorePerformance"', product("MusicCore")], True),
         ])
         self.package(
-            "HappyPianistCore", ["../MusicCore", "../MusicXML", "../PianoNotation"],
+            "HappyPianistCore", ["../MusicCore", "../MusicXML", "../PianoNotation", "../PianoPerformance"],
             [
-                target("Practice", [product("MusicCore"), product("MusicXML")]),
+                target("ScorePreparation", [product("MusicCore"), product("MusicXML"), product("ScorePerformance", "PianoPerformance")]),
                 target("Library", [product("MusicXML")]),
                 target("RecitalAssets"),
                 target("RecitalAssetsTests", ['"RecitalAssets"'], True),
@@ -54,7 +54,7 @@ class Fixture:
         )
         self.package("PerformanceExport", [
             "../../Packages/HappyPianistCore", "../../Packages/MusicCore",
-        ], [target("PerformanceExport", [product("Practice", "HappyPianistCore"), product("MusicCore")])],
+        ], [target("PerformanceExport", [product("ScorePreparation", "HappyPianistCore"), product("MusicCore")])],
             path=self.root / "Tools/PerformanceExport", executable=True)
         self.package("Roamer", [], [target("RoamerAutomation")], path=base / "Roamer")
         self.project(self.app_project, roamer=False)
@@ -62,8 +62,8 @@ class Fixture:
         self.write(self.packages / "MusicXML/Sources/MusicXML/Test.swift", "import ZIPFoundation\n")
         self.write(self.packages / "HappyPianistCore/Tests/NotationIntegrationTests/Test.swift",
                    "@testable import PianoNotation\nimport HappyPianistTestFixtures\n")
-        self.write(self.root / "HappyPianistAVP/Test.swift", "import Practice\nimport PianoNotation\n")
-        self.write(self.root / "HappyPianistAVPTests/Test.swift", "@testable import HappyPianistAVP\nimport Practice\n")
+        self.write(self.root / "HappyPianistAVP/Test.swift", "import ScorePreparation\nimport PianoNotation\n")
+        self.write(self.root / "HappyPianistAVPTests/Test.swift", "@testable import HappyPianistAVP\nimport ScorePreparation\n")
         self.write(self.root / "HappyPianistAVPUITests/Test.swift", "#if ROAMER_AUTOMATION\nimport RoamerAutomation\n#endif\n")
 
     def write(self, path, content):
@@ -166,14 +166,14 @@ class Fixture:
                        "HappyPianistAVPUITests", [("Roamer", "RoamerAutomation")], "HappyPianistAVP")
         else:
             add_target("HappyPianistAVP", "com.apple.product-type.application", "HappyPianistAVP",
-                       [("HappyPianistCore", "Practice"), ("PianoNotation", "PianoNotation"), ("MIDIFile", "MIDIFile")])
+                       [("HappyPianistCore", "ScorePreparation"), ("PianoNotation", "PianoNotation"), ("MIDIFile", "MIDIFile")])
             add_target("HappyPianistMac", "com.apple.product-type.application", "HappyPianistMac",
-                       [("HappyPianistCore", "Practice"), ("MIDIFile", "MIDIFile")])
+                       [("HappyPianistCore", "ScorePreparation"), ("MIDIFile", "MIDIFile")])
             objects["shared"] = {"isa": "PBXFileSystemSynchronizedRootGroup", "path": "Shared"}
             objects["main"]["children"].append("shared")
             for host in ("HappyPianistAVP", "HappyPianistMac"):
                 objects[host]["fileSystemSynchronizedGroups"].append("shared")
-            self.write(self.root / "Shared/Recital/Test.swift", "import Practice\nimport MIDIFile\n")
+            self.write(self.root / "Shared/Recital/Test.swift", "import ScorePreparation\nimport MIDIFile\n")
             add_target("HappyPianistAVPTests", "com.apple.product-type.bundle.unit-test",
                        "HappyPianistAVPTests", [("HappyPianistCore", "HappyPianistTestFixtures")], "HappyPianistAVP")
             add_target("HappyPianistAVPUITests", "com.apple.product-type.bundle.ui-testing",
@@ -229,7 +229,7 @@ import Practice
             objects["HappyPianistAVP-group"]["exceptions"] = ["include"]
             objects["include"] = {"isa": "PBXFileSystemSynchronizedBuildFileExceptionSet",
                                   "target": "HappyPianistMac", "membershipExceptions": ["Test.swift"]}
-        self.f.write(self.f.root / "HappyPianistAVP/Test.swift", "import Practice\n")
+        self.f.write(self.f.root / "HappyPianistAVP/Test.swift", "import ScorePreparation\n")
         self.f.change_project(borrow)
         self.reject("HappyPianistMac: unexpected source HappyPianistAVP/Test.swift")
 
@@ -277,15 +277,17 @@ import Practice
 
     def test_transitive_notation_edge(self):
         self.f.package("HappyPianistCore", ["../PianoNotation"], [
-            target("Practice", ['"Helper"']), target("Helper", [product("PianoNotation")]),
-            target("Library"), target("HappyPianistTestFixtures"),
+            target("ScorePreparation"), target("OtherProduct", ['"Helper"']),
+            target("Helper", [product("PianoNotation")]), target("Library"),
+            target("HappyPianistTestFixtures"),
         ])
         self.reject("notation dependency is test-only:")
 
     def test_transitive_fixture_leak(self):
         self.f.package("HappyPianistCore", [], [
-            target("Practice", ['"Helper"']), target("Helper", ['"HappyPianistTestFixtures"']),
-            target("Library"), target("HappyPianistTestFixtures"),
+            target("ScorePreparation"), target("OtherProduct", ['"Helper"']),
+            target("Helper", ['"HappyPianistTestFixtures"']), target("Library"),
+            target("HappyPianistTestFixtures"),
         ])
         self.reject("production reaches test-only target:")
 
@@ -302,6 +304,8 @@ import Practice
         self.reject("package boundary: pianoperformance -> musicxml")
 
     def test_score_performance_rejects_engine_and_qp_target_closures(self):
+        # Keep the pure-value boundary independent of its product consumer's gate.
+        self.f.replace("HappyPianistCore", ', ' + product("ScorePerformance", "PianoPerformance"), "")
         for entry in ("ScorePerformance", "ScorePerformanceTests"):
             with self.subTest(entry=entry):
                 self.f.package("PianoPerformance", ["../MusicCore"], [
@@ -319,7 +323,7 @@ import Practice
             "import MusicXML\npublic typealias Source = MusicXMLScore\n",
             "#if canImport(MusicXML)\nimport MusicXML\n#endif\n",
             "import MIDIFile\n",
-            "import Practice\n",
+            "import ScorePreparation\n",
             "import RealityKit\n",
             "import CryptoKit\n",
         ]
@@ -335,7 +339,7 @@ import Practice
 
     def test_piano_performance_rejects_application_and_format_imports(self):
         for module, location in (("PianoPerformance", "Sources"), ("PianoPerformanceTests", "Tests")):
-            for name in ("MusicXML", "Practice", "RealityKit", "HappyPianistTestFixtures"):
+            for name in ("MusicXML", "ScorePreparation", "RealityKit", "HappyPianistTestFixtures"):
                 with self.subTest(module=module, name=name):
                     path = self.f.packages / f"PianoPerformance/{location}/{module}/Test.swift"
                     self.f.write(path, f"import {name}\n")
@@ -353,7 +357,7 @@ import Practice
 
     def test_recital_assets_rejects_unrelated_target_dependency(self):
         self.f.replace("HappyPianistCore", '.target(name: "RecitalAssets", dependencies: [])',
-                       '.target(name: "RecitalAssets", dependencies: ["Practice"])')
+                       '.target(name: "RecitalAssets", dependencies: ["ScorePreparation"])')
         self.reject("recital assets boundary:")
 
     def test_recital_assets_rejects_rendering_import(self):
@@ -362,7 +366,7 @@ import Practice
 
     def test_recital_assets_tests_reject_unrelated_dependency(self):
         self.f.replace("HappyPianistCore", '.testTarget(name: "RecitalAssetsTests", dependencies: ["RecitalAssets"])',
-                       '.testTarget(name: "RecitalAssetsTests", dependencies: ["RecitalAssets", "Practice"])')
+                       '.testTarget(name: "RecitalAssetsTests", dependencies: ["RecitalAssets", "ScorePreparation"])')
         self.reject("recital assets boundary:")
 
     def test_musicxml_core_dependency_is_forbidden(self):
@@ -396,8 +400,70 @@ import Practice
 
     def test_library_rejects_preparation_dependency(self):
         self.f.replace("HappyPianistCore", '.target(name: "Library", dependencies: [',
-                       '.target(name: "Library", dependencies: ["Practice", ')
-        self.reject("library boundary: happypianistcore/Library -> happypianistcore/Practice")
+                       '.target(name: "Library", dependencies: ["ScorePreparation", ')
+        self.reject("library boundary: happypianistcore/Library -> happypianistcore/ScorePreparation")
+
+    def test_score_preparation_accepts_neutral_product_from_engine_package(self):
+        self.f.write(self.f.packages / "HappyPianistCore/Sources/ScorePreparation/Test.swift",
+                     "import MusicCore\nimport MusicXML\nimport ScorePerformance\n")
+        self.accept()
+
+    def test_score_preparation_rejects_engine_and_qp_products(self):
+        original = self.f.manifests["HappyPianistCore"].read_text()
+        for module in ("PianoPerformance", "CPianoContactQP"):
+            with self.subTest(module=module):
+                self.f.manifests["HappyPianistCore"].write_text(original)
+                self.f.replace("HappyPianistCore", '.target(name: "ScorePreparation", dependencies: [',
+                               '.target(name: "ScorePreparation", dependencies: ['
+                               + product(module, "PianoPerformance") + ', ')
+                self.reject("score preparation boundary: happypianistcore/ScorePreparation -> pianoperformance/" + module)
+
+    def test_score_preparation_rejects_engine_hidden_in_neutral_product(self):
+        self.f.replace("PianoPerformance", '.library(name: "ScorePerformance", targets: ["ScorePerformance"])',
+                       '.library(name: "ScorePerformance", targets: ["ScorePerformance", "PianoPerformance"])')
+        self.reject("score preparation boundary: happypianistcore/ScorePreparation -> pianoperformance/PianoPerformance")
+
+    def test_score_preparation_rejects_transitive_engine_target(self):
+        self.f.package("PianoPerformance", ["../MusicCore"], [
+            target("ScorePerformance", [product("MusicCore"), '"PianoPerformance"']),
+            target("PianoPerformance", ['"CPianoContactQP"']),
+            target("CPianoContactQP"),
+        ])
+        self.reject("score preparation boundary: happypianistcore/ScorePreparation"
+                    " -> pianoperformance/ScorePerformance -> pianoperformance/PianoPerformance")
+
+    def test_score_preparation_rejects_engine_platform_and_reexport_imports(self):
+        for source, reason in (
+            ("#if canImport(PianoPerformance)\nimport PianoPerformance\n#endif\n", "score preparation import boundary PianoPerformance"),
+            ("import CPianoContactQP\n", "score preparation import boundary CPianoContactQP"),
+            ("import AVFoundation\n", "score preparation import boundary AVFoundation"),
+            ("@_exported import ScorePerformance\n", "re-exported dependency ScorePerformance"),
+        ):
+            with self.subTest(source=source):
+                self.f.write(self.f.packages / "HappyPianistCore/Sources/ScorePreparation/Test.swift", source)
+                self.reject(reason)
+
+    def test_retired_practice_targets_cannot_return(self):
+        original = self.f.manifests["HappyPianistCore"].read_text()
+        for module, kind, folder in (("Practice", "target", "Sources"), ("PracticeTests", "testTarget", "Tests")):
+            with self.subTest(module=module):
+                self.f.manifests["HappyPianistCore"].write_text(original)
+                self.f.replace("HappyPianistCore", "], targets: [",
+                               f'], targets: [.{kind}(name: "{module}", dependencies: []), ')
+                self.f.write(self.f.packages / f"HappyPianistCore/{folder}/{module}/Test.swift", "import Foundation\n")
+                self.reject("retired Practice target: happypianistcore/" + module)
+
+    def test_retired_practice_product_cannot_alias_preparation(self):
+        self.f.replace("HappyPianistCore", "products: [",
+                       'products: [.library(name: "Practice", targets: ["ScorePreparation"]), ')
+        self.reject("retired Practice product: happypianistcore/Practice")
+
+    def test_retired_practice_import_cannot_hide_as_unknown_module(self):
+        for source in ("import Practice\n", "#if canImport(Practice)\nimport Practice\n#endif\n",
+                       "@_exported import Practice\n"):
+            with self.subTest(source=source):
+                self.f.write(self.f.root / "HappyPianistAVP/Test.swift", source)
+                self.reject("retired Practice import")
 
     def test_library_rejects_platform_import(self):
         self.f.write(self.f.packages / "HappyPianistCore/Sources/Library/Test.swift",
@@ -407,10 +473,10 @@ import Practice
     def test_musicxml_container_fixtures_can_use_test_only_zip(self):
         self.add_core_zip_declaration()
         self.f.replace("HappyPianistCore", "], targets: [",
-                       '], targets: [.testTarget(name: "PracticeTests", dependencies: ["Practice", '
+                       '], targets: [.testTarget(name: "ScorePreparationTests", dependencies: ["ScorePreparation", '
                        + product("ZIPFoundation") + ']), ')
-        self.f.write(self.f.packages / "HappyPianistCore/Tests/PracticeTests/Test.swift",
-                     "import Practice\nimport ZIPFoundation\n")
+        self.f.write(self.f.packages / "HappyPianistCore/Tests/ScorePreparationTests/Test.swift",
+                     "import ScorePreparation\nimport ZIPFoundation\n")
         self.accept()
 
     def test_archive_dependency_does_not_spread_to_other_tests(self):
@@ -424,9 +490,9 @@ import Practice
 
     def test_product_cannot_add_direct_archive_dependency_beside_musicxml(self):
         self.add_core_zip_declaration()
-        self.f.replace("HappyPianistCore", '.target(name: "Practice", dependencies: [',
-                       '.target(name: "Practice", dependencies: [' + product("ZIPFoundation") + ', ')
-        self.reject("archive dependency is test-only: happypianistcore/Practice -> zipfoundation/ZIPFoundation")
+        self.f.replace("HappyPianistCore", '.target(name: "ScorePreparation", dependencies: [',
+                       '.target(name: "ScorePreparation", dependencies: [' + product("ZIPFoundation") + ', ')
+        self.reject("archive dependency is test-only: happypianistcore/ScorePreparation -> zipfoundation/ZIPFoundation")
 
     def test_product_cannot_hide_archive_dependency_in_local_helper(self):
         self.add_core_zip_declaration()
@@ -435,14 +501,14 @@ import Practice
                        + product("ZIPFoundation") + ']), ')
         self.f.write(self.f.packages / "HappyPianistCore/Sources/ArchiveHelper/Test.swift",
                      "import ZIPFoundation\n")
-        self.f.replace("HappyPianistCore", '.target(name: "Practice", dependencies: [',
-                       '.target(name: "Practice", dependencies: ["ArchiveHelper", ')
+        self.f.replace("HappyPianistCore", '.target(name: "ScorePreparation", dependencies: [',
+                       '.target(name: "ScorePreparation", dependencies: ["ArchiveHelper", ')
         self.reject("archive dependency is test-only: happypianistcore/ArchiveHelper -> zipfoundation/ZIPFoundation")
 
     def test_conditional_forbidden_import(self):
         self.f.write(self.f.packages / "MusicCore/Sources/MusicCore/Test.swift",
-                     "#if canImport(Practice)\nimport Practice\n#endif\n")
-        self.reject("undeclared import Practice")
+                     "#if canImport(ScorePreparation)\nimport ScorePreparation\n#endif\n")
+        self.reject("undeclared import ScorePreparation")
 
     def test_platform_coupling(self):
         self.f.write(self.f.packages / "MIDIFile/Sources/MIDIFile/Test.swift", "import CoreMIDI\n")
@@ -482,7 +548,7 @@ import Practice
                 self.f.app_project.write_text(original)
 
     def test_wrong_xcode_product(self):
-        self.f.change_project(lambda o: o["HappyPianistAVP-Practice-product"].update(productName="Missing"))
+        self.f.change_project(lambda o: o["HappyPianistAVP-ScorePreparation-product"].update(productName="Missing"))
         self.reject("unknown package product: happypianistcore/Missing")
 
     def test_unlinked_xcode_product(self):

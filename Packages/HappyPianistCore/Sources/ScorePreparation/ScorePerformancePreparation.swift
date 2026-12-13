@@ -1,0 +1,74 @@
+import MusicCore
+import MusicXML
+import ScorePerformance
+
+public extension ScorePreparationInput {
+    /// Applies product interpretation to the neutral hand decisions chosen by the caller.
+    func preparePerformance(handAssignments: [ScoreSourceNoteID: ScoreHandAssignment]) throws -> ScorePerformancePreparation {
+        try Task.checkCancellation()
+        let expressivityOptions = MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true,
+            fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true)
+        let wordsSemantics = MusicXMLWordsSemanticsInterpreter().interpret(
+            wordsEvents: preparedScore.wordsEvents, tempoEvents: preparedScore.tempoEvents)
+        let tempoMap = MusicXMLTempoAdapter.makeMap(
+            tempoEvents: preparedScore.tempoEvents + wordsSemantics.derivedTempoEvents,
+            tempoRamps: wordsSemantics.derivedTempoRamps, partID: structuralPartID)
+        let pedalTimeline = MusicXMLPedalTimeline(events: preparedScore.pedalEvents + wordsSemantics.derivedPedalEvents)
+        let fermataTimeline = MusicXMLFermataTimeline(fermataEvents: preparedScore.fermataEvents,
+            notes: preparedScore.notes, interpretationProfile: options.interpretationProfile)
+        let attributeTimeline = logicalInstrument.attributeTimeline(for: preparedScore)
+        let timingSchedule = ScoreTimingScheduleBuilder().build(
+            notes: preparedScore.notes, performanceTimingEnabled: true, graceEnabled: expressivityOptions.graceEnabled,
+            logicalInstruments: [logicalInstrument], arpeggiateEnabled: expressivityOptions.arpeggiateEnabled,
+            interpretationProfile: options.interpretationProfile)
+        let velocityResolver = MusicXMLVelocityResolver(dynamicEvents: preparedScore.dynamicEvents,
+            wedgeEvents: preparedScore.wedgeEvents, wedgeEnabled: expressivityOptions.wedgeEnabled)
+        let performancePlan = ScorePerformancePlanBuilder().build(
+            sourceIdentity: ScorePerformanceSourceIdentity(songID: identity.songID,
+                scoreRevision: identity.scoreRevision, logicalInstrumentID: logicalInstrument.id),
+            order: orderSelection, logicalInstrument: logicalInstrument, notes: preparedScore.notes,
+            timingSchedule: timingSchedule, velocityResolver: velocityResolver, expressivity: expressivityOptions,
+            handAssignments: handAssignments, tempoMap: tempoMap, pedalTimeline: pedalTimeline,
+            tempoAnnotations: wordsSemantics.tempoAnnotations, fermataTimeline: fermataTimeline,
+            interpretationProfile: options.interpretationProfile)
+        let physicalIssues = performancePlan.physicalKeyValidationIssues
+        guard physicalIssues.isEmpty else {
+            throw ScorePreparationError.unexpected(stage: "physicalKeyPlan",
+                reason: physicalIssues.map { "\($0.reason):\($0.eventIdentity ?? "plan")" }.joined(separator: "; "))
+        }
+        let unsupportedNoteCount = performancePlan.noteEvents.filter { !(21...108).contains($0.midiNote) }.count
+        return ScorePerformancePreparation(performancePlan: performancePlan, identity: identity,
+            attributeTimeline: attributeTimeline, unsupportedNoteCount: unsupportedNoteCount,
+            scoreContext: PreparedScoreContext(sourceScore: sourceScore, preparedScore: preparedScore,
+                logicalInstrument: logicalInstrument, structuralPartID: structuralPartID,
+                orderSelection: orderSelection, handAssignments: handAssignments))
+    }
+}
+
+public extension ScorePerformancePreparation {
+    /// Call after optional professional planning so projection and tail failures retain their original priority.
+    func project(performancePlan: ScorePerformancePlan) throws -> PreparedScorePerformance {
+        let written: ScoreNotationProjection
+        let performed: ScoreNotationProjection
+        do {
+            written = try ScoreNotationProjection(sourceScore: scoreContext.sourceScore,
+                instruments: [scoreContext.logicalInstrument])
+            performed = try written.associatingPerformance(plan: performancePlan,
+                sourceScore: scoreContext.sourceScore, performedScore: scoreContext.preparedScore,
+                instruments: [scoreContext.logicalInstrument])
+        } catch let error as MusicXMLPositionError {
+            throw ScorePreparationError.unexpected(stage: "notationProjection",
+                reason: ScorePreparationErrorDetails.safeErrorSummary(error))
+        }
+        let measureSpans = scoreContext.preparedScore.measures.filter { $0.partID == scoreContext.structuralPartID }
+            .map(MusicXMLCoreMapping.measure)
+        try Task.checkCancellation()
+        guard self.performancePlan.noteEvents.count > unsupportedNoteCount else {
+            throw ScorePreparationError.noPlayableNotes
+        }
+        guard !measureSpans.isEmpty else { throw ScorePreparationError.missingMeasureStructure }
+        return PreparedScorePerformance(identity: identity, performancePlan: performancePlan,
+            notationProjection: performed, writtenNotationProjection: written, attributeTimeline: attributeTimeline,
+            measureSpans: measureSpans, unsupportedNoteCount: unsupportedNoteCount, scoreContext: scoreContext)
+    }
+}

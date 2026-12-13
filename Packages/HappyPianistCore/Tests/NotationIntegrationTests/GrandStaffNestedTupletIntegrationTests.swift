@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -13,7 +13,8 @@ func nestedTupletHierarchyIsIndependentOfViewportAndSourceNumber() throws {
     #expect(source.notes.count == 27)
     #expect(expanded.notes.count == 54)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     let service = GrandStaffNotationLayoutService()
     let prepared = service.prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
     let full = service.makeLayout(prepared: prepared,

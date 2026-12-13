@@ -4,7 +4,7 @@ import ScorePerformance
 import CryptoKit
 import MusicXML
 import PianoPerformance
-import Practice
+import ScorePreparation
 
 struct ExportHandAllocation: Codable {
     let policy: String
@@ -41,7 +41,7 @@ enum PerformancePreparation {
 
     static func prepare(sourceURL: URL, inputBytes: Data,
                         keyboardBytes: Data,
-                        preparedSource: PreparedPractice? = nil) async throws -> Result {
+                        preparedSource: PreparedScorePerformance? = nil) async throws -> Result {
         let layout = try exportKeyboardLayout(from: keyboardBytes)
         let original = try JSONDecoder().decode(ExportPiece.self, from: inputBytes)
         let encoder = JSONEncoder()
@@ -60,7 +60,7 @@ enum PerformancePreparation {
         }
         let planning = PianoPerformancePlanningRequest(configuration: configuration, keyboardLayout: layout)
         try Task.checkCancellation()
-        let prepared: PreparedPractice
+        let prepared: PreparedScorePerformance
         if let preparedSource {
             prepared = preparedSource
         } else {
@@ -231,10 +231,9 @@ enum PerformancePreparation {
         }
     }
 
-    static func validateMechanicalSourceTiming(_ prepared: PreparedPractice,
+    static func validateMechanicalSourceTiming(_ prepared: PreparedScorePerformance,
                                                timeline: ScorePerformanceTimeline) throws {
-        if MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
-           let conflict = prepared.scoreContext.preparedScore.notes.first(where: {
+        if let conflict = prepared.scoreContext.preparedScore.notes.first(where: {
                $0.startsTie && $0.releaseTicks != nil
            }) {
             throw failure("R1 mechanical candidate has conflicting source timing: explicit release on a tie-start \(conflict.performedID?.description ?? "unknown occurrence"); resolve the intended performance before export")

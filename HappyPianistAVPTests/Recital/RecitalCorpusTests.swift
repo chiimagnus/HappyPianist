@@ -3,7 +3,7 @@ import Foundation
 import Library
 import MusicCore
 import ScorePerformance
-import Practice
+import ScorePreparation
 import Testing
 @testable import HappyPianistAVP
 
@@ -36,7 +36,7 @@ struct RecitalCorpusTests {
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let resources = try #require(Bundle.main.resourceURL)
         let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: PracticePreparationService())
+            preparation: ScorePreparationService())
         let catalog = try await loader.catalog()
         #expect(Set(catalog.map(\.id)) == Set(Self.pieces.map(\.id)))
         let entry = try #require(catalog.first { $0.id == expected.id })

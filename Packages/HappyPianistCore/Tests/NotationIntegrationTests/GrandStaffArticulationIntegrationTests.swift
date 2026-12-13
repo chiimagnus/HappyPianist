@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -20,8 +20,10 @@ func writtenArticulationsAndPausesSurviveRepeatsPlacementAndHiddenControl() thro
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
+    let hiddenProjection = try ScoreNotationProjection(sourceScore: hidden)
+        .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     let service = GrandStaffNotationLayoutService()
     let layout = service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 10_000, scrollTick: 0)

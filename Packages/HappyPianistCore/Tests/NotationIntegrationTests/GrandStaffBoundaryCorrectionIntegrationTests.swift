@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import SwiftUI
 import Testing
 
@@ -27,7 +27,8 @@ private struct BoundarySnapshot {
         source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         plan = makeTestScorePerformancePlan(from: source)
         let instruments = classifySplitParts ? MusicXMLPianoInstrumentClassifier().classify(in: source) : []
-        projection = try ScoreNotationProjection(plan: plan, sourceScore: source, instruments: instruments)
+        projection = try ScoreNotationProjection(sourceScore: source, instruments: instruments)
+            .associatingPerformance(plan: plan, sourceScore: source, performedScore: source, instruments: instruments)
         prepared = GrandStaffNotationLayoutService().prepare(input: .init(
             projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(

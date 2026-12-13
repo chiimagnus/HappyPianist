@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import HappyPianistTestFixtures
 @testable import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 
 func makeTestScorePerformancePlan(
     from score: MusicXMLScore,

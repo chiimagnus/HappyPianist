@@ -6,7 +6,7 @@ import Foundation
 import ImageIO
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 import SwiftUI
 import Testing
@@ -221,7 +221,8 @@ private func visualNotationModel() throws -> VisualNotationModel {
     let highlightedLower = try #require(plan.noteEvents.first { $0.staff == 2 })
     return VisualNotationModel(
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
-        projection: try ScoreNotationProjection(plan: plan, sourceScore: score),
+        projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+            plan: plan, sourceScore: score, performedScore: score),
         overlay: ScoreNotationProjection.Overlay(
             activeEventIDs: [highlightedUpper.id, highlightedLower.id],
             activeTickRange: nil
@@ -244,7 +245,7 @@ private let frozenScoreDigests = [
 func notationRealScoreBaseline() async throws {
     let expected = frozenScoreDigests
     let scores = try baselineScoreURLs(expected: Set(expected))
-    let service = PracticePreparationService()
+    let service = ScorePreparationService()
     let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -252,12 +253,9 @@ func notationRealScoreBaseline() async throws {
     let eventSnapshot = PerformanceEventSnapshot()
     for digest in expected {
         let url = try #require(scores[digest], "Required frozen score missing: \(digest)")
-        for (mode, options) in [("written", PracticePreparationOptions.practice), ("reference", .referencePlayback)] {
-            let prepared = try await service.prepare(
-                songID: songID, from: url,
-                file: ImportedMusicXMLFile(fileName: url.lastPathComponent, storedURL: url,
-                    importedAt: Date(timeIntervalSince1970: 0)),
-                options: options
+        for (mode, options) in [("written", ScorePreparationOptions.written), ("reference", .referencePlayback)] {
+            let prepared = try await prepareTestScorePerformance(
+                songID: songID, from: url, options: options, preparation: service
             )
             #expect(prepared.identity.scoreRevision == digest)
             let plan = prepared.performancePlan
@@ -336,7 +334,7 @@ func notationProfessionalReferenceProbe() async throws {
     let output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
-    let service = PracticePreparationService()
+    let service = ScorePreparationService()
     let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
     let viewModel = GrandStaffNotationPresentationViewModel()
     for url in samples {
@@ -356,11 +354,8 @@ func notationProfessionalReferenceProbe() async throws {
             let timeline: ScoreAttributeTimeline
             let preparationMode: String
             do {
-                let prepared = try await service.prepare(
-                    songID: songID, from: url,
-                    file: ImportedMusicXMLFile(fileName: url.lastPathComponent, storedURL: url,
-                        importedAt: Date(timeIntervalSince1970: 0)),
-                    options: .practice
+                let prepared = try await prepareTestScorePerformance(
+                    songID: songID, from: url, options: .written, preparation: service
                 )
                 timeline = try #require(prepared.attributeTimeline)
                 model = VisualNotationModel(
@@ -377,7 +372,8 @@ func notationProfessionalReferenceProbe() async throws {
                 timeline = MusicXMLCoreMapping.attributeTimeline(score)
                 model = VisualNotationModel(
                     measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
-                    projection: try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score),
+                    projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+            plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score),
                     overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
                 )
                 preparationMode = "source-only"
@@ -617,7 +613,8 @@ func notationCrossMeasureBeamOccurrencesKeepHiddenFanAndContinuousInk() throws {
         let written = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(input.utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
+        let projection = try ScoreNotationProjection(sourceScore: written).associatingPerformance(
+        plan: plan, sourceScore: written, performedScore: expanded)
         let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
         return (VisualNotationModel(measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), projection: projection,
             overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)), plan)
@@ -773,8 +770,10 @@ func notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences() thr
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: comparison)
+    let projection = try ScoreNotationProjection(sourceScore: written).associatingPerformance(
+        plan: plan, sourceScore: written, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: control).associatingPerformance(
+        plan: controlPlan, sourceScore: control, performedScore: comparison)
     let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
     try #require(expanded.measures.count == 4)
     for (index, measure) in expanded.measures.enumerated() {
@@ -856,8 +855,10 @@ func notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs() throws {
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: hidden, performedScore: comparison)
+    let projection = try ScoreNotationProjection(sourceScore: written).associatingPerformance(
+        plan: plan, sourceScore: written, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: hidden).associatingPerformance(
+        plan: controlPlan, sourceScore: hidden, performedScore: comparison)
     let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
     try #require(expanded.measures.count == 10)
     for (index, measure) in expanded.measures.enumerated() {
@@ -899,8 +900,10 @@ func notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences() throws 
     let plan = makeTestScorePerformancePlan(from: expanded)
     let controlPlan = makeTestScorePerformancePlan(from: comparison)
     #expect(plan.noteEvents == controlPlan.noteEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: written, performedScore: expanded)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: withoutOuter, performedScore: comparison)
+    let projection = try ScoreNotationProjection(sourceScore: written).associatingPerformance(
+        plan: plan, sourceScore: written, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: withoutOuter).associatingPerformance(
+        plan: controlPlan, sourceScore: withoutOuter, performedScore: comparison)
     let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
@@ -1144,7 +1147,8 @@ func notationWrittenBeamStylesUseIndependentLevelAndHookInk() throws {
                 let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(input.utf8))
                 let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: expanded)
-                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+                let projection = try ScoreNotationProjection(sourceScore: source).associatingPerformance(
+                    plan: plan, sourceScore: source, performedScore: expanded)
                 let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
                 let model = VisualNotationModel(measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), projection: projection,
                     overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick))
@@ -1727,12 +1731,14 @@ func notationCueSizeIsIndependentOfCueSilence() throws {
             "<rest/><duration>4</duration><voice>1</voice><type size=\"full\">")
     ]
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let plan = makeTestScorePerformancePlan(from: score, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
+    let plan = makeTestScorePerformancePlan(from: score, expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true,
+        arpeggiateEnabled: true, wordsSemanticsEnabled: true))
     for (name, beat, token, replacement) in probes {
         try #require(xml.components(separatedBy: token).count == 2)
         let control = xml.replacingOccurrences(of: token, with: replacement)
         let controlScore = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(control.utf8))
-        let controlPlan = makeTestScorePerformancePlan(from: controlScore, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
+        let controlPlan = makeTestScorePerformancePlan(from: controlScore, expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true,
+        arpeggiateEnabled: true, wordsSemanticsEnabled: true))
         #expect(plan.noteEvents == controlPlan.noteEvents)
         let tick = beat * ScoreTimebase.ticksPerQuarter
         let sourceModel = try ruleVisualModel(xml: xml, tick: tick)
@@ -2283,7 +2289,8 @@ private func ruleVisualModel(xml: String, tick: Int) throws -> VisualNotationMod
     let timeline = MusicXMLCoreMapping.attributeTimeline(score)
     return VisualNotationModel(
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
-        projection: try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score),
+        projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+            plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score),
         overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
     )
 }
@@ -2393,10 +2400,8 @@ func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async t
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appending(path: "dal-segno.musicxml")
     try Data(xml.utf8).write(to: url)
-    let prepared = try await PracticePreparationService().prepare(
-        songID: UUID(), from: url,
-        file: ImportedMusicXMLFile(fileName: url.lastPathComponent, storedURL: url, importedAt: .now),
-        options: .referencePlayback
+    let prepared = try await prepareTestScorePerformance(
+        songID: UUID(), from: url, options: .referencePlayback
     )
     let score = prepared.scoreContext.preparedScore
     let projection = prepared.notationProjection
@@ -2490,19 +2495,18 @@ func notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()
         </measure></part></score-partwise>
         """
     }
-    let service = PracticePreparationService()
+    let service = ScorePreparationService()
     let sourceID = UUID()
     let bad = directory.appending(path: "malformed.musicxml")
     let good = directory.appending(path: "control.musicxml")
     try Data(scoreXML(malformed: true).utf8).write(to: bad)
     try Data(scoreXML(malformed: false).utf8).write(to: good)
-    func prepare(_ url: URL, options: PracticePreparationOptions) async throws -> PreparedPractice {
-        try await service.prepare(songID: sourceID, from: url,
-            file: .init(fileName: url.lastPathComponent, storedURL: url, importedAt: .now),
-            options: options)
+    func prepare(_ url: URL, options: ScorePreparationOptions) async throws -> PreparedScorePerformance {
+        try await prepareTestScorePerformance(songID: sourceID, from: url,
+            options: options, preparation: service)
     }
     let q = ScoreTimebase.ticksPerQuarter
-    for options in [PracticePreparationOptions.practice, .referencePlayback] {
+    for options in [ScorePreparationOptions.written, .referencePlayback] {
         let malformed = try await prepare(bad, options: options)
         let control = try await prepare(good, options: options)
         let projected = malformed.notationProjection.wedgeEndpoints.map(\.source)
@@ -2521,10 +2525,10 @@ func notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()
         #expect(layout.wedges.count == (options.scoreOrder == .written ? 1 : 2))
         for width in [480.0, 800.0, 1200.0] {
             for tick in options.scoreOrder == .written ? [q] : [q, 5 * q] {
-                func model(_ practice: PreparedPractice) throws -> VisualNotationModel {
-                    VisualNotationModel(measureSpans: practice.measureSpans, projection: practice.notationProjection,
+                func model(_ prepared: PreparedScorePerformance) throws -> VisualNotationModel {
+                    VisualNotationModel(measureSpans: prepared.measureSpans, projection: prepared.notationProjection,
                         overlay: .empty, context: GrandStaffNotationContext(
-                            attributeTimeline: try #require(practice.attributeTimeline), atTick: tick))
+                            attributeTimeline: try #require(prepared.attributeTimeline), atTick: tick))
                 }
                 let viewport = CGSize(width: width, height: 320)
                 let rawPixels = try visualSnapshot(model: model(malformed), scrollTick: Double(tick), viewport: viewport, fullCanvas: true)
@@ -2613,8 +2617,8 @@ func notationEveryFermataShapeAndOrientationUsesDistinctInkAndStablePlayback() t
                        restFermata: "<notations><fermata>double-dot</fermata></notations>")
     let written = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(multiple.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
-                                             sourceScore: written, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: written).associatingPerformance(
+        plan: makeTestScorePerformancePlan(from: expanded), sourceScore: written, performedScore: expanded)
     let signs = projection.marks.filter { $0.kind == .fermata }
     #expect(signs.count == 6)
     #expect(Set(signs.map(\.id)).count == 6)
@@ -2714,8 +2718,8 @@ func notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPla
     #expect(hashes.values.allSatisfy { $0.count == 16 })
     let written = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml(sign: "<trill-mark/><mordent/>").utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: written)
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
-        sourceScore: written, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: written).associatingPerformance(
+        plan: makeTestScorePerformancePlan(from: expanded), sourceScore: written, performedScore: expanded)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
         measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 240, scrollTick: 0)
     let marks = layout.marks.filter { mark in if case .ornament = mark.kind { true } else { false } }

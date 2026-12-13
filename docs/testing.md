@@ -20,7 +20,7 @@
 - 同输入比较源事实、身份、类型化结果与映射结果，保留原 oracle、历史失败和精确差异。已明确批准的来源保真修复须逐字段记录原因、影响与真实运行结果，不改旧期望或放宽其他字段。
 - 容量和取消比较完整工作量：SDK 完整类型化解析、结构处理、映射与端到端准备分别计量；原始树构造时间不能冒充完整解析性能。按既有输入、退出状态、峰值内存和可重现调用顺序核对。
 
-本轮具体输入、原断言对应及已批准字段差异由[架构 P2-T1](../.github/features/architecture-refactoring/plan-p2.md#p2-t1)持有；长期文档不另建一套实验状态表。
+格式边界的具体输入、原断言对应及已批准字段差异由[架构 P2-T1](../.github/features/architecture-refactoring/plan-p2.md#p2-t1)持有；准备边界归 [P2-T4](../.github/features/architecture-refactoring/plan-p2.md#p2-t4)。准备迁移须逐字段比较既有完整结果及错误优先级，类型所有权变化逐名声明；静态入口新增允许的输入与来源诊断丢失修复分别验收，不能整体忽略 fallback。普通 import 的静态消费者使用实际 manifest 和新建构建缓存，执行真实纸面渲染并核验无 PianoPerformance/CPianoContactQP 的 target 与最终链接闭包。保留首次冷渲染失败及真实调用顺序，不通过预热或放宽像素断言覆盖旧 Red。长期文档不另建一套实验状态表。
 
 ## 运行入口
 
@@ -37,7 +37,7 @@
 | R1 离线工具与资产检查 | [演奏导出](../Tools/PerformanceExport/README.md)、[钢琴资产](../Resources/Piano/README.md)、[人物制作](../Tools/Performer/README.md) |
 
 App Host Tests（`HappyPianistAVPTests`）及共享包采用 Swift Testing；独立 `HappyPianistAVPUITests` target 使用 XCTest/XCUIAutomation。
-各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。各独立 package 的测试不包含在 HappyPianistCore-Package 的测试计数中。PianoNotationTests 覆盖独立几何、字体与渲染；NotationIntegrationTests 覆盖 MusicXML、Practice 与记谱之间的真实交接。
+各测试入口分别验证不同层次，不能以 App 测试代替独立 package tests，也不能以 Host Tests 代替真实 UI 导航。各独立 package 的测试不包含在 HappyPianistCore-Package 的测试计数中。PianoNotationTests 覆盖独立几何、字体与渲染；NotationIntegrationTests 覆盖 MusicXML、ScorePreparation 与记谱之间的真实交接。ScorePreparationTests 覆盖产品选择、演奏解释及显式组合；WrittenScorePreparationTests 通过普通 import 验证独立静态入口、来源诊断、反复书写身份和确定性预取消。
 
 Swift Testing 的精确叶选择器使用实际完整函数签名，保留括号；当前无参入口例如 `'-only-testing:HappyPianistAVPTests/grandStaffNotationStandardImageRendererMatchesVisualGolden()'`。
 每次定向运行同时核对原始日志与 xcresult 的实际叶节点、非零执行数、失败／跳过及退出状态；`exit 0` 加 `0 tests` 不算通过，也不能只读开头 XCTest 的零条输出而漏掉后续 Swift Testing。
@@ -45,7 +45,7 @@ Swift Testing 的精确叶选择器使用实际完整函数签名，保留括号
 
 `MusicXMLMeasureStyleTests` 保留小节缩写源属性和作用域；`WrittenMeasureStyleProjectionTests` 核对实际访问、源谱身份、原事件不变、声部排除、符干及符杠、原生绘制和纸面分页。多小节休止、整小节反复、拍反复及有／无符干斜线作为同一语义族验收，独立字体目录核对反复字形。
 
-缺省 note type 的回归分别核对 MusicCore 精确时值推断、MusicXML 缺省事实、Practice 导入与反复后的布局；`notationOmittedTypesMatchExplicitRhythmInk()` 在三种视口和两种主题比较实际墨迹与显式时值对照。取整后与标准时值偶合的原始比例不得误判，无法确定的类型须有明确诊断。`notationPrintoutControlsMatchIndependentInkControls()` 验证可见音符与休止的附点、音符加线分别受源打印属性控制，休止的加线字形不受 print-leger 影响；源书写时值与演奏事件保持不变。`notationHiddenPrintoutComponentsDrawOnlyIndependentInk()` 使用实际像素差集验证隐藏主体显式显示的附点和音符加线，不产生符头、符干、休止符或变音符墨迹；反复和混合和弦另由 NotationIntegrationTests 验证。`notationAugmentationDotsUseIndependentWrittenInk()` 核对两附点各自的书写位置、颜色、透明度、字号及隐藏控制；`notationInvisibleSpacingChangesOnlyRhythmicPlacement()` 对比隐藏音符／休止的缺省、显式占位与不占位，检查实际绘制及间距。Core 检查反复后的有序附点源属性及演奏不变性，PianoNotation 独立检查书写位置、字号与实际测量边界。
+缺省 note type 的回归分别核对 MusicCore 精确时值推断、MusicXML 缺省事实、ScorePreparation 静态/演奏准备与反复后的布局；`notationOmittedTypesMatchExplicitRhythmInk()` 在三种视口和两种主题比较实际墨迹与显式时值对照。取整后与标准时值偶合的原始比例不得误判，无法确定的类型须有明确诊断。`notationPrintoutControlsMatchIndependentInkControls()` 验证可见音符与休止的附点、音符加线分别受源打印属性控制，休止的加线字形不受 print-leger 影响；源书写时值与演奏事件保持不变。`notationHiddenPrintoutComponentsDrawOnlyIndependentInk()` 使用实际像素差集验证隐藏主体显式显示的附点和音符加线，不产生符头、符干、休止符或变音符墨迹；反复和混合和弦另由 NotationIntegrationTests 验证。`notationAugmentationDotsUseIndependentWrittenInk()` 核对两附点各自的书写位置、颜色、透明度、字号及隐藏控制；`notationInvisibleSpacingChangesOnlyRhythmicPlacement()` 对比隐藏音符／休止的缺省、显式占位与不占位，检查实际绘制及间距。Core 检查反复后的有序附点源属性及演奏不变性，PianoNotation 独立检查书写位置、字号与实际测量边界。
 `notationWrittenStemsUseIndependentColorAndEndpoints()` 检查符干颜色、透明度、相对端点位移、过度缩短、隐藏及连杠的实际绘制；独立 PianoNotation 测试在不同谱距核对绝对／相对端点和符头附着，Core 验证原始属性、反复及演奏不变性。
 `notationWrittenBeamStylesUseIndependentLevelAndHookInk()` 核对跨小节与跨谱表、隐藏组首、两次反复、各级颜色、透明度及钩状符杠的原生墨迹；Core 核对源属性、八级符杠、冲突颜色及裁切身份，不改写演奏计划。
 `notationDoubleStemsAndRestStemletsUseConnectedNativeInk()` 对比双符干与单符干、颜色／透明度／隐藏控制，并用像素接触验证短干连接真实符杠；Core 验证反复、双向连接身份和演奏不变性。
@@ -297,7 +297,7 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 改动性能、空间渲染或资源生命周期时，同一设备、配置和操作下对比响应、帧时间、空闲、峰值与关闭后稳定内存，
 确认泄漏和资源回收；不以一次测量冒充长期预算。
 
-- 曲谱导入事务、冲突与恢复，MusicXML parser 到 PreparedPractice、14 种标准 written note type、
+- 曲谱导入事务、冲突与恢复，MusicXML parser 到 PreparedWrittenScore / PreparedScorePerformance、14 种标准 written note type、
   typed failure、source/performed identity、measure spans 与各投影一致性。
 - 欣赏播放、研究片段范围、定位、暂停、重播与中断；实际时钟、琴键、高亮、指法和动作一致，
   音频资源释放、无残留发声。

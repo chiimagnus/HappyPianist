@@ -1,6 +1,6 @@
 # Native performance export
 
-This offline developer tool uses MusicXML, ScorePerformance, PianoPerformance and the current Practice preparation entry points.
+This offline developer tool uses MusicXML, ScorePreparation, ScorePerformance and PianoPerformance.
 It exports shared musical facts for native R1 candidates and archives.
 It does not add a macOS application target.
 Run the commands below from the repository root.
@@ -11,9 +11,13 @@ A complete native music plan, an actual native motion candidate, and same-versio
 
 ## One authoritative performance
 
-R1 preparation builds the physical ownership table, projects the native transport
-and mechanical contact intervals, then selects both hands and fingers before
-`PracticePreparationService` returns the complete `ScorePerformancePlan`.
+The offline entry point reads the source once, checks typed source eligibility,
+and uses ScorePreparation to select and expand the score.
+It passes neutral hand inputs to PianoHandRouter, builds the unique
+`ScorePerformancePlan`, and applies PianoPerformancePlanPreparation with the
+recorded keyboard and planning configuration. Only then does it associate the
+prepared written facts with the actual performance occurrences.
+Static preparation has no dependency on the planning engine.
 ScorePerformance owns the archived plan, physical ownership values, selected planning
 values and their existing versioned consistency checks. Audio, keys and motion
 consume that selection through ScorePerformance's shared event schedule and contact timeline;
@@ -49,8 +53,8 @@ The same native physical note-off drives audio and key release. A logical note c
 remain owned through multiple physical strokes; its own performed off stays in
 `logicalNotes`. The transport's retrigger safety rule cannot silently replace a
 planned physical off: any command mismatch blocks the candidate.
-When the preparation service enables performance timing, these R1 export paths
-also reject an explicit release offset on a note that starts or continues a tie,
+These R1 export paths also reject an explicit release offset on a note that
+starts or continues a tie,
 including an explicit zero. This is an unresolved performance interpretation,
 not a claim that the XML is invalid. Release offsets on the final tie note remain
 supported; the native generic interpretation and historical diagnostic paths are unchanged.

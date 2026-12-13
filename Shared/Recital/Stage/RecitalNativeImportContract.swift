@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import Practice
 import RealityKit
 import simd
 

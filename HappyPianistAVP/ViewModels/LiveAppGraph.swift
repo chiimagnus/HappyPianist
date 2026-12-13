@@ -1,8 +1,6 @@
 import Foundation
 import Library
-import MusicCore
-import MusicXML
-import Practice
+import ScorePreparation
 
 @MainActor
 struct LiveAppGraph {
@@ -11,14 +9,12 @@ struct LiveAppGraph {
     let songLibraryEntryResolver: any SongLibraryEntryResolving
 
     static func make() -> LiveAppGraph {
-        let parser: MusicXMLParserProtocol = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
-        let practicePreparationService: PracticePreparationServiceProtocol =
-            PracticePreparationService(parser: parser)
+        let preparation = ScorePreparationService()
         let recitalRoot = Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle")
         let recitalSession = RecitalSession(
             loader: RecitalArchiveLoader(
                 rootURL: recitalRoot,
-                preparation: practicePreparationService,
+                preparation: preparation,
                 stageConfigurationURL: RecitalStageResources.bundledConfigurationURL
             )
         )

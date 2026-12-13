@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import PianoNotation
 import Testing
 
@@ -25,7 +25,8 @@ func writtenBarlineStylesAndMiddlePositionAreNotDiscarded() throws {
         let xml = template.replacingOccurrences(of: "MIDDLE", with: middle).replacingOccurrences(of: "RIGHT", with: right)
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let plan = makeTestScorePerformancePlan(from: score)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
         return (score, GrandStaffNotationLayoutService().makeLayout(projection: projection,
             measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 200, scrollTick: 0),
             projection.sourceNotes, plan.noteEvents)
@@ -137,8 +138,8 @@ func hiddenEndingDoesNotCreateVisibleMarksOrRemovePlaybackFacts() throws {
     func result(_ visibility: String) throws -> (MusicXMLScore, ScoreNotationProjection) {
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(template.replacingOccurrences(of: "VISIBLE", with: visibility).utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
-        return (expanded, try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
-            sourceScore: source, performedScore: expanded))
+        return (expanded, try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: expanded), sourceScore: source, performedScore: expanded))
     }
     let visible = try result("yes")
     let hidden = try result("no")

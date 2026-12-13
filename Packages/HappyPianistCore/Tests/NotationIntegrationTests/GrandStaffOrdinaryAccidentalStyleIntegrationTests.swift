@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -26,7 +26,8 @@ func ordinaryAccidentalStyleControlsWrittenGeometryAcrossRepeats() throws {
                 let score = try parser.parse(data: Data(xml.utf8))
                 let performed = expander.expandRepeatAndEndingIfPossible(score: score)
                 let plan = makeTestScorePerformancePlan(from: performed)
-                let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: performed)
+                let projection = try ScoreNotationProjection(sourceScore: score)
+                    .associatingPerformance(plan: plan, sourceScore: score, performedScore: performed)
                 let prepared = service.prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
                 let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 240, scrollTick: 0)
                 return (layout, prepared, plan)
@@ -96,7 +97,8 @@ func displacedOrdinaryAccidentalRemainsInViewportWhenOwnerIsOutside() throws {
         </measure></part></score-partwise>
         """
         let score = try parser.parse(data: Data(xml.utf8))
-        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
         let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         let view = GrandStaffNotationPresentationViewModel()
         func snapshot(tick: Double) -> GrandStaffNotationPresentation {

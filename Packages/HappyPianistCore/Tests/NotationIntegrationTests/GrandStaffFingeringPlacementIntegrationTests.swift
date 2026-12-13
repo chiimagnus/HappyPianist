@@ -1,9 +1,10 @@
 import Foundation
 import MusicCore
 import ScorePerformance
+import PianoPerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -71,8 +72,11 @@ private func preparedFingeringMarks(_ placements: [String?], voice: Int) async t
     defer { try? FileManager.default.removeItem(at: folder) }
     let url = folder.appending(path: "fingering.musicxml")
     try Data(xml.utf8).write(to: url)
-    let prepared = try await PracticePreparationService().prepare(songID: UUID(), from: url,
-        file: .init(fileName: "Fingering", storedURL: url, importedAt: .now), options: .practice)
+    let input = try await ScorePreparationService().preparePerformanceSource(
+        songID: UUID(), from: url, options: .written)
+    let hands = PianoHandRouter().assignments(for: input.handRoutingInput)
+    let facts = try input.preparePerformance(handAssignments: hands)
+    let prepared = try facts.project(performancePlan: facts.performancePlan)
     #expect(prepared.performancePlan.noteEvents.map(\.midiNote) == [60])
     #expect(prepared.notationProjection.sourceNotes.flatMap(\.fingerings).count == placements.count)
     let layout = GrandStaffNotationLayoutService().prepare(

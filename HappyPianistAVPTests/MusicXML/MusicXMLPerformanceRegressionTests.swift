@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 @testable import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 import Testing
 
@@ -11,7 +11,8 @@ import Testing
 func realScorePerformanceTimelineKeepsNoteOnAndNotationAnchorSynchronized() throws {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "musicxml-autoplay-regression")
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
-    let plan = makeTestScorePerformancePlan(from: score, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
+    let plan = makeTestScorePerformancePlan(from: score, expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true,
+        arpeggiateEnabled: true, wordsSemanticsEnabled: true))
     let words = MusicXMLWordsSemanticsInterpreter().interpret(wordsEvents: score.wordsEvents, tempoEvents: score.tempoEvents)
     let tempo = MusicXMLTempoAdapter.makeMap(
         tempoEvents: score.tempoEvents + words.derivedTempoEvents, tempoRamps: words.derivedTempoRamps, partID: "P1")

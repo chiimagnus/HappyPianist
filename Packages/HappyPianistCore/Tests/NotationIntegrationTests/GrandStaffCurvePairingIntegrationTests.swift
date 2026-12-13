@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -27,7 +27,8 @@ func writtenCurveContinuationNumberAndEnharmonicIdentitySurviveRepeats() throws 
             let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
             let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
             let plan = makeTestScorePerformancePlan(from: expanded)
-            let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+            let projection = try ScoreNotationProjection(sourceScore: source)
+                .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
             let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
                 measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
             let endpoints = kind == "tied"
@@ -58,7 +59,8 @@ func writtenCurvePairingHonorsIndependentContinuationControlsAndHiddenEndpoints(
             </measure></part></score-partwise>
             """
             let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-            let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+            let projection = try ScoreNotationProjection(sourceScore: score)
+                .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
             let span = try #require(projection.curvePairing.spans.first)
             #expect(span.endpoints.map(\.role) == [.start, .continuation, .stop])
             #expect(span.endpoints.map(\.isVisible) == [true, !hidden, true])
@@ -90,8 +92,8 @@ func writtenLocalTiesNeverAttachToAnotherOccurrence() throws {
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
-        sourceScore: score, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: expanded), sourceScore: score, performedScore: expanded)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
         measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(projection.curvePairing.spans.count == 2)

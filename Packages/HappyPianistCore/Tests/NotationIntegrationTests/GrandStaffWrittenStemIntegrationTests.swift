@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -40,7 +40,8 @@ func writtenStemStylesPreserveSourceAndGeometryAcrossRepeats() throws {
                     let source = try parser.parse(data: Data(xml.utf8))
                     let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                     let plan = makeTestScorePerformancePlan(from: performed)
-                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                    let projection = try ScoreNotationProjection(sourceScore: source)
+                        .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
                     #expect(performed.notes.map(\.appearance) == source.notes.map(\.appearance) + source.notes.map(\.appearance))
                     #expect(projection.sourceNotes.map(\.appearance) == source.notes.map { MusicXMLCoreMapping.noteAppearance($0.appearance) })
                     #expect(source.notes[0].appearance.stem.sourceAttributes == MusicXMLOpaqueAttributes(style))

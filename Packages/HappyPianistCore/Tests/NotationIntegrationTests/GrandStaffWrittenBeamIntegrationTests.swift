@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -16,7 +16,8 @@ func writtenBeamStylesSurviveHiddenStartsCrossStaffRepeatsAndClipping() throws {
     let original = try parser.parse(data: Data(xml.utf8))
     let originalExpanded = expander.expandRepeatAndEndingIfPossible(score: original)
     let originalPlan = makeTestScorePerformancePlan(from: originalExpanded)
-    let originalProjection = try ScoreNotationProjection(plan: originalPlan, sourceScore: original, performedScore: originalExpanded)
+    let originalProjection = try ScoreNotationProjection(sourceScore: original)
+        .associatingPerformance(plan: originalPlan, sourceScore: original, performedScore: originalExpanded)
     let originalLayout = service.makeLayout(projection: originalProjection, measureSpans: originalExpanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     let styles: [(String, String, [UInt32?])] = [
@@ -33,7 +34,8 @@ func writtenBeamStylesSurviveHiddenStartsCrossStaffRepeatsAndClipping() throws {
         let styled = try parser.parse(data: Data(styledXML.utf8))
         let expanded = expander.expandRepeatAndEndingIfPossible(score: styled)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: styled, performedScore: expanded)
+        let projection = try ScoreNotationProjection(sourceScore: styled)
+            .associatingPerformance(plan: plan, sourceScore: styled, performedScore: expanded)
         #expect(plan.noteEvents == originalPlan.noteEvents)
         #expect(styled.notes[0].beams != original.notes[0].beams)
         #expect(styled.notes[0].beams.map(\.colorToken) == [primary, secondary])
@@ -85,7 +87,8 @@ func writtenBeamStylesRespectEveryLevelAndHookIdentity() throws {
     let score = try parser.parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
     #expect(plan.noteEvents == makeTestScorePerformancePlan(from: plain).noteEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let ids = projection.sourceNotes.flatMap(\.beams).compactMap(\.idToken)
     #expect(ids.count == 16 && Set(ids).count == 16)
     #expect(score.notes.last?.beams.first?.colorToken == "#123456")

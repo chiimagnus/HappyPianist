@@ -1,6 +1,6 @@
 import Foundation
 import RecitalAssets
-import Practice
+import ScorePreparation
 import RealityKit
 import simd
 import Testing
@@ -62,7 +62,7 @@ struct RecitalFoundationTests {
     @Test func configuredMusicMovesActualKeysAtTheSampleClockAndReleasesItsStage() async throws {
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: PracticePreparationService(),
+            preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let entry = try #require(try await loader.catalog().first)
         let session = RecitalSession(loader: loader, initiallyMuted: true)

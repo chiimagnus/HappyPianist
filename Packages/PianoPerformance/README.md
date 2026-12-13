@@ -61,7 +61,7 @@ python3 Tools/Build/test-check-spm-dependencies.py
 ```
 
 独立测试验证归档值、无效物理计划、来源手别、机械参数和规划合同，以及指法、运动学、接触与数值求解。
-实际 Practice、原生归档与离线工具直接消费所需的库；业务和真实资产夹具的集成测试留在消费者端。
+ScorePreparation 只消费 ScorePerformance 的中立事实；原生归档与离线工具在实际装配点显式接续 PianoPerformance。业务和真实资产夹具的集成测试留在消费者端。
 
 离线工具直接投影专业引擎的选定手别、指法、机械 gate 与物理 release；不再维护旧改写入口。Library/静态准备和求解器的依赖分离由 P2-T4 负责。
 长期职责与完整独立能力判据见[架构](../../docs/architecture.md#target-package-boundaries)

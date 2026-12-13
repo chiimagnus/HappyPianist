@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -20,7 +20,8 @@ func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.sourceNotes.flatMap(\.performanceNotations).filter { $0.kind == .tremolo }.count == 8)
     #expect(projection.fallbacks.filter { $0.sourceKindToken == "tremolo" }.isEmpty)
     let pairing = projection.doubleTremoloPairing
@@ -51,7 +52,8 @@ func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
         #expect(abs(sourceGeometry.startStemExtension - clippedGeometry.startStemExtension) < 1e-8)
         #expect(abs(sourceGeometry.endStemExtension - clippedGeometry.endStemExtension) < 1e-8)
     }
-    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let hiddenProjection = try ScoreNotationProjection(sourceScore: hidden)
+        .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     #expect(hiddenProjection.doubleTremoloPairing.spans.count == 4)
     #expect(hiddenProjection.doubleTremoloPairing.spans.allSatisfy { !$0.isVisible })
     let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure),

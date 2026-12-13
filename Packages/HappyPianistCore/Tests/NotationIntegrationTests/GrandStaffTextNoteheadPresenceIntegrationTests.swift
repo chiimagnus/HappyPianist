@@ -3,7 +3,7 @@ import Foundation
 import MusicCore
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 // P1 reference: 2ec752109dacd86a7e4b4a5386582fa19bf431f0.

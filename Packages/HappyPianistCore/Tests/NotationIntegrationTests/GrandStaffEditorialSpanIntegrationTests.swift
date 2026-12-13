@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 import SwiftUI
 
@@ -98,7 +98,8 @@ private struct EditorialSpanSnapshot {
             endStyle: endStyle, hidden: hidden, crossStaff: crossStaff)
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         plan = makeTestScorePerformancePlan(from: score)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
         let timeline = MusicXMLCoreMapping.attributeTimeline(score)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
@@ -248,7 +249,8 @@ private func editorialSpanClippingRetainsOnlyTrueEndpoints(family: EditorialSpan
     let xml = editorialSpanFixture(family, style: .both, timewise: timewise, reference: true)
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let service = GrandStaffNotationLayoutService()
     let prepared = service.prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
     let notes = projection.performedOccurrences.sorted { $0.writtenOnTick < $1.writtenOnTick }

@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 @testable import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 import Testing
 
@@ -146,10 +146,7 @@ func parserAndProjectionPreserveStaffAttributeTimelineStemAndBeamFacts() throws 
     #expect(score.notes[2].stem == .unspecified)
     #expect(score.notes[2].beams.isEmpty)
 
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
     #expect(projection.sourceNotes[0].keySignature == .init(fifths: 2, modeToken: "major"))
     #expect(score.keySignatureEvents[0].signature.style.sourceAttributes.sourceValue(for: "number") == "1")
     #expect(projection.sourceNotes[0].meter?.displayText == "3+2/8")
