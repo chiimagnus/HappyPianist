@@ -1099,8 +1099,6 @@ private func contact(
         ),
         fingerings: fingerings,
         velocity: 96,
-        guideID: nil,
-        stepIndex: nil,
         carriedIn: carriedIn,
         timing: .scheduled(onsetSeconds: onset, releaseSeconds: release ?? onset + 0.05)
     )

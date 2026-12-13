@@ -1,8 +1,6 @@
 import Foundation
 import MusicCore
-import ScorePerformance
-import MusicXML
-@testable import Practice
+@testable import ScorePerformance
 import Testing
 
 @Test
@@ -17,29 +15,17 @@ func contactTimelineUsesScheduledEventSecondsForChordsRepeatsLeadInAndPause() th
     let chord = performanceNote(ordinal: 1, midiNote: 64, onTick: 100, offTick: 200)
     let repeated = performanceNote(ordinal: 2, midiNote: 60, onTick: 300, offTick: 400)
     let plan = performancePlan(notes: [first, chord, repeated])
-    let firstGuide = guide(
-        id: 10,
-        tick: 100,
-        stepIndex: 0,
-        triggered: [highlightNote(for: first), highlightNote(for: chord)]
-    )
-    let repeatedGuide = guide(
-        id: 20,
-        tick: 300,
-        stepIndex: 1,
-        triggered: [highlightNote(for: repeated)]
-    )
-    let timeline = AutoplayPerformanceTimeline(events: [
+    let timeline = ScorePerformanceTimeline(events: [
         .init(id: 0, tick: 100, kind: .pauseSeconds(0.4)),
         .init(id: 1, sourceEventID: first.id.description, tick: 100, kind: .noteOn(midi: 60, velocity: 96)),
         .init(id: 2, sourceEventID: chord.id.description, tick: 100, kind: .noteOn(midi: 64, velocity: 96)),
-        .init(id: 3, tick: 100, kind: .advanceStep(index: 0)),
-        .init(id: 4, tick: 100, kind: .advanceGuide(index: 0, guideID: 10)),
+
+
         .init(id: 5, sourceEventID: first.id.description, tick: 200, kind: .noteOff(midi: 60)),
         .init(id: 6, sourceEventID: chord.id.description, tick: 200, kind: .noteOff(midi: 64)),
         .init(id: 7, sourceEventID: repeated.id.description, tick: 300, kind: .noteOn(midi: 60, velocity: 96)),
-        .init(id: 8, tick: 300, kind: .advanceStep(index: 1)),
-        .init(id: 9, tick: 300, kind: .advanceGuide(index: 1, guideID: 20)),
+
+
         .init(id: 10, sourceEventID: repeated.id.description, tick: 400, kind: .noteOff(midi: 60)),
     ])
     let schedule = schedule(for: timeline, leadInSeconds: 0.25)
@@ -47,9 +33,7 @@ func contactTimelineUsesScheduledEventSecondsForChordsRepeatsLeadInAndPause() th
     let contacts = PianoKeyContactTimeline(
         plan: plan,
         timeline: timeline,
-        schedule: schedule,
-        guideProjection: [firstGuide, repeatedGuide],
-        stepProjection: [PracticeStep(tick: 100, notes: []), PracticeStep(tick: 300, notes: [])]
+        schedule: schedule
     )
 
     #expect(contacts.contacts.count == 3)
@@ -59,12 +43,8 @@ func contactTimelineUsesScheduledEventSecondsForChordsRepeatsLeadInAndPause() th
     #expect(abs(try #require(firstContact.onsetSeconds) - 1.65) < 0.000_001)
     #expect(abs(try #require(firstContact.releaseSeconds) - 2.65) < 0.000_001)
     #expect(chordContact.onsetSeconds == firstContact.onsetSeconds)
-    #expect(firstContact.guideID == 10)
-    #expect(firstContact.stepIndex == 0)
     #expect(firstContact.staff == 1)
     #expect(firstContact.fingerings.map(\.text) == ["3"])
-    #expect(repeatedContact.guideID == 20)
-    #expect(repeatedContact.stepIndex == 1)
     #expect(repeatedContact.occurrenceID != firstContact.occurrenceID)
     #expect(repeatedContact.midiNote == firstContact.midiNote)
 }
@@ -73,32 +53,22 @@ func contactTimelineUsesScheduledEventSecondsForChordsRepeatsLeadInAndPause() th
 func contactTimelineMarksRangeStartHeldNotesWithoutRecomputingTheirOriginalOnset() throws {
     let held = performanceNote(ordinal: 0, midiNote: 48, onTick: 0, offTick: 300, hand: .left)
     let plan = performancePlan(notes: [held])
-    let heldGuide = guide(
-        id: 42,
-        tick: 100,
-        stepIndex: 0,
-        active: [highlightNote(for: held)]
-    )
-    let timeline = AutoplayPerformanceTimeline(events: [
+    let timeline = ScorePerformanceTimeline(events: [
         .init(id: 0, sourceEventID: held.id.description, tick: 100, kind: .noteOn(midi: 48, velocity: 96)),
-        .init(id: 1, tick: 100, kind: .advanceStep(index: 0)),
-        .init(id: 2, tick: 100, kind: .advanceGuide(index: 0, guideID: 42)),
+
+
         .init(id: 3, sourceEventID: held.id.description, tick: 300, kind: .noteOff(midi: 48)),
     ])
 
     let contacts = PianoKeyContactTimeline(
         plan: plan,
         timeline: timeline,
-        schedule: schedule(for: timeline, leadInSeconds: 0.1),
-        guideProjection: [heldGuide],
-        stepProjection: [PracticeStep(tick: 100, notes: [])]
+        schedule: schedule(for: timeline, leadInSeconds: 0.1)
     )
     let contact = try #require(contacts.contacts.first)
 
     #expect(contact.carriedIn)
     #expect(contact.staff == 2)
-    #expect(contact.guideID == 42)
-    #expect(contact.stepIndex == 0)
     #expect(abs(try #require(contact.onsetSeconds) - 1.1) < 0.000_001)
     #expect(abs(try #require(contact.releaseSeconds) - 3.1) < 0.000_001)
 }
@@ -108,7 +78,7 @@ func contactTimelineKeepsIncompleteTimelinePairsExplicitlyUnplannable() throws {
     let missingOff = performanceNote(ordinal: 0, midiNote: 60, onTick: 100, offTick: 200)
     let missingOn = performanceNote(ordinal: 1, midiNote: 64, onTick: 100, offTick: 200)
     let plan = performancePlan(notes: [missingOff, missingOn])
-    let timeline = AutoplayPerformanceTimeline(events: [
+    let timeline = ScorePerformanceTimeline(events: [
         .init(id: 0, sourceEventID: missingOff.id.description, tick: 100, kind: .noteOn(midi: 60, velocity: 96)),
         .init(id: 1, sourceEventID: missingOn.id.description, tick: 200, kind: .noteOff(midi: 64)),
     ])
@@ -116,9 +86,7 @@ func contactTimelineKeepsIncompleteTimelinePairsExplicitlyUnplannable() throws {
     let contacts = PianoKeyContactTimeline(
         plan: plan,
         timeline: timeline,
-        schedule: schedule(for: timeline),
-        guideProjection: [],
-        stepProjection: []
+        schedule: schedule(for: timeline)
     )
     let missingOffContact = try #require(contacts.contact(forOccurrenceID: missingOff.id.description))
     let missingOnContact = try #require(contacts.contact(forOccurrenceID: missingOn.id.description))
@@ -134,11 +102,11 @@ func explicitPhysicalStrokesDriveTransportAndContactsWithoutChangingLogicalOwner
     let plan = try physicalPlanFixture()
     #expect(plan.noteEvents.map(\.performedOffTick) == [1200, 700, 1100])
     #expect(plan.physicalKeyValidationIssues.isEmpty)
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
-        tempoMap: MusicXMLTempoMap(tempoEvents: []), practiceHandMode: .both)
+    let timeline = ScorePerformanceTimeline.build(plan: plan,
+        tempoMap: ScoreTempoMap(performanceEvents: []), handSelection: .both)
     #expect(timeline.transportMetrics == .empty)
     let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline,
-        schedule: schedule(for: timeline, leadInSeconds: 0.25), guideProjection: [], stepProjection: [])
+        schedule: schedule(for: timeline, leadInSeconds: 0.25))
     #expect(contacts.contacts.count == 3)
     for (index, note) in plan.noteEvents.enumerated() {
         let expectedOff = [360, 760, 1200][index]
@@ -166,11 +134,10 @@ func explicitPhysicalStrokesDriveTransportAndContactsWithoutChangingLogicalOwner
 @Test(arguments: [0, 360, 380, 399, 400, 500, 700, 750, 760, 780, 799, 800, 1000, 1100, 1199, 1200])
 func physicalRangeResumeNeverLetsOldSamePitchTailCutTheCurrentStroke(start: Int) throws {
     let plan = try physicalPlanFixture()
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
-        tempoMap: MusicXMLTempoMap(tempoEvents: []), practiceHandMode: .both, transportStartTick: start)
+    let timeline = ScorePerformanceTimeline.build(plan: plan,
+        tempoMap: ScoreTempoMap(performanceEvents: []), handSelection: .both, transportStartTick: start)
     #expect(timeline.transportMetrics == .empty)
-    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline),
-        guideProjection: [], stepProjection: [])
+    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline))
     let physicalOffs = [360, 760, 1200]
     let expectedIDs = plan.noteEvents.enumerated().filter { physicalOffs[$0.offset] > start }.map { $0.element.id.description }
     #expect(contacts.contacts.map(\.occurrenceID) == expectedIDs)
@@ -207,12 +174,11 @@ func physicalRangeResumeNeverLetsOldSamePitchTailCutTheCurrentStroke(start: Int)
 @Test
 func physicalActiveRangeClampsTheCurrentStrokeAndPreservesControllerReset() throws {
     let plan = try physicalPlanFixture()
-    let range = PerformanceRange(stepRange: 0..<1, tickRange: 500..<900)
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
-        tempoMap: MusicXMLTempoMap(tempoEvents: []), practiceHandMode: .both, activeRange: range)
+    let range = ScorePerformanceRange(tickRange: 500..<900)
+    let timeline = ScorePerformanceTimeline.build(plan: plan,
+        tempoMap: ScoreTempoMap(performanceEvents: []), handSelection: .both, activeRange: range)
     #expect(timeline.transportMetrics == .empty)
-    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline),
-        guideProjection: [], stepProjection: [])
+    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline))
     #expect(contacts.contacts.map(\.occurrenceID) == Array(plan.noteEvents.dropFirst()).map { $0.id.description })
     #expect(contacts.contacts.map(\.onsetSeconds) == [5, 8])
     #expect(contacts.contacts.map(\.releaseSeconds) == [7.6, 9])
@@ -220,8 +186,8 @@ func physicalActiveRangeClampsTheCurrentStrokeAndPreservesControllerReset() thro
     #expect(!timeline.events.contains { $0.tick > 900 })
 }
 
-@Test(arguments: [PracticeHandMode.right, .left])
-func genericSingleHandSustainResumeKeepsTheWholePlansEnd(mode: PracticeHandMode) throws {
+@Test(arguments: [ScorePerformanceHandSelection.right, .left])
+func genericSingleHandSustainResumeKeepsTheWholePlansEnd(mode: ScorePerformanceHandSelection) throws {
     let hand: ScoreHand = mode == .right ? .right : .left
     let short = performanceNote(ordinal: 0, midiNote: 60, onTick: 0, offTick: 100, hand: hand)
     let long = performanceNote(ordinal: 1, midiNote: 48, onTick: 0, offTick: 900,
@@ -233,16 +199,15 @@ func genericSingleHandSustainResumeKeepsTheWholePlansEnd(mode: PracticeHandMode)
             .init(sourceDirectionID: nil, performedOccurrenceIndex: 0, tick: 0,
                 controllerNumber: 64, value: 127, outputCapabilityRequirement: .continuousControlChange)
         ], annotations: [], approximations: [])
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
-        tempoMap: MusicXMLTempoMap(tempoEvents: []), practiceHandMode: mode, transportStartTick: 200)
+    let timeline = ScorePerformanceTimeline.build(plan: plan,
+        tempoMap: ScoreTempoMap(performanceEvents: []), handSelection: mode, transportStartTick: 200)
     #expect(plan.physicalKeyPlan == nil)
     #expect(timeline.transportMetrics == .empty)
     #expect(timeline.rangeStartApproximations == [.reattackedSustainedNote(eventID: short.id)])
     let off = try #require(timeline.events.first { $0.kind == .noteOff(midi: 60) })
     #expect(off.tick == 900 && off.sourceEventID == short.id.description)
     #expect(!timeline.events.contains { $0.sourceEventID == long.id.description })
-    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline),
-        guideProjection: [], stepProjection: [])
+    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline))
     #expect(contacts.contacts.count == 1)
     #expect(contacts.contacts.first?.releaseSeconds == 9)
 }
@@ -257,12 +222,13 @@ func genericSingleHandSustainResumeKeepsTheWholePlansEnd(mode: PracticeHandMode)
 func invalidExplicitPhysicalPlanNeverFallsBackToLogicalPlayback(defect: String) throws {
     let plan = try physicalPlanFixture(defect: defect)
     #expect(!plan.physicalKeyValidationIssues.isEmpty)
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
-        tempoMap: MusicXMLTempoMap(tempoEvents: []), practiceHandMode: .both)
+    let timeline = ScorePerformanceTimeline.build(plan: plan,
+        tempoMap: ScoreTempoMap(performanceEvents: []), handSelection: .both)
     #expect(timeline.events.isEmpty)
+    #expect(timeline.notationAnchorTicks.isEmpty)
+    #expect(schedule(for: timeline).notationAnchors.isEmpty)
     #expect(timeline.physicalKeyPlanIssues == plan.physicalKeyValidationIssues)
-    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline),
-        guideProjection: [], stepProjection: [])
+    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule(for: timeline))
     #expect(contacts.contacts.isEmpty)
 }
 
@@ -356,10 +322,10 @@ private func physicalPlanFixture(defect: String? = nil) throws -> ScorePerforman
 }
 
 private func schedule(
-    for timeline: AutoplayPerformanceTimeline,
+    for timeline: ScorePerformanceTimeline,
     leadInSeconds: TimeInterval = 0
-) -> AutoplayTimelineTimeSchedule {
-    AutoplayTimelineTimeSchedule(
+) -> ScorePerformanceTimeSchedule {
+    ScorePerformanceTimeSchedule(
         timeline: timeline,
         tickToSeconds: { Double($0) / 100 },
         startTick: 0,
@@ -429,38 +395,5 @@ private func performanceNote(
         handAssignment: assignment ?? ScoreHandAssignment(hand: hand, provenance: .score),
         fingerings: fingerings,
         timingProvenance: []
-    )
-}
-
-private func highlightNote(for event: ScorePerformanceNoteEvent) -> PianoHighlightNote {
-    PianoHighlightNote(
-        occurrenceID: event.id.description,
-        midiNote: event.midiNote,
-        staff: event.staff,
-        voice: event.voice,
-        velocity: event.velocity,
-        onTick: event.performedOnTick,
-        offTick: event.performedOffTick,
-        fingerings: event.fingerings,
-        handAssignment: event.handAssignment
-    )
-}
-
-private func guide(
-    id: Int,
-    tick: Int,
-    stepIndex: Int,
-    active: [PianoHighlightNote] = [],
-    triggered: [PianoHighlightNote] = []
-) -> PianoHighlightGuide {
-    PianoHighlightGuide(
-        id: id,
-        kind: triggered.isEmpty ? .sustain : .trigger,
-        tick: tick,
-        durationTicks: nil,
-        practiceStepIndex: stepIndex,
-        activeNotes: active,
-        triggeredNotes: triggered,
-        releasedMIDINotes: []
     )
 }

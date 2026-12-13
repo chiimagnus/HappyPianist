@@ -1,3 +1,4 @@
+import ScorePerformance
 import AVFAudio
 import Foundation
 import Practice
@@ -11,8 +12,8 @@ struct PianoAudioCalibrationTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        func render(_ events: [PracticeSequencerMIDIEvent], duration: Double, name: String) throws -> AVAudioFile {
-            let sequence = try PracticeSequencerSequenceBuilder().buildSequence(from: events)
+        func render(_ events: [ScorePerformanceChannelEvent], duration: Double, name: String) throws -> AVAudioFile {
+            let sequence = try RecitalMIDISequenceBuilder().buildSequence(from: events)
             let url = directory.appending(path: name + ".caf")
             _ = try PianoOfflineRenderer.render(midiData: sequence.midiData,
                 minimumDuration: duration, soundFontURL: soundBank, outputURL: url)
@@ -37,7 +38,7 @@ struct PianoAudioCalibrationTests {
         }
 
         let velocities: [UInt8] = [16, 32, 48, 64, 80, 96, 112, 127]
-        var notes: [PracticeSequencerMIDIEvent] = []
+        var notes: [ScorePerformanceChannelEvent] = []
         for (index, velocity) in velocities.enumerated() {
             let time = Double(index) * 0.8 + 0.25
             notes.append(.init(timeSeconds: time, kind: .noteOn(midi: 60, velocity: velocity)))
@@ -54,7 +55,7 @@ struct PianoAudioCalibrationTests {
         #expect(zip(peaks, peaks.dropFirst()).allSatisfy { $0.0 < $0.1 })
         #expect(peaks.last! < 0.95)
 
-        var stress: [PracticeSequencerMIDIEvent] = [
+        var stress: [ScorePerformanceChannelEvent] = [
             .init(timeSeconds: 0.1, kind: .controlChange(controller: 64, value: 127))
         ]
         for index in 0..<4 {

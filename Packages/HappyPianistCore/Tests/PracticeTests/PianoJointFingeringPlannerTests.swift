@@ -11,7 +11,7 @@ private func jointContact(_ id: String, _ midi: Int, _ hand: ScoreHand, _ on: Do
                           fingerings: [ScoreFingering] = []) -> PianoKeyContactTimeline.Contact {
     .init(occurrenceID: id, midiNote: midi, staff: hand == .left ? 2 : 1,
           handAssignment: .init(hand: hand, provenance: provenance), fingerings: fingerings,
-          velocity: 80, guideID: nil, stepIndex: nil, carriedIn: false,
+          velocity: 80, carriedIn: false,
           timing: .scheduled(onsetSeconds: on, releaseSeconds: off))
 }
 

@@ -15,7 +15,7 @@ public struct ScorePerformancePlanBuilder {
         velocityResolver: MusicXMLVelocityResolver,
         expressivity: MusicXMLExpressivityOptions,
         handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
-        tempoMap: MusicXMLTempoMap? = nil,
+        tempoMap: ScoreTempoMap? = nil,
         pedalTimeline: MusicXMLPedalTimeline? = nil,
         tempoAnnotations: [MusicXMLTempoWordAnnotation] = [],
         fermataTimeline: MusicXMLFermataTimeline? = nil,
@@ -143,14 +143,14 @@ public struct ScorePerformancePlanBuilder {
         )
 
         applyR1Rearticulation(events: &events, notes: notes, timingByNoteIndex: timingByNoteIndex,
-            tempoMap: tempoMap ?? MusicXMLTempoMap(tempoEvents: []),
+            tempoMap: tempoMap ?? ScoreTempoMap(performanceEvents: []),
             pauseTicks: Set(annotations.filter { $0.kind == .pause }.map(\.tick)),
             profile: interpretationProfile, approximations: &approximations)
 
         let controllers = pedalTimeline?.controllerChanges().map(controllerEvent) ?? []
         let physicalKeyPlan = interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID
             ? makePhysicalKeyPlan(events: events, notes: notes, timingByNoteIndex: timingByNoteIndex,
-                handAssignments: handAssignments, tempoMap: tempoMap ?? MusicXMLTempoMap(tempoEvents: []),
+                handAssignments: handAssignments, tempoMap: tempoMap ?? ScoreTempoMap(performanceEvents: []),
                 controllers: controllers, pauseTicks: Set(annotations.filter { $0.kind == .pause }.map(\.tick)),
                 profile: interpretationProfile) : nil
         return ScorePerformancePlan(
@@ -165,7 +165,7 @@ public struct ScorePerformancePlanBuilder {
             order: ScorePerformanceOrderSelection(musicXMLOrder: order),
             resolution: ScorePerformanceTickResolution(ticksPerQuarter: ScoreTimebase.ticksPerQuarter),
             noteEvents: events,
-            tempoEvents: tempoMap?.performanceEvents().map(tempoEvent) ?? [],
+            tempoEvents: tempoMap?.performanceEvents() ?? [],
             controllerEvents: controllers,
             annotations: annotations,
             approximations: approximations,
@@ -194,7 +194,7 @@ private extension ScorePerformancePlanBuilder {
         events: [ScorePerformanceNoteEvent], notes: [MusicXMLNoteEvent],
         timingByNoteIndex: [Int: ScoreTimingEntry],
         handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
-        tempoMap: MusicXMLTempoMap, controllers: [ScorePerformanceControllerEvent],
+        tempoMap: ScoreTempoMap, controllers: [ScorePerformanceControllerEvent],
         pauseTicks: Set<Int>, profile: MusicXMLInterpretationProfile
     ) -> ScorePhysicalKeyPlan {
         let sourceIndexByID = Dictionary(grouping: notes.indices, by: { notes[$0].performedID.map(MusicXMLCoreMapping.noteOccurrence) })
@@ -399,7 +399,7 @@ private extension ScorePerformancePlanBuilder {
     }
 
     func rearmReleaseTick(after onsetTick: Int, before nextOnsetTick: Int,
-                          tempoMap: MusicXMLTempoMap, profile: MusicXMLInterpretationProfile) -> Int? {
+                          tempoMap: ScoreTempoMap, profile: MusicXMLInterpretationProfile) -> Int? {
         guard let preferredGap = profile.repeatedKeyRearmSeconds, preferredGap > 0,
               nextOnsetTick > onsetTick else { return nil }
         let onsetSeconds = tempoMap.timeSeconds(atTick: onsetTick)
@@ -422,7 +422,7 @@ private extension ScorePerformancePlanBuilder {
         events: inout [ScorePerformanceNoteEvent],
         notes: [MusicXMLNoteEvent],
         timingByNoteIndex: [Int: ScoreTimingEntry],
-        tempoMap: MusicXMLTempoMap,
+        tempoMap: ScoreTempoMap,
         pauseTicks: Set<Int>,
         profile: MusicXMLInterpretationProfile,
         approximations: inout [ScorePerformanceApproximation]
@@ -847,17 +847,6 @@ private extension ScorePerformancePlanBuilder {
             unclampedVelocity: resolution.unclampedVelocity,
             velocity: resolution.velocity,
             usesGenericDynamicBaseline: resolution.usesGenericDynamicBaseline
-        )
-    }
-
-    func tempoEvent(_ event: MusicXMLTempoMap.PerformanceEvent) -> ScorePerformanceTempoEvent {
-        ScorePerformanceTempoEvent(
-            sourceDirectionID: event.sourceDirectionID,
-            performedOccurrenceIndex: event.performedOccurrenceIndex,
-            tick: event.tick,
-            quarterBPM: event.quarterBPM,
-            endTick: event.endTick,
-            endQuarterBPM: event.endQuarterBPM
         )
     }
 

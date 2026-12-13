@@ -1,47 +1,35 @@
 import Foundation
 import MusicCore
-import ScorePerformance
-@testable import MusicXML
-@testable import Practice
-@testable import HappyPianistAVP
+@testable import ScorePerformance
 import Testing
 
 @Test
-func autoplayTimelineUsesPlanForSoundAndProjectionsOnlyForNavigation() throws {
+func performanceTimelineDerivesSoundAndNotationAnchorsFromPlan() throws {
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 120, offTick: 360),
+        TimelineNote(midiNote: 60, velocity: 80, onTick: 120, offTick: 360),
     ])
-    let guide = makeTimelineGuide(id: 1, tick: 120)
-    let step = PracticeStep(
-        tick: 120,
-        notes: [PracticeStepNote(midiNote: 99, staff: 1, handAssignment: .unknown)]
-    )
-
-    let timeline = AutoplayPerformanceTimeline.build(
+    let timeline = ScorePerformanceTimeline.build(
         plan: plan,
-        guideProjection: [guide],
-        stepProjection: [step],
-        tempoMap: MusicXMLTempoMap(tempoEvents: []),
-        practiceHandMode: .both
+        tempoMap: ScoreTempoMap(performanceEvents: []),
+        handSelection: .both
     )
 
     let eventID = try #require(plan.noteEvents.first?.id.description)
-    #expect(timeline.events.map(\.tick) == [120, 120, 120, 360])
+    #expect(timeline.events.map(\.tick) == [120, 360])
+    #expect(timeline.notationAnchorTicks == [120, 360])
     #expect(timeline.events.contains { event in
         event.sourceEventID == eventID && event.kind == .noteOn(midi: 60, velocity: 80)
     })
     #expect(timeline.events.contains { event in
         event.sourceEventID == eventID && event.kind == .noteOff(midi: 60)
     })
-    #expect(timeline.events.contains { $0.kind == .advanceGuide(index: 0, guideID: 1) })
-    #expect(timeline.events.contains { if case .noteOn(midi: 99, _) = $0.kind { true } else { false } } == false)
 }
 
 @Test
 func autoplayTimelinePreservesSamePitchPlanEventsAndIdentities() {
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, velocity: 70, onTick: 0, offTick: 120, voice: 1),
-        TestScorePerformanceNote(midiNote: 60, velocity: 96, onTick: 0, offTick: 240, voice: 2),
+        TimelineNote(midiNote: 60, velocity: 70, onTick: 0, offTick: 120, voice: 1),
+        TimelineNote(midiNote: 60, velocity: 96, onTick: 0, offTick: 240, voice: 2),
     ])
 
     let timeline = makeTimeline(plan: plan)
@@ -64,8 +52,8 @@ func autoplayTimelinePreservesSamePitchPlanEventsAndIdentities() {
 func autoplayTimelineRetriggersOverlappingSamePitchWhileSustainIsDown() {
     let plan = makeTimelinePlan(
         notes: [
-            TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480),
-            TestScorePerformanceNote(midiNote: 60, velocity: 88, onTick: 240, offTick: 720),
+            TimelineNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480),
+            TimelineNote(midiNote: 60, velocity: 88, onTick: 240, offTick: 720),
         ],
         controllerEvents: [timelineController(sourceID: directionID(ordinal: 8), tick: 0, value: 127)]
     )
@@ -81,7 +69,7 @@ func autoplayTimelineRetriggersOverlappingSamePitchWhileSustainIsDown() {
     }
 
     #expect(midiEvents == ["cc:64:127@0", "on:60@0", "off:60@240", "on:60@240", "off:60@720"])
-    #expect(timeline.transportMetrics == AutoplayPerformanceTimeline.TransportMetrics(
+    #expect(timeline.transportMetrics == ScorePerformanceTimeline.TransportMetrics(
         retriggeredEventCount: 1,
         preventedStaleOffCount: 1,
         orphanOffCount: 0
@@ -91,8 +79,8 @@ func autoplayTimelineRetriggersOverlappingSamePitchWhileSustainIsDown() {
 @Test
 func autoplayTimelineKeepsZeroGapRepeatInOffThenOnOrder() {
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 240),
-        TestScorePerformanceNote(midiNote: 60, velocity: 88, onTick: 240, offTick: 480),
+        TimelineNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 240),
+        TimelineNote(midiNote: 60, velocity: 88, onTick: 240, offTick: 480),
     ])
 
     let eventsAtRetrigger = makeTimeline(plan: plan).events.filter { $0.tick == 240 }
@@ -110,8 +98,8 @@ func autoplayTimelineKeepsZeroGapRepeatInOffThenOnOrder() {
 @Test
 func transportReducerReportsStaleOffPreventionForRetrigger() {
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480),
-        TestScorePerformanceNote(midiNote: 60, velocity: 88, onTick: 240, offTick: 720),
+        TimelineNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480),
+        TimelineNote(midiNote: 60, velocity: 88, onTick: 240, offTick: 720),
     ])
     let notes = plan.noteEvents.map {
         PerformanceTransportReducer.Note(
@@ -131,54 +119,9 @@ func transportReducerReportsStaleOffPreventionForRetrigger() {
 }
 
 @Test
-func polyphonicUnisonFixturePreservesIdentityAcrossRetriggerAndTie() throws {
-    let plan = try timelineFixturePlan(id: "polyphonic-unison-retrigger")
-    let unisonNotes = plan.noteEvents.filter { $0.midiNote == 60 }
-    let tiedNote = try #require(unisonNotes.first { $0.voice == 1 })
-    let firstVoiceTwoNote = try #require(unisonNotes.first {
-        $0.voice == 2 && $0.performedOnTick == 0
-    })
-    let retriggeredNote = try #require(unisonNotes.first {
-        $0.voice == 2 && $0.performedOnTick == ScoreTimebase.ticksPerQuarter
-    })
-
-    #expect(tiedNote.performedOnTick == 0)
-    #expect(tiedNote.performedOffTick == ScoreTimebase.ticksPerQuarter * 5)
-
-    let eventsAtStart = makeTimeline(plan: plan).events.filter { $0.tick == 0 }
-    let eventsAtRetrigger = makeTimeline(plan: plan).events.filter { $0.tick == ScoreTimebase.ticksPerQuarter }
-    #expect(eventsAtStart.compactMap { event -> String? in
-        if case .noteOn(midi: 60, _) = event.kind { event.sourceEventID } else { nil }
-    } == [tiedNote.id.description, firstVoiceTwoNote.id.description].sorted())
-    #expect(eventsAtRetrigger.map(\.kind) == [
-        .noteOff(midi: 60),
-        .noteOff(midi: 60),
-        .noteOn(midi: 60, velocity: retriggeredNote.velocity),
-    ])
-    #expect(Set(eventsAtRetrigger.prefix(2).compactMap(\.sourceEventID)) == [
-        tiedNote.id.description,
-        firstVoiceTwoNote.id.description,
-    ])
-    #expect(eventsAtRetrigger.last?.sourceEventID == retriggeredNote.id.description)
-
-    let reduction = PerformanceTransportReducer().reduce(notes: plan.noteEvents.map {
-        PerformanceTransportReducer.Note(
-            eventID: $0.id,
-            midiNote: $0.midiNote,
-            velocity: $0.velocity,
-            onTick: $0.performedOnTick,
-            offTick: $0.performedOffTick
-        )
-    })
-    #expect(reduction.retriggeredEventCount == 1)
-    #expect(reduction.preventedStaleOffCount == 1)
-    #expect(reduction.orphanOffCount == 0)
-}
-
-@Test
 func autoplayTimelineKeepsZeroDurationPlanNotesReleasable() {
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 0),
+        TimelineNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 0),
     ])
 
     let midiEvents = makeTimeline(plan: plan).events.compactMap { event -> String? in
@@ -197,7 +140,7 @@ func autoplayTimelinePreservesControllerReleaseAndRedownIdentity() {
     let upID = directionID(ordinal: 1)
     let downID = directionID(ordinal: 2)
     let plan = makeTimelinePlan(
-        notes: [TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480)],
+        notes: [TimelineNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480)],
         controllerEvents: [
             timelineController(sourceID: upID, tick: 480, value: 0),
             timelineController(sourceID: downID, tick: 480, value: 127),
@@ -238,14 +181,14 @@ func autoplayTimelineCarriesTempoIdentity() {
 @Test
 func autoplayTimelineFiltersPlanEventsByHand() {
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(
+        TimelineNote(
             midiNote: 48,
             velocity: 80,
             onTick: 0,
             offTick: 240,
             handAssignment: ScoreHandAssignment(hand: .left, provenance: .score)
         ),
-        TestScorePerformanceNote(
+        TimelineNote(
             midiNote: 72,
             velocity: 80,
             onTick: 0,
@@ -254,7 +197,7 @@ func autoplayTimelineFiltersPlanEventsByHand() {
         ),
     ])
 
-    let timeline = makeTimeline(plan: plan, practiceHandMode: .right)
+    let timeline = makeTimeline(plan: plan, handSelection: .right)
     let soundingMIDIs = timeline.events.compactMap { event -> Int? in
         if case let .noteOn(midi, _) = event.kind { midi } else { nil }
     }
@@ -266,7 +209,7 @@ func autoplayTimelineFiltersPlanEventsByHand() {
 func autoplayTimelineExcludesControllerAtActiveRangeUpperBound() throws {
     let activeRange = try timelineActiveRange()
     let plan = makeTimelinePlan(
-        notes: [TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480)],
+        notes: [TimelineNote(midiNote: 60, velocity: 80, onTick: 0, offTick: 480)],
         controllerEvents: [timelineController(sourceID: directionID(ordinal: 4), tick: 480, value: 127)]
     )
 
@@ -327,9 +270,9 @@ func autoplayTimelineInterpolatesTempoRampAtActiveRangeStart() throws {
 func autoplayTimelineReconstructsCrossBoundaryHeldNoteWithoutRevivingBoundaryOff() throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, velocity: 72, onTick: 0, offTick: 720),
-        TestScorePerformanceNote(midiNote: 62, velocity: 80, onTick: 0, offTick: 480),
-        TestScorePerformanceNote(midiNote: 64, velocity: 88, onTick: 480, offTick: 720),
+        TimelineNote(midiNote: 60, velocity: 72, onTick: 0, offTick: 720),
+        TimelineNote(midiNote: 62, velocity: 80, onTick: 0, offTick: 480),
+        TimelineNote(midiNote: 64, velocity: 88, onTick: 480, offTick: 720),
     ])
 
     let timeline = makeTimeline(plan: plan, activeRange: activeRange)
@@ -358,7 +301,7 @@ func autoplayTimelineReconstructsCrossBoundaryHeldNoteWithoutRevivingBoundaryOff
 func autoplayTimelineDoesNotReviveBoundaryOffBeforeSameTickPedalDown() throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(
-        notes: [TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: 480)],
+        notes: [TimelineNote(midiNote: 60, onTick: 0, offTick: 480)],
         controllerEvents: [
             timelineController(sourceID: directionID(ordinal: 10), tick: 480, value: 127),
         ]
@@ -378,7 +321,7 @@ func autoplayTimelineDoesNotReviveBoundaryOffBeforeSameTickPedalDown() throws {
 func autoplayTimelineRestoresHalfPedalAndClosesRangeAfterRepedal() throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(
-        notes: [TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: 1440)],
+        notes: [TimelineNote(midiNote: 60, onTick: 0, offTick: 1440)],
         controllerEvents: [
             timelineController(sourceID: directionID(ordinal: 11), tick: 0, value: 48),
             timelineController(sourceID: directionID(ordinal: 12), tick: 600, value: 0),
@@ -415,7 +358,7 @@ func autoplayTimelineRestoresHalfPedalAndClosesRangeAfterRepedal() throws {
 func autoplayTimelineReconstructsPedalLatchedNoteUntilRelease() throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(
-        notes: [TestScorePerformanceNote(midiNote: 60, velocity: 76, onTick: 0, offTick: 240)],
+        notes: [TimelineNote(midiNote: 60, velocity: 76, onTick: 0, offTick: 240)],
         controllerEvents: [
             timelineController(sourceID: directionID(ordinal: 14), tick: 0, value: 127),
             timelineController(sourceID: directionID(ordinal: 15), tick: 600, value: 0),
@@ -441,61 +384,12 @@ func autoplayTimelineReconstructsPedalLatchedNoteUntilRelease() throws {
 }
 
 @Test
-func rangeStartFixtureRestoresHeldLatchedAndRepedalStateWithResetSnapshot() throws {
-    let plan = try timelineFixturePlan(id: "range-start-held-notes")
-    let activeRange = try timelineActiveRange(startTick: ScoreTimebase.ticksPerQuarter * 4, endTick: ScoreTimebase.ticksPerQuarter * 8)
-    let heldNote = try #require(plan.noteEvents.first { $0.midiNote == 60 })
-    let latchedNote = try #require(plan.noteEvents.first { $0.midiNote == 64 })
-    let rangeNote = try #require(plan.noteEvents.first { $0.midiNote == 67 })
-    let timeline = makeTimeline(plan: plan, activeRange: activeRange)
-
-    let soundEvents = timeline.events.filter {
-        if case .noteOn = $0.kind { return true }
-        if case .noteOff = $0.kind { return true }
-        return false
-    }
-    #expect(soundEvents.map(\.tick) == [ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 5, ScoreTimebase.ticksPerQuarter * 5, ScoreTimebase.ticksPerQuarter * 6, ScoreTimebase.ticksPerQuarter * 7])
-    #expect(soundEvents.map(\.kind) == [
-        .noteOn(midi: 60, velocity: heldNote.velocity),
-        .noteOn(midi: 64, velocity: latchedNote.velocity),
-        .noteOff(midi: 60),
-        .noteOff(midi: 64),
-        .noteOn(midi: 67, velocity: rangeNote.velocity),
-        .noteOff(midi: 67),
-    ])
-    #expect(soundEvents.map(\.sourceEventID) == [
-        heldNote.id.description,
-        latchedNote.id.description,
-        heldNote.id.description,
-        latchedNote.id.description,
-        rangeNote.id.description,
-        rangeNote.id.description,
-    ])
-    #expect(timeline.rangeStartApproximations == [
-        .reattackedHeldNote(eventID: heldNote.id),
-        .reattackedSustainedNote(eventID: latchedNote.id),
-    ])
-
-    let controllers = timeline.events.filter {
-        if case .controlChange = $0.kind { return true }
-        return false
-    }
-    #expect(controllers.map(\.tick) == [ScoreTimebase.ticksPerQuarter * 4, ScoreTimebase.ticksPerQuarter * 5, ScoreTimebase.ticksPerQuarter * 6, ScoreTimebase.ticksPerQuarter * 8])
-    #expect(controllers.map(\.kind) == [
-        .controlChange(controller: 64, value: 127),
-        .controlChange(controller: 64, value: 0),
-        .controlChange(controller: 64, value: 127),
-        .controlChange(controller: 64, value: 0),
-    ])
-}
-
-@Test
 func autoplayTimelineClosesHeldAndRangeNotesAfterSamePitchRetrigger() throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, velocity: 72, onTick: 0, offTick: 1440),
-        TestScorePerformanceNote(midiNote: 64, velocity: 80, onTick: 600, offTick: 1440),
-        TestScorePerformanceNote(midiNote: 60, velocity: 88, onTick: 720, offTick: 1200),
+        TimelineNote(midiNote: 60, velocity: 72, onTick: 0, offTick: 1440),
+        TimelineNote(midiNote: 64, velocity: 80, onTick: 600, offTick: 1440),
+        TimelineNote(midiNote: 60, velocity: 88, onTick: 720, offTick: 1200),
     ])
 
     let timeline = makeTimeline(plan: plan, activeRange: activeRange)
@@ -522,7 +416,7 @@ func autoplayTimelineClosesHeldAndRangeNotesAfterSamePitchRetrigger() throws {
         plan.noteEvents[2].id.description,
         plan.noteEvents[1].id.description,
     ])
-    #expect(timeline.transportMetrics == AutoplayPerformanceTimeline.TransportMetrics(
+    #expect(timeline.transportMetrics == ScorePerformanceTimeline.TransportMetrics(
         retriggeredEventCount: 1,
         preventedStaleOffCount: 1,
         orphanOffCount: 0
@@ -533,8 +427,8 @@ func autoplayTimelineClosesHeldAndRangeNotesAfterSamePitchRetrigger() throws {
 func transportPreservesRangeStartAndReductionMetrics() throws {
     let activeRange = try timelineActiveRange(startTick: 480, endTick: 960)
     let plan = makeTimelinePlan(notes: [
-        TestScorePerformanceNote(midiNote: 60, onTick: 0, offTick: 1440),
-        TestScorePerformanceNote(midiNote: 60, onTick: 720, offTick: 1200),
+        TimelineNote(midiNote: 60, onTick: 0, offTick: 1440),
+        TimelineNote(midiNote: 60, onTick: 720, offTick: 1200),
     ])
     let timeline = makeTimeline(plan: plan, activeRange: activeRange)
     #expect(timeline.transportMetrics.retriggeredEventCount == 1)
@@ -582,7 +476,7 @@ func autoplayTimelinePrefersExplicitTempoAtActiveRangeStart() throws {
 @Test
 func autoplayTimelineHoldsPlanPauseAtNoteOffBoundary() {
     let plan = makeTimelinePlan(
-        notes: [TestScorePerformanceNote(midiNote: 60, velocity: 80, onTick: 0, offTick: ScoreTimebase.ticksPerQuarter / 2)],
+        notes: [TimelineNote(midiNote: 60, velocity: 80, onTick: 0, offTick: ScoreTimebase.ticksPerQuarter / 2)],
         annotations: [ScorePerformanceAnnotation(
             sourceDirectionID: directionID(ordinal: 5),
             performedOccurrenceIndex: 0,
@@ -593,20 +487,12 @@ func autoplayTimelineHoldsPlanPauseAtNoteOffBoundary() {
             provenance: []
         )]
     )
-    let tempoMap = MusicXMLTempoMap(tempoEvents: [
-        MusicXMLTempoEvent(
-            tick: 0,
-            quarterBPM: 120,
-            scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
-        ),
-    ])
+    let tempoMap = ScoreTempoMap(performanceEvents: [])
 
-    let timeline = AutoplayPerformanceTimeline.build(
+    let timeline = ScorePerformanceTimeline.build(
         plan: plan,
-        guideProjection: [],
-        stepProjection: [],
         tempoMap: tempoMap,
-        practiceHandMode: .both
+        handSelection: .both
     )
     let eventsAtRelease = timeline.events.filter { $0.tick == ScoreTimebase.ticksPerQuarter / 2 }
 
@@ -618,23 +504,6 @@ func autoplayTimelineHoldsPlanPauseAtNoteOffBoundary() {
     }
     #expect(eventsAtRelease[1].kind == .noteOff(midi: 60))
     #expect(eventsAtRelease[0].sourceEventID == directionID(ordinal: 5).description)
-}
-
-@Test
-func autoplayPerformanceSnapshotPreservesSourceIdentityAndSortedPositions() {
-    let timeline = AutoplayPerformanceTimeline(events: [
-        .init(id: 0, sourceEventID: "note-1", tick: 0, kind: .noteOn(midi: 60, velocity: 72)),
-        .init(id: 1, sourceEventID: "note-1", tick: 480, kind: .noteOff(midi: 60)),
-    ])
-
-    let snapshot = PerformanceEventSnapshot().encode(timeline)
-    expectSnapshot(
-        snapshot,
-        equals: """
-        position=0|eventID=0|sourceEventID=note-1|tick=0|kind=noteOn:60:72
-        position=1|eventID=1|sourceEventID=note-1|tick=480|kind=noteOff:60
-        """
-    )
 }
 
 @Test
@@ -652,54 +521,101 @@ func autoplayTimelinePreservesSameTickControllerSourceOrder() {
     ])
 }
 
+private struct TimelineNote {
+    let midiNote: Int
+    let velocity: UInt8
+    let onTick: Int
+    let offTick: Int
+    let staff: Int
+    let voice: Int
+    let handAssignment: ScoreHandAssignment
+    let fingerings: [ScoreFingering]
+
+    init(
+        midiNote: Int,
+        velocity: UInt8 = 96,
+        onTick: Int,
+        offTick: Int? = nil,
+        staff: Int = 1,
+        voice: Int = 1,
+        handAssignment: ScoreHandAssignment = .unknown,
+        fingerings: [ScoreFingering] = []
+    ) {
+        self.midiNote = midiNote
+        self.velocity = velocity
+        self.onTick = onTick
+        self.offTick = offTick ?? onTick + ScoreTimebase.ticksPerQuarter
+        self.staff = staff
+        self.voice = voice
+        self.handAssignment = handAssignment
+        self.fingerings = fingerings
+    }
+}
+
 private func makeTimelinePlan(
-    notes: [TestScorePerformanceNote],
+    notes: [TimelineNote],
     tempoEvents: [ScorePerformanceTempoEvent] = [],
     controllerEvents: [ScorePerformanceControllerEvent] = [],
     annotations: [ScorePerformanceAnnotation] = []
 ) -> ScorePerformancePlan {
-    makeTestScorePerformancePlan(
-        notes: notes,
-        tempoEvents: tempoEvents,
-        controllerEvents: controllerEvents,
-        annotations: annotations
-    )
-}
-
-private func timelineFixturePlan(id: String) throws -> ScorePerformancePlan {
-    let fixture = try PianoPerformanceFixtureLoader().fixture(id: id)
-    let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
-    return makeTestScorePerformancePlan(
-        from: score,
-        expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions
+    let noteEvents = notes.enumerated().map { ordinal, note in
+        let sourceID = ScoreSourceNoteID(
+            partID: "P1",
+            sourceMeasureIndex: 0,
+            sourceMeasureNumberToken: "1",
+            staff: note.staff,
+            voice: note.voice,
+            sourceOrdinal: ordinal
+        )
+        let performedID = ScoreNoteOccurrenceID(sourceID: sourceID, occurrenceIndex: 0)
+        return ScorePerformanceNoteEvent(
+            id: ScorePerformanceNoteEventID(performedNoteID: performedID, generatedOrdinal: nil),
+            sourceNoteID: sourceID,
+            performedNoteID: performedID,
+            contributingSourceNoteIDs: [sourceID],
+            contributingPerformedNoteIDs: [performedID],
+            purpose: .source,
+            writtenOnTick: note.onTick,
+            writtenOffTick: note.offTick,
+            performedOnTick: note.onTick,
+            performedOffTick: note.offTick,
+            writtenPitch: nil,
+            midiNote: note.midiNote,
+            velocityResolution: ScorePerformanceVelocityResolution(
+                baseVelocity: Int(note.velocity),
+                curveVelocity: nil,
+                articulationDelta: 0,
+                unclampedVelocity: Int(note.velocity),
+                velocity: note.velocity,
+                usesGenericDynamicBaseline: false
+            ),
+            staff: note.staff,
+            voice: note.voice,
+            handAssignment: note.handAssignment,
+            fingerings: note.fingerings,
+            timingProvenance: []
+        )
+    }
+    return ScorePerformancePlan(
+        id: .init(rawValue: "timeline-test"),
+        sourceScoreIdentity: .init(songID: UUID(), scoreRevision: "test", logicalInstrumentID: "piano"),
+        order: .init(requested: .written, applied: .written),
+        resolution: .init(ticksPerQuarter: ScoreTimebase.ticksPerQuarter),
+        noteEvents: noteEvents, tempoEvents: tempoEvents, controllerEvents: controllerEvents,
+        annotations: annotations, approximations: []
     )
 }
 
 private func makeTimeline(
     plan: ScorePerformancePlan,
-    practiceHandMode: PracticeHandMode = .both,
-    activeRange: PerformanceRange? = nil
-) -> AutoplayPerformanceTimeline {
-    AutoplayPerformanceTimeline.build(
+    handSelection: ScorePerformanceHandSelection = .both,
+    activeRange: ScorePerformanceRange? = nil
+) -> ScorePerformanceTimeline {
+    ScorePerformanceTimeline.build(
         plan: plan,
-        guideProjection: [],
-        stepProjection: [],
-        tempoMap: MusicXMLTempoMap(tempoEvents: []),
-        practiceHandMode: practiceHandMode,
+        tempoMap: ScoreTempoMap(performanceEvents: []),
+        handSelection: handSelection,
         activeRange: activeRange
-    )
-}
-
-private func makeTimelineGuide(id: Int, tick: Int) -> PianoHighlightGuide {
-    PianoHighlightGuide(
-        id: id,
-        kind: .trigger,
-        tick: tick,
-        durationTicks: nil,
-        practiceStepIndex: id - 1,
-        activeNotes: [],
-        triggeredNotes: [],
-        releasedMIDINotes: []
     )
 }
 
@@ -727,6 +643,6 @@ private func timelineController(
     )
 }
 
-private func timelineActiveRange(startTick: Int = 0, endTick: Int = 480) throws -> PerformanceRange {
-    return PerformanceRange(stepRange: 0 ..< 1, tickRange: startTick ..< endTick)
+private func timelineActiveRange(startTick: Int = 0, endTick: Int = 480) throws -> ScorePerformanceRange {
+    return ScorePerformanceRange(tickRange: startTick ..< endTick)
 }

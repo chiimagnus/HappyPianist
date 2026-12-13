@@ -1,3 +1,4 @@
+import ScorePerformance
 @testable import Practice
 import Foundation
 import MusicCore
@@ -7,7 +8,7 @@ import Testing
 
 @Test
 func tempoMapFixedBPMTickToSeconds() {
-    let map = MusicXMLTempoMap(
+    let map = MusicXMLTempoAdapter.makeMap(
         tempoEvents: [
             MusicXMLTempoEvent(
                 tick: 0,
@@ -25,7 +26,7 @@ func tempoMapFixedBPMTickToSeconds() {
 
 @Test
 func tempoMapIntegratesAcrossTempoChange() {
-    let map = MusicXMLTempoMap(
+    let map = MusicXMLTempoAdapter.makeMap(
         tempoEvents: [
             MusicXMLTempoEvent(
                 tick: 0,
@@ -47,7 +48,7 @@ func tempoMapIntegratesAcrossTempoChange() {
 
 @Test
 func tempoMapInsertsTickZeroWhenFirstEventIsLater() {
-    let map = MusicXMLTempoMap(
+    let map = MusicXMLTempoAdapter.makeMap(
         tempoEvents: [
             MusicXMLTempoEvent(
                 tick: ScoreTimebase.ticksPerQuarter,
@@ -62,7 +63,7 @@ func tempoMapInsertsTickZeroWhenFirstEventIsLater() {
 
 @Test
 func tempoMapIntegratesAcrossLinearRitardandoRamp() {
-    let map = MusicXMLTempoMap(
+    let map = MusicXMLTempoAdapter.makeMap(
         tempoEvents: [
             MusicXMLTempoEvent(
                 tick: 0,
@@ -76,7 +77,7 @@ func tempoMapIntegratesAcrossLinearRitardandoRamp() {
             ),
         ],
         tempoRamps: [
-            MusicXMLTempoMap.TempoRamp(startTick: 0, endTick: ScoreTimebase.ticksPerQuarter, startQuarterBPM: 120, endQuarterBPM: 60),
+            MusicXMLTempoAdapter.TempoRamp(startTick: 0, endTick: ScoreTimebase.ticksPerQuarter, startQuarterBPM: 120, endQuarterBPM: 60),
         ]
     )
 
@@ -86,13 +87,13 @@ func tempoMapIntegratesAcrossLinearRitardandoRamp() {
 @Test
 func tempoMapReportsTickDomainBPMInsideRamp() {
     let scope = MusicXMLScope(partID: "P1", staff: nil, voice: nil)
-    let map = MusicXMLTempoMap(
+    let map = MusicXMLTempoAdapter.makeMap(
         tempoEvents: [
             MusicXMLTempoEvent(tick: 0, quarterBPM: 120, scope: scope),
             MusicXMLTempoEvent(tick: ScoreTimebase.ticksPerQuarter, quarterBPM: 60, scope: scope),
         ],
         tempoRamps: [
-            MusicXMLTempoMap.TempoRamp(
+            MusicXMLTempoAdapter.TempoRamp(
                 startTick: 0,
                 endTick: ScoreTimebase.ticksPerQuarter,
                 startQuarterBPM: 120,
@@ -111,7 +112,7 @@ func tempoMapReportsTickDomainBPMInsideRamp() {
 
 @Test
 func tempoMapDerivedFromPerformancePlanKeepsRampEndpointTempo() {
-    let map = MusicXMLTempoMap(performanceEvents: [
+    let map = ScoreTempoMap(performanceEvents: [
         ScorePerformanceTempoEvent(
             sourceDirectionID: nil,
             performedOccurrenceIndex: 0,

@@ -41,9 +41,8 @@ struct MusicXMLParserGraceTupletTests {
         #expect(score.notes[1].tick == 0)
 
         let plan = makeTestScorePerformancePlan(from: score)
-        let steps = PracticeStepBuilder().buildSteps(from: plan).steps
-        #expect(steps.count == 1)
-        #expect(steps.first?.notes.map(\.midiNote) == [60])
+        #expect(plan.noteEvents.count == 1)
+        #expect(plan.noteEvents.map(\.midiNote) == [60])
     }
 
     @Test

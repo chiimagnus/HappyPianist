@@ -261,13 +261,12 @@ func notationRealScoreBaseline() async throws {
             )
             #expect(prepared.identity.scoreRevision == digest)
             let plan = prepared.performancePlan
-            let tempoMap = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-            let timeline = AutoplayPerformanceTimeline.build(
-                plan: plan, guideProjection: prepared.highlightGuides,
-                stepProjection: prepared.steps, tempoMap: tempoMap, practiceHandMode: .both
+            let tempoMap = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+            let timeline = ScorePerformanceTimeline.build(
+                plan: plan, tempoMap: tempoMap, handSelection: .both
             )
-            let builder = PracticeSequencerSequenceBuilder()
-            let schedule = builder.buildPerformanceEventSchedule(timeline: timeline, tempoMap: tempoMap, startTick: 0)
+            let builder = RecitalMIDISequenceBuilder()
+            let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: tempoMap.timeSeconds(atTick:), startTick: 0).channelEvents(tickToSeconds: tempoMap.timeSeconds(atTick:))
             let sequence = try builder.buildSequence(from: schedule)
             let attributes = try #require(prepared.attributeTimeline)
             let end = try #require(prepared.measureSpans.map(\.endTick).max())

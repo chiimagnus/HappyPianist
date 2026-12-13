@@ -16,7 +16,7 @@ and mechanical contact intervals, then selects both hands and fingers before
 `PracticePreparationService` returns the complete `ScorePerformancePlan`.
 ScorePerformance owns the archived plan, physical ownership values, selected planning
 values and their existing versioned consistency checks. Audio, keys and motion
-consume that selection through the existing autoplay and contact timelines;
+consume that selection through ScorePerformance's shared event schedule and contact timeline;
 exporters do not make a second hand or finger decision.
 
 MusicXML source/occurrence identities, written timing, staff/voice, ties, tempo,

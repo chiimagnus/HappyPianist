@@ -61,16 +61,13 @@ public extension PracticePreparationServiceProtocol {
 
 public actor PracticePreparationService: PracticePreparationServiceProtocol {
     private let parser: MusicXMLParserProtocol
-    private let stepBuilder: PracticeStepBuilderProtocol
     private let structureExpander: MusicXMLStructureExpander
 
     public init(
         parser: MusicXMLParserProtocol? = nil,
-        stepBuilder: PracticeStepBuilderProtocol? = nil,
         structureExpander: MusicXMLStructureExpander = MusicXMLStructureExpander()
     ) {
         self.parser = parser ?? MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
-        self.stepBuilder = stepBuilder ?? PracticeStepBuilder()
         self.structureExpander = structureExpander
     }
 
@@ -210,7 +207,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 tempoEvents: practiceScore.tempoEvents
             )
             : nil
-        let tempoMap = MusicXMLTempoMap(
+        let tempoMap = MusicXMLTempoAdapter.makeMap(
             tempoEvents: practiceScore.tempoEvents + (wordsSemantics?.derivedTempoEvents ?? []),
             tempoRamps: wordsSemantics?.derivedTempoRamps ?? [],
             partID: structuralPartID
@@ -263,14 +260,14 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             throw PracticePreparationError.unexpected(stage: "physicalKeyPlan",
                 reason: physicalIssues.map { "\($0.reason):\($0.eventIdentity ?? "plan")" }.joined(separator: "; "))
         }
-        let buildResult = stepBuilder.buildSteps(from: performancePlan)
-        let highlightGuides = PianoHighlightGuideBuilderService().buildGuides(plan: performancePlan)
+        let unsupportedNoteCount = performancePlan.noteEvents.filter { !(21...108).contains($0.midiNote) }.count
+        let hasPlayableNotes = performancePlan.noteEvents.count > unsupportedNoteCount
         if let planning = options.pianoPerformancePlanning {
             guard options.interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID else {
                 throw PianoPerformancePlanningFailure.invalidInput
             }
             performancePlan = try PianoPerformancePlanPreparation.prepare(performancePlan,
-                guides: highlightGuides, steps: buildResult.steps, request: planning)
+                request: planning)
         }
         let notationProjection: ScoreNotationProjection
         do {
@@ -286,7 +283,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             .map(MusicXMLCoreMapping.measure)
 
         try Task.checkCancellation()
-        guard buildResult.steps.isEmpty == false else {
+        guard hasPlayableNotes else {
             throw PracticePreparationError.noPlayableNotes
         }
         guard measureSpans.isEmpty == false else {
@@ -296,12 +293,10 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             identity: identity,
             performancePlan: performancePlan,
             notationProjection: notationProjection,
-            steps: buildResult.steps,
             file: file,
             attributeTimeline: attributeTimeline,
-            highlightGuides: highlightGuides,
             measureSpans: measureSpans,
-            unsupportedNoteCount: buildResult.unsupportedNoteCount,
+            unsupportedNoteCount: unsupportedNoteCount,
             scoreContext: PreparedPracticeScoreContext(
                 sourceScore: sourceScore,
                 preparedScore: practiceScore,

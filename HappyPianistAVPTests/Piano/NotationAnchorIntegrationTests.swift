@@ -6,7 +6,7 @@ import ScorePerformance
 import Testing
 
 @Test
-func highlightGuideBuilderEmitsReleaseGapAndRetriggerForRepeatedNote() {
+func notationAnchorsKeepReleaseGapAndRepeatedIdentity() {
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0)),
         makeRest(tick: 2, duration: 2),
@@ -14,35 +14,31 @@ func highlightGuideBuilderEmitsReleaseGapAndRetriggerForRepeatedNote() {
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
-    let triggerGuides = guides.filter { $0.kind == .trigger }
-    #expect(triggerGuides.count == 2)
-    #expect(triggerGuides[0].highlightedMIDINotes == [60])
-    #expect(triggerGuides[1].highlightedMIDINotes == [60])
-    #expect(triggerGuides[0].triggeredNotes[0].occurrenceID != triggerGuides[1].triggeredNotes[0].occurrenceID)
-    #expect(guides.contains { $0.tick == 2 && $0.highlightedMIDINotes.isEmpty })
+    let schedule = notationSchedule(plan: plan)
+    #expect(plan.noteEvents.map(\.midiNote) == [60, 60])
+    #expect(plan.noteEvents[0].id != plan.noteEvents[1].id)
+    #expect(schedule.notationAnchors.map(\.tick) == [0, 2, 4, 6])
+    #expect(plan.noteEvents.allSatisfy { !($0.performedOnTick <= 2 && 2 < $0.performedOffTick) })
 }
 
 @Test
-func highlightGuideBuilderUsesPlanTieOccurrenceWithoutRetriggeringContinuation() throws {
+func notationAnchorsKeepTieWithoutContinuationAttack() throws {
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), ties: [makeTie("start")]),
         makeNote(tick: 2, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), ties: [makeTie("stop")]),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
+    let schedule = notationSchedule(plan: plan)
     let event = try #require(plan.noteEvents.first)
-    let trigger = try #require(guides.first { $0.kind == .trigger })
-    #expect(guides.count(where: { $0.kind == .trigger }) == 1)
-    #expect(trigger.highlightedMIDINotes == [60])
-    #expect(trigger.triggeredNotes[0].occurrenceID == event.id.description)
+    #expect(plan.noteEvents.count == 1 && event.midiNote == 60)
+    #expect(schedule.notationAnchors.map(\.tick) == [0, 4])
+    #expect(schedule.orderedScheduledEvents.filter { if case .noteOn = $0.event.kind { true } else { false } }
+        .map(\.event.sourceEventID) == [event.id.description])
 }
 
 @Test
-func highlightGuideBuilderGroupsPlanChordInSingleTriggerGuide() {
+func notationAnchorsDeduplicateChordTicksAndKeepOccurrences() {
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0)),
         makeNote(tick: 0, duration: 2, pitch: .init(step: "E", octave: 4, alter: 0), isChord: true),
@@ -50,16 +46,14 @@ func highlightGuideBuilderGroupsPlanChordInSingleTriggerGuide() {
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
-    let trigger = guides.first { $0.kind == .trigger }
-    #expect(trigger?.highlightedMIDINotes == [60, 64, 67])
-    #expect(trigger?.triggeredNotes.count == 3)
-    #expect(Set(trigger?.triggeredNotes.map(\.occurrenceID) ?? []).count == 3)
+    let schedule = notationSchedule(plan: plan)
+    #expect(plan.noteEvents.map(\.midiNote) == [60, 64, 67])
+    #expect(Set(plan.noteEvents.map(\.id)).count == 3)
+    #expect(schedule.notationAnchors.map(\.tick) == [0, 2])
 }
 
 @Test
-func highlightGuideBuilderPreservesSamePitchOccurrencesAndHands() throws {
+func notationAnchorsKeepSamePitchHandsAndSourceIdentities() throws {
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), staff: 1, voice: 1),
         makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), isChord: true, staff: 2, voice: 2),
@@ -71,71 +65,67 @@ func highlightGuideBuilderPreservesSamePitchOccurrencesAndHands() throws {
         leftID: ScoreHandAssignment(hand: .left, provenance: .score),
     ])
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
-    let trigger = try #require(guides.first { $0.kind == .trigger })
-    #expect(trigger.highlightedMIDINotes == [60])
-    #expect(trigger.triggeredNotes.count == 2)
-    #expect(Set(trigger.triggeredNotes.compactMap(\.staff)) == [1, 2])
-    #expect(Set(trigger.triggeredNotes.map(\.hand)) == [.right, .left])
-    #expect(Set(trigger.triggeredNotes.map(\.occurrenceID)) == Set(plan.noteEvents.map(\.id.description)))
+    let schedule = notationSchedule(plan: plan)
+    #expect(plan.noteEvents.count == 2)
+    #expect(Set(plan.noteEvents.map(\.staff)) == [1, 2])
+    #expect(Set(plan.noteEvents.map(\.handAssignment.hand)) == [.right, .left])
+    #expect(Set(plan.noteEvents.map(\.id)).count == 2)
+    #expect(schedule.notationAnchors.map(\.tick) == [0, 2])
+    let noteEventIDs = schedule.orderedScheduledEvents.compactMap { positioned in
+        switch positioned.event.kind {
+        case .noteOn, .noteOff: positioned.event.sourceEventID
+        case .tempo, .pauseSeconds, .controlChange: nil
+        }
+    }
+    #expect(Set(noteEventIDs) == Set(plan.noteEvents.map(\.id.description)))
 }
 
 @Test
-func highlightGuideBuilderKeepsPhysicalKeyLitUntilLastSamePitchVoiceReleases() throws {
+func notationAnchorsPreserveEverySamePitchVoiceRelease() throws {
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(tick: 0, duration: 2, pitch: .init(step: "C", octave: 4, alter: 0), staff: 1, voice: 1),
         makeNote(tick: 0, duration: 3, pitch: .init(step: "C", octave: 4, alter: 0), isChord: true, staff: 1, voice: 2),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
-    let trigger = try #require(guides.first { $0.kind == .trigger })
-    let firstRelease = try #require(guides.first { $0.tick == 2 })
-    let finalRelease = try #require(guides.first { $0.tick == 3 })
-    #expect(trigger.triggeredNotes.count == 2)
-    #expect(Set(trigger.triggeredNotes.compactMap(\.voice)) == [1, 2])
-    #expect(Set(trigger.triggeredNotes.map(\.offTick)) == [2, 3])
-    #expect(firstRelease.highlightedMIDINotes == [60])
-    #expect(firstRelease.releasedMIDINotes.isEmpty)
-    #expect(finalRelease.highlightedMIDINotes.isEmpty)
-    #expect(finalRelease.releasedMIDINotes == [60])
+    let schedule = notationSchedule(plan: plan)
+    #expect(plan.noteEvents.count == 2)
+    #expect(Set(plan.noteEvents.map(\.voice)) == [1, 2])
+    #expect(Set(plan.noteEvents.map(\.performedOffTick)) == [2, 3])
+    #expect(schedule.notationAnchors.map(\.tick) == [0, 2, 3])
+    let releases = schedule.orderedScheduledEvents.filter { if case .noteOff = $0.event.kind { true } else { false } }
+    #expect(releases.map(\.event.tick) == [2, 3])
+    #expect(Set(releases.compactMap(\.event.sourceEventID)).count == 2)
 }
 
 @Test
-func highlightGuideBuilderUsesPlanArticulatedOffTick() throws {
+func notationAnchorsUseArticulatedLogicalOffTick() throws {
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(tick: 0, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0), articulations: [.staccato]),
     ])
     let plan = makeTestScorePerformancePlan(from: score)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
+    let schedule = notationSchedule(plan: plan)
     let event = try #require(plan.noteEvents.first)
-    let trigger = try #require(guides.first { $0.kind == .trigger })
     #expect(event.performedOffTick == 240)
-    #expect(trigger.triggeredNotes.first?.offTick == event.performedOffTick)
+    #expect(schedule.notationAnchors.map(\.tick) == [0, event.performedOffTick])
 }
 
 @Test
-func highlightGuideBuilderUsesPlanPerformanceTiming() throws {
+func notationAnchorsUseExplicitPerformanceTiming() throws {
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
         makeNote(tick: 0, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0), attackTicks: 12, releaseTicks: 8),
     ])
     let plan = makeTestScorePerformancePlan(from: score, performanceTimingEnabled: true)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
+    let schedule = notationSchedule(plan: plan)
     let event = try #require(plan.noteEvents.first)
-    let trigger = try #require(guides.first { $0.kind == .trigger })
-    #expect(trigger.tick == event.performedOnTick)
-    #expect(trigger.triggeredNotes.first?.onTick == event.performedOnTick)
-    #expect(trigger.triggeredNotes.first?.offTick == event.performedOffTick)
+    #expect(event.performedOnTick == 12 && event.performedOffTick == 488)
+    #expect(schedule.notationAnchors.map(\.tick) == [event.performedOnTick, event.performedOffTick])
 }
 
 @Test
-func highlightGuideBuilderUsesPlanGraceSchedule() throws {
+func notationAnchorsFollowPreparedGraceTiming() throws {
     var expressivity = MusicXMLExpressivityOptions()
     expressivity.graceEnabled = true
     let score = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter, notes: [
@@ -150,17 +140,19 @@ func highlightGuideBuilderUsesPlanGraceSchedule() throws {
     ])
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
+    let schedule = notationSchedule(plan: plan)
     for event in plan.noteEvents {
-        let note = try #require(guides.flatMap(\.triggeredNotes).first { $0.occurrenceID == event.id.description })
-        #expect(note.onTick == event.performedOnTick)
-        #expect(note.offTick == event.performedOffTick)
+        #expect(schedule.notationAnchors.contains { $0.tick == event.performedOnTick })
+        #expect(schedule.notationAnchors.contains { $0.tick == event.performedOffTick })
+        let attack = try #require(schedule.orderedScheduledEvents.first {
+            $0.event.sourceEventID == event.id.description && $0.event.kind == .noteOn(midi: event.midiNote, velocity: event.velocity)
+        })
+        #expect(attack.event.tick == event.performedOnTick)
     }
 }
 
 @Test
-func highlightGuideBuilderUsesPlanArpeggiateOffsets() {
+func notationAnchorsIncludeArpeggiatedAttacks() {
     var expressivity = MusicXMLExpressivityOptions()
     expressivity.arpeggiateEnabled = true
     let arpeggiate = MusicXMLArpeggiate(attributes: [:])
@@ -170,11 +162,16 @@ func highlightGuideBuilderUsesPlanArpeggiateOffsets() {
     ])
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
 
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-
-    let triggerTicks = Set(guides.filter { $0.kind == .trigger }.map(\.tick))
-    #expect(triggerTicks == Set(plan.noteEvents.map(\.performedOnTick)))
+    let schedule = notationSchedule(plan: plan)
+    let triggerTicks = Set(plan.noteEvents.map(\.performedOnTick))
     #expect(triggerTicks.count == 2)
+    #expect(triggerTicks.isSubset(of: Set(schedule.notationAnchors.map(\.tick))))
+}
+
+private func notationSchedule(plan: ScorePerformancePlan) -> ScorePerformanceTimeSchedule {
+    let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+    let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
+    return ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: tempo.timeSeconds(atTick:), startTick: 0)
 }
 
 private func makeNote(

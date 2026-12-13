@@ -49,7 +49,7 @@ func makeTestScorePerformancePlan(
         ),
         expressivity: expressivity,
         handAssignments: handAssignments,
-        tempoMap: MusicXMLTempoMap(
+        tempoMap: MusicXMLTempoAdapter.makeMap(
             tempoEvents: score.tempoEvents + (wordsSemantics?.derivedTempoEvents ?? []),
             tempoRamps: wordsSemantics?.derivedTempoRamps ?? [],
             partID: memberPartIDs.first

@@ -443,6 +443,18 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(report['policy'], 'native-source/v1')
         self.assertFalse(report['attempts'])
         self.assertFalse(candidate['source']['handAllocation']['transferredOccurrenceIDs'])
+        planner_root = ROOT / 'Packages/HappyPianistCore/Sources/Practice'
+        values_root = ROOT / 'Packages/PianoPerformance/Sources/ScorePerformance'
+        planner_sources = {name: digest((planner_root / name).read_bytes()) for name in (
+            'PianoFingeringPlanner.swift', 'PianoJointFingeringPlanner.swift', 'PianoFingeringKeyboardLayout.swift',
+            'PianoFingeringKeyboardLayout+Geometry.swift', 'PianoMechanicalContactTimeline.swift',
+            'PianoPerformancePlanPreparation.swift')}
+        planner_sources.update({'ScorePerformance/' + name: digest((values_root / name).read_bytes()) for name in (
+            'PianoFingeringValues.swift', 'PianoMechanicalValues.swift', 'PianoPerformancePlanningValues.swift',
+            'ScorePhysicalKeyPlan.swift', 'PianoKeyContactTimeline.swift', 'ScorePerformancePlan+Playback.swift')})
+        planner_sha = digest(json.dumps(planner_sources, sort_keys=True, separators=(',', ':')).encode())
+        self.assertEqual(report['plannerSourceSHA256'], planner_sha)
+        self.assertEqual(candidate['source']['handAllocation']['plannerSourceSHA256'], planner_sha)
         self.assertEqual([(n['id'], n['hand']) for n in candidate['notes']],
                          [(n['id'], n['hand']) for n in self.original['notes']])
         self.assertIn('releaseInitialization', candidate['source'])

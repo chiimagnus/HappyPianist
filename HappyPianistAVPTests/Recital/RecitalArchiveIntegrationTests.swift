@@ -473,7 +473,7 @@ struct RecitalArchiveIntegrationTests {
         #expect(second.preparationOptions == first.preparationOptions)
         #expect(second.prepared.performancePlan == first.prepared.performancePlan)
         #expect(second.prepared.scoreContext == first.prepared.scoreContext)
-        #expect(second.prepared.steps == first.prepared.steps)
+        #expect(second.schedule.notationAnchors == first.schedule.notationAnchors)
         #expect(second.prepared.measureSpans == first.prepared.measureSpans)
         #expect(second.notationOverlay(at: 1.1).activeEventIDs == first.notationOverlay(at: 1.1).activeEventIDs)
         #expect(second.notationContext(at: 1.1) == first.notationContext(at: 1.1))
@@ -807,13 +807,11 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
                 pianoPerformancePlanning: .init(configuration: configuration, keyboardLayout: keyboardLayout)))
         let plan = prepared.performancePlan
         let physical = try #require(plan.physicalKeyPlan)
-        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
-            stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
-        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0, leadInSeconds: 1)
-        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-            guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
         let notes: [[String: Any]] = try physical.strokes.map { stroke in
             let contact = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
             let onset = try #require(contact.onsetSeconds), release = try #require(contact.releaseSeconds)
@@ -905,8 +903,8 @@ private func replacingRecitalPreparation(_ value: PreparedPractice,
                                         identity: PracticeSongIdentity? = nil,
                                         file: ImportedMusicXMLFile? = nil) -> PreparedPractice {
     PreparedPractice(identity: identity ?? value.identity, performancePlan: value.performancePlan,
-        notationProjection: value.notationProjection, steps: value.steps, file: file ?? value.file,
-        attributeTimeline: value.attributeTimeline, highlightGuides: value.highlightGuides,
+        notationProjection: value.notationProjection, file: file ?? value.file,
+        attributeTimeline: value.attributeTimeline,
         measureSpans: value.measureSpans, unsupportedNoteCount: value.unsupportedNoteCount,
         scoreContext: value.scoreContext)
 }

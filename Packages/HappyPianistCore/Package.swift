@@ -16,7 +16,6 @@ let package = Package(
     dependencies: [
         .package(path: "../MusicCore"),
         .package(path: "../MusicXML"),
-        .package(path: "../MIDIFile"),
         .package(path: "../PianoNotation"),
         .package(path: "../PianoPerformance"),
         .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
@@ -36,7 +35,6 @@ let package = Package(
         .target(
             name: "Practice",
             dependencies: [
-                .product(name: "MIDIFile", package: "MIDIFile"),
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "ScorePerformance", package: "PianoPerformance"),
                 "CPianoContactQP",

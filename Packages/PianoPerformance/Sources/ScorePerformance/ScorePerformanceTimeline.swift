@@ -1,8 +1,7 @@
 import Foundation
-import ScorePerformance
-import MusicXML
+import MusicCore
 
-public struct AutoplayPerformanceTimeline: Equatable, Sendable {
+public struct ScorePerformanceTimeline: Equatable, Sendable {
     struct TransportMetrics: Equatable, Sendable {
         static let empty = TransportMetrics(
             retriggeredEventCount: 0,
@@ -21,8 +20,6 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
         case controlChange(controller: UInt8, value: UInt8)
         case tempo(quarterBPM: Double, endTick: Int?, endQuarterBPM: Double?)
         case noteOn(midi: Int, velocity: UInt8)
-        case advanceStep(index: Int)
-        case advanceGuide(index: Int, guideID: Int)
     }
 
     public struct Event: Equatable, Identifiable, Sendable {
@@ -46,43 +43,10 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
         let kind: EventKind
     }
 
-    private struct BuildGuide: Sendable {
-        let index: Int
-        let id: Int
-        let tick: Int
-    }
-
-    private struct BuildStep: Sendable {
-        let index: Int
-        let tick: Int
-    }
-
-    private struct ActiveRangeSnapshot: Sendable {
-        let stepRange: Range<Int>
-        let tickRange: Range<Int>
-
-        func contains(stepIndex: Int) -> Bool {
-            stepRange.contains(stepIndex)
-        }
-
-        func contains(tick: Int) -> Bool {
-            tickRange.contains(tick)
-        }
-    }
-
-    private struct BuildInput: Sendable {
-        let plan: ScorePerformancePlan
-        let guides: [BuildGuide]
-        let steps: [BuildStep]
-        let tempoMap: MusicXMLTempoMap
-        let practiceHandMode: PracticeHandMode
-        let activeRange: ActiveRangeSnapshot?
-        let transportStartTick: Int?
-    }
-
-    public static let empty = AutoplayPerformanceTimeline(events: [])
+    public static let empty = ScorePerformanceTimeline(events: [])
 
     public let events: [Event]
+    public let notationAnchorTicks: [Int]
     public let physicalKeyPlanIssues: [ScorePerformanceApproximation]
     let rangeStartApproximations: [PerformanceRangeStateResolver.Approximation]
     let transportMetrics: TransportMetrics
@@ -91,9 +55,11 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
         events: [Event],
         rangeStartApproximations: [PerformanceRangeStateResolver.Approximation] = [],
         transportMetrics: TransportMetrics = .empty,
-        physicalKeyPlanIssues: [ScorePerformanceApproximation] = []
+        physicalKeyPlanIssues: [ScorePerformanceApproximation] = [],
+        notationAnchorTicks: [Int] = []
     ) {
         self.events = events
+        self.notationAnchorTicks = notationAnchorTicks
         self.rangeStartApproximations = rangeStartApproximations
         self.transportMetrics = transportMetrics
         self.physicalKeyPlanIssues = physicalKeyPlanIssues
@@ -115,97 +81,32 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
 
     public static func build(
         plan: ScorePerformancePlan,
-        guideProjection: [PianoHighlightGuide],
-        stepProjection: [PracticeStep],
-        tempoMap: MusicXMLTempoMap,
-        practiceHandMode: PracticeHandMode,
-        activeRange: PerformanceRange? = nil,
+        tempoMap: ScoreTempoMap,
+        handSelection: ScorePerformanceHandSelection,
+        activeRange: ScorePerformanceRange? = nil,
         transportStartTick: Int? = nil
-    ) -> AutoplayPerformanceTimeline {
-        build(input: makeBuildInput(
-            plan: plan,
-            guideProjection: guideProjection,
-            stepProjection: stepProjection,
-            tempoMap: tempoMap,
-            practiceHandMode: practiceHandMode,
-            activeRange: activeRange,
-            transportStartTick: transportStartTick
-        ))
-    }
-
-    private static func makeBuildInput(
-        plan: ScorePerformancePlan,
-        guideProjection: [PianoHighlightGuide],
-        stepProjection: [PracticeStep],
-        tempoMap: MusicXMLTempoMap,
-        practiceHandMode: PracticeHandMode,
-        activeRange: PerformanceRange?,
-        transportStartTick: Int?
-    ) -> BuildInput {
-        BuildInput(
-            plan: plan,
-            guides: guideProjection.enumerated().map { index, guide in
-                BuildGuide(index: index, id: guide.id, tick: guide.tick)
-            },
-            steps: stepProjection.enumerated().map { index, step in
-                BuildStep(index: index, tick: step.tick)
-            },
-            tempoMap: tempoMap,
-            practiceHandMode: practiceHandMode,
-            activeRange: activeRange.map {
-                ActiveRangeSnapshot(stepRange: $0.stepRange, tickRange: $0.tickRange)
-            },
-            transportStartTick: transportStartTick
-        )
-    }
-
-    private static func build(input: BuildInput) -> AutoplayPerformanceTimeline {
-        let plan = input.plan
+    ) -> ScorePerformanceTimeline {
         let physicalIssues = plan.physicalKeyValidationIssues
         guard physicalIssues.isEmpty else {
-            return AutoplayPerformanceTimeline(events: [], physicalKeyPlanIssues: physicalIssues)
+            return ScorePerformanceTimeline(events: [], physicalKeyPlanIssues: physicalIssues)
         }
         let strokes = plan.playbackKeyStrokes
-        let guideProjection = input.guides
-        let stepProjection = input.steps
-        let tempoMap = input.tempoMap
-        let practiceHandMode = input.practiceHandMode
-        let activeRange = input.activeRange
-        let transportStartTick = input.transportStartTick
         var rawEvents: [RawEvent] = []
         rawEvents.reserveCapacity(
-            plan.noteEvents.count * 2 + plan.controllerEvents.count + plan.tempoEvents.count
-                + guideProjection.count + stepProjection.count + plan.annotations.count
+            plan.noteEvents.count * 2 + plan.controllerEvents.count + plan.tempoEvents.count + plan.annotations.count
         )
-
-        for guide in guideProjection
-            where activeRange?.contains(tick: guide.tick) ?? true
-        {
-            rawEvents.append(RawEvent(
-                tick: guide.tick,
-                priority: 5,
-                sourceEventID: nil,
-                kind: .advanceGuide(index: guide.index, guideID: guide.id)
-            ))
-        }
-
-        for step in stepProjection
-            where activeRange?.contains(stepIndex: step.index) ?? true
-        {
-            rawEvents.append(RawEvent(
-                tick: step.tick,
-                priority: 4,
-                sourceEventID: nil,
-                kind: .advanceStep(index: step.index)
-            ))
-        }
+        // Notation follows every logical piano occurrence, independently of the
+        // selected audible hand and the physical key ownership/rearm intervals.
+        let notationAnchorTicks = Set(plan.noteEvents.filter { (21...108).contains($0.midiNote) }.flatMap { note in
+            [note.performedOnTick, max(note.performedOnTick + 1, note.performedOffTick)]
+        }).filter { activeRange?.tickRange.contains($0) ?? true }.sorted()
 
         let stateStartTick = transportStartTick ?? activeRange?.tickRange.lowerBound
         let rangeStartState = stateStartTick.map {
             PerformanceRangeStateResolver().resolve(
                 plan: plan,
                 at: $0,
-                practiceHandMode: practiceHandMode
+                handSelection: handSelection
             )
         }
         let rangeEndTick = activeRange?.tickRange.upperBound
@@ -222,9 +123,9 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
             )
         }
         let transportNotes = heldNotes + strokes.compactMap { note in
-            guard practiceHandMode.allows(hand: note.handAssignment.hand),
+            guard handSelection.allows(hand: note.handAssignment.hand),
                   stateStartTick.map({ note.onTick >= $0 }) ?? true,
-                  activeRange?.contains(tick: note.onTick) ?? true
+                  activeRange?.tickRange.contains(note.onTick) ?? true
             else {
                 return nil
             }
@@ -262,7 +163,7 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
 
         let selectedTempoEvents = (rangeStartState?.tempo.map { [$0] } ?? []) + plan.tempoEvents.filter { event in
             (stateStartTick.map { $0 <= event.tick } ?? true)
-                && (activeRange?.contains(tick: event.tick) ?? true)
+                && (activeRange?.tickRange.contains(event.tick) ?? true)
         }
         for (index, tempo) in selectedTempoEvents.enumerated() {
             rawEvents.append(RawEvent(
@@ -281,7 +182,7 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
         let selectedControllerEvents = (rangeStartState?.controllers ?? [])
             + plan.controllerEvents.filter { event in
                 (stateStartTick.map { $0 <= event.tick } ?? true)
-                    && (activeRange?.contains(tick: event.tick) ?? true)
+                    && (activeRange?.tickRange.contains(event.tick) ?? true)
             }
             + (rangeEndState?.controllerResets ?? [])
         for (index, controller) in selectedControllerEvents.enumerated() {
@@ -341,18 +242,19 @@ public struct AutoplayPerformanceTimeline: Equatable, Sendable {
                 )
             }
 
-        return AutoplayPerformanceTimeline(
+        return ScorePerformanceTimeline(
             events: sortedEvents,
             rangeStartApproximations: rangeStartState?.approximations ?? [],
             transportMetrics: TransportMetrics(
                 retriggeredEventCount: transport.retriggeredEventCount,
                 preventedStaleOffCount: transport.preventedStaleOffCount,
                 orphanOffCount: transport.orphanOffCount
-            )
+            ),
+            notationAnchorTicks: notationAnchorTicks
         )
     }
 
-    private static func containsAnnotationTick(_ tick: Int, activeRange: ActiveRangeSnapshot?) -> Bool {
+    private static func containsAnnotationTick(_ tick: Int, activeRange: ScorePerformanceRange?) -> Bool {
         guard let activeRange else { return true }
         return tick >= activeRange.tickRange.lowerBound && tick <= activeRange.tickRange.upperBound
     }

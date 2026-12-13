@@ -98,9 +98,9 @@ struct LoadedRecital: Sendable {
     let performance: RecitalPerformance
     let prepared: PreparedPractice
     let preparationOptions: PracticePreparationOptions
-    let audioSequence: PracticeSequencerSequence
-    let timeline: AutoplayPerformanceTimeline
-    let schedule: AutoplayTimelineTimeSchedule
+    let audioSequence: RecitalMIDISequence
+    let timeline: ScorePerformanceTimeline
+    let schedule: ScorePerformanceTimeSchedule
     let contactTimeline: PianoKeyContactTimeline
     let notationIntervals: [RecitalNotationInterval]
     var spatial: LoadedRecitalSpatial? = nil
@@ -126,11 +126,9 @@ struct LoadedRecital: Sendable {
     }
 
     func notationTick(at seconds: Double) -> Int {
-        let points = schedule.scheduledCursorEvents.filter {
-            if case .guide = $0.event { true } else { false }
-        }
-        // Scroll to the actual scheduled guide. Interpolating between guides
-        // invents movement through fermatas and non-linear tempo ramps.
+        let points = schedule.notationAnchors
+        // Follow actual scheduled anchors; interpolation invents movement
+        // through fermatas and non-linear tempo ramps.
         return points.last(where: { $0.timeSeconds <= seconds })?.tick ?? points.first?.tick ?? 0
     }
 
@@ -264,21 +262,18 @@ actor RecitalArchiveLoader {
         }
         try Task.checkCancellation()
         guard prepared.performancePlan == plan else { throw RecitalArchiveError.inconsistentPerformance }
-        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
-            stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
-        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0, leadInSeconds: manifest.leadInSeconds)
-        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-            guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
         func time(at tick: Int) -> Double {
             schedule.timeSeconds(atTick: tick, tickToSeconds: tempo.timeSeconds(atTick:))
         }
         try Self.validate(performance: performance, prepared: prepared, timeline: timeline,
                           schedule: schedule, contacts: contacts, tickTime: time)
-        let sequenceBuilder = PracticeSequencerSequenceBuilder()
-        let audioSequence = try sequenceBuilder.buildSequence(from: sequenceBuilder.buildPerformanceEventSchedule(
-            timeline: timeline, tempoMap: tempo, startTick: 0, leadInSeconds: manifest.leadInSeconds))
+        let audioSequence = try RecitalMIDISequenceBuilder().buildSequence(
+            from: schedule.channelEvents(tickToSeconds: tempo.timeSeconds(atTick:)))
         guard audioSequence.durationSeconds <= performance.duration else {
             throw RecitalArchiveError.inconsistentPerformance
         }
@@ -368,7 +363,7 @@ actor RecitalArchiveLoader {
     }
 
     private static func validate(performance: RecitalPerformance, prepared: PreparedPractice,
-                                 timeline: AutoplayPerformanceTimeline, schedule: AutoplayTimelineTimeSchedule,
+                                 timeline: ScorePerformanceTimeline, schedule: ScorePerformanceTimeSchedule,
                                  contacts: PianoKeyContactTimeline, tickTime: (Int) -> Double) throws {
         let notes = performance.notes
         guard performance.duration >= performance.leadInSeconds,

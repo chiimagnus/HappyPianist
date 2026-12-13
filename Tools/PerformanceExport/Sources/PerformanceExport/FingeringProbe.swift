@@ -191,7 +191,7 @@ enum FingeringProbe {
             occurrenceID: id, midiNote: midi, staff: staff,
             handAssignment: ScoreHandAssignment(hand: hand, provenance: hand == .unknown ? .unresolved : .score),
             fingerings: manual.map { [ScoreFingering(text: String($0), provenance: .score)] } ?? [],
-            velocity: velocity, guideID: nil, stepIndex: nil, carriedIn: false,
+            velocity: velocity, carriedIn: false,
             timing: .scheduled(onsetSeconds: onset, releaseSeconds: release))
     }
     private static func exportResult(_ result: PianoFingeringPlanner.Result) -> Result {

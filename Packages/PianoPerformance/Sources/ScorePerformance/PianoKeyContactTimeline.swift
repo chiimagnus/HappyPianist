@@ -1,7 +1,5 @@
 import Foundation
 import MusicCore
-import ScorePerformance
-import MusicXML
 
 /// The transport-derived contact facts available to hand-motion planning.
 ///
@@ -26,8 +24,6 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
         public let handAssignment: ScoreHandAssignment
         public let fingerings: [ScoreFingering]
         public let velocity: UInt8
-        public let guideID: Int?
-        public let stepIndex: Int?
         public let carriedIn: Bool
         public let timing: Timing
         public let performance: ScorePhysicalKeyPerformance?
@@ -57,8 +53,6 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             handAssignment: ScoreHandAssignment,
             fingerings: [ScoreFingering],
             velocity: UInt8,
-            guideID: Int?,
-            stepIndex: Int?,
             carriedIn: Bool,
             timing: Timing,
             performance: ScorePhysicalKeyPerformance? = nil
@@ -69,8 +63,6 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             self.handAssignment = handAssignment
             self.fingerings = fingerings
             self.velocity = velocity
-            self.guideID = guideID
-            self.stepIndex = stepIndex
             self.carriedIn = carriedIn
             self.timing = timing
             self.performance = performance
@@ -85,16 +77,14 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
 
     public init(
         plan: ScorePerformancePlan,
-        timeline: AutoplayPerformanceTimeline,
-        schedule: AutoplayTimelineTimeSchedule,
-        guideProjection: [PianoHighlightGuide],
-        stepProjection: [PracticeStep]
+        timeline: ScorePerformanceTimeline,
+        schedule: ScorePerformanceTimeSchedule
     ) {
         guard plan.physicalKeyValidationIssues.isEmpty, timeline.physicalKeyPlanIssues.isEmpty else {
             contacts = []
             return
         }
-        var noteEventsByOccurrenceID: [String: (noteOn: AutoplayPerformanceTimeline.Event?, noteOff: AutoplayPerformanceTimeline.Event?)] = [:]
+        var noteEventsByOccurrenceID: [String: (noteOn: ScorePerformanceTimeline.Event?, noteOff: ScorePerformanceTimeline.Event?)] = [:]
         for event in timeline.events {
             guard let occurrenceID = event.sourceEventID else { continue }
             var events = noteEventsByOccurrenceID[occurrenceID] ?? (noteOn: nil, noteOff: nil)
@@ -103,24 +93,11 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
                 events.noteOn = event
             case .noteOff where events.noteOff == nil:
                 events.noteOff = event
-            case .pauseSeconds, .controlChange, .tempo, .advanceStep, .advanceGuide, .noteOn, .noteOff:
+            case .pauseSeconds, .controlChange, .tempo, .noteOn, .noteOff:
                 continue
             }
             noteEventsByOccurrenceID[occurrenceID] = events
         }
-        let guideIDByOccurrenceID = Self.guideIDByOccurrenceID(
-            guides: guideProjection,
-            timeline: timeline
-        )
-        let stepEvents = timeline.events.compactMap { event -> (tick: Int, index: Int)? in
-            guard case let .advanceStep(index) = event.kind,
-                  stepProjection.indices.contains(index)
-            else {
-                return nil
-            }
-            return (event.tick, index)
-        }
-
         let sourceNotesByID = plan.noteEvents.reduce(into: [ScorePerformanceNoteEventID: ScorePerformanceNoteEvent]()) {
             if $0[$1.id] == nil { $0[$1.id] = $1 }
         }
@@ -141,7 +118,6 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
                 noteOffEvent: noteOffEvent,
                 schedule: schedule
             )
-            let contactTick = noteOnEvent?.tick ?? noteOffEvent?.tick ?? note.performedOnTick
 
             return Contact(
                 occurrenceID: occurrenceID,
@@ -150,8 +126,6 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
                 handAssignment: stroke.handAssignment,
                 fingerings: stroke.fingerings,
                 velocity: note.velocity,
-                guideID: guideIDByOccurrenceID[occurrenceID],
-                stepIndex: Self.stepIndex(atOrBefore: contactTick, from: stepEvents),
                 carriedIn: noteOnEvent.map { $0.tick != note.performedOnTick } ?? false,
                 timing: timing,
                 performance: stroke.performance
@@ -164,27 +138,10 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
         contacts.first { $0.occurrenceID == occurrenceID }
     }
 
-    private static func guideIDByOccurrenceID(
-        guides: [PianoHighlightGuide],
-        timeline: AutoplayPerformanceTimeline
-    ) -> [String: Int] {
-        let availableGuideIndices = Set(timeline.events.compactMap { event -> Int? in
-            guard case let .advanceGuide(index, _) = event.kind else { return nil }
-            return index
-        })
-        var result: [String: Int] = [:]
-        for (index, guide) in guides.enumerated() where availableGuideIndices.contains(index) {
-            for note in guide.triggeredNotes + guide.activeNotes where result[note.occurrenceID] == nil {
-                result[note.occurrenceID] = guide.id
-            }
-        }
-        return result
-    }
-
     private static func timing(
-        noteOnEvent: AutoplayPerformanceTimeline.Event?,
-        noteOffEvent: AutoplayPerformanceTimeline.Event?,
-        schedule: AutoplayTimelineTimeSchedule
+        noteOnEvent: ScorePerformanceTimeline.Event?,
+        noteOffEvent: ScorePerformanceTimeline.Event?,
+        schedule: ScorePerformanceTimeSchedule
     ) -> Timing {
         guard let noteOnEvent else { return .unplannable(.missingNoteOn) }
         guard let noteOffEvent else { return .unplannable(.missingNoteOff) }
@@ -198,23 +155,6 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
             return .unplannable(.releasePrecedesOnset)
         }
         return .scheduled(onsetSeconds: onsetSeconds, releaseSeconds: releaseSeconds)
-    }
-
-    private static func stepIndex(
-        atOrBefore tick: Int,
-        from stepEvents: [(tick: Int, index: Int)]
-    ) -> Int? {
-        var lowerBound = 0
-        var upperBound = stepEvents.count
-        while lowerBound < upperBound {
-            let midpoint = lowerBound + (upperBound - lowerBound) / 2
-            if stepEvents[midpoint].tick <= tick {
-                lowerBound = midpoint + 1
-            } else {
-                upperBound = midpoint
-            }
-        }
-        return lowerBound == 0 ? nil : stepEvents[lowerBound - 1].index
     }
 
     private static func areInPresentationOrder(_ lhs: Contact, _ rhs: Contact) -> Bool {

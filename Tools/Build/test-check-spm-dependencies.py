@@ -39,9 +39,9 @@ class Fixture:
             target("ScorePerformanceTests", ['"ScorePerformance"', product("MusicCore")], True),
         ])
         self.package(
-            "HappyPianistCore", ["../MusicCore", "../MusicXML", "../MIDIFile", "../PianoNotation"],
+            "HappyPianistCore", ["../MusicCore", "../MusicXML", "../PianoNotation"],
             [
-                target("Practice", [product("MusicCore"), product("MusicXML"), product("MIDIFile")]),
+                target("Practice", [product("MusicCore"), product("MusicXML")]),
                 target("Library", ['"Practice"']),
                 target("CPianoContactQP"), target("HappyPianistTestFixtures"),
                 target("NotationIntegrationTests", [product("PianoNotation"), '"HappyPianistTestFixtures"'], True),
@@ -161,14 +161,14 @@ class Fixture:
                        "HappyPianistAVPUITests", [("Roamer", "RoamerAutomation")], "HappyPianistAVP")
         else:
             add_target("HappyPianistAVP", "com.apple.product-type.application", "HappyPianistAVP",
-                       [("HappyPianistCore", "Practice"), ("PianoNotation", "PianoNotation")])
+                       [("HappyPianistCore", "Practice"), ("PianoNotation", "PianoNotation"), ("MIDIFile", "MIDIFile")])
             add_target("HappyPianistMac", "com.apple.product-type.application", "HappyPianistMac",
-                       [("HappyPianistCore", "Practice")])
+                       [("HappyPianistCore", "Practice"), ("MIDIFile", "MIDIFile")])
             objects["shared"] = {"isa": "PBXFileSystemSynchronizedRootGroup", "path": "Shared"}
             objects["main"]["children"].append("shared")
             for host in ("HappyPianistAVP", "HappyPianistMac"):
                 objects[host]["fileSystemSynchronizedGroups"].append("shared")
-            self.write(self.root / "Shared/Recital/Test.swift", "import Practice\n")
+            self.write(self.root / "Shared/Recital/Test.swift", "import Practice\nimport MIDIFile\n")
             add_target("HappyPianistAVPTests", "com.apple.product-type.bundle.unit-test",
                        "HappyPianistAVPTests", [("HappyPianistCore", "HappyPianistTestFixtures")], "HappyPianistAVP")
             add_target("HappyPianistAVPUITests", "com.apple.product-type.bundle.ui-testing",
@@ -261,6 +261,10 @@ import Practice
     def test_retired_midi_device_dependency(self):
         self.f.add_package_edge("HappyPianistCore", "../MIDIIO")
         self.reject("package boundary: happypianistcore -> midiio")
+
+    def test_retired_core_midi_file_dependency(self):
+        self.f.add_package_edge("HappyPianistCore", "../MIDIFile")
+        self.reject("package boundary: happypianistcore -> midifile")
 
     def test_target_cycle(self):
         self.f.package("MusicCore", [], [target("MusicCore", ['"Aux"']), target("Aux", ['"MusicCore"'])])
@@ -417,6 +421,18 @@ import Practice
         self.f.change_project(lambda o: o["HappyPianistAVPUITests-debug"]["buildSettings"].update(
             SWIFT_ACTIVE_COMPILATION_CONDITIONS="ROAMER_AUTOMATION"))
         self.reject("undeclared import RoamerAutomation")
+
+    def test_native_output_requires_each_hosts_explicit_midi_product(self):
+        for host in ("HappyPianistAVP", "HappyPianistMac"):
+            with self.subTest(host=host):
+                original = self.f.app_project.read_text()
+                def remove_output_product(objects):
+                    reference = f"{host}-MIDIFile-product"
+                    objects[host]["packageProductDependencies"].remove(reference)
+                    objects[f"{host}-frameworks"]["files"].remove(f"{host}-MIDIFile-link")
+                self.f.change_project(remove_output_product)
+                self.reject("undeclared import MIDIFile")
+                self.f.app_project.write_text(original)
 
     def test_wrong_xcode_product(self):
         self.f.change_project(lambda o: o["HappyPianistAVP-Practice-product"].update(productName="Missing"))

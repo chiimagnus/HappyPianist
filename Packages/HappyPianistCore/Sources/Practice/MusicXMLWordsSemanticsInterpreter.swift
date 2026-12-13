@@ -1,3 +1,4 @@
+import ScorePerformance
 import MusicXML
 import Foundation
 import MusicCore
@@ -50,7 +51,7 @@ public struct MusicXMLTempoWordAnnotation: Equatable {
 
 public struct MusicXMLWordsSemanticsResult: Equatable {
     public let derivedTempoEvents: [MusicXMLTempoEvent]
-    public let derivedTempoRamps: [MusicXMLTempoMap.TempoRamp]
+    public let derivedTempoRamps: [MusicXMLTempoAdapter.TempoRamp]
     public let derivedPedalEvents: [MusicXMLPedalEvent]
     public let tempoAnnotations: [MusicXMLTempoWordAnnotation]
 }
@@ -69,7 +70,7 @@ public struct MusicXMLWordsSemanticsInterpreter {
 
         let pedalEvents = markers.compactMap(Self.pedalEvent(from:))
         var derivedTempoEvents: [MusicXMLTempoEvent] = []
-        var derivedTempoRamps: [MusicXMLTempoMap.TempoRamp] = []
+        var derivedTempoRamps: [MusicXMLTempoAdapter.TempoRamp] = []
         var annotations: [MusicXMLTempoWordAnnotation] = []
 
         for (index, marker) in markers.enumerated() {
@@ -420,7 +421,7 @@ private extension MusicXMLWordsSemanticsInterpreter {
         scope: MusicXMLScope,
         sourceID: MusicXMLDirectionID?,
         performedOccurrenceIndex: Int
-    ) -> MusicXMLTempoMap.TempoRamp? {
+    ) -> MusicXMLTempoAdapter.TempoRamp? {
         guard let startBPM = lastExplicitTempoBPM(
             atOrBeforeTick: startTick,
             tempoEvents: explicitTempoEvents,
@@ -444,7 +445,7 @@ private extension MusicXMLWordsSemanticsInterpreter {
             break
         }
 
-        return MusicXMLTempoMap.TempoRamp(
+        return MusicXMLTempoAdapter.TempoRamp(
             startTick: startTick,
             endTick: endEvent.tick,
             startQuarterBPM: startBPM,
@@ -490,9 +491,9 @@ private extension MusicXMLWordsSemanticsInterpreter {
         return (lhs.sourceID?.description ?? "") < (rhs.sourceID?.description ?? "")
     }
 
-    static func rampOrder(_ lhs: MusicXMLTempoMap.TempoRamp, _ rhs: MusicXMLTempoMap.TempoRamp) -> Bool {
+    static func rampOrder(_ lhs: MusicXMLTempoAdapter.TempoRamp, _ rhs: MusicXMLTempoAdapter.TempoRamp) -> Bool {
         if lhs.scope.partID != rhs.scope.partID { return lhs.scope.partID < rhs.scope.partID }
-        if lhs.startTick != rhs.startTick { return lhs.startTick < rhs.startTick }
-        return lhs.endTick < rhs.endTick
+        if lhs.event.tick != rhs.event.tick { return lhs.event.tick < rhs.event.tick }
+        return lhs.event.endTick! < rhs.event.endTick!
     }
 }

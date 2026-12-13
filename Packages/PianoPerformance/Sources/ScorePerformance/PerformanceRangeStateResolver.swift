@@ -1,7 +1,5 @@
 import Foundation
 import MusicCore
-import ScorePerformance
-import MusicXML
 
 struct PerformanceRangeStateResolver {
     enum Approximation: Equatable, Sendable {
@@ -25,7 +23,7 @@ struct PerformanceRangeStateResolver {
     func resolve(
         plan: ScorePerformancePlan,
         at startTick: Int,
-        practiceHandMode: PracticeHandMode
+        handSelection: ScorePerformanceHandSelection
     ) -> StartState {
         let sustainEvents = plan.controllerEvents.enumerated()
             .filter { $0.element.controllerNumber == 64 }
@@ -35,7 +33,7 @@ struct PerformanceRangeStateResolver {
             $0.element.tick > startTick && $0.element.value < 64
         }?.element.tick
         let allStrokes = plan.playbackKeyStrokes
-        let strokes = allStrokes.filter { practiceHandMode.allows(hand: $0.handAssignment.hand) }
+        let strokes = allStrokes.filter { handSelection.allows(hand: $0.handAssignment.hand) }
         let physical = plan.physicalKeyPlan != nil
         let planEndTick = max(startTick + 1, allStrokes.map(\.physicalReleaseTick).max() ?? startTick + 1)
         let currentlyHeldMIDIs = Set(strokes.filter {

@@ -13,7 +13,7 @@ struct HappyPianistMacApp: App {
         RecitalFrameComponent.registerComponent()
         RecitalFrameSystem.registerSystem()
         let preparation = PracticePreparationService(
-            parser: MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter), stepBuilder: PracticeStepBuilder()
+            parser: MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
         )
         loader = RecitalArchiveLoader(
             rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
