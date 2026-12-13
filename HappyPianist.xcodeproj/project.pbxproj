@@ -9,9 +9,11 @@
 /* Begin PBXBuildFile section */
 		A11100000000000000000001 /* ScorePerformance in Frameworks */ = {isa = PBXBuildFile; productRef = A11100000000000000000003 /* ScorePerformance */; };
 		A11300000000000000000001 /* PianoPerformance in Frameworks */ = {isa = PBXBuildFile; productRef = A11300000000000000000003 /* PianoPerformance */; };
+		A11400000000000000000001 /* RecitalAssets in Frameworks */ = {isa = PBXBuildFile; productRef = A11400000000000000000003 /* RecitalAssets */; };
 		A11200000000000000000001 /* MIDIFile in Frameworks */ = {isa = PBXBuildFile; productRef = A11200000000000000000003 /* MIDIFile */; };
 		A11100000000000000000002 /* ScorePerformance in Frameworks */ = {isa = PBXBuildFile; productRef = A11100000000000000000004 /* ScorePerformance */; };
 		A11300000000000000000002 /* PianoPerformance in Frameworks */ = {isa = PBXBuildFile; productRef = A11300000000000000000004 /* PianoPerformance */; };
+		A11400000000000000000002 /* RecitalAssets in Frameworks */ = {isa = PBXBuildFile; productRef = A11400000000000000000004 /* RecitalAssets */; };
 		A11200000000000000000002 /* MIDIFile in Frameworks */ = {isa = PBXBuildFile; productRef = A11200000000000000000004 /* MIDIFile */; };
 		A10800000000000000000001 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
 		A10700000000000000000001 /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10700000000000000000003 /* MusicCore */; };
@@ -122,6 +124,7 @@
 				A10700000000000000000001 /* MusicCore in Frameworks */,
 				A11100000000000000000001 /* ScorePerformance in Frameworks */,
 				A11300000000000000000001 /* PianoPerformance in Frameworks */,
+				A11400000000000000000001 /* RecitalAssets in Frameworks */,
 				A11200000000000000000001 /* MIDIFile in Frameworks */,
 				A10200000000000000000001 /* MusicXML in Frameworks */,
 				A10400000000000000000001 /* Practice in Frameworks */,
@@ -153,6 +156,7 @@
 				FC4D0000000000000000000C /* MusicCore in Frameworks */,
 				A11100000000000000000002 /* ScorePerformance in Frameworks */,
 				A11300000000000000000002 /* PianoPerformance in Frameworks */,
+				A11400000000000000000002 /* RecitalAssets in Frameworks */,
 				A11200000000000000000002 /* MIDIFile in Frameworks */,
 				FC4D0000000000000000000E /* MusicXML in Frameworks */,
 				FC4D00000000000000000010 /* PianoNotation in Frameworks */,
@@ -219,6 +223,7 @@
 				A10700000000000000000003 /* MusicCore */,
 				A11100000000000000000003 /* ScorePerformance */,
 				A11300000000000000000003 /* PianoPerformance */,
+				A11400000000000000000003 /* RecitalAssets */,
 				A11200000000000000000003 /* MIDIFile */,
 				A10200000000000000000004 /* MusicXML */,
 				A10400000000000000000003 /* Practice */,
@@ -298,6 +303,7 @@
 				FC4D0000000000000000000B /* MusicCore */,
 				A11100000000000000000004 /* ScorePerformance */,
 				A11300000000000000000004 /* PianoPerformance */,
+				A11400000000000000000004 /* RecitalAssets */,
 				A11200000000000000000004 /* MIDIFile */,
 				FC4D0000000000000000000D /* MusicXML */,
 				FC4D0000000000000000000F /* PianoNotation */,
@@ -954,6 +960,11 @@
 			package = A11100000000000000000005 /* XCLocalSwiftPackageReference "Packages/PianoPerformance" */;
 			productName = ScorePerformance;
 		};
+		A11400000000000000000003 /* RecitalAssets */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
+			productName = RecitalAssets;
+		};
 		A11300000000000000000003 /* PianoPerformance */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A11100000000000000000005 /* XCLocalSwiftPackageReference "Packages/PianoPerformance" */;
@@ -968,6 +979,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A11100000000000000000005 /* XCLocalSwiftPackageReference "Packages/PianoPerformance" */;
 			productName = ScorePerformance;
+		};
+		A11400000000000000000004 /* RecitalAssets */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
+			productName = RecitalAssets;
 		};
 		A11300000000000000000004 /* PianoPerformance */ = {
 			isa = XCSwiftPackageProductDependency;

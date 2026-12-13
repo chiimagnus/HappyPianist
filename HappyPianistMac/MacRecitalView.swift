@@ -1,3 +1,4 @@
+import RecitalAssets
 import Practice
 import RealityKit
 import SwiftUI

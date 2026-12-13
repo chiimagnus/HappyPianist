@@ -1,3 +1,4 @@
+import RecitalAssets
 import Foundation
 import Practice
 import RealityKit

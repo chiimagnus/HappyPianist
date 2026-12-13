@@ -1,6 +1,6 @@
 import Foundation
 import PianoPerformance
-import Practice
+import RecitalAssets
 import RealityKit
 import simd
 import Testing

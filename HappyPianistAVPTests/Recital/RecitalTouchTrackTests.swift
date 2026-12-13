@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import Practice
+import RecitalAssets
 import RealityKit
 import simd
 import Testing

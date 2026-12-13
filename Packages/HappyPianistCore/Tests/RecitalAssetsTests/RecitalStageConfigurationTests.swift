@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Practice
+import RecitalAssets
 
 struct RecitalStageConfigurationTests {
     private func configuration(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> RecitalStageConfiguration {

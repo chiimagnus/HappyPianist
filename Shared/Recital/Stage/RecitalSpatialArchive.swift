@@ -1,5 +1,5 @@
 import Foundation
-import Practice
+import RecitalAssets
 
 struct RecitalSpatialAssets: Codable, Sendable {
     struct Joint: Codable, Equatable, Sendable {

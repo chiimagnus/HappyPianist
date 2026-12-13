@@ -112,7 +112,7 @@ reference keyboard geometry. The selected geometry and the source score remain u
 
 To select the same authored stage as the App, use
 `--stage-configuration Tools/Build/stage-rain-v4.json --stage-asset-root .` instead.
-The shared `Practice.RecitalStageConfiguration` validates the configuration;
+The shared `RecitalAssets.RecitalStageConfiguration` validates the configuration;
 the exporter checks every model, rig, calibration, native import contract, geometry
 and optional research-motion file against its recorded SHA before preparation and
 again before writing. File paths resolve within the explicit asset root (default:
