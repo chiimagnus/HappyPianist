@@ -128,14 +128,14 @@ AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台
 `Practice` 消费类型化结果并映射到 MusicCore，拥有产品的钢琴归并、选择与手别规则。
 P1 冻结版本中的 MusicXML → MusicCore 耦合已移除；P2-T1 已按[本次验收边界](../.github/features/architecture-refactoring/plan-p2.md#p2-t1-acceptance)完成有界核销，原纸面严格 Red、Host 失败及未验设备条件仍保留。
 `Packages/PianoPerformance` 提供 `ScorePerformance` 与 `PianoPerformance` 两个 target/product。前者唯一持有归档计划、物理 stroke/owner、已选规划值及 schema 3/v6/planning v2 的纯一致性校验；依赖仅含 MusicCore 与 Foundation。上层显式把 MusicXML order 映射为中立顺序，产品解释 profile 引用该值合同的身份常量。后者拥有指法、联合手别、机械时序、运动学、接触和连续轨迹求解，仅消费中立值与数值依赖（含私有 C target `CPianoContactQP`）。
-中立速度积分、演奏时间线、范围恢复、调度与接触时间线也由 ScorePerformance 持有；Practice 只选择来源速度声明并准备事实，Shared/Audio 将已调度通道事件编码为 SMF。旧练习 step/guide 已退出。专业引擎已独立；离线导出直接投影规范物理计划，旧 hand/release/gate 改写路径已退役。ScorePreparation 在 P2-T4 接续迁移，Library/静态准备尚未解除数值求解的传递依赖。
+中立速度积分、演奏时间线、范围恢复、调度与接触时间线也由 ScorePerformance 持有；Practice 只选择来源速度声明并准备事实，Shared/Audio 将已调度通道事件编码为 SMF。旧练习 step/guide 已退出。专业引擎已独立；离线导出直接投影规范物理计划，旧 hand/release/gate 改写路径已退役。ScorePreparation 在 P2-T4 接续迁移，静态准备尚未解除数值求解的传递依赖；Library 已独立于准备与规划。
 `Packages/MIDIFile` 是无 package 依赖的 SMF 编码包，使用 AudioToolbox；不依赖实时 MIDI、记谱或 Practice。现有欣赏播放由共享准备层提供确定时基及已排序的通道事件。
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。独立保留，不链接到当前欣赏 App。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
 `Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：`Practice` 拥有钢琴分类与选择、演奏解释与物理击键生成，并按需调用 PianoPerformance 规划；真实消费者直接导入 ScorePerformance 的归档值与调度以及 PianoPerformance 的引擎能力，跨包记谱集成测试消费 PianoNotation。
 `RecitalAssets` 为仅依赖 Foundation 的独立 target，承载已有舞台配置、文件身份、路径及研究资产校验；双端与离线工具直接消费该合同。
-`Library` 的导入事务只调用 MusicXML 文件入口校验，不执行演奏准备或数值规划；它当前仅因曲谱路径解析复用准备错误而导入 Practice，manifest 也仍声明未被 Library 源码使用的 MusicCore。
-P2 将解除这条传递求解依赖：唯一 ScorePreparation 入口准备书写与音乐事实，欣赏归档加载和离线导出的实际装配点再接续专业引擎；该阶段验收须确认静态谱面和曲库不再传递链接接触 QP。
+`Library` 的导入事务只调用 MusicXML 文件入口安全校验，不执行完整曲谱解析、演奏准备或数值规划。曲谱路径解析错误由 Library 自己表达，文件校验仍使用现有 SongFileStore；实际 target 只依赖 MusicXML 及其压缩依赖，不链接 MusicCore、Practice 或专业求解器。
+P2 后续由唯一 ScorePreparation 入口准备书写与音乐事实，欣赏归档加载和离线导出的实际装配点再接续专业引擎；静态谱面须同样通过不传递链接接触 QP 的独立消费者验收。
 独立应用诊断模块及日志菜单已退役；真实错误反馈和必要的领域测量仍由实际消费者负责。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。

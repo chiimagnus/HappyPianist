@@ -36,9 +36,7 @@ let package = Package(
         .target(
             name: "Library",
             dependencies: [
-                .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "MusicXML", package: "MusicXML"),
-                "Practice",
             ]
         ),
         .target(
@@ -73,10 +71,8 @@ let package = Package(
         .testTarget(
             name: "LibraryTests",
             dependencies: [
-                .product(name: "MusicCore", package: "MusicCore"),
                 "Library",
                 .product(name: "MusicXML", package: "MusicXML"),
-                "Practice",
                 "HappyPianistTestFixtures",
             ]
         ),

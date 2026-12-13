@@ -1,5 +1,4 @@
 import Foundation
-import Practice
 @testable import Library
 import Testing
 
@@ -82,7 +81,7 @@ func entryResolverMapsMissingEntryAndBundledResource() async {
         fileStore: ResolverFileStore(result: .missing)
     )
     let missingEntryError = resolutionError(await emptyResolver.resolve(songID: missingID))
-    #expect(missingEntryError?.preparationError == .scoreFileNotFound)
+    #expect(missingEntryError == .scoreFileNotFound)
 
     let bundled = resolverEntry(name: "Missing", fileName: "missing.musicxml", isBundled: true)
     let bundledResolver = SongLibraryEntryResolver(
@@ -91,7 +90,7 @@ func entryResolverMapsMissingEntryAndBundledResource() async {
         fileStore: ResolverFileStore(result: .missing)
     )
     let missingFileError = resolutionError(await bundledResolver.resolve(songID: bundled.id))
-    #expect(missingFileError?.preparationError == .scoreFileNotFound)
+    #expect(missingFileError == .scoreFileNotFound)
 
     let user = resolverEntry(name: "Missing User", fileName: "missing-user.musicxml")
     await indexStore.replace(entries: [user])
@@ -101,7 +100,7 @@ func entryResolverMapsMissingEntryAndBundledResource() async {
         fileStore: ResolverFileStore(result: .missing)
     )
     let missingUserFileError = resolutionError(await userResolver.resolve(songID: user.id))
-    #expect(missingUserFileError?.preparationError == .scoreFileNotFound)
+    #expect(missingUserFileError == .scoreFileNotFound)
 }
 
 @Test
@@ -117,7 +116,7 @@ func entryResolverRejectsBundledNonRegularResource() async throws {
 
     let error = resolutionError(await resolver.resolve(songID: bundled.id))
 
-    guard case .scoreFileUnreadable = error?.preparationError else {
+    guard case .scoreFileUnreadable = error else {
         Issue.record("Expected a non-regular bundled resource to be rejected")
         return
     }
@@ -134,11 +133,55 @@ func entryResolverRejectsUnsafeUserFileNameWithoutLeakingPath() async {
 
     let error = resolutionError(await resolver.resolve(songID: entry.id))
 
-    guard case .scoreFileUnreadable = error?.preparationError else {
+    guard case .scoreFileUnreadable = error else {
         Issue.record("Expected unreadable score error")
         return
     }
-    #expect(String(describing: error?.preparationError).contains("../private.musicxml") == false)
+    #expect(String(describing: error).contains("../private.musicxml") == false)
+}
+
+@Test(arguments: [CocoaError.Code.fileNoSuchFile, .fileReadNoSuchFile, .fileReadNoPermission, .fileReadCorruptFile])
+func entryResolverPreservesFileErrorClassificationAndSafeReason(_ code: CocoaError.Code) async {
+    let entry = resolverEntry(name: "Error", fileName: "error.musicxml")
+    let resolver = SongLibraryEntryResolver(
+        indexStore: ResolverIndexStore(index: SongLibraryIndex(entries: [entry])),
+        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
+        fileStore: ResolverFileStore(result: .cocoa(code))
+    )
+    let error = resolutionError(await resolver.resolve(songID: entry.id))
+    if code == .fileNoSuchFile || code == .fileReadNoSuchFile {
+        #expect(error == .scoreFileNotFound)
+    } else {
+        let original = CocoaError(code) as NSError
+        let nsError = original
+        #expect(error == .scoreFileUnreadable(reason:
+            "\(String(reflecting: type(of: original))) [\(nsError.domain):\(nsError.code)]"))
+    }
+}
+
+@Test
+func entryResolverKeepsCorruptIndexUnreadableAndPreservesItsBytes() async throws {
+    let documentsURL = try resolverTemporaryDirectory(prefix: "resolver-corrupt-index")
+    defer { try? FileManager.default.removeItem(at: documentsURL) }
+    let fileManager = ResolverDocumentsFileManager(documentsURL: documentsURL)
+    let paths = SongLibraryPaths(fileManager: fileManager)
+    try paths.ensureDirectoriesExist()
+    let bytes = Data("corrupt-index".utf8)
+    let indexURL = try paths.indexFileURL()
+    try bytes.write(to: indexURL)
+    let resolver = SongLibraryEntryResolver(
+        indexStore: SongLibraryIndexStore(fileManager: fileManager, paths: paths),
+        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
+        fileStore: ResolverFileStore(result: .missing)
+    )
+    let error = resolutionError(await resolver.resolve(songID: UUID()))
+    guard case let .scoreFileUnreadable(reason) = error else {
+        Issue.record("A corrupt index must fail before a missing entry/file")
+        return
+    }
+    #expect(reason.contains(documentsURL.path) == false)
+    #expect(reason.contains("corrupt-index") == false)
+    #expect(try Data(contentsOf: indexURL) == bytes)
 }
 
 @Test
@@ -165,7 +208,7 @@ func songFileStoreRejectsSymbolicLinkScore() async throws {
 
     let error = resolutionError(await resolver.resolve(songID: entry.id))
 
-    guard case .scoreFileUnreadable = error?.preparationError else {
+    guard case .scoreFileUnreadable = error else {
         Issue.record("Expected symbolic link to be rejected")
         return
     }
@@ -245,6 +288,7 @@ private actor ResolverFileStore: SongFileStoreProtocol {
         switch result {
         case let .url(url): url
         case .missing: throw CocoaError(.fileNoSuchFile)
+        case let .cocoa(code): throw CocoaError(code)
         case let .error(error): throw error
         }
     }
@@ -256,6 +300,7 @@ private actor ResolverFileStore: SongFileStoreProtocol {
 private enum ResolverFileStoreResult {
     case url(URL)
     case missing
+    case cocoa(CocoaError.Code)
     case error(SongFileStoreError)
 }
 
