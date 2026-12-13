@@ -321,6 +321,25 @@ T18–T20 的历史装配、音乐及回放证据不能代替当前 Rain 的动�
 没有人物动作时，人物保持静态，琴键、制音器和踏板仍由同一音频样本位置驱动。
 每首另从 App 实际操作播放、暂停、进度拖动、重播、关闭后切曲与重开，纯值测试不能替代这些入口。
 
+`GrandPianoTests` 直接绑定实际打包钢琴，检查全部 88 键的独立／组合运动、69 制音器与踏板的共同作用、复位及原实体身份。
+键面位置使用资产中的静止／满键深触点及其圆弧中点对照；缺节点、机构矩阵错配和三个欣赏错误映射入口分别验证。
+坏几何只修改临时副本并同步 SHA，确保到达几何校验；JSON、文件身份和原生捕获错误保留各自语义。
+
+独立钢琴消费者只编译两份生产源码和一个直线验证入口，不链接 Recital、产品包或 App。先按[Mac 构建入口](configuration.md#mac-recital)产生实际 App；其它 DerivedData 路径须改为对应的已构建资源目录：
+
+```sh
+piano_stage_resources="$PWD/.build/mac-recital-lab/Build/Products/Debug/HappyPianistMac.app/Contents/Resources/R1Stage.bundle"
+mkdir -p .build/piano-stage
+xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos27.2 \
+  -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
+  Shared/PianoStage/PianoGeometry.swift Shared/PianoStage/GrandPiano.swift \
+  Tools/Build/test-piano-stage.swift -o .build/piano-stage/consumer
+.build/piano-stage/consumer "$piano_stage_resources/Models/Piano/piano.usdz" \
+  "$piano_stage_resources/Piano/piano-geometry.json"
+```
+
+此入口真实加载、绑定、驱动并复位钢琴；完整机构和异常组合仍由 Host 专项检查。它不验证人物、窗口或完整演出。
+
 `RecitalNoteBeamsTests` 检查 88 键落点、重复音、短段边界、偏好与舞台交接。
 两端首次进入应无光柱；开启后核对左右手颜色、击弦和松键，暂停／跳转时与琴键同拍，尾声和换曲不残留。
 重启应恢复开关；Vision Pro 另核对与琴键提示互不影响。

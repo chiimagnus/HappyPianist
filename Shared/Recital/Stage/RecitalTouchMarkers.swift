@@ -19,7 +19,7 @@ final class RecitalTouchMarkers {
     }
 
     func apply(_ frame: RecitalTouchTrack.Frame?, program: LoadedRecital,
-               keys: [(Entity, RecitalPianoGeometry.Key)]) {
+               keys: [(Entity, PianoGeometry.Key)]) {
         let points = frame?.points ?? []
         let planned = frame.map { program.activeKeys(at: $0.time) } ?? []
         for (index, point) in points.enumerated() {

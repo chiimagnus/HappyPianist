@@ -9,14 +9,14 @@ import UIKit
 @MainActor
 final class RecitalNoteBeams {
     let root = Entity()
-    private let keys: [(Entity, RecitalPianoGeometry.Key)]
+    private let keys: [(Entity, PianoGeometry.Key)]
     private let mesh = MeshResource.generateBox(size: SIMD3<Float>(0.016, 0.065, 0.007), cornerRadius: 0.003)
     private let left = UnlitMaterial(color: .init(red: 0.24, green: 0.64, blue: 1, alpha: 1))
     private let right = UnlitMaterial(color: .init(red: 0.47, green: 0.89, blue: 0.28, alpha: 1))
     private var slots: [ModelEntity] = []
     private var lastSeconds: Double?
 
-    init(keys: [(Entity, RecitalPianoGeometry.Key)]) {
+    init(keys: [(Entity, PianoGeometry.Key)]) {
         self.keys = keys
         root.name = "RecitalNoteBeams"
     }

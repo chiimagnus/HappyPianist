@@ -113,15 +113,16 @@ MusicXML 在 P1 冻结版本中对 MusicCore 的耦合、整改依据和核销�
 | [R1 欣赏](../Shared/Recital/) | 每个宿主只持有一个 `RecitalSession` 与一座 `RecitalSpatialRuntime` 舞台。`RecitalArchiveLoader` 校验同源归档，`RecitalAudioPlayer` actor 拥有音频文件、播放图及样本时钟。 |
 | [Mac 欣赏](configuration.md#mac-recital) | `HappyPianistMacApp` 只装配内置演出。`MacRecitalView` 用 RealityView 呈现，视角只移动相机。 |
 | 曲谱准备 | `ScorePreparationService` 提供独立书写准备与分阶段演奏输入；欣赏和离线工具显式组合手别、演奏事实、专业规划及实际记谱关联。 |
-| 空间呈现 | `GrandPiano` 装配琴键、制音器和踏板；欣赏运行时按实际时钟呈现模型及动作。 |
+| 空间呈现 | [PianoStage](../Shared/PianoStage/) 的 `GrandPiano` 绑定原生琴键、制音器和踏板；欣赏运行时按实际时钟驱动机构并呈现人物动作。 |
 
 两个 App target 直接编译 [Shared](../Shared/) 下的同一份源码，不从彼此的目录挑文件，也不另发 Swift 包。
-`Recital/` 管会话、曲目归档、播放进度和乐谱；其中 [Stage](../Shared/Recital/Stage/) 管 RealityKit 舞台、琴键与光柱，[Motion](../Shared/Recital/Motion/) 读取已有动作和可选的离线触点。两端复用同一时钟实现，每次独立演出仍拥有自己的实际音频样本时钟；触点在对应琴键的局部坐标中显示，不参与驱动琴键、求解或运行时碰撞。
+[PianoStage](../Shared/PianoStage/) 独占钢琴几何合同、原生实体绑定和机构；`Recital/` 管会话、曲目归档、播放进度和乐谱，其中 [Stage](../Shared/Recital/Stage/) 管人物与钢琴的舞台组合、光柱及触点呈现，[Motion](../Shared/Recital/Motion/) 读取已有动作和可选的离线触点。两端复用同一时钟实现，每次独立演出仍拥有自己的实际音频样本时钟；触点在对应琴键的局部坐标中显示，不参与驱动琴键、求解或运行时碰撞。
 [Audio](../Shared/Audio/) 提供钢琴采样图和离线渲染。两端构建共用音乐与舞台装配脚本。
 AVP 的 `LiveAppGraph` 装配曲库，曲库与欣赏窗口交接同一座舞台。AVP 的曲库解析、Volume 与 Mac 的相机各留在宿主内。
 共享 `RecitalSession` 当前仍持有曲库请求及窗口返回状态；这些宿主导航职责由 P3 收敛。
 原生动作生成、手部测量和接触研究仍位于 AVP 的 `Services/Recital/`，随 AVP 源码同步组编译，不进入 Mac；当前尚未建立研究与 AVP 正式 target 的编译隔离。
-`GrandPiano` 已集中钢琴机构，但几何类型仍与欣赏空间归档同文件，校验也使用欣赏归档错误；独立钢琴职责将在 P3 同步拆开，不能把当前目录共享视为已经完成该边界。
+`PianoGeometry` 保留唯一的真实键盘、键程、踏板与制音器值合同；`GrandPiano` 只绑定传入的原生琴实体并应用键深／踏板深度，不处理曲目时序、人物或归档。
+两者不引用 Recital。几何校验和原生绑定使用各自的错误，现有资源解析、舞台加载及研究键面捕获入口才映射为原欣赏错误；资源编码、机构数学与各自校验阈值保持不变。
 
 `Packages/MusicCore` 是独立、无外部依赖的音乐事实包：共享书写音高、节奏、谱表属性、来源与 occurrence 身份及记谱输入。
 `Packages/MusicXML` 的当前 manifest 仅依赖 ZIPFoundation，公开模型与格式实现使用 SDK 自有类型，保留现行支持的格式语义、验证、分谱筛选及结构展开。
