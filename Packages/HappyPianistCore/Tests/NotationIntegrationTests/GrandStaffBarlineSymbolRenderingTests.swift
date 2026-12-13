@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import SwiftUI
 import Testing
 
@@ -30,10 +30,10 @@ func writtenBarlineSymbolsRetainTheirOwnBoundaryAndInk() throws {
     #expect(written.notes == plain.notes)
     #expect(written.repeatDirectives == plain.repeatDirectives)
     #expect(expanded.notes == baseline.notes && expanded.measures == baseline.measures)
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded),
-        sourceScore: written, performedScore: expanded)
-    let reference = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: baseline),
-        sourceScore: plain, performedScore: baseline)
+    let projection = try ScoreNotationProjection(sourceScore: written)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: expanded), sourceScore: written, performedScore: expanded)
+    let reference = try ScoreNotationProjection(sourceScore: plain)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: baseline), sourceScore: plain, performedScore: baseline)
     let visible = projection.marks.filter { $0.kind == .symbol || $0.kind == .fermata }
     #expect(visible.count == 8)
     #expect(Set(visible.map(\.id)).count == visible.count)

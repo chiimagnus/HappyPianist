@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import SwiftUI
 import Testing
 
@@ -51,7 +51,8 @@ func writtenBarlineContinuesWavyLineWithItsOwnInkAcrossRepeatVisits() throws {
     let service = GrandStaffNotationLayoutService()
     func prepared(_ source: MusicXMLScore, _ performed: MusicXMLScore,
                   _ plan: ScorePerformancePlan) throws -> GrandStaffNotationLayoutService.Prepared {
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+        let projection = try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
         return service.prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
     }
     let actual = try prepared(written, expanded, plan)

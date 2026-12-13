@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -36,7 +36,8 @@ func noteColorInheritsIntoWrittenComponentsWithoutChangingPerformance() throws {
                 let source = try parser.parse(data: Data(xml.utf8))
                 let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: performed)
-                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                let projection = try ScoreNotationProjection(sourceScore: source)
+                    .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
                 #expect(source.notes[0].appearance.note.sourceAttributes.sourceValue(for: "color") == parent)
                 #expect(projection.sourceNotes[0].appearance == MusicXMLCoreMapping.noteAppearance(source.notes[0].appearance))
                 #expect(performed.notes.map(\.appearance) == source.notes.map(\.appearance) + source.notes.map(\.appearance))
@@ -113,7 +114,8 @@ func noteColorKeepsSharedShaftAndBeamOwnershipIndependent() throws {
                 """
                 let score = try parser.parse(data: Data(xml.utf8))
                 let plan = makeTestScorePerformancePlan(from: score)
-                let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: score)
+                let projection = try ScoreNotationProjection(sourceScore: score)
+                    .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
                 let layout = service.makeLayout(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
                     viewportWidthStaffSpaces: 240, scrollTick: 0)
                 let staticLayout = service.makeLayout(projection: ScoreNotationProjection(sourceNotes: projection.sourceNotes),

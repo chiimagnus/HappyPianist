@@ -2,7 +2,7 @@
 import Foundation
 import RecitalAssets
 import PianoPerformance
-import Practice
+import ScorePreparation
 import RealityKit
 import simd
 import Testing
@@ -18,7 +18,7 @@ struct RecitalTouchExportTests {
         let id = try #require(env["HP_TOUCH_MOTION"])
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: PracticePreparationService(),
+            preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let catalog = try await loader.catalog()
         for entry in catalog {

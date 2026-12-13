@@ -1,6 +1,6 @@
 import MusicCore
 import PianoNotation
-import Practice
+import ScorePreparation
 import SwiftUI
 
 #if DEBUG

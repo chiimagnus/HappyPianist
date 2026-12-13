@@ -1,5 +1,5 @@
 import ScorePerformance
-@testable import Practice
+@testable import ScorePreparation
 import Foundation
 import MusicCore
 @testable import MusicXML

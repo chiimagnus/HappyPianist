@@ -3,7 +3,6 @@ import Library
 import MusicCore
 import MusicXML
 import PianoNotation
-import Practice
 import SwiftUI
 
 struct RecitalWindowView: View {

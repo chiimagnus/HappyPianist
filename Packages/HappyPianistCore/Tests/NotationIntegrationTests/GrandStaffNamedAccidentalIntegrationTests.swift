@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test(arguments: ["other", "sharp"], ["accSagittal5CommaUp", "medRenNatural", "accidentalNotARealGlyph", "accSagittalUnused1"])
@@ -22,7 +22,8 @@ func namedAccidentalsReachOrdinaryAndAuxiliaryInk(value: String, name: String) t
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
         let plan = makeTestScorePerformancePlan(from: expanded)
-        let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+        let projection = try ScoreNotationProjection(sourceScore: source)
+            .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
         let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
             viewportWidthStaffSpaces: 1000, scrollTick: 0)
         return (plan, projection, layout, source)

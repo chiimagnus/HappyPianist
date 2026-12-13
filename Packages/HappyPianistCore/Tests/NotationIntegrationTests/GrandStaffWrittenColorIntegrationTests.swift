@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -31,8 +31,10 @@ func explicitHeadAndAccidentalColorsSurviveRepeatedOccurrences() throws {
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: expandedControl)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: control)
+        .associatingPerformance(plan: controlPlan, sourceScore: control, performedScore: expandedControl)
     #expect(source.notes.map { $0.appearance.notehead.sourceAttributes.sourceValue(for: "color") } == ["#FF0000", "#4000FF00"])
     #expect(source.notes.map { $0.appearance.accidental.style.sourceAttributes.sourceValue(for: "color") } == ["#800000FF", "#00FF0000"])
     #expect(projection.sourceNotes.map(\.appearance) == source.notes.map { MusicXMLCoreMapping.noteAppearance($0.appearance) })

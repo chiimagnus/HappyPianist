@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -46,7 +46,8 @@ func invisibleSpacingReservesOnlyTheRequestedRhythmicColumnsAcrossRepeats() thro
                     let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                     let plan = makeTestScorePerformancePlan(from: performed)
                     #expect(plan.noteEvents == referenceEvents)
-                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                    let projection = try ScoreNotationProjection(sourceScore: source)
+                        .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
                     let layout = service.makeLayout(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure),
                         viewportWidthStaffSpaces: 240, scrollTick: 0)
                     let first = try #require(projection.sourceNotes.first)

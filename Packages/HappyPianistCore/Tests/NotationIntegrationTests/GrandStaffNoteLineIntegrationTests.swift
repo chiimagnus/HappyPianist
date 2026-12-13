@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -22,7 +22,8 @@ func noteLinesPreserveEndpointsAndPlaybackAcrossRepeats() throws {
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.fallbacks.isEmpty)
     let pairing = projection.noteLinePairing
     #expect(pairing.spans.count == 4)
@@ -57,7 +58,8 @@ func noteLinesPreserveEndpointsAndPlaybackAcrossRepeats() throws {
             $0.start.x >= 0 && $0.end.x <= 1 + 1e-9 && $0.phase >= 0 && $0.sourceWidth >= $0.end.x - $0.start.x
         })
     }
-    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let hiddenProjection = try ScoreNotationProjection(sourceScore: hidden)
+        .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     #expect(hiddenProjection.noteLinePairing.spans.count == 4)
     #expect(service.prepare(input: .init(projection: hiddenProjection,
         measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure))).noteLines.isEmpty)

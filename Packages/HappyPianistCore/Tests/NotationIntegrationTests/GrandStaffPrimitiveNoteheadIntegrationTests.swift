@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -30,7 +30,8 @@ func writtenRectanglesAndClustersAreNotUnsupportedGlyphs() throws {
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.sourceNotes.map(\.noteheadToken) == ["rectangle", "cluster", "cluster", "cluster"])
     #expect(projection.fallbacks.isEmpty)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
@@ -78,7 +79,8 @@ func clusterGroupingRespectsWrittenStaffChordAndAppearance() throws {
     </measure></part></score-partwise>
     """
     let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: source), sourceScore: source)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: source), sourceScore: source, performedScore: source)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 1000)
     #expect(projection.fallbacks.isEmpty)
     #expect(layout.items.count == 7)

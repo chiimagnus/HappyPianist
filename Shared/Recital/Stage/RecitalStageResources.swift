@@ -52,14 +52,6 @@ enum RecitalStageResources {
         let geometry: RecitalPianoGeometry
     }
 
-    /// Practice needs the same instrument but no performer, motion or recording.
-    @concurrent
-    static func bundledPiano() async throws -> Piano {
-        guard let url = bundledConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        let (configuration, _) = try configuration(at: url, allowResearch: allowsResearch)
-        return try resolvePiano(configuration: configuration, root: url.deletingLastPathComponent())
-    }
-
     private static func resolvePiano(configuration: RecitalStageConfiguration, root: URL) throws -> Piano {
         let piano = try validated(configuration.piano.model, root: root, limit: 256 * 1_048_576)
         let geometryURL = try validated(configuration.piano.geometry, root: root, limit: 1_048_576)

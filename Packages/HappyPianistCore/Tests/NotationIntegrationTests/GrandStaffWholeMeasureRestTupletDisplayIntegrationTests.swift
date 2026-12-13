@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @MainActor
@@ -33,7 +33,8 @@ struct GrandStaffWholeMeasureRestTupletDisplayIntegrationTests {
             let performed = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
             #expect(performed.notes.count == 6 && performed.notes.filter(\.isMeasureRest).count == 2)
             let plan = makeTestScorePerformancePlan(from: performed)
-            let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+            let projection = try ScoreNotationProjection(sourceScore: source)
+                .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
             let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
                 projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
             let presentation = GrandStaffNotationPresentationViewModel().makePresentation(

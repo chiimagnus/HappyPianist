@@ -1,7 +1,7 @@
 import ScorePerformance
 import AVFAudio
 import Foundation
-import Practice
+import ScorePreparation
 import Testing
 @testable import HappyPianistAVP
 

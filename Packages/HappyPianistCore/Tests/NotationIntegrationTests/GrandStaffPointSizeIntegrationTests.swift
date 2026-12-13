@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -42,7 +42,8 @@ func writtenPointFontSizesScaleInkButNotAbsoluteAnchorsOrPlayback() throws {
                     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
                     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
                     let plan = makeTestScorePerformancePlan(from: expanded)
-                    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
+                    let projection = try ScoreNotationProjection(sourceScore: score)
+                        .associatingPerformance(plan: plan, sourceScore: score, performedScore: expanded)
                     #expect(projection.fallbacks.isEmpty)
                     return (plan, service.makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
                         viewportWidthStaffSpaces: 2_000, scrollTick: 0))

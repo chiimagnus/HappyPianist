@@ -1,4 +1,4 @@
-@testable import Practice
+@testable import ScorePreparation
 import Foundation
 import MusicCore
 import ScorePerformance

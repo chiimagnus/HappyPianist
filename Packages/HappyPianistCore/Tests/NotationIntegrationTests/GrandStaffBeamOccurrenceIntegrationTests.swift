@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -13,7 +13,8 @@ func explicitBeamsSurviveMeasureVisitsAndHiddenFanDeclarations() throws {
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     #expect(source.notes.count == 8)
     #expect(expanded.notes.count == 16)
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: expanded), sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: expanded), sourceScore: source, performedScore: expanded)
     #expect(projection.sourceNotes.filter { !$0.isPrintObjectVisible }.count == 1)
     #expect(Set(projection.sourceNotes.flatMap(\.beams).map(\.groupID)).count == 2)
     #expect(Set(projection.performedOccurrences.map(\.id.occurrenceIndex)).count == 4)

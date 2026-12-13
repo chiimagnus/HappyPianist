@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -18,8 +18,10 @@ func writtenBeamFanChangesGeometryWithoutChangingPerformance() throws {
     let sourcePlan = makeTestScorePerformancePlan(from: sourceExpanded)
     let controlPlan = makeTestScorePerformancePlan(from: controlExpanded)
     #expect(sourcePlan.noteEvents == controlPlan.noteEvents)
-    let sourceProjection = try ScoreNotationProjection(plan: sourcePlan, sourceScore: source, performedScore: sourceExpanded)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
+    let sourceProjection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: sourcePlan, sourceScore: source, performedScore: sourceExpanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: control)
+        .associatingPerformance(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
     #expect(source.notes.flatMap(\.beams).compactMap(\.fanToken).count == 8)
     let sourceBeams = MusicXMLBeamAssociation(notes: source.notes)
     for note in source.notes {
@@ -90,7 +92,8 @@ func explicitBeamGroupsDoNotMixGraceCueAndSoundingTracks() throws {
     </measure></part></score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let beamAssociation = MusicXMLBeamAssociation(notes: score.notes)
     for note in score.notes {
         let nativeID = try #require(note.sourceID)
@@ -119,7 +122,8 @@ func invalidAndConflictingFanDeclarationsAreTraceable() throws {
     </measure></part></score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     #expect(projection.fallbacks.filter { $0.reason == .conflictingBeamFan }.count == 1)
     #expect(projection.fallbacks.filter { $0.reason == .unsupportedBeamFan }.count == 2)
     #expect(score.notes.flatMap(\.beams).compactMap(\.fanToken).count == 4)

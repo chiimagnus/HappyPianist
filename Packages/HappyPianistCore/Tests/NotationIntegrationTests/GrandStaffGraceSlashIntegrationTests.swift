@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -11,7 +11,8 @@ func graceSlashRetainsSourceAndOnlyAttachesToVisibleGraceStemsAcrossRepeats() th
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("NotationFidelity/ReferenceScores/grace-notation.musicxml"))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: score)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: expanded)
     #expect(projection.sourceNotes.map(\.graceSlash) == score.notes.map(\.graceSlash))
     let sourceByID = Dictionary(uniqueKeysWithValues: try score.notes.map { note in
         (try #require(note.sourceID), note)

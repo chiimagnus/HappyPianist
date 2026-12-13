@@ -5,7 +5,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 import PianoPerformance
-import Practice
+import ScorePreparation
 
 /// A private candidate from the same native plan, before any wrist or rendered-motion acceptance.
 enum SourceCandidate {

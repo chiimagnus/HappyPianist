@@ -1,7 +1,7 @@
 #if DEBUG
 import Foundation
 import PianoPerformance
-import Practice
+import ScorePreparation
 import RecitalAssets
 import RealityKit
 import Testing
@@ -563,7 +563,7 @@ struct RecitalNativeMotionGenerationTests {
 
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: PracticePreparationService(),
+            preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let catalog = try await loader.catalog()
         let references = catalog.filter { $0.manifest == "SeedScores/R1Reference/manifest.json" }

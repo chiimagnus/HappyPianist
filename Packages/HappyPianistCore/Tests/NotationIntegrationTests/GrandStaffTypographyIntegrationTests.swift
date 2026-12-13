@@ -4,7 +4,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 private enum WrittenTypographyRole: String, CaseIterable, Sendable {
@@ -126,7 +126,8 @@ private enum WrittenTypographyRole: String, CaseIterable, Sendable {
 private func typographyPresentation(_ xml: String) throws -> (ScorePerformancePlan, GrandStaffNotationPresentation, NotationRasterInk) {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let timeline = MusicXMLCoreMapping.attributeTimeline(score)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
         size: .init(width: 1800, height: 900), lineSpacing: 16,
@@ -138,7 +139,8 @@ private func typographyPresentation(_ xml: String) throws -> (ScorePerformancePl
 @MainActor
 private func typographyPaper(_ xml: String) async throws -> [Data] {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let timeline = MusicXMLCoreMapping.attributeTimeline(score)
     let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: timeline, title: "Typography",

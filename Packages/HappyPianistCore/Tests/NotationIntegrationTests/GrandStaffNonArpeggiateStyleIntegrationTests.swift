@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -27,7 +27,8 @@ func nonArpeggiateStylePreservesWrittenColorEndpointsAndPerformance() throws {
             let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
             let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
             let plan = makeTestScorePerformancePlan(from: expanded)
-            let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+            let projection = try ScoreNotationProjection(sourceScore: source)
+                .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
             let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection,
                 measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 2_000, scrollTick: 0)
             return (projection, plan, layout.marks.filter { $0.kind == .nonArpeggiate }, source)
@@ -107,7 +108,8 @@ func displacedNonArpeggiateBracketRetainsInkOutsideOwnerViewport() throws {
         </measure></part></score-partwise>
         """
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         let view = GrandStaffNotationPresentationViewModel()
         func snapshot(tick: Double) -> GrandStaffNotationPresentation {

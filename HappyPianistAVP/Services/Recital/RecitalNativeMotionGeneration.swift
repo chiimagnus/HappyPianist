@@ -2,7 +2,7 @@
 import Foundation
 import ScorePerformance
 import PianoPerformance
-import Practice
+import ScorePreparation
 import RecitalAssets
 import RealityKit
 import simd

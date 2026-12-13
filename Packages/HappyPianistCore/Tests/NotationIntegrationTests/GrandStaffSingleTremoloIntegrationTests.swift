@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -21,7 +21,8 @@ func measuredAndUnmeasuredSingleTremolosKeepWrittenIdentityWithoutChangingPlayba
     #expect(plan.noteEvents == controlPlan.noteEvents)
     #expect(plan.tempoEvents == controlPlan.tempoEvents)
     #expect(plan.controllerEvents == controlPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     let marks = projection.sourceNotes.flatMap(\.performanceNotations).filter { $0.kind == .tremolo }
     #expect(marks.count == 21)
     #expect(Set(marks.compactMap(\.sourceID)).count == 21)
@@ -42,7 +43,8 @@ func measuredAndUnmeasuredSingleTremolosKeepWrittenIdentityWithoutChangingPlayba
     let beamedIDs = Set(layout.beams.flatMap(\.chordIDs))
     #expect(layout.chords.filter { beamedIDs.contains($0.id) && !$0.singleTremolos.isEmpty }.count == 16)
     #expect(prepared.tremoloHeadroomStaffSpaces > 6)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: control)
+        .associatingPerformance(plan: controlPlan, sourceScore: control, performedScore: controlExpanded)
     let hiddenLayout = service.makeLayout(projection: controlProjection, viewportWidthStaffSpaces: 10_000, scrollTick: 0)
     #expect(hiddenLayout.chords.flatMap(\.singleTremolos).isEmpty)
 }

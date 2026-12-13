@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -20,7 +20,8 @@ func writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts() throws {
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     #expect(projection.fallbacks.filter { $0.sourceKindToken == "accidental-mark" }.isEmpty)
     let note = source.notes[0]
     let declarations = note.performanceNotations.map(MusicXMLCoreMapping.performanceNotation)
@@ -66,7 +67,8 @@ func writtenAccidentalMarksKeepOrnamentAndStandaloneSourceFacts() throws {
     #expect(Set(groups.flatMap(\.accidentals).compactMap { $0.ink.appearance.sourceID }).count == 4)
     #expect(Set(standalone.compactMap { $0.appearance.sourceID }).count == 2)
     #expect(layout.marks.filter { $0.measuredInkBounds != nil }.count == 10)
-    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let hiddenProjection = try ScoreNotationProjection(sourceScore: hidden)
+        .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(hiddenLayout.marks.allSatisfy { $0.measuredInkBounds == nil })

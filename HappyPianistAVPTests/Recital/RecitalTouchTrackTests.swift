@@ -1,6 +1,6 @@
 #if DEBUG
 import Foundation
-import Practice
+import ScorePreparation
 import RecitalAssets
 import RealityKit
 import simd
@@ -49,7 +49,7 @@ struct RecitalTouchTrackTests {
         let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
 
         let loader = RecitalArchiveLoader(rootURL: bundle,
-            preparation: PracticePreparationService(),
+            preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         func newSession() -> RecitalSession {
             RecitalSession(loader: loader, initiallyMuted: true, defaults: defaults)

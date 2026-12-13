@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 @testable import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import HappyPianistAVP
 import os
 import Testing
@@ -1017,10 +1017,7 @@ func fingeringFactsPreserveMultiplicityPlacementHandAndProvenance() throws {
     #expect(note.fingerings.map(\.hand) == [.right, .left])
     #expect(note.fingerings.map(MusicXMLCoreMapping.fingering).allSatisfy { $0.provenance == .score && $0.sourceID != nil })
 
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
     #expect(projection.sourceNotes.first?.fingerings == note.fingerings.map(MusicXMLCoreMapping.writtenFingering))
 
     let authored = note.fingerings.map(MusicXMLCoreMapping.fingering) + [
@@ -1057,7 +1054,7 @@ func partSelectorPrefersTheOnlyExplicitPianoOverNoteCount() {
             MusicXMLNoteEvent(partID: "P2", measureNumber: 1, tick: 0, durationTicks: 1, writtenPitch: .init(step: "C", octave: 3, alter: 0), isRest: false, isChord: false, staff: 1, voice: 1),
         ]
     )
-    #expect(MusicXMLPracticePartSelector().select(from: score, instruments: [orchestra, piano]) == .selected(piano))
+    #expect(MusicXMLScorePartSelector().select(from: score, instruments: [orchestra, piano]) == .selected(piano))
 }
 
 @Test
@@ -1077,7 +1074,7 @@ func partSelectorReportsAmbiguityInsteadOfPickingTheMostNotes() {
             MusicXMLNoteEvent(partID: "P2", measureNumber: 1, tick: 0, durationTicks: 1, writtenPitch: .init(step: "C", octave: 3, alter: 0), isRest: false, isChord: false, staff: 1, voice: 1),
         ]
     )
-    #expect(MusicXMLPracticePartSelector().select(from: score, instruments: [a, b]) == .ambiguous(.init(
+    #expect(MusicXMLScorePartSelector().select(from: score, instruments: [a, b]) == .ambiguous(.init(
         candidateInstrumentIDs: ["other:P1", "other:P2"],
         reason: "multiple-playable-instruments-without-piano-evidence"
     )))

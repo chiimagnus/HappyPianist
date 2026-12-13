@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -27,7 +27,8 @@ func allRestDisplayOctavesAndStepsUseTheActiveClefInsteadOfSoundingPitch() throw
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let service = GrandStaffNotationLayoutService()
     let layout = service.makeLayout(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 10_000)
     let expected = clefs.flatMap { clef in positions.map { $0.2 - clef.3 } }
@@ -54,7 +55,8 @@ func restPositionAndAttachedFermataFollowWholeMeasureCenterAndRepeatIdentity() t
     let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let expanded = MusicXMLStructureExpander().expandRepeatAndEndingIfPossible(score: source)
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure),
         viewportWidthStaffSpaces: 240, scrollTick: 0)
     let signs = layout.marks.filter { $0.kind == .fermata }
@@ -69,7 +71,8 @@ func restPositionAndAttachedFermataFollowWholeMeasureCenterAndRepeatIdentity() t
     #expect(plan.noteEvents.isEmpty)
     let malformed = xml.replacingOccurrences(of: "<display-octave>5</display-octave>", with: "<display-octave>100</display-octave>")
     let invalid = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(malformed.utf8))
-    let invalidProjection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: invalid), sourceScore: invalid)
+    let invalidProjection = try ScoreNotationProjection(sourceScore: invalid)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: invalid), sourceScore: invalid, performedScore: invalid)
     #expect(invalidProjection.fallbacks.map(\.reason) == [.invalidRestDisplayPosition])
     let invalidLayout = GrandStaffNotationLayoutService().makeLayout(projection: invalidProjection, measureSpans: invalid.measures.map(MusicXMLCoreMapping.measure))
     #expect(invalidLayout.rests.first?.staffStep == 6)

@@ -1,7 +1,7 @@
 import RecitalAssets
 import Foundation
 import Observation
-import Practice
+import ScorePreparation
 
 @MainActor
 @Observable

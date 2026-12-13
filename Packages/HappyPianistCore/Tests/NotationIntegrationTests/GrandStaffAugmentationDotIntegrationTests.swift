@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -45,7 +45,8 @@ func writtenAugmentationDotsKeepIndependentAppearanceAndGeometryAcrossRepeats() 
                 let source = try parser.parse(data: Data(xml.utf8))
                 let performed = expander.expandRepeatAndEndingIfPossible(score: source)
                 let plan = makeTestScorePerformancePlan(from: performed)
-                let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+                let projection = try ScoreNotationProjection(sourceScore: source)
+                    .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
                 #expect(source.notes[1].writtenRhythm?.dotCount == 2)
                 #expect(source.notes[1].appearance.dots.map(\.sourceAttributes) == dots.map(MusicXMLOpaqueAttributes.init))
                 #expect(source.notes[0].appearance.dots.isEmpty)

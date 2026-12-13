@@ -19,7 +19,7 @@
 		A10700000000000000000001 /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10700000000000000000003 /* MusicCore */; };
 		A10200000000000000000001 /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000004 /* MusicXML */; };
 		A10200000000000000000003 /* HappyPianistTestFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000006 /* HappyPianistTestFixtures */; };
-		A10400000000000000000001 /* Practice in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000003 /* Practice */; };
+		A10400000000000000000001 /* ScorePreparation in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000003 /* ScorePreparation */; };
 		A10500000000000000000001 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = A10500000000000000000003 /* PianoNotation */; };
 		A10600000000000000000001 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A10600000000000000000003 /* Library */; };
 		D85596AE2F83FF72005BE7FE /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = D85596AD2F83FF72005BE7FE /* RealityKitContent */; };
@@ -27,7 +27,7 @@
 		FC4D0000000000000000000C /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000B /* MusicCore */; };
 		FC4D0000000000000000000E /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000D /* MusicXML */; };
 		FC4D00000000000000000010 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000F /* PianoNotation */; };
-		FC4D00000000000000000012 /* Practice in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000011 /* Practice */; };
+		FC4D00000000000000000012 /* ScorePreparation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000011 /* ScorePreparation */; };
 		FC4D00000000000000000013 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
 /* End PBXBuildFile section */
 
@@ -127,7 +127,7 @@
 				A11400000000000000000001 /* RecitalAssets in Frameworks */,
 				A11200000000000000000001 /* MIDIFile in Frameworks */,
 				A10200000000000000000001 /* MusicXML in Frameworks */,
-				A10400000000000000000001 /* Practice in Frameworks */,
+				A10400000000000000000001 /* ScorePreparation in Frameworks */,
 				A10500000000000000000001 /* PianoNotation in Frameworks */,
 				A10600000000000000000001 /* Library in Frameworks */,
 			);
@@ -160,7 +160,7 @@
 				A11200000000000000000002 /* MIDIFile in Frameworks */,
 				FC4D0000000000000000000E /* MusicXML in Frameworks */,
 				FC4D00000000000000000010 /* PianoNotation in Frameworks */,
-				FC4D00000000000000000012 /* Practice in Frameworks */,
+				FC4D00000000000000000012 /* ScorePreparation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -226,7 +226,7 @@
 				A11400000000000000000003 /* RecitalAssets */,
 				A11200000000000000000003 /* MIDIFile */,
 				A10200000000000000000004 /* MusicXML */,
-				A10400000000000000000003 /* Practice */,
+				A10400000000000000000003 /* ScorePreparation */,
 				A10500000000000000000003 /* PianoNotation */,
 				A10600000000000000000003 /* Library */,
 			);
@@ -307,7 +307,7 @@
 				A11200000000000000000004 /* MIDIFile */,
 				FC4D0000000000000000000D /* MusicXML */,
 				FC4D0000000000000000000F /* PianoNotation */,
-				FC4D00000000000000000011 /* Practice */,
+				FC4D00000000000000000011 /* ScorePreparation */,
 			);
 			productName = HappyPianistMac;
 			productReference = FC4D00000000000000000002 /* HappyPianistMac.app */;
@@ -1010,10 +1010,10 @@
 			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
 			productName = HappyPianistTestFixtures;
 		};
-		A10400000000000000000003 /* Practice */ = {
+		A10400000000000000000003 /* ScorePreparation */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
-			productName = Practice;
+			productName = ScorePreparation;
 		};
 		A10500000000000000000003 /* PianoNotation */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1044,10 +1044,10 @@
 			package = A11000000000000000000005 /* XCLocalSwiftPackageReference "Packages/PianoNotation" */;
 			productName = PianoNotation;
 		};
-		FC4D00000000000000000011 /* Practice */ = {
+		FC4D00000000000000000011 /* ScorePreparation */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
-			productName = Practice;
+			productName = ScorePreparation;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -4,7 +4,7 @@ import ScorePerformance
 import PianoPerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -21,13 +21,14 @@ func cueNotesRemainWrittenButSilentAcrossRepeats() throws {
         [.cue, .full, .cue, .large, .graceCue, .full, .full, .full, .graceCue, .cue])
     let routing = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: expanded))
     #expect(Set(routing.keys).isDisjoint(with: cueSourceIDs))
-    let plan = makeTestScorePerformancePlan(from: expanded, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
+    let plan = makeTestScorePerformancePlan(from: expanded, expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true))
     #expect(plan.noteEvents.count == 10)
     #expect(plan.noteEvents.allSatisfy { Set($0.contributingSourceNoteIDs).isDisjoint(with: cueSourceIDs) })
     let cueAnchors = plan.noteEvents.filter { $0.midiNote == 81 }
     #expect(cueAnchors.count == 2)
     #expect(cueAnchors.allSatisfy { $0.performedOnTick == $0.writtenOnTick })
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: expanded)
     let occurrences = projection.performedOccurrences.filter { cueSourceIDs.contains($0.sourceNoteID) }
     #expect(occurrences.count == 8)
     #expect(occurrences.allSatisfy { $0.performanceEventIDs.isEmpty })
@@ -64,10 +65,11 @@ func cueNotesRemainWrittenButSilentAcrossRepeats() throws {
     #expect(schedule.generatedNotes.isEmpty)
     #expect(score.fermataEvents.count == 1)
     #expect(MusicXMLFermataTimeline(fermataEvents: score.fermataEvents, notes: score.notes).holds.isEmpty)
-    let plan = makeTestScorePerformancePlan(from: score, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
+    let plan = makeTestScorePerformancePlan(from: score, expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true))
     #expect(plan.noteEvents.map(\.midiNote) == [60, 67])
     #expect(plan.noteEvents.allSatisfy { $0.performedOnTick == $0.writtenOnTick })
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     #expect(projection.fallbacks.filter { $0.reason == .unsupportedNoteSize }.count == 1)
     #expect(projection.sourceNotes.filter(\.isCue).count == 2)
 }
@@ -82,6 +84,6 @@ func cueNotesRemainWrittenButSilentAcrossRepeats() throws {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
     #expect(instruments.count == 1)
-    #expect(MusicXMLPracticePartSelector().select(from: score, instruments: instruments) == .unavailable)
+    #expect(MusicXMLScorePartSelector().select(from: score, instruments: instruments) == .unavailable)
     #expect(PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score)).isEmpty)
 }

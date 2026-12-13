@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import SwiftUI
 import Testing
 
@@ -36,7 +36,8 @@ func writtenRepeatWingsDrawDistinctInkWithoutChangingTraversal() throws {
         #expect(written.notes == baseline.notes)
         #expect(written.repeatDirectives == baseline.repeatDirectives)
         #expect(performed.notes == expanded.notes && performed.measures == expanded.measures)
-        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: written), sourceScore: written)
+        let projection = try ScoreNotationProjection(sourceScore: written)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: written), sourceScore: written, performedScore: written)
         prepared[token] = service.prepare(input: .init(projection: projection, measureSpans: written.measures.map(MusicXMLCoreMapping.measure)))
     }
     for width in [480, 800, 1600] {

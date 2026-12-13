@@ -2,7 +2,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 import MusicXML
-@testable import Practice
+@testable import ScorePreparation
 @testable import PianoNotation
 import SwiftUI
 import Testing
@@ -30,7 +30,8 @@ func measureStyleSpansUseWrittenIntervalsAcrossRepeatedVisits(timewise: Bool) th
     #expect(expanded.approximationReason == nil)
     let performed = expanded.score
     let plan = makeTestScorePerformancePlan(from: performed)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
     let spans = projection.measureStyleSpans
     #expect(spans.count == 6)
     #expect(spans.map(\.staff) == Array(repeating: 1, count: 6))
@@ -81,8 +82,10 @@ func measureStyleChangesNativeInkButNotSound(family: String, staff: Int) throws 
     let control = try parse(styled: false)
     let plan = makeTestScorePerformancePlan(from: source)
     #expect(plan.noteEvents == makeTestScorePerformancePlan(from: control).noteEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source)
-    let ordinary = try ScoreNotationProjection(plan: plan, sourceScore: control)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: source)
+    let ordinary = try ScoreNotationProjection(sourceScore: control)
+        .associatingPerformance(plan: plan, sourceScore: control, performedScore: control)
     #expect(projection.performedOccurrences == ordinary.performedOccurrences)
     let tick = 6*q
     let model = GrandStaffNotationPresentationViewModel()
@@ -151,7 +154,8 @@ func measureRepeatGroupsKeepTheirVisitsAndHighlightAliases(timewise: Bool, slash
     #expect(expanded.approximationReason == nil)
     let performed = expanded.score
     let plan = makeTestScorePerformancePlan(from: performed)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: performed)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
     let preparedStyle = GrandStaffMeasureStyleLayout.prepare(projection)
     #expect(preparedStyle.symbols.count == 2)
     #expect(preparedStyle.symbols.map(\.startTick) == [8*q, 16*q])
@@ -186,7 +190,8 @@ func multipleRestOwnsOnlyItsStaffBoundariesAndSurvivesPaperBreaks(useSymbols: Bo
     let source = try measureStyleScore([styleAttributes(style: style) + body]
         + Array(repeating: body, count: 4) + [String(repeating: styleNote(), count: 4) + lower])
     let plan = makeTestScorePerformancePlan(from: source)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: source)
     let ink = GrandStaffMeasureStyleLayout.prepare(projection)
     #expect(ink.symbols.count == (allStaves ? 2 : 1))
     #expect(ink.symbols.allSatisfy { $0.startTick == 0 && $0.endTick == 20*q && !$0.path.isEmpty })
@@ -220,7 +225,8 @@ func compoundBeatAbbreviationsPreserveExcludedVoiceAndExactRhythm(slash: Bool, u
         styleAttributes("<beats>6</beats><beat-type>8</beat-type>", style: style)
             + accompaniment + "<backup><duration>12</duration></backup>" + melody
     ])
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     #expect(projection.sourceNotes.filter { $0.voiceToken == "melody" }.count == 6)
     #expect(projection.measureStyleSpans.first?.excludedVoices == ["melody"])
     let prepared = GrandStaffMeasureStyleLayout.prepare(projection)
@@ -238,7 +244,8 @@ func compoundBeatAbbreviationsPreserveExcludedVoiceAndExactRhythm(slash: Bool, u
         styleAttributes("<beats>6</beats><beat-type>8</beat-type>", style: changed)
             + accompaniment + "<backup><duration>12</duration></backup>" + melody
     ])
-    let alternateProjection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: alternate), sourceScore: alternate)
+    let alternateProjection = try ScoreNotationProjection(sourceScore: alternate)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: alternate), sourceScore: alternate, performedScore: alternate)
     let alternateInk = GrandStaffMeasureStyleLayout.prepare(alternateProjection)
     #expect(prepared.symbols.map(\.eventIDs) == alternateInk.symbols.map(\.eventIDs))
     #expect(prepared.symbols.map(\.path) != alternateInk.symbols.map(\.path))
@@ -256,7 +263,8 @@ func stemmedSlashRetainsBeamAndEveryChordEvent() throws {
     let following = styleNote("D", duration: 2, type: "eighth", beam: "<beam number=\"1\">end</beam>")
     let notes = chord + following + "<note><rest/><duration>12</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>"
     let score = try measureStyleScore([styleAttributes(style: style) + notes])
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let styleLayout = GrandStaffMeasureStyleLayout.prepare(projection)
     #expect(styleLayout.rhythmicSlashes.count == 2)
     #expect(styleLayout.hiddenIDs.count == 1)
@@ -288,7 +296,8 @@ func measureStyleExplicitRhythmCoversAllWrittenTypes(type: ScoreNoteType, slash:
     let attributes = styleAttributes("<beats>\(beats)</beats><beat-type>\(denominator)</beat-type>", style: style)
         .replacingOccurrences(of: "<divisions>4</divisions>", with: "<divisions>256</divisions>")
     let score = try measureStyleScore([attributes + styleNote(duration: duration, type: type.rawValue)])
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let prepared = GrandStaffMeasureStyleLayout.prepare(projection)
     let span = try #require(projection.measureStyleSpans.first)
     let symbol = try #require(prepared.symbols.first)
@@ -309,7 +318,8 @@ func measureStyleExplicitRhythmCoversAllWrittenTypes(type: ScoreNoteType, slash:
     }
     let small = try measureStyleScore([attributes.replacingOccurrences(of: "font-size=\"18\"", with: "font-size=\"9\"")
         + styleNote(duration: duration, type: type.rawValue)])
-    let smallProjection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: small), sourceScore: small)
+    let smallProjection = try ScoreNotationProjection(sourceScore: small)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: small), sourceScore: small, performedScore: small)
     let smallSymbol = try #require(GrandStaffMeasureStyleLayout.prepare(smallProjection).symbols.first)
     #expect(abs(symbol.bounds.width - 2 * smallSymbol.bounds.width) < 0.001)
     #expect(abs(symbol.bounds.height - 2 * smallSymbol.bounds.height) < 0.001)
@@ -326,7 +336,8 @@ func measureStyleImplicitAdditivePhaseAndInvalidRestRemainSourceFaithful(slash: 
     let body = styleAttributes("<beats>3+2+3</beats><beat-type>8</beat-type>") + notes + style
         + String(repeating: styleNote(duration: 2, type: "eighth"), count: 5)
     let score = try measureStyleScore([body])
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let prepared = GrandStaffMeasureStyleLayout.prepare(projection)
     #expect(prepared.symbols.map(\.startTick) == [3*q/2, 5*q/2])
     #expect(prepared.symbols.map(\.endTick) == [5*q/2, 4*q])
@@ -336,7 +347,8 @@ func measureStyleImplicitAdditivePhaseAndInvalidRestRemainSourceFaithful(slash: 
             + String(repeating: styleNote(), count: 4),
         String(repeating: styleNote(), count: 4)
     ])
-    let invalidProjection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: invalid), sourceScore: invalid)
+    let invalidProjection = try ScoreNotationProjection(sourceScore: invalid)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: invalid), sourceScore: invalid, performedScore: invalid)
     let invalidInk = GrandStaffMeasureStyleLayout.prepare(invalidProjection)
     #expect(invalid.writtenAttributes.filter { $0.sourceElement?.name == "measure-style" }.count == 1)
     #expect(invalid.measureStyleDeclarations.count == 1)

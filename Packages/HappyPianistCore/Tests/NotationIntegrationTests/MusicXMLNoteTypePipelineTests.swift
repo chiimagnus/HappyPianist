@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 @testable import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -19,10 +19,8 @@ func everyStandardMusicXMLNoteTypeFlowsFromParserToNotationLayout() throws {
     #expect(score.notes.filter(\.isRest).compactMap { MusicXMLCoreMapping.rhythm($0)?.noteType } == expectedTypes)
     #expect(score.notes.first?.durationTicks == 15)
 
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,
         viewportWidthStaffSpaces: 10_000
@@ -74,7 +72,8 @@ func oneThousandTwentyFourthNotesUseAllEightFallbackBeamLevels() throws {
     #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["C", "D"])
     #expect(plan.noteEvents.map(\.midiNote) == [60, 61])
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(plan: plan, sourceScore: score)
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     )
 
     #expect(Set(layout.beams.flatMap(\.segments).map(\.level)) == Set(1 ... 8))
@@ -89,7 +88,8 @@ func omittedNoteTypesRetainSourceOmissionAndRecoverExactRhythm() throws {
     #expect(omitted.notes.allSatisfy { $0.writtenRhythm?.noteType == nil })
     #expect(omitted.notes.map(\.durationTicks) == explicit.notes.map(\.durationTicks))
     let plan = makeTestScorePerformancePlan(from: omitted)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: omitted)
+    let projection = try ScoreNotationProjection(sourceScore: omitted)
+        .associatingPerformance(plan: plan, sourceScore: omitted, performedScore: omitted)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, viewportWidthStaffSpaces: 10_000)
     #expect(projection.fallbacks.isEmpty)
     #expect(layout.items.map(\.noteType) == ScoreNoteType.allCases)
@@ -113,8 +113,10 @@ func omittedTypesPreserveDotsTupletsCuesAndRepeatedOccurrences() throws {
     let plan = makeTestScorePerformancePlan(from: expanded)
     let controlPlan = makeTestScorePerformancePlan(from: control)
     #expect(plan.noteEvents == controlPlan.noteEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: omitted, performedScore: expanded)
-    let controlProjection = try ScoreNotationProjection(plan: controlPlan, sourceScore: explicit, performedScore: control)
+    let projection = try ScoreNotationProjection(sourceScore: omitted)
+        .associatingPerformance(plan: plan, sourceScore: omitted, performedScore: expanded)
+    let controlProjection = try ScoreNotationProjection(sourceScore: explicit)
+        .associatingPerformance(plan: controlPlan, sourceScore: explicit, performedScore: control)
     #expect(projection.fallbacks.isEmpty)
     #expect(projection.sourceNotes.allSatisfy { $0.writtenRhythm?.noteType == nil })
     let service = GrandStaffNotationLayoutService()
@@ -136,7 +138,8 @@ func ambiguousOmittedTypesRemainExplicitlyUnresolved() throws {
     #expect(score.notes[0].durationTicks == ScoreTimebase.ticksPerQuarter)
     #expect(MusicXMLCoreMapping.rhythm(score.notes[0])?.resolvedNoteType == nil)
     #expect(MusicXMLCoreMapping.rhythm(score.notes[1])?.resolvedNoteType == nil)
-    let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     #expect(projection.fallbacks.map(\.reason) == [.unresolvedNoteType, .unresolvedNoteType])
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection, viewportWidthStaffSpaces: 10_000)
     #expect(layout.items.count == 1)

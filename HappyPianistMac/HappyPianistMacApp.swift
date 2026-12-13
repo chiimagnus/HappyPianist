@@ -1,6 +1,4 @@
-import MusicCore
-import MusicXML
-import Practice
+import ScorePreparation
 import RealityKit
 import SwiftUI
 
@@ -12,9 +10,7 @@ struct HappyPianistMacApp: App {
     init() {
         RecitalFrameComponent.registerComponent()
         RecitalFrameSystem.registerSystem()
-        let preparation = PracticePreparationService(
-            parser: MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
-        )
+        let preparation = ScorePreparationService()
         loader = RecitalArchiveLoader(
             rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
             preparation: preparation, stageConfigurationURL: RecitalStageResources.bundledConfigurationURL

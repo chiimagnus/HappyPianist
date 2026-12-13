@@ -1,7 +1,6 @@
 import Foundation
 import MusicCore
 import PianoNotation
-import Practice
 import RealityKit
 
 /// Placement belongs to the piano; printed content belongs to the selected score.

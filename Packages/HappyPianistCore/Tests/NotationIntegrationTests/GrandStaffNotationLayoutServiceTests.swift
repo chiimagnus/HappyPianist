@@ -3,17 +3,15 @@ import MusicCore
 import ScorePerformance
 @testable import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
 func layoutAssignsItemsToTrebleAndBassStaves() throws {
     let score = notationProjectionScore()
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(
-            plan: makeTestScorePerformancePlan(from: score),
-            sourceScore: score
-        )
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     )
 
     #expect(layout.items.count == 2)
@@ -34,10 +32,8 @@ func layoutPositionsWrittenPitchUsingTheActiveClef() throws {
     </score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection)
 
     #expect(projection.sourceNotes.map { $0.clef?.signToken } == ["G", "F"])
@@ -58,10 +54,8 @@ func layoutOmitsPitchedNotesMarkedPrintObjectNo() throws {
     </score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection)
 
     #expect(projection.sourceNotes.map(\.isPrintObjectVisible) == [false, true])
@@ -85,10 +79,8 @@ func layoutRendersWholeMeasureRestWithoutTypeAtMeasureCenter() throws {
     </score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
@@ -121,10 +113,8 @@ func layoutSupportsSixtyFourthAndOneHundredTwentyEighthNotesAndRests() throws {
     </score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection)
 
     #expect(projection.fallbacks.isEmpty)
@@ -207,10 +197,8 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
     </score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
@@ -275,11 +263,8 @@ func commonPianoMarksKeepSourcePlacementAndUseCollisionAwareLayout() throws {
         }
     performedScore.repeatDirectives = []
     performedScore.endingDirectives = []
-    let repeatedProjection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score,
-        performedScore: performedScore
-    )
+    let repeatedProjection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: performedScore)
     #expect(repeatedProjection.marks.filter { $0.kind == .repeatBackward }.map(\.tick) == [
         ScoreTimebase.ticksPerQuarter,
         ScoreTimebase.ticksPerQuarter * 3,
@@ -303,10 +288,8 @@ func projectionDoesNotRenderPlaybackOnlySoundTempoOrDynamics() throws {
     </score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
 
     #expect(score.tempoEvents.map(\.quarterBPM) == [72])
     #expect(score.dynamicEvents.count == 1)
@@ -333,10 +316,8 @@ func projectionKeepsMetronomeSpellingWhenSoundOverridesPlaybackTempo() throws {
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let event = try #require(score.tempoEvents.first)
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let mark = try #require(projection.marks.first { $0.kind == .tempo })
 
     #expect(score.tempoEvents.count == 1)
@@ -354,7 +335,8 @@ func notationProjectionKeepsSourceFactsAndOccurrenceLinksWhileOverlayStaysTransi
     let plan = makeTestScorePerformancePlan(from: score)
     let activeEvent = try #require(plan.noteEvents.first)
 
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let overlay = ScoreNotationProjection.Overlay(
         activeEventIDs: [activeEvent.id],
         activeTickRange: 0 ..< 960
@@ -377,7 +359,8 @@ func projectionLayoutUsesWrittenDurationAndAccidentalInsteadOfPerformanceOrMidi(
     let score = notationProjectionScore()
     let plan = makeTestScorePerformancePlan(from: score)
     let activeEvent = try #require(plan.noteEvents.first)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
 
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,
@@ -400,10 +383,8 @@ func projectionLayoutUsesWrittenDurationAndAccidentalInsteadOfPerformanceOrMidi(
 @Test
 func projectionResolvesKeyAndMeasureAccidentalStateWithoutLosingPitchTransforms() throws {
     let score = accidentalStateScore()
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: score),
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection)
 
     #expect(layout.items.map { $0.displayedAccidental?.written } == [
@@ -433,7 +414,8 @@ func projectionLayoutKeepsEveryWrittenTieContributor() throws {
     let score = notationTieScore()
     let plan = makeTestScorePerformancePlan(from: score)
     let event = try #require(plan.noteEvents.first)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
 
     #expect(plan.noteEvents.count == 1)
     #expect(projection.performedOccurrences.count == 2)
@@ -458,10 +440,8 @@ func projectionLayoutKeepsEveryWrittenTieContributor() throws {
 func layoutKeepsTieContinuationAcrossActiveRangeAndViewportBoundary() throws {
     let score = notationTieScore()
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(
-            plan: makeTestScorePerformancePlan(from: score),
-            sourceScore: score
-        ),
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score),
         overlay: .init(activeEventIDs: [], activeTickRange: 240 ..< 960),
         viewportWidthStaffSpaces: 2,
         scrollTick: 480
@@ -483,10 +463,8 @@ func projectionAndLayoutKeepVisibleRestsSameNumberSlursAndNestedTuplets() throws
     })
     #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["C", "D", "E", "F"])
     #expect(plan.noteEvents.map(\.midiNote) == [60, 62, 64, 66])
-    let projection = try ScoreNotationProjection(
-        plan: plan,
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection)
 
     #expect(projection.sourceNotes.filter(\.isRest).map(\.isPrintObjectVisible) == [true, false])
@@ -542,10 +520,8 @@ func layoutPairsTieSlurAndTupletAcrossGrandStaffStaves() throws {
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(
-            plan: makeTestScorePerformancePlan(from: score),
-            sourceScore: score
-        )
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     )
 
     #expect(layout.items.map(\.staffNumber) == [1, 2])
@@ -581,10 +557,8 @@ func layoutUsesOneArpeggioMarkAcrossGrandStaffStaves() throws {
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(
-            plan: makeTestScorePerformancePlan(from: score),
-            sourceScore: score
-        )
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
     )
     let arpeggio = try #require(layout.marks.first { mark in
         if case .arpeggio = mark.kind { return true }
@@ -611,10 +585,8 @@ func sourceBeamValuesProducePrimarySecondaryAndHookSegments() throws {
     #expect(plan.noteEvents.map(\.midiNote) == [60, 61, 62, 63])
     #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["C", "D", "E", "F"])
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(
-            plan: plan,
-            sourceScore: score
-        )
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     )
 
     let beam = try #require(layout.beams.first)
@@ -643,10 +615,8 @@ func meterFallbackStopsAtBeatAndRestBoundaries() throws {
     #expect(plan.noteEvents.map(\.midiNote) == [60, 62, 63, 64])
     #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["C", "E", "F", "G"])
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(
-            plan: plan,
-            sourceScore: score
-        )
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     )
 
     let beam = try #require(layout.beams.first)
@@ -685,7 +655,8 @@ func supportedMicrotoneAndUnsupportedMarksKeepRhythmsWithoutChangingPerformanceF
     #expect(plan.noteEvents.map(\.midiNote) == [60, 62, 64, 65])
     let originalEvents = plan.noteEvents
     let activeEvent = try #require(plan.noteEvents.first)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,
         overlay: .init(activeEventIDs: [activeEvent.id], activeTickRange: nil)
@@ -755,7 +726,8 @@ func parserAndProjectionPreserveDiamondOrnamentsAndUnsupportedPerformanceNotatio
     let sourceNote = try #require(score.notes.first)
     let plan = makeTestScorePerformancePlan(from: score)
     let originalEvents = plan.noteEvents
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let projectedNote = try #require(projection.sourceNotes.first)
     let layout = GrandStaffNotationLayoutService().makeLayout(projection: projection)
     let item = try #require(layout.items.first)
@@ -797,10 +769,8 @@ func spannersKeepNestedLevelsAndViewportContinuationSeparateByKind() throws {
     #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["C", "D", "E", "F"])
     #expect(plan.noteEvents.map(\.midiNote) == [60, 62, 64, 66])
     let layout = GrandStaffNotationLayoutService().makeLayout(
-        projection: try ScoreNotationProjection(
-            plan: plan,
-            sourceScore: score
-        ),
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: plan, sourceScore: score, performedScore: score),
         viewportWidthStaffSpaces: 2,
         scrollTick: 180
     )
@@ -853,7 +823,8 @@ func projectionDeduplicatesGeneratedPerformanceEventsForOneWrittenOccurrence() t
         approximations: basePlan.approximations
     )
 
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let occurrence = try #require(projection.performedOccurrences.first)
     let item = try #require(GrandStaffNotationLayoutService().makeLayout(projection: projection).items.first)
 

@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -27,7 +27,8 @@ func extendedPointOrnamentsKeepExplicitGlyphAndSourceIdentity() throws {
     #expect(plan.noteEvents == hiddenPlan.noteEvents)
     #expect(plan.tempoEvents == hiddenPlan.tempoEvents)
     #expect(plan.controllerEvents == hiddenPlan.controllerEvents)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projection = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     let unsupported = projection.fallbacks.filter { $0.reason == .unsupportedPerformanceNotation }
     #expect(Set(unsupported.compactMap(\.sourceNotationID)) == Set(signs.suffix(1).compactMap(\.sourceID).map(MusicXMLCoreMapping.notationID)))
     let service = GrandStaffNotationLayoutService()
@@ -36,7 +37,8 @@ func extendedPointOrnamentsKeepExplicitGlyphAndSourceIdentity() throws {
     #expect(marks.compactMap { $0.glyphToken?.smuflCodePoint } == expected + expected)
     #expect(Set(marks.map(\.id)).count == marks.count)
     #expect(marks.prefix(expected.count).map(\.placement) == expected.indices.map { $0.isMultiple(of: 2) ? .above : .below })
-    let hiddenProjection = try ScoreNotationProjection(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
+    let hiddenProjection = try ScoreNotationProjection(sourceScore: hidden)
+        .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)
     let hiddenLayout = service.makeLayout(projection: hiddenProjection, measureSpans: hiddenExpanded.measures.map(MusicXMLCoreMapping.measure), viewportWidthStaffSpaces: 20_000, scrollTick: 0)
     #expect(hiddenLayout.marks.allSatisfy { if case .ornament = $0.kind { false } else { true } })
 }

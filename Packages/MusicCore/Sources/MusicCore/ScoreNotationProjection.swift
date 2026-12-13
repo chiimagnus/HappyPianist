@@ -421,6 +421,52 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         )
     }
 
+    /// Associates an already mapped written score with actual performance-time facts.
+    /// Source facts and diagnostics retain their original order and multiplicity.
+    public init(
+        written: ScoreNotationProjection,
+        performedOccurrences: [PerformedOccurrence],
+        marks: [Mark],
+        wedgeEndpoints: [WedgeEndpoint],
+        wedgePairing: ScoreWedgePairing,
+        directionLinePairing: ScoreDirectionLinePairing,
+        writtenBarlines: [ScoreWrittenBarline],
+        endingPairing: ScoreEndingPairing,
+        measureStyleSpans: [ScoreMeasureStyleSpan],
+        staffLayout: ScoreStaffLayout,
+        performedBarlineContinuations: [ScoreBarlineLineContinuation],
+        attributeChanges: [AttributeChange]
+    ) {
+        sourceNotes = written.sourceNotes
+        self.performedOccurrences = performedOccurrences
+        self.marks = marks
+        self.wedgeEndpoints = wedgeEndpoints
+        self.wedgePairing = wedgePairing
+        self.directionLinePairing = directionLinePairing
+        self.writtenBarlines = writtenBarlines
+        self.endingPairing = endingPairing
+        self.measureStyleSpans = measureStyleSpans
+        self.staffLayout = staffLayout
+        printLayout = written.printLayout
+        self.attributeChanges = attributeChanges
+        fallbacks = written.fallbacks
+        nonArpeggiatePairing = written.nonArpeggiatePairing
+        beamOccurrences = ScoreBeamOccurrences(sourceNotes: sourceNotes,
+            performedOccurrences: performedOccurrences)
+        doubleTremoloPairing = ScoreDoubleTremoloPairing(
+            sourceSpans: written.doubleTremoloPairing.spans,
+            invalidEndpoints: written.doubleTremoloPairing.invalidEndpoints,
+            sourceNotes: sourceNotes, performedOccurrences: performedOccurrences)
+        curvePairing = ScoreCurvePairing(sourceSpans: written.curvePairing.spans,
+            invalidEndpoints: written.curvePairing.invalidEndpoints,
+            performedOccurrences: performedOccurrences)
+        noteLinePairing = ScoreNoteLinePairing(sourceSpans: written.noteLinePairing.spans,
+            invalidEndpoints: written.noteLinePairing.invalidEndpoints,
+            unresolvedBarlineContinuations: written.noteLinePairing.unresolvedBarlineContinuations,
+            performedOccurrences: performedOccurrences,
+            performedBarlineContinuations: performedBarlineContinuations)
+    }
+
     /// Without a performance mapping, each written note appears once with no active event.
     public init(
         sourceNotes: [SourceNote],

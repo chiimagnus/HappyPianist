@@ -5,7 +5,7 @@ import Darwin
 import CryptoKit
 import MusicXML
 import PianoPerformance
-import Practice
+import ScorePreparation
 
 let exportRepositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -17,17 +17,18 @@ func exportKeyboardLayout(from data: Data? = nil) throws -> PianoFingeringKeyboa
 }
 
 func prepareExportSource(at input: URL,
-                         pianoPerformancePlanning: PianoPerformancePlanningRequest) async throws -> PreparedPractice {
-    let options = PracticePreparationOptions(scoreOrder: PracticePreparationOptions.r1ReferencePlayback.scoreOrder,
-        interpretationProfile: .r1PianoReference, pianoPerformancePlanning: pianoPerformancePlanning)
-    let preparation = PracticePreparationService()
+                         pianoPerformancePlanning: PianoPerformancePlanningRequest) async throws -> PreparedScorePerformance {
+    let preparation = ScorePreparationService()
     let score = try await preparation.readScore(from: input)
     try SourceCandidate.validateSourceTimingSupport(in: score)
-    return try await preparation.prepare(
+    let source = try await preparation.preparePerformanceSource(
         songID: UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211")!,
-        parsedScore: score, file: ImportedMusicXMLFile(fileName: input.lastPathComponent, storedURL: input,
-            importedAt: Date(timeIntervalSince1970: 0)),
-        options: options)
+        parsedScore: score, options: .r1ReferencePlayback)
+    let hands = PianoHandRouter().assignments(for: source.handRoutingInput)
+    let facts = try source.preparePerformance(handAssignments: hands)
+    let plan = try PianoPerformancePlanPreparation.prepare(
+        facts.performancePlan, request: pianoPerformancePlanning)
+    return try facts.project(performancePlan: plan)
 }
 
 /// Logical notation facts are retained once; schema 2 notes are physical key strokes.
@@ -189,7 +190,7 @@ private struct PerformanceExport {
                 }
             }
             var message = error.localizedDescription
-            if let native = error as? PracticePreparationError {
+            if let native = error as? ScorePreparationError {
                 switch native {
                 case let .unexpected(stage, reason): message = "Native preparation failed at \(stage): \(reason)"
                 case let .xmlParseFailed(line, column, reason):

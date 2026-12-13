@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 private enum MusicTypographyFixture: String, CaseIterable, Sendable {
@@ -114,7 +114,8 @@ private struct MusicTypographySnapshot {
     init(_ fixture: MusicTypographyFixture, timewise: Bool) async throws {
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(fixture.xml(timewise: timewise).utf8))
         performance = makeTestScorePerformancePlan(from: score)
-        let projection = try ScoreNotationProjection(plan: performance, sourceScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: performance, sourceScore: score, performedScore: score)
         let timeline = MusicXMLCoreMapping.attributeTimeline(score)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(

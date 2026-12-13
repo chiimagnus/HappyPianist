@@ -3,7 +3,7 @@ import MusicCore
 import ScorePerformance
 @testable import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Testing
 
 @Test
@@ -21,10 +21,8 @@ func crossStaffChordAndBeamKeepSourceIdentityInsteadOfHandRouting() throws {
     let plan = notationTestPlan(base, events: events)
     #expect(score.notes.compactMap { $0.writtenPitch?.step } == ["G", "E", "F", "A"])
     #expect(plan.noteEvents.map(\.midiNote) == [60, 61, 62, 63])
-    let projection = try ScoreNotationProjection(
-        plan: plan,
-        sourceScore: score
-    )
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
 
     #expect(projection.sourceNotes.map(\.staff) == [1, 2, 2, 1])
     #expect(projection.sourceNotes.map(\.voice) == [1, 1, 1, 1])
@@ -59,7 +57,8 @@ func crossStaffChordAndBeamKeepSourceIdentityInsteadOfHandRouting() throws {
 func repeatedPerformedOccurrencesMapToOneSourceAndClipByOccurrenceTick() throws {
     let score = repeatedNotationScore()
     let plan = makeTestScorePerformancePlan(from: score)
-    let projection = try ScoreNotationProjection(plan: plan, sourceScore: score)
+    let projection = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
     let repeatedEvent = try #require(plan.noteEvents.first { $0.performedNoteID.occurrenceIndex == 1 })
 
     #expect(projection.sourceNotes.count == 2)
@@ -90,11 +89,8 @@ func repeatedPerformedOccurrencesMapToOneSourceAndClipByOccurrenceTick() throws 
 func repeatedPerformedScoreKeepsEveryVisibleRestOccurrence() throws {
     let performedScore = repeatedNotationScore()
     let sourceScore = MusicXMLScore(ticksPerQuarter: ScoreTimebase.ticksPerQuarter,notes: Array(performedScore.notes.prefix(2)))
-    let projection = try ScoreNotationProjection(
-        plan: makeTestScorePerformancePlan(from: performedScore),
-        sourceScore: sourceScore,
-        performedScore: performedScore
-    )
+    let projection = try ScoreNotationProjection(sourceScore: sourceScore)
+        .associatingPerformance(plan: makeTestScorePerformancePlan(from: performedScore), sourceScore: sourceScore, performedScore: performedScore)
     let layout = GrandStaffNotationLayoutService().makeLayout(
         projection: projection,
         viewportWidthStaffSpaces: 60,

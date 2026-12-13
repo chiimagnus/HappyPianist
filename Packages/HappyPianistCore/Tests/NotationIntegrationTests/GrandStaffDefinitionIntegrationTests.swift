@@ -2,7 +2,7 @@ import MusicCore
 import ScorePerformance
 import MusicXML
 @testable import PianoNotation
-@testable import Practice
+@testable import ScorePreparation
 import Foundation
 import SwiftUI
 import Testing
@@ -93,8 +93,10 @@ private func writtenStaffDefinitionsReachNativeInkWithoutChangingNoteEvents(
     } else {
         #expect(plan.noteEvents == ordinaryPlan.noteEvents)
     }
-    let styled = try ScoreNotationProjection(plan: plan, sourceScore: score)
-    let ordinary = try ScoreNotationProjection(plan: ordinaryPlan, sourceScore: control)
+    let styled = try ScoreNotationProjection(sourceScore: score)
+        .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
+    let ordinary = try ScoreNotationProjection(sourceScore: control)
+        .associatingPerformance(plan: ordinaryPlan, sourceScore: control, performedScore: control)
     #expect(styled.performedOccurrences.map(\.id) == ordinary.performedOccurrences.map(\.id))
     if variant != .alternateStaff {
         #expect(styled.performedOccurrences == ordinary.performedOccurrences)
@@ -175,7 +177,8 @@ private func staffDefinitionsRestoreAcrossActualRepeatVisits(variant: StaffDefin
     #expect(result.approximationReason == nil)
     let expanded = result.score
     let plan = makeTestScorePerformancePlan(from: expanded)
-    let projected = try ScoreNotationProjection(plan: plan, sourceScore: source, performedScore: expanded)
+    let projected = try ScoreNotationProjection(sourceScore: source)
+        .associatingPerformance(plan: plan, sourceScore: source, performedScore: expanded)
     let q = ScoreTimebase.ticksPerQuarter
     let first = projected.staffLayout.definition(staffNumber: 1, atTick: 0)
     let second = projected.staffLayout.definition(staffNumber: 1, atTick: 4 * q)
@@ -209,7 +212,8 @@ func scaledStaffPreservesGlobalAttributeCoordinates(kind: String, timewise: Bool
         let body = timewise ? "<measure number=\"1\"><part id=\"P1\">\(contents)</part></measure>" : "<part id=\"P1\"><measure number=\"1\">\(contents)</measure></part>"
         let xml = "<\(root) version=\"4.0\">\(header)\(body)</\(root)>"
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-        let projection = try ScoreNotationProjection(plan: makeTestScorePerformancePlan(from: score), sourceScore: score)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
         let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: CGSize(width: 1100, height: 400), lineSpacing: 14, projection: projection,
             overlay: .empty, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
