@@ -143,17 +143,29 @@ plan = "plan-p3.md#p3-t1"
 commit = ""
 note = """
 源码已独立提交 cdd1abdc2c25be32a44fff93daf370bc24da7266（已审15路径）。57项/145次Host只对应compiler改写前封存版本；\
-双端最终Debug/Release构建通过。冻结实验动作专项仍待与P3-T2同一次真实非空Host共同验收；Release歌词严格RGB 4 issues继续由compiler owner独立诊断。\
-维持in_progress，未P3 Go；证据见research/p3-piano-stage/final-manifest-01.json及independent-review.md。\
+双端最终Debug/Release构建通过。
+冻结实验动作的同版绑定、触点实体、交接及有限原生回放子门已与P3-T2同一次验收核销：两项Host通过，5989帧、96.8秒7点/7实体，并完成8秒/240帧有限native见证。
+触点像素可见及Metal管线影响仍待核销；Release歌词严格RGB 4 issues继续由compiler owner独立诊断，未核销。关闭工具超时后的重启恢复不计正常关闭成功。
+维持in_progress和空commit，未P3 Go；\
+原源码证据见research/p3-piano-stage/final-manifest-01.json及independent-review.md，\
+同版子门与复审见research/p3-research-boundary/final-manifest-01.json及final-independent-review-01.md。\
 """
 
 [[tasks]]
 id = "P3-T2"
 title = "让人物生成与研究验证脱离正式播放"
-status = "pending"
+status = "completed"
 plan = "plan-p3.md#p3-t2"
-commit = ""
-note = ""
+commit = "a8ed698985c05f337734f397d1ed67ad165c86bc"
+note = """
+四份研究实现已归现有 AVP Host target；生产捕获与姿态采样保留，原算法、资产、隔离与断言不变。
+默认静态 Host 76 定义／204 实例通过，2 个显式生成／导出入口按原开关跳过，11 项普通生成全跑；冻结 HandThesia 两项 Host 通过，5989 旋转帧、96.8 秒 7 \
+点／7 触点实体，9 个开关 unset。
+双端 Release 构建及实际源、链接、资源排除通过；同版有限原生选择、定位、暂停与短播放已见证（8 秒／240 帧）。触点像素、Metal 管线及关闭工具超时的限制保留，一次恢复不计正常关闭，\
+不宣称全 GPU／全曲通过。
+root 已依据独立复审接受 T2 literal 迁移门；证据见 research/p3-research-boundary/final-manifest-01.json 与 \
+final-independent-review-01.md。\
+"""
 
 [[tasks]]
 id = "P3-T3"
