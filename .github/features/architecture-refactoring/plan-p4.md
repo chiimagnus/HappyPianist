@@ -23,9 +23,9 @@ AVP 仍有 Models、Services、ViewModels、Views 横向分组；Mac 宿主只�
 
 | 目标功能目录 | 当前文件与来源 | 迁移边界 |
 | --- | --- | --- |
-| App | `Views/HappyPianistAVPApp.swift`、`ViewModels/LiveAppGraph.swift`、`Models/WindowID.swift` | Scene、装配与确有跨功能的状态；不改业务状态机 |
+| App | `Views/HappyPianistAVPApp.swift`、`ViewModels/LiveAppGraph.swift`、`Models/WindowID.swift` | Scene、装配及 P3 已收敛的曲库欣赏请求与窗口协调；不改业务状态机 |
 | Library | 四类目录中的 Library，含 `SongLibraryViewModel`、`LibraryWindowView`、`LibraryStagePreview`、曲目展示 | 曲库入口、呈现与必要业务接合集中；数据事务仍归共享 Library |
-| Recital | `Views/Recital/*`、`ViewModels/Recital/RecitalSession+Library.swift` | AVP 专有 Volume、窗口交接及曲库接入；P3 已抽出的研究/共享实现不搬回宿主 |
+| Recital | `Views/Recital/*` | AVP 专有 Volume 与交互；请求和曲库解析由 App 的 `LiveAppGraph` 持有，P3 已删除 `RecitalSession+Library` 桥，不恢复旧路径 |
 
 Mac 的 `HappyPianistMacApp.swift` 归 App，`MacRecitalView.swift` 与 `RecitalCamera.swift` 归 Recital；若实际只有少量文件，允许根目录平铺，不为了对称创建空结构。
 

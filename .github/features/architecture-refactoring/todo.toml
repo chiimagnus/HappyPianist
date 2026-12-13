@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P3-T1"
+current_task_id = ""
 
 [[tasks]]
 id = "P1-T1"
@@ -138,17 +138,25 @@ audit-p2.md 于 2026-12-13 判定 P2 Go。\
 [[tasks]]
 id = "P3-T1"
 title = "让钢琴与人物、欣赏独立装配"
-status = "in_progress"
+status = "completed"
 plan = "plan-p3.md#p3-t1"
-commit = ""
+commit = "cdd1abdc2c25be32a44fff93daf370bc24da7266"
 note = """
-源码已独立提交 cdd1abdc2c25be32a44fff93daf370bc24da7266（已审15路径）。57项/145次Host只对应compiler改写前封存版本；\
-双端最终Debug/Release构建通过。
-冻结实验动作的同版绑定、触点实体、交接及有限原生回放子门已与P3-T2同一次验收核销：两项Host通过，5989帧、96.8秒7点/7实体，并完成8秒/240帧有限native见证。
-触点像素可见及Metal管线影响仍待核销；Release歌词严格RGB 4 issues继续由compiler owner独立诊断，未核销。关闭工具超时后的重启恢复不计正常关闭成功。
-维持in_progress和空commit，未P3 Go；\
-原源码证据见research/p3-piano-stage/final-manifest-01.json及independent-review.md，\
-同版子门与复审见research/p3-research-boundary/final-manifest-01.json及final-independent-review-01.md。\
+源码已提交 cdd1abdc2c25be32a44fff93daf370bc24da7266；原15路径独立审查及双端构建证据见 \
+research/p3-piano-stage/final-manifest-01.json 与 independent-review.md。\
+57项/145次Host仍仅对应compiler改写前封存版本。
+冻结研究动作绑定、同一舞台交接与有限回放已核销：5989旋转帧、96.8秒7点/7实体及8秒/240帧原生见证，按 \
+research/p3-research-boundary/final-manifest-01.json 与 final-independent-review-01.md 的实际身份复用。
+AVP暂停96.8474s、100%时的off/on原图证明至少1个清楚橙点仅在on出现，不宣称7点全部可见；见 \
+research/p3-session-boundary/system-reopen-02/touch-frame96-avp-02.json。Mac top/96.8s有界对照见 \
+research/p3-session-boundary/native-01/mac-top96-off-01.png、mac-top96-on-01.png。
+31-buffer限制32/33日志签名已见于P1/P2；其中P2与当前同SDK、模型/几何逐字相同，见 \
+research/p3-session-boundary/native-01/historical-metal-01.json；当前人物、钢琴、纸谱及有界触点已实际可见，\
+不宣称Metal根因已修或全GPU无回归。
+完整Release原4组lyric失败已由同工具链、原P1源码Release与当前共同触发的有序raw/XML精确衔接到full13；见 \
+research/p3-release-compiler/release-source-control-closure-17.json。两版原测试均exit1，额外editorial未匹配项保留；\
+不改变断言/容差/golden，不认定SDK缺陷或全目标绿色。
+T1必要有界验收已完成；正常关闭与恢复由T3最终11/11c原生链核销，历史工具超时仍保留。P3阶段结论由独立audit-p3.md给出。\
 """
 
 [[tasks]]
@@ -170,10 +178,26 @@ final-independent-review-01.md。\
 [[tasks]]
 id = "P3-T3"
 title = "收敛双端欣赏会话与平台宿主边界"
-status = "pending"
+status = "completed"
 plan = "plan-p3.md#p3-t3"
-commit = ""
-note = ""
+commit = "2e9ea21709419947ac3640797d334f7983183f53"
+note = """
+LiveAppGraph统一AVP请求、来源解析与原生窗口命令；Shared RecitalSession保留中性准备、播放意图及按代次清理。UUID值绑定演出实例，目标active后精确退来源，\
+删除旧AVP桥；最终主控为topFront/bottomBack单ornament；承载调整保留原controls/AX/回调。
+Host Archive 32定义/93实例、Stage/Layout 9项及受影响既有套件通过，未变逻辑按真实源身份复用；证据见 \
+research/p3-session-boundary/verification-01.md 与 research/p3-session-boundary/value-window-05/ \
+下原回执。当前最终11 Debug BFT、两条原UI方法各1/1、AVP Release实际通过，35编译源/41发行成员/5舞台资源及研究/测试符号排除闭合，见 \
+research/p3-session-boundary/system-reopen-02/front-ornament-ui-release-handoff-11.json。
+原生11核销正常返库重进遮挡反例、32%/100%、高度/弹窗、播放/暂停和系统关闭；11c真实系统X→纯截图Library/Rain→Home图标→纯截图Library后才首次App \
+observe，同PID2177保持。输入及Scene时间线见 \
+research/p3-session-boundary/system-reopen-02/front-ornament-native-timeline-11c.json，封口见 \
+front-ornament-native-result-11c.md；AX error3及09/10原布局Red保留。
+加载关闭的用户可见准备态及原控件输入已实测，精确handler处prepare状态不外推；真正入口的pending/取消、A/B迟到、旧退出由受控Host覆盖。11b混音只证明有界静音尾段，\
+不作App单轨或准确停音延迟证明。
+Mac历史构建/原生证据仅按未变编译输入复用；旧Mac产物与偏好后来外部缺失的事实保留，不恢复未知数据。源/安装/偏好/曲库/历史临时文件均按现行AVP封口核对。
+T3已完成，P3 Go仍须独立audit-p3.md；不提前进入P4，不将本项或已分类历史栅格失败视为整个Feature完成。R1 T22、La \
+candeur新prepare/solve/候选和notation83继续暂停。\
+"""
 
 [[tasks]]
 id = "P4-T1"
