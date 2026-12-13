@@ -1,3 +1,4 @@
+import ScorePerformance
 import MusicXML
 import Foundation
 import MusicCore
@@ -787,7 +788,7 @@ private extension ScoreTimingScheduleBuilder {
         notes: [MusicXMLNoteEvent],
         entries: inout [MutableEntry]
     ) {
-        let durations = partition(durationTicks: durationTicks, count: noteIndices.count)
+        let durations = ScoreTimebase.partitionTicks(duration: max(noteIndices.count, durationTicks), count: noteIndices.count)
         var cursor = max(0, startTick)
         for (offset, noteIndex) in noteIndices.enumerated() {
             let duration = durations[offset]
@@ -801,16 +802,6 @@ private extension ScoreTimingScheduleBuilder {
                 entries[noteIndex].appendProvenance(.approximation(reason: "grace-slash-does-not-define-duration"))
             }
             cursor += duration
-        }
-    }
-
-    func partition(durationTicks: Int, count: Int) -> [Int] {
-        guard count > 0 else { return [] }
-        let total = max(count, durationTicks)
-        let base = total / count
-        let remainder = total % count
-        return (0 ..< count).map { index in
-            base + (index < remainder ? 1 : 0)
         }
     }
 

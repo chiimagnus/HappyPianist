@@ -1,3 +1,4 @@
+import ScorePerformance
 import MusicXML
 import Foundation
 import MusicCore
@@ -76,11 +77,6 @@ public struct MusicXMLOrnamentScheduler {
 }
 
 private extension MusicXMLOrnamentScheduler {
-    enum NeighborDirection {
-        case upper
-        case lower
-    }
-
     struct Lane: Hashable {
         let partID: String
         let staff: Int
@@ -154,14 +150,12 @@ private extension MusicXMLOrnamentScheduler {
         case .mordent:
             pitchesResult = ornamentSequence(
                 mainPitch: mainPitch,
-                neighbor: auxiliaryPitch(for: note, direction: .lower, requiresPlacement: false),
-                inverted: false
+                neighbor: auxiliaryPitch(for: note, direction: .lower, requiresPlacement: false)
             )
         case .invertedMordent:
             pitchesResult = ornamentSequence(
                 mainPitch: mainPitch,
-                neighbor: auxiliaryPitch(for: note, direction: .upper, requiresPlacement: false),
-                inverted: false
+                neighbor: auxiliaryPitch(for: note, direction: .upper, requiresPlacement: false)
             )
         case .turn, .invertedTurn:
             let upper = auxiliaryPitch(for: note, direction: .upper, requiresPlacement: true)
@@ -575,8 +569,7 @@ private extension MusicXMLOrnamentScheduler {
 
     func ornamentSequence(
         mainPitch: Int,
-        neighbor: PitchResolution,
-        inverted _: Bool
+        neighbor: PitchResolution
     ) -> PitchSequenceResolution {
         switch neighbor {
         case let .pitch(neighborPitch):
@@ -588,7 +581,7 @@ private extension MusicXMLOrnamentScheduler {
 
     func auxiliaryPitch(
         for note: MusicXMLNoteEvent,
-        direction: NeighborDirection,
+        direction: ScorePitchNeighborDirection,
         requiresPlacement: Bool
     ) -> PitchResolution {
         guard let writtenPitch = note.writtenPitch else {
@@ -613,32 +606,10 @@ private extension MusicXMLOrnamentScheduler {
         guard let alter = selected.playbackAccidentalAlter else {
             return .unsupported("ornament-accidental-unsupported")
         }
-        guard let neighbor = neighboringPitch(MusicXMLCoreMapping.pitch(writtenPitch), direction: direction, alter: alter) else {
+        guard let neighbor = MusicXMLCoreMapping.pitch(writtenPitch).neighboringMIDIPitch(direction: direction, alter: alter) else {
             return .unsupported("ornament-auxiliary-pitch-out-of-range")
         }
         return .pitch(neighbor)
-    }
-
-    func neighboringPitch(
-        _ source: ScoreWrittenPitch,
-        direction: NeighborDirection,
-        alter: Int
-    ) -> Int? {
-        let steps = ["C", "D", "E", "F", "G", "A", "B"]
-        guard let sourceIndex = steps.firstIndex(of: source.step.uppercased()) else { return nil }
-        let targetIndex: Int
-        let octave: Int
-        switch direction {
-        case .upper:
-            targetIndex = (sourceIndex + 1) % steps.count
-            octave = source.octave + (sourceIndex == steps.count - 1 ? 1 : 0)
-        case .lower:
-            targetIndex = (sourceIndex - 1 + steps.count) % steps.count
-            octave = source.octave - (sourceIndex == 0 ? 1 : 0)
-        }
-        let semitoneByStep = [0, 2, 4, 5, 7, 9, 11]
-        let midi = (octave + 1) * 12 + semitoneByStep[targetIndex] + alter
-        return (0 ... 127).contains(midi) ? midi : nil
     }
 
     func generatedEvents(
@@ -668,12 +639,9 @@ private extension MusicXMLOrnamentScheduler {
 
     func partition(onTick: Int, offTick: Int, count: Int) -> [(onTick: Int, offTick: Int)] {
         guard count > 0, offTick > onTick else { return [] }
-        let duration = offTick - onTick
-        let base = duration / count
-        let remainder = duration % count
+        let durations = ScoreTimebase.partitionTicks(duration: offTick - onTick, count: count)
         var cursor = onTick
-        return (0 ..< count).map { index in
-            let length = base + (index < remainder ? 1 : 0)
+        return durations.map { length in
             let interval = (onTick: cursor, offTick: cursor + length)
             cursor += length
             return interval

@@ -198,7 +198,8 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             )
         }
 
-        let handRouting = MusicXMLHandRouter().assignments(for: practiceScore, instruments: [selectedInstrument])
+        let handAssignments = PianoHandRouter().assignments(for:
+            ScoreHandRoutingInput(musicXMLScore: practiceScore, instruments: [selectedInstrument]))
 
         try Task.checkCancellation()
         let expressivityOptions = MusicXMLRealisticPlaybackDefaults.expressivityOptions
@@ -249,7 +250,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
             timingSchedule: timingSchedule,
             velocityResolver: velocityResolver,
             expressivity: expressivityOptions,
-            handAssignments: handRouting.assignmentsBySourceNoteID,
+            handAssignments: handAssignments,
             tempoMap: tempoMap,
             pedalTimeline: pedalTimeline,
             tempoAnnotations: wordsSemantics?.tempoAnnotations ?? [],
@@ -304,7 +305,7 @@ public actor PracticePreparationService: PracticePreparationServiceProtocol {
                 logicalInstrument: selectedInstrument,
                 structuralPartID: structuralPartID,
                 orderSelection: orderSelection,
-                handAssignments: handRouting.assignmentsBySourceNoteID
+                handAssignments: handAssignments
             )
         )
     }

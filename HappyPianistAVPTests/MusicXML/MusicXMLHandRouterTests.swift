@@ -1,5 +1,7 @@
 import Foundation
 import MusicCore
+import ScorePerformance
+import PianoPerformance
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -10,7 +12,7 @@ func heuristicRoutingAssignsClearSingleStaffRegistersWithoutChangingScore() thro
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("SingleStaffHandRoutingClear.musicxml"))
     let originalStaffAndVoice = score.notes.map { ($0.staff, $0.voice) }
 
-    let result = MusicXMLHandRouter().assignments(for: score)
+    let result = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score))
     let assignmentsByPitch = assignmentsByMIDINote(score: score, result: result)
 
     #expect(assignmentsByPitch[48]?.hand == .left)
@@ -24,8 +26,8 @@ func heuristicRoutingAssignsClearSingleStaffRegistersWithoutChangingScore() thro
 func heuristicRoutingIsDeterministicForInterleavingFixture() throws {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: testFixtureURL("SingleStaffHandRoutingInterleaving.musicxml"))
 
-    let first = MusicXMLHandRouter().assignments(for: score)
-    let second = MusicXMLHandRouter().assignments(for: score)
+    let first = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score))
+    let second = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score))
     let assignments = assignmentsByMIDINote(score: score, result: first)
 
     #expect(first == second)
@@ -44,7 +46,7 @@ func ambiguousSingleStaffMaterialRemainsUnknown() {
         note(sourceOrdinal: 3, pitch: .init(step: "C", octave: 5, alter: 0)),
     ])
 
-    let result = MusicXMLHandRouter().assignments(for: score)
+    let result = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score))
     let assignments = assignmentsByMIDINote(score: score, result: result)
 
     #expect(assignments[59]?.hand == .left)
@@ -60,19 +62,20 @@ func existingMultipleStavesAreNeverReinterpretedAsHands() {
         note(sourceOrdinal: 1, pitch: .init(step: "C", octave: 5, alter: 0), staff: 1),
     ])
 
-    let result = MusicXMLHandRouter().assignments(for: score)
+    let result = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score))
 
-    #expect(result.assignmentsBySourceNoteID.isEmpty)
+    #expect(result.isEmpty)
     #expect(score.notes.map(\.staff) == [2, 1])
 }
 
 private func assignmentsByMIDINote(
     score: MusicXMLScore,
-    result: MusicXMLHandRoutingResult
+    result: [ScoreSourceNoteID: ScoreHandAssignment]
 ) -> [Int: ScoreHandAssignment] {
     Dictionary(uniqueKeysWithValues: score.notes.compactMap { note in
         guard let midiNote = note.pianoMIDINote else { return nil }
-        return (midiNote, result.assignment(for: note))
+        let assignment = note.sourceID.map(MusicXMLCoreMapping.noteID).flatMap { result[$0] } ?? .unknown
+        return (midiNote, assignment)
     })
 }
 
@@ -112,9 +115,9 @@ func crossStaffGoldenFixtureKeepsStaffAndVoiceFactsWithoutInventingHands() throw
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
     let before = score.notes.map { ($0.sourceID, $0.staff, $0.voice, $0.pianoMIDINote) }
 
-    let result = MusicXMLHandRouter().assignments(for: score)
+    let result = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score))
 
-    #expect(result.assignmentsBySourceNoteID.isEmpty)
+    #expect(result.isEmpty)
     #expect(score.notes.map { ($0.sourceID, $0.staff, $0.voice, $0.pianoMIDINote) }.elementsEqual(before, by: ==))
     #expect(score.notes.map(\.staff) == [1, 2, 1, 2])
     #expect(score.notes.map(\.voice) == [1, 2, 3, 4])

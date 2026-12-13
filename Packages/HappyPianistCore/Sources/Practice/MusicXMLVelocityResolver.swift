@@ -7,7 +7,7 @@ public struct MusicXMLVelocityResolver {
     public let wedgeEvents: [MusicXMLWedgeEvent]
     public let wedgeEnabled: Bool
     public let defaultVelocity: UInt8
-    public let dynamicCurves: [MusicXMLDynamicCurve]
+    public let dynamicCurves: [ScoreDynamicCurve]
     public let wedgeApproximations: [MusicXMLWedgeApproximation]
 
     public init(
@@ -41,7 +41,7 @@ public struct MusicXMLVelocityResolver {
 
     public func resolution(for note: MusicXMLNoteEvent) -> MusicXMLVelocityResolution {
         let baseVelocity: Int
-        let selectedCurve: MusicXMLDynamicCurve?
+        let selectedCurve: ScoreDynamicCurve?
         let curveVelocity: Double?
         let usesGenericDynamicBaseline: Bool
 
@@ -115,7 +115,7 @@ public struct MusicXMLVelocityResolver {
         tick: Int,
         staff: Int?,
         voice: Int?
-    ) -> MusicXMLDynamicCurve? {
+    ) -> ScoreDynamicCurve? {
         dynamicCurves
             .filter { curve in
                 curve.scope.partID == partID
@@ -137,8 +137,8 @@ public struct MusicXMLVelocityResolver {
         wedgeEvents: [MusicXMLWedgeEvent],
         dynamicEvents: [MusicXMLDynamicEvent],
         defaultVelocity: UInt8
-    ) -> (curves: [MusicXMLDynamicCurve], approximations: [MusicXMLWedgeApproximation]) {
-        var curves: [MusicXMLDynamicCurve] = []
+    ) -> (curves: [ScoreDynamicCurve], approximations: [MusicXMLWedgeApproximation]) {
+        var curves: [ScoreDynamicCurve] = []
         var approximations: [MusicXMLWedgeApproximation] = []
 
         for span in spans {
@@ -190,7 +190,7 @@ public struct MusicXMLVelocityResolver {
                 ))
             }
 
-            curves.append(MusicXMLDynamicCurve(
+            curves.append(ScoreDynamicCurve(
                 startTick: start.tick,
                 endTick: stop.tick,
                 startVelocity: startVelocity,
