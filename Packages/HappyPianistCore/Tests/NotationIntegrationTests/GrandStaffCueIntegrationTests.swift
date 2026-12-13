@@ -1,6 +1,7 @@
 import Foundation
 import MusicCore
 import ScorePerformance
+import PianoPerformance
 import MusicXML
 @testable import PianoNotation
 @testable import Practice
@@ -18,8 +19,8 @@ func cueNotesRemainWrittenButSilentAcrossRepeats() throws {
     #expect(expanded.notes.filter(\.isCue).count == 8)
     #expect(score.notes.map { MusicXMLCoreMapping.noteAppearance($0.appearance).effectiveSize(isGrace: $0.isGrace, isCue: $0.isCue) } ==
         [.cue, .full, .cue, .large, .graceCue, .full, .full, .full, .graceCue, .cue])
-    let routing = MusicXMLHandRouter().assignments(for: expanded)
-    #expect(Set(routing.assignmentsBySourceNoteID.keys).isDisjoint(with: cueSourceIDs))
+    let routing = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: expanded))
+    #expect(Set(routing.keys).isDisjoint(with: cueSourceIDs))
     let plan = makeTestScorePerformancePlan(from: expanded, expressivity: MusicXMLRealisticPlaybackDefaults.expressivityOptions)
     #expect(plan.noteEvents.count == 10)
     #expect(plan.noteEvents.allSatisfy { Set($0.contributingSourceNoteIDs).isDisjoint(with: cueSourceIDs) })
@@ -82,5 +83,5 @@ func cueNotesRemainWrittenButSilentAcrossRepeats() throws {
     let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
     #expect(instruments.count == 1)
     #expect(MusicXMLPracticePartSelector().select(from: score, instruments: instruments) == .unavailable)
-    #expect(MusicXMLHandRouter().assignments(for: score).assignmentsBySourceNoteID.isEmpty)
+    #expect(PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score)).isEmpty)
 }

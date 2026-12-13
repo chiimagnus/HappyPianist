@@ -1,6 +1,8 @@
 @testable import Practice
 import Foundation
 import MusicCore
+import ScorePerformance
+import PianoPerformance
 import Testing
 @testable import MusicXML
 
@@ -13,9 +15,9 @@ import Testing
         let instrument = try #require(instruments.first)
         #expect(instrument.memberPartIDs.count == 2)
         #expect(instrument.grandStaffPartAssignments.count == 2)
-        let routing = MusicXMLHandRouter().assignments(for: score, instruments: instruments)
+        let routing = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score, instruments: instruments))
         for note in score.notes where !note.isRest {
-            let assignment = routing.assignment(for: note)
+            let assignment = assignment(of: note, in: routing)
             #expect(assignment.hand == (note.partID == "upper" ? .right : .left))
             #expect(assignment.provenance == .heuristic)
         }
@@ -30,10 +32,10 @@ import Testing
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: full)
         var prefix = full
         prefix.notes = Array(full.notes.filter { $0.measureNumber == 1 })
-        let early = MusicXMLHandRouter().assignments(for: prefix, instruments: instruments)
-        let complete = MusicXMLHandRouter().assignments(for: full, instruments: instruments)
+        let early = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: prefix, instruments: instruments))
+        let complete = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: full, instruments: instruments))
         for note in prefix.notes {
-            #expect(early.assignment(for: note) == complete.assignment(for: note))
+            #expect(assignment(of: note, in: early) == assignment(of: note, in: complete))
         }
     }
 
@@ -44,10 +46,10 @@ import Testing
         let piano = try #require(instruments.first)
         #expect(piano.memberPartIDs.count == 2)
         #expect(piano.grandStaffPartAssignments.count == 2)
-        let routing = MusicXMLHandRouter().assignments(for: score, instruments: instruments)
+        let routing = PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score, instruments: instruments))
         for note in score.notes where !note.isRest {
             #expect(note.partID == "lower")
-            #expect(routing.assignment(for: note).hand == .left)
+            #expect(assignment(of: note, in: routing).hand == .left)
         }
         #expect(score.notes == raw.notes)
     }
@@ -59,7 +61,7 @@ import Testing
         let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
         #expect(note.partID == "upper")
         #expect(note.fingerings.first?.hand == .left)
-        let assignment = MusicXMLHandRouter().assignments(for: score, instruments: instruments).assignment(for: note)
+        let assignment = assignment(of: note, in: PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score, instruments: instruments)))
         #expect(assignment == ScoreHandAssignment(hand: .left, provenance: .score))
         #expect(note.fingerings == raw.notes.first { !$0.fingerings.isEmpty }?.fingerings)
     }
@@ -71,7 +73,7 @@ import Testing
         )
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
-        #expect(MusicXMLHandRouter().assignments(for: score, instruments: instruments).assignment(for: note)
+        #expect(assignment(of: note, in: PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score, instruments: instruments)))
             == ScoreHandAssignment(hand: .left, provenance: .score))
         #expect(note.staff == staff)
     }
@@ -84,16 +86,21 @@ import Testing
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let note = try #require(score.notes.first { !$0.fingerings.isEmpty })
         #expect(note.fingerings.count == 2)
-        #expect(MusicXMLHandRouter().assignments(for: score, instruments: instruments).assignment(for: note) == .unknown)
+        #expect(assignment(of: note, in: PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score, instruments: instruments))) == .unknown)
     }
 
     @Test func existingMultiStaffSourceStillKeepsItsWrittenStaffFacts() throws {
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: scoreData(staff: 2))
         let instruments = MusicXMLPianoInstrumentClassifier().classify(in: score)
         let ids = score.notes.map(\.sourceID)
-        #expect(MusicXMLHandRouter().assignments(for: score, instruments: instruments).assignmentsBySourceNoteID.isEmpty)
+        #expect(PianoHandRouter().assignments(for: ScoreHandRoutingInput(musicXMLScore: score, instruments: instruments)).isEmpty)
         #expect(score.notes[0].staff == 2)
         #expect(score.notes.map(\.sourceID) == ids)
+    }
+
+    private func assignment(of note: MusicXMLNoteEvent, in routing: [ScoreSourceNoteID: ScoreHandAssignment]) -> ScoreHandAssignment {
+        guard let sourceID = note.sourceID.map(MusicXMLCoreMapping.noteID) else { return .unknown }
+        return routing[sourceID] ?? .unknown
     }
 
     private func scoreData(namedHands: Bool = true, manualHand: Bool = false, staff: Int? = nil, upperRests: Bool = false) -> Data {

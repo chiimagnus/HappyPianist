@@ -60,6 +60,7 @@ let package = Package(
         .testTarget(
             name: "NotationIntegrationTests",
             dependencies: [
+                .product(name: "PianoPerformance", package: "PianoPerformance"),
                 .product(name: "ScorePerformance", package: "PianoPerformance"),
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "PianoNotation", package: "PianoNotation"),
