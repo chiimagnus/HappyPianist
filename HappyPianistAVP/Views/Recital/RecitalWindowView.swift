@@ -1,20 +1,24 @@
 import RecitalAssets
-import Library
 import MusicCore
 import MusicXML
 import PianoNotation
 import SwiftUI
 
 struct RecitalWindowView: View {
-    @Bindable var session: RecitalSession
-    let resolver: any SongLibraryEntryResolving
+    let graph: LiveAppGraph
+    let presentationID: UUID?
+
+    private var session: RecitalSession { graph.recitalSession }
+    private var request: LiveAppGraph.LibraryRequest? {
+        guard let request = graph.libraryRequest, request.id == presentationID else { return nil }
+        return request
+    }
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.surfaceSnappingInfo) private var snappingInfo
     @State private var volumeSettings = RecitalVolumeSettings()
     @State private var renderedPlacement: RecitalVolumeLayout.Placement?
-    @State private var presentationID: UUID?
     @State private var attempt = 0
     @State private var showsScore = false
 
@@ -24,58 +28,51 @@ struct RecitalWindowView: View {
     }
 
     var body: some View {
-        let identity = LoadIdentity(requestID: session.libraryRequest?.id, attempt: attempt)
+        let identity = LoadIdentity(requestID: request?.id, attempt: attempt)
         Group {
-            if let request = session.libraryRequest {
-                RecitalVolumeStageView(session: session, requestID: request.id, attempt: attempt,
+            if let request {
+                RecitalVolumeStageView(graph: graph, requestID: request.id, attempt: attempt,
                                        settings: volumeSettings, renderedPlacement: $renderedPlacement)
             } else {
                 Color.clear
             }
         }
-        .ornament(visibility: session.libraryRequest == nil ? .hidden : .visible, attachmentAnchor: .scene(.bottomFront), contentAlignment: .topBack) {
+        .ornament(visibility: request == nil ? .hidden : .visible, attachmentAnchor: .scene(.topFront), contentAlignment: .bottomBack) {
             controls
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .glassBackgroundEffect()
         }
         .task(id: identity) {
-            guard !Task.isCancelled, identity.requestID == session.libraryRequest?.id,
+            guard !Task.isCancelled, identity.requestID == request?.id,
                   identity.attempt == attempt else { return }
-            guard let request = session.libraryRequest else {
-                dismissWindow(id: WindowID.recital)
-                return
-            }
-            if presentationID != request.id {
-                presentationID = request.id
-                dismissWindow(id: WindowID.library)
-            }
+            guard let request else { return }
             showsScore = false
-            await session.loadLibrarySong(request, resolver: resolver)
+            await graph.loadLibrarySong(request)
+        }
+        .onChange(of: graph.libraryRequest?.id, initial: true) { _, currentID in
+            guard let presentationID, let currentID, presentationID != currentID else { return }
+            // A replaced scene retires only its own value, even before it becomes active.
+            dismissWindow(id: WindowID.recital, value: presentationID)
         }
         .onChange(of: snappingInfo.isSnapped) {
             // A new surface/free placement establishes a new recommended height.
             volumeSettings.heightAdjustment = 0
         }
+        .onChange(of: scenePhase == .active ? presentationID : nil, initial: true) { _, identity in
+            graph.recitalWindowBecameActive(presentationID: identity) {
+                dismissWindow(id: WindowID.library)
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             guard let presentationID, phase == .background else { return }
-            session.suspend(window: presentationID)
+            session.suspend(presentation: presentationID)
         }
         .onDisappear {
-            Self.returnToLibrary(session: session, presentationID: presentationID, openLibrary: {
-                presentationID = nil
+            graph.returnToLibrary(presentationID: presentationID, recitalIsClosing: true, openLibrary: {
                 openWindow(id: WindowID.library)
             })
         }
-    }
-
-    /// Claim the current session before dispatching either window command.
-    @MainActor
-    static func returnToLibrary(session: RecitalSession, presentationID: UUID?,
-                                openLibrary: () -> Void, dismissRecital: (() -> Void)? = nil) {
-        guard let identity = presentationID, session.closeLibraryWindow(identity) != nil else { return }
-        openLibrary()
-        dismissRecital?()
     }
 
     private var playbackReady: Bool { session.canPlay && session.spatialState == .open }
@@ -84,7 +81,7 @@ struct RecitalWindowView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.libraryRequest?.title ?? "欣赏")
+                    Text(request?.title ?? "欣赏")
                         .font(.title3)
                         .lineLimit(2)
                         .accessibilityIdentifier("recital.title")
@@ -105,11 +102,8 @@ struct RecitalWindowView: View {
                                      session: session)
                     .disabled(session.spatialState != .open)
                 Button {
-                    Self.returnToLibrary(session: session, presentationID: presentationID, openLibrary: {
-                        presentationID = nil
+                    graph.returnToLibrary(presentationID: presentationID, openLibrary: {
                         openWindow(id: WindowID.library)
-                    }, dismissRecital: {
-                        dismissWindow(id: WindowID.recital)
                     })
                 } label: {
                     Label("关闭", systemImage: "xmark").labelStyle(.iconOnly)

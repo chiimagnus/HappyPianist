@@ -87,7 +87,7 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 
 `PianoHandFullModelIntegrationTests` 用合成完整面夹具区分两类拒绝：有原面身份的退化面必须冻结其影响块，只能保留独立块的已校正更新；缺少可核验原面身份的 Native 顶点数量错误必须全局拒绝，保持零步和原值。
 两类夹具先核对实际失败原因及面／顶点身份，再检查真实试探；保留原 16 次共享试探上限、材料位移、关节／CMC 域、校正路径来源及每个接受端点的完整 Native clear 门。
-使用 `swift test --package-path Packages/HappyPianistCore --filter PianoHandFullModelIntegrationTests` 运行；需要逐试探证据时，将 `HAPPY_PIANIST_FULL_MODEL_TRACE_DIR` 指向本轮新建目录，记录失败原因、原面身份、保留路径与最终结果。修改测试后须重新构建，不能用旧 binary 的 `--skip-build` 结果验收新断言。
+使用 `swift test --package-path Packages/PianoPerformance --filter PianoHandFullModelIntegrationTests` 运行；需要逐试探证据时，将 `HAPPY_PIANIST_FULL_MODEL_TRACE_DIR` 指向本轮新建目录，记录失败原因、原面身份、保留路径与最终结果。修改测试后须重新构建，不能用旧 binary 的 `--skip-build` 结果验收新断言。
 这些是求解器契约回归，不替代原生资产、连续路径或 R1 完整演出验收；薄壁两端 clear 而中间穿越的原反例继续保留。
 
 `RecitalPianoContactSurfaceTests` 从实际打包钢琴捕获全部 88 键，在零、半、满键深逐顶点对照实体的原生 Float 变换，核对配置触点、有限边界及完整闭体内外；开口体、无顶平台、独立同高平台、缺失网格和非法键深必须拒绝。
@@ -365,6 +365,10 @@ xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos27.2 \
 
 `RecitalArchiveTests` 覆盖归档路径、大小、文件身份与缺失资源；`RecitalArchiveIntegrationTests`
 通过真实 MusicXML 准备链验证计划、物理演奏、谱面属性与延长记号后的尾休止边界，并验证取消换曲和连续关闭。
+请求回归使用实际 `LiveAppGraph` 接线，在受控 resolver 处覆盖同请求重试、跨请求迟到成功／失败、新请求仍加载／已完成及关闭重开后的旧退出；
+另在既有 `ScorePreparationServiceProtocol.preparePerformanceSource` 的真实入口设门，确认准备已经进入后再替换或关闭，并核对恢复与最终清理。
+resolver 时序测试不代表 catalog 迟到覆盖；实际 catalog 错误及同请求恢复另行验证，等待后的所有权检查仍须源码复核。
+返回命令的同步重入 callback 是可控边界反例，不代表当前产品已出现该事件。Host 状态与队列断言不能替代真实窗口交接、音画及实体释放。
 `RecitalReferenceTests` 使用真实同源计划和 YDP SF2 原生渲染，检查一秒准备段、真实起音与输出格式；`RecitalAudioPlayerTests` 使用实际音频文件及原生 AVAudioEngine 验证常速样本位置、暂停、跳转、尾音、自然结束与关闭。
 播放器专项另验证仅加载、静止跳转、暂停、曲终、重播及关闭前后的输出图所有权；暂停恢复不跳过尚未呈现的样本。模拟通知单独验证中断、输出变化和媒体服务重启后的暂停与显式恢复，不替代物理音路切换。
 历史 Mac PCM v3 探针与实测数据保存在该功能的本地研究档案 `research/2026-12-06/native-r1/`，不属于产品运行链或额外受支持的 App 宿主。

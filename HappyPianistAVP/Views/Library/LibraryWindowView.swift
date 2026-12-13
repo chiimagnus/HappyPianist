@@ -5,22 +5,28 @@ import UniformTypeIdentifiers
 
 struct LibraryWindowRootView: View {
     @Environment(\.openWindow) private var openWindow
-    @State var songLibraryViewModel: SongLibraryViewModel
-    let recitalSession: RecitalSession
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.scenePhase) private var scenePhase
+    let graph: LiveAppGraph
 
     var body: some View {
-        @Bindable var songLibraryViewModel = songLibraryViewModel
+        @Bindable var songLibraryViewModel = graph.songLibraryViewModel
         SongLibraryView(
-            viewModel: songLibraryViewModel,
-            recitalSession: recitalSession,
+            graph: graph,
             onStartRecital: {
                 guard let entry = songLibraryViewModel.entries.first(where: {
                     $0.id == songLibraryViewModel.selectedEntryID
                 }) else { return }
-                recitalSession.requestLibrarySong(songID: entry.id, title: SongLibraryTrackPresentation(entry: entry).title)
-                openWindow(id: WindowID.recital)
+                graph.requestLibrarySong(songID: entry.id, title: SongLibraryTrackPresentation(entry: entry).title) { presentationID in
+                    openWindow(id: WindowID.recital, value: presentationID)
+                }
             }
         )
+        .onChange(of: scenePhase == .active ? graph.pendingLibraryActivationID : nil, initial: true) { _, returnID in
+            graph.libraryWindowBecameActive(returnID: returnID) { presentationID in
+                dismissWindow(id: WindowID.recital, value: presentationID)
+            }
+        }
         .fileImporter(
             isPresented: $songLibraryViewModel.isMusicXMLImporterPresented,
             allowedContentTypes: [.xml, .musicXML, .compressedMusicXML],
@@ -40,8 +46,5 @@ struct LibraryWindowRootView: View {
 
 #Preview("曲库窗口") {
     let graph = LiveAppGraph.make()
-    LibraryWindowRootView(
-        songLibraryViewModel: graph.songLibraryViewModel,
-        recitalSession: graph.recitalSession
-    )
+    LibraryWindowRootView(graph: graph)
 }

@@ -149,7 +149,9 @@ enum RecitalVolumeLayout {
 }
 
 struct RecitalVolumeStageView: View {
-    let session: RecitalSession
+    let graph: LiveAppGraph
+
+    private var session: RecitalSession { graph.recitalSession }
     let requestID: UUID
     let attempt: Int
     let settings: RecitalVolumeSettings
@@ -192,13 +194,13 @@ struct RecitalVolumeStageView: View {
             runtime?.keyHighlights?.apply(activeKeys: activeKeys)
         }
         .task(id: identity) {
-            guard !Task.isCancelled, session.libraryRequest?.id == requestID else { return }
+            guard !Task.isCancelled, graph.libraryRequest?.id == requestID else { return }
             session.spatialState = .opening
             session.spatialError = nil
             do {
                 let stage = try await session.acquireStage(owner: owner)
                 try Task.checkCancellation()
-                guard session.libraryRequest?.id == requestID, session.ownsStage(owner) else { return }
+                guard graph.libraryRequest?.id == requestID, session.ownsStage(owner) else { return }
                 if stage.root.parent !== container {
                     stage.root.isEnabled = false
                     stage.root.removeFromParent()
@@ -212,14 +214,14 @@ struct RecitalVolumeStageView: View {
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled, session.libraryRequest?.id == requestID, session.ownsStage(owner) else { return }
+                guard !Task.isCancelled, graph.libraryRequest?.id == requestID, session.ownsStage(owner) else { return }
                 session.spatialState = .closed
                 session.spatialError = error.localizedDescription
-                session.suspend(window: requestID)
+                session.suspend(presentation: requestID)
             }
         }
         .onChange(of: programIdentity) {
-            guard let runtime, session.ownsStage(owner), session.libraryRequest?.id == requestID else { return }
+            guard let runtime, session.ownsStage(owner), graph.libraryRequest?.id == requestID else { return }
             bindProgram(to: runtime)
         }
         .task(id: paperIdentity) {
@@ -228,7 +230,7 @@ struct RecitalVolumeStageView: View {
                 !Task.isCancelled && session.ownsStage(owner)
                     && paperIdentity.stage == runtime.map(ObjectIdentifier.init)
                     && paperIdentity.score == session.program?.manifest.score.sha256
-                    && session.libraryRequest?.id == paperIdentity.request
+                    && graph.libraryRequest?.id == paperIdentity.request
                     && root.parent === container
             }
             guard isCurrent() else { return }
@@ -263,7 +265,7 @@ struct RecitalVolumeStageView: View {
         } catch {
             session.spatialState = .closed
             session.spatialError = error.localizedDescription
-            session.suspend(window: requestID)
+            session.suspend(presentation: requestID)
         }
     }
 }
