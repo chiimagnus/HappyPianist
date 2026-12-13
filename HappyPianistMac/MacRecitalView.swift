@@ -62,12 +62,12 @@ struct MacRecitalView: View {
         .onDisappear {
             session.releaseStage(owner: owner, transferring: false)
             stage = nil
-            Task { [owner] in await session.close(window: owner) }
+            Task { [owner] in await session.close(presentation: owner) }
         }
     }
 
     private func load() async {
-        session.presentWindow(owner)
+        session.present(owner)
         session.spatialError = nil
         do {
             let entries = try await loader.catalog()

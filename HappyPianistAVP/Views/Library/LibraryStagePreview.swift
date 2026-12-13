@@ -4,7 +4,10 @@ import SwiftUI
 /// A static, inline stage. Selection never reloads the models or starts a recital session.
 struct LibraryStagePreview: View {
     let isVisible: Bool
-    let session: RecitalSession
+    let graph: LiveAppGraph
+
+    private var session: RecitalSession { graph.recitalSession }
+    @Environment(\.scenePhase) private var scenePhase
     @State private var bounds: RecitalVolumeLayout.Bounds?
     @State private var loadError: String?
     @State private var performerTitle: String?
@@ -60,14 +63,16 @@ struct LibraryStagePreview: View {
             .overlay {
                 if bounds == nil, loadError == nil { ProgressView("正在加载舞台…") }
             }
-            .task(id: attempt) {
-                guard session.libraryRequest == nil else { return }
+            // Returning to an active Library reacquires the existing shared stage.
+            .task(id: graph.libraryRequest == nil && scenePhase == .active ? attempt : nil) {
+                guard !Task.isCancelled, graph.libraryRequest == nil, scenePhase == .active else { return }
                 bounds = nil
                 loadError = nil
                 do {
                     let stage = try await session.acquireStage(owner: owner)
                     try Task.checkCancellation()
-                    guard session.libraryRequest == nil, session.ownsStage(owner) else { return }
+                    guard graph.libraryRequest == nil, scenePhase == .active,
+                          session.ownsStage(owner) else { return }
                     if stage.root.parent !== container {
                         stage.root.isEnabled = false
                         stage.root.removeFromParent()
@@ -82,12 +87,13 @@ struct LibraryStagePreview: View {
                 } catch is CancellationError {
                     return
                 } catch {
-                    guard !Task.isCancelled, session.ownsStage(owner) else { return }
+                    guard !Task.isCancelled, graph.libraryRequest == nil, scenePhase == .active,
+                          session.ownsStage(owner) else { return }
                     loadError = error.localizedDescription
                 }
             }
             .onDisappear {
-                session.releaseStage(owner: owner, transferring: session.libraryRequest != nil)
+                session.releaseStage(owner: owner, transferring: graph.libraryRequest != nil)
                 container.children.removeAll()
                 bounds = nil
             }

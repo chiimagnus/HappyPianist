@@ -3,9 +3,10 @@ import MusicXML
 import SwiftUI
 
 struct SongLibraryView: View {
-    @Bindable var viewModel: SongLibraryViewModel
-    let recitalSession: RecitalSession
+    let graph: LiveAppGraph
     let onStartRecital: @MainActor () -> Void
+
+    private var viewModel: SongLibraryViewModel { graph.songLibraryViewModel }
 
     @State private var pendingImportConfirmationID: UUID?
     @State private var pendingDeletion: SongLibraryEntry?
@@ -100,7 +101,7 @@ struct SongLibraryView: View {
                     .accessibilityIdentifier("library.previousSong")
                 }
 
-                LibraryStagePreview(isVisible: !hasModalPresentation, session: recitalSession)
+                LibraryStagePreview(isVisible: !hasModalPresentation, graph: graph)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let selectedIndex {
@@ -346,11 +347,7 @@ private struct LibraryImportStatusView: View {
 
 #Preview {
     let graph = LiveAppGraph.make()
-    SongLibraryView(
-        viewModel: graph.songLibraryViewModel,
-        recitalSession: graph.recitalSession,
-        onStartRecital: {}
-    )
+    SongLibraryView(graph: graph, onStartRecital: {})
 }
 
 struct SongLibraryImportConflictPresentation {

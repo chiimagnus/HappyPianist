@@ -274,6 +274,38 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
+    func testImmediateReopenSurvivesPreviousWindowDisappearance() throws {
+        let app = launch()
+        selectReference(app)
+        XCTAssertEqual(openRecital(app), referenceTitle)
+        ready(element(app, "recital.playPause"), timeout: 90)
+        try RoamerSession.withSession(appBundleID: "com.chiimagnus.HappyPianistAVP") { session in
+            XCTAssertGreaterThan(session.identity.pid, 0)
+            let close = element(app, "recital.close")
+            ready(close)
+            attachCapture(try session.observe(), name: "Before immediate reopen")
+
+            // Send the second action without waiting for the old scene or view to finish closing.
+            close.tap()
+            element(app, "library.recital").tap()
+
+            assertLabel(element(app, "recital.title"), referenceTitle)
+            XCTAssertTrue(element(app, "library.recital").waitForNonExistence(timeout: 30))
+            ready(element(app, "recital.playPause"), timeout: 90)
+            XCTAssertEqual(try position(app), 0)
+            play(app)
+            advance(app)
+            pause(app)
+            XCTAssertEqual(element(app, "recital.title").label, referenceTitle)
+            XCTAssertFalse(element(app, "library.recital").exists)
+            attachCapture(try session.observe(), name: "Reopened recital after playback")
+            closeRecital(app, title: referenceTitle)
+            attachCapture(try session.observe(), name: "Library after immediate reopen")
+            try session.handoff()
+        }
+    }
+
+    @MainActor
     private func attachCapture(_ capture: RoamerCapture, name: String) {
         for (data, type, suffix) in [(capture.manifestData, "public.json", "manifest"),
                                      (capture.screenshotPNG, "public.png", "screenshot")] {

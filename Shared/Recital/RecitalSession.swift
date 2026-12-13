@@ -29,14 +29,7 @@ final class RecitalSession {
     private(set) var playbackStartSeconds = 0.0
     private(set) var errorMessage: String?
     private(set) var spatialProgramID = UUID()
-    private(set) var windowPresentationID: UUID?
-    struct LibraryRequest: Equatable, Sendable {
-        let id = UUID()
-        let songID: UUID
-        let title: String
-    }
-
-    private(set) var libraryRequest: LibraryRequest?
+    private(set) var presentationID: UUID?
     var spatialState = SpatialState.closed
     var spatialError: String?
     private(set) var lastSpatialMetrics: RecitalSpatialRuntime.Metrics?
@@ -72,8 +65,7 @@ final class RecitalSession {
 
     var canPlay: Bool { program != nil && !isBusy }
 
-    /// The library and recital are mutually exclusive presentations of one stage.
-    /// The loading task is owned by the session, not a disappearing SwiftUI view.
+    /// Presentations share one stage whose loading task belongs to the session.
     func acquireStage(owner: UUID) async throws -> RecitalSpatialRuntime {
         if stageOwner != owner {
             stageOwner = owner
@@ -113,7 +105,7 @@ final class RecitalSession {
         guard stageOwner == owner else { return }
         stageOwner = nil
         sharedStage?.detachPresentation()
-        // Keep exactly one stage only when navigating between these two views.
+        // A presentation transfer retains the same stage.
         if !transferring {
             stageLoad?.cancel()
             stageLoad = nil
@@ -122,44 +114,42 @@ final class RecitalSession {
         }
     }
 
-    func presentWindow(_ identity: UUID) {
-        guard windowPresentationID != identity else { return }
-        windowPresentationID = identity
+    func present(_ identity: UUID) {
+        guard presentationID != identity else { return }
+        presentationID = identity
         spatialProgramID = UUID()
         spatialState = .closed
         spatialError = nil
         suspend()
     }
 
-    func suspend(window identity: UUID) {
-        guard windowPresentationID == identity else { return }
+    func suspend(presentation identity: UUID) {
+        guard presentationID == identity else { return }
         suspend()
     }
 
     @discardableResult
-    func close(window identity: UUID) async -> Bool {
-        guard windowPresentationID == identity else { return false }
-        await close()
-        return windowPresentationID == identity
+    func close(presentation identity: UUID) async -> Bool {
+        guard endPresentation(identity) else { return false }
+        await operationTask?.value
+        return true
     }
 
-    func requestLibrarySong(songID: UUID, title: String) {
-        let request = LibraryRequest(songID: songID, title: title)
-        libraryRequest = request
-        presentWindow(request.id)
+    func prepareSelection(presentation identity: UUID) {
+        present(identity)
         resetPlayback()
         isLoading = true
     }
 
-    func loadSong(_ request: LibraryRequest, resolveScore: () async -> URL?) async {
-        guard !Task.isCancelled, libraryRequest == request, windowPresentationID == request.id else { return }
+    func loadSource(presentation identity: UUID, resolveSource: () async throws -> URL) async {
+        guard !Task.isCancelled, presentationID == identity else { return }
         resetPlayback()
         let loadGeneration = generation
         isLoading = true
 
-        // Retry keeps the same request and window. Claim this attempt before the first suspension.
+        // A retry claims its attempt before the first suspension.
         func ownsLoad() -> Bool {
-            generation == loadGeneration && libraryRequest == request && windowPresentationID == request.id
+            generation == loadGeneration && presentationID == identity
         }
 
         defer {
@@ -168,13 +158,9 @@ final class RecitalSession {
         await operationTask?.value
         guard !Task.isCancelled, ownsLoad() else { return }
 
-        let scoreURL = await resolveScore()
-        guard !Task.isCancelled, ownsLoad() else { return }
-        guard let scoreURL else {
-            errorMessage = "无法读取所选曲谱，请返回曲库重试。"
-            return
-        }
         do {
+            let scoreURL = try await resolveSource()
+            guard !Task.isCancelled, ownsLoad() else { return }
             let entries = try await loader.catalog(matching: scoreURL)
             guard !Task.isCancelled, ownsLoad() else { return }
             if let first = entries.first { select(first) }
@@ -184,16 +170,14 @@ final class RecitalSession {
         }
     }
 
-    /// Claim the return synchronously, before a window action can reenter the scene.
-    /// The returned task owns the already-enqueued audio cleanup.
+    /// Claim the end before the host dispatches a presentation command.
     @discardableResult
-    func closeLibraryWindow(_ identity: UUID) -> Task<Void, Never>? {
-        guard libraryRequest?.id == identity, windowPresentationID == identity else { return nil }
-        libraryRequest = nil
-        windowPresentationID = nil
+    func endPresentation(_ identity: UUID) -> Bool {
+        guard presentationID == identity else { return false }
+        presentationID = nil
         spatialState = .closed
         resetPlayback()
-        return operationTask
+        return true
     }
 
     func select(_ entry: RecitalCatalog.Entry) {
@@ -242,7 +226,7 @@ final class RecitalSession {
                 throw error
             }
             audio = nextAudio
-            if windowPresentationID != nil { spatialState = .opening }
+            if presentationID != nil { spatialState = .opening }
             program = loaded
             playbackStartSeconds = playbackRange.lowerBound
             durationSeconds = playbackRange.upperBound
@@ -277,7 +261,7 @@ final class RecitalSession {
             apply(snapshot)
             program = loaded
             spatialProgramID = UUID()
-            if windowPresentationID != nil { spatialState = .opening }
+            if presentationID != nil { spatialState = .opening }
             spatialError = nil
         }
     }
