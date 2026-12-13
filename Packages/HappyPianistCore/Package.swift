@@ -22,22 +22,11 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "CPianoContactQP",
-            exclude: ["Vendor"],
-            sources: ["Guard.c", "Compiled"],
-            publicHeadersPath: "include",
-            cSettings: [
-                .define("PROFILING"),
-                .headerSearchPath("Vendor/include"),
-                .headerSearchPath("Vendor/codegen"),
-            ]
-        ),
-        .target(
             name: "Practice",
             dependencies: [
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "ScorePerformance", package: "PianoPerformance"),
-                "CPianoContactQP",
+                .product(name: "PianoPerformance", package: "PianoPerformance"),
                 .product(name: "MusicXML", package: "MusicXML"),
             ]
         ),
@@ -58,6 +47,7 @@ let package = Package(
         .testTarget(
             name: "PracticeTests",
             dependencies: [
+                .product(name: "PianoPerformance", package: "PianoPerformance"),
                 .product(name: "ScorePerformance", package: "PianoPerformance"),
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),

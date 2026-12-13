@@ -26,6 +26,7 @@ PACKAGE_EDGES = {
 }
 INDEPENDENT = {"musiccore", "musicxml", "midifile", "midiio", "pianonotation", "pianoperformance"}
 SCORE_FACT_TARGETS = {"ScorePerformance", "ScorePerformanceTests"}
+ENGINE_TARGETS = {"PianoPerformance", "PianoPerformanceTests"}
 UI_MODULES = {"SwiftUI", "UIKit", "AppKit", "RealityKit", "RealityKitContent", "ARKit", "AVKit"}
 PLATFORM_MODULES = UI_MODULES | {"CoreMIDI", "AudioToolbox", "AVFoundation"}
 
@@ -286,7 +287,8 @@ class Graph:
                         require(target.test_only and target.module == "PracticeTests",
                                 f"archive dependency is test-only: {start} -> {edge}")
             score_facts = target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS
-            if (target.test_only and not score_facts) or target.package == "roamer":
+            engine = target.package == "pianoperformance" and target.module in ENGINE_TARGETS
+            if (target.test_only and not (score_facts or engine)) or target.package == "roamer":
                 continue
             seen = set()
 
@@ -301,6 +303,10 @@ class Graph:
                     if score_facts:
                         require(edge == "pianoperformance/ScorePerformance" or other.package == "musiccore",
                                 f"score performance boundary: {path}")
+                    if engine:
+                        require(edge in {"pianoperformance/ScorePerformance", "pianoperformance/PianoPerformance",
+                                         "pianoperformance/CPianoContactQP"} or other.package == "musiccore",
+                                f"piano performance boundary: {path}")
                     if target.package in INDEPENDENT:
                         require(other.package == target.package or other.package in PACKAGE_EDGES[target.package],
                                 f"transitive boundary: {path}")
@@ -338,6 +344,12 @@ class Graph:
                         if target.test_only:
                             allowed |= {"ScorePerformance", "Testing"}
                         require(name in allowed, f"{where}: score performance import boundary {name}")
+                    if target.package == "pianoperformance" and target.module in ENGINE_TARGETS:
+                        allowed = {"Swift", "Foundation", "CryptoKit", "MusicCore", "ScorePerformance",
+                                   "Accelerate", "simd", "CPianoContactQP"}
+                        if target.test_only:
+                            allowed |= {"PianoPerformance", "Testing"}
+                        require(name in allowed, f"{where}: piano performance import boundary {name}")
                     if name in PLATFORM_MODULES and target.package in INDEPENDENT and not target.test_only:
                         allowed = {
                             "pianonotation": {"SwiftUI"},

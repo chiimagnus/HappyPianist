@@ -1,4 +1,5 @@
 import CryptoKit
+import PianoPerformance
 import MusicCore
 import ScorePerformance
 import Foundation

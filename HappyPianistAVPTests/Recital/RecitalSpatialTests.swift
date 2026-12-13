@@ -2,7 +2,7 @@ import MusicCore
 import ScorePerformance
 import Foundation
 import MusicXML
-import Practice
+import PianoPerformance
 import Testing
 import RealityKit
 @testable import HappyPianistAVP

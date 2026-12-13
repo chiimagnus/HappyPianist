@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import simd
-@testable import Practice
+@testable import PianoPerformance
 
 private enum FullModelInteractionMode: String, CaseIterable, Sendable {
     case merge, sameBlock, knownDegenerateFace, missingNativeVertices

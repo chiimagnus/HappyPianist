@@ -1,6 +1,6 @@
 import simd
 import Testing
-@testable import Practice
+@testable import PianoPerformance
 
 private typealias Geometry = PianoContactGeometry
 private typealias Triangle = Geometry.Triangle

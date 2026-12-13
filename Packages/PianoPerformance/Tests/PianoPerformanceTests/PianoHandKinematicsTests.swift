@@ -1,6 +1,6 @@
 import simd
 import Testing
-import Practice
+import PianoPerformance
 
 private typealias Kinematics = PianoHandKinematics
 

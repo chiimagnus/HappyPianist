@@ -14,6 +14,7 @@ let package = Package(
     targets: [.executableTarget(name: "PerformanceExport", dependencies: [
         .product(name: "MusicCore", package: "MusicCore"),
         .product(name: "ScorePerformance", package: "PianoPerformance"),
+        .product(name: "PianoPerformance", package: "PianoPerformance"),
         .product(name: "Practice", package: "HappyPianistCore"),
         .product(name: "MusicXML", package: "MusicXML"),
     ])]

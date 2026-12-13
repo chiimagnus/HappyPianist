@@ -37,13 +37,16 @@ class Fixture:
         self.package("PianoPerformance", ["../MusicCore"], [
             target("ScorePerformance", [product("MusicCore")]),
             target("ScorePerformanceTests", ['"ScorePerformance"', product("MusicCore")], True),
+            target("CPianoContactQP"),
+            target("PianoPerformance", ['"ScorePerformance"', '"CPianoContactQP"', product("MusicCore")]),
+            target("PianoPerformanceTests", ['"PianoPerformance"', '"ScorePerformance"', product("MusicCore")], True),
         ])
         self.package(
             "HappyPianistCore", ["../MusicCore", "../MusicXML", "../PianoNotation"],
             [
                 target("Practice", [product("MusicCore"), product("MusicXML")]),
                 target("Library", ['"Practice"']),
-                target("CPianoContactQP"), target("HappyPianistTestFixtures"),
+                target("HappyPianistTestFixtures"),
                 target("NotationIntegrationTests", [product("PianoNotation"), '"HappyPianistTestFixtures"'], True),
             ],
         )
@@ -327,6 +330,24 @@ import Practice
         self.f.write(self.f.packages / "PianoPerformance/Sources/ScorePerformance/Test.swift",
                      "@_exported import MusicCore\n")
         self.reject("re-exported dependency MusicCore")
+
+    def test_piano_performance_rejects_application_and_format_imports(self):
+        for module, location in (("PianoPerformance", "Sources"), ("PianoPerformanceTests", "Tests")):
+            for name in ("MusicXML", "Practice", "RealityKit", "HappyPianistTestFixtures"):
+                with self.subTest(module=module, name=name):
+                    path = self.f.packages / f"PianoPerformance/{location}/{module}/Test.swift"
+                    self.f.write(path, f"import {name}\n")
+                    self.reject("piano performance import boundary")
+                    self.f.write(path, "import Foundation\n")
+
+    def test_piano_performance_rejects_unrelated_target_closure(self):
+        self.f.package("PianoPerformance", ["../MusicCore"], [
+            target("ScorePerformance", [product("MusicCore")]),
+            target("CPianoContactQP"), target("Other"),
+            target("PianoPerformance", ['"ScorePerformance"', '"CPianoContactQP"', '"Other"']),
+            target("PianoPerformanceTests", ['"PianoPerformance"'], True),
+        ])
+        self.reject("piano performance boundary:")
 
     def test_musicxml_core_dependency_is_forbidden(self):
         self.f.add_package_edge("MusicXML", "../MusicCore")

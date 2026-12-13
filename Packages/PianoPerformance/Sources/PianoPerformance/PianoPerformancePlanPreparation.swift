@@ -57,8 +57,8 @@ public enum PianoPerformancePlanningFailure: Error, LocalizedError, Sendable {
     }
 }
 
-enum PianoPerformancePlanPreparation {
-    static func prepare(_ source: ScorePerformancePlan,
+public enum PianoPerformancePlanPreparation {
+    public static func prepare(_ source: ScorePerformancePlan,
                         request: PianoPerformancePlanningRequest) throws -> ScorePerformancePlan {
         try Task.checkCancellation()
         guard request.isValid, let physical = source.physicalKeyPlan, physical.planning == nil,

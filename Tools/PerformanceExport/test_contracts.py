@@ -443,7 +443,7 @@ class ExportContracts(unittest.TestCase):
         self.assertEqual(report['policy'], 'native-source/v1')
         self.assertFalse(report['attempts'])
         self.assertFalse(candidate['source']['handAllocation']['transferredOccurrenceIDs'])
-        planner_root = ROOT / 'Packages/HappyPianistCore/Sources/Practice'
+        planner_root = ROOT / 'Packages/PianoPerformance/Sources/PianoPerformance'
         values_root = ROOT / 'Packages/PianoPerformance/Sources/ScorePerformance'
         planner_sources = {name: digest((planner_root / name).read_bytes()) for name in (
             'PianoFingeringPlanner.swift', 'PianoJointFingeringPlanner.swift', 'PianoFingeringKeyboardLayout.swift',

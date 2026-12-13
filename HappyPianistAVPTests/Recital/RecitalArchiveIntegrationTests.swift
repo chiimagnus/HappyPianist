@@ -5,6 +5,7 @@ import Foundation
 import Library
 import MusicXML
 @testable import PianoNotation
+import PianoPerformance
 import Practice
 import Testing
 @testable import HappyPianistAVP

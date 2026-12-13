@@ -1,6 +1,6 @@
 # Native performance export
 
-This offline developer tool uses MusicXML, ScorePerformance and the current Practice preparation and planning entry points.
+This offline developer tool uses MusicXML, ScorePerformance, PianoPerformance and the current Practice preparation entry points.
 It exports shared musical facts for native R1 candidates and archives.
 It does not add a macOS application target.
 Run the commands below from the repository root.
@@ -359,8 +359,8 @@ The read-only `--fingering-probe frozen.json report.json` remains available for
 native planner comparisons. It does not verify source MusicXML and cannot produce
 a publishable performance or actual motion evidence.
 
-New planner source fingerprints include the actual extracted ScorePerformance value
-files alongside the remaining Practice implementation. The fingering probe captures
+New planner source fingerprints include the actual ScorePerformance value
+files alongside the independent PianoPerformance implementation. The fingering probe captures
 both the planner and its shared fingering values in the same input snapshot.
 Moving a source owner changes the newly computed source fingerprint; historical
 reports and candidates retain their original identities. Plan/configuration wire

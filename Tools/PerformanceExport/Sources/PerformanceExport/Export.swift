@@ -4,6 +4,7 @@ import ScorePerformance
 import Darwin
 import CryptoKit
 import MusicXML
+import PianoPerformance
 import Practice
 
 let exportRepositoryRoot = URL(fileURLWithPath: #filePath)

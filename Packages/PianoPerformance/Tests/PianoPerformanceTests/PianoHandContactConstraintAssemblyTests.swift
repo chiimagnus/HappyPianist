@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Practice
+@testable import PianoPerformance
 
 private typealias AssemblyQP = PianoContactQP
 private typealias AssemblySolver = PianoHandContactSolver

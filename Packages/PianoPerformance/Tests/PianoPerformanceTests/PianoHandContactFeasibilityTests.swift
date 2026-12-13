@@ -1,6 +1,6 @@
 import simd
 import Testing
-@testable import Practice
+@testable import PianoPerformance
 
 @Test
 func contactFeasibilityImprovesPhysicsDespiteOpposingTangentialPreference() throws {

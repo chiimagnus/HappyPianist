@@ -1,5 +1,5 @@
 import Foundation
-@testable import Practice
+@testable import PianoPerformance
 import Testing
 
 @Test

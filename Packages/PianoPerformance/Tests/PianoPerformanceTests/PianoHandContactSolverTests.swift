@@ -1,7 +1,7 @@
 import Foundation
 import simd
 import Testing
-@testable import Practice
+@testable import PianoPerformance
 
 private typealias ContactSolver = PianoHandContactSolver
 private typealias ContactKinematics = PianoHandKinematics

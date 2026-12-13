@@ -1,6 +1,6 @@
 import Testing
 import simd
-@testable import Practice
+@testable import PianoPerformance
 
 private enum RepeatedPhysicalRowFixture {
     typealias K = PianoHandKinematics

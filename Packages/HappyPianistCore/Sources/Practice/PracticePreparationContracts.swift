@@ -1,4 +1,5 @@
 import Foundation
+import PianoPerformance
 import MusicXML
 
 public struct PracticeSongIdentity: Codable, Equatable, Hashable, Sendable {
