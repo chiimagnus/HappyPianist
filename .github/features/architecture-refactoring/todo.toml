@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P2-T4"
+current_task_id = ""
 
 [[tasks]]
 id = "P1-T1"
@@ -114,16 +114,25 @@ note = """
 [[tasks]]
 id = "P2-T4"
 title = "收敛曲谱准备并退役旧 Practice 模块"
-status = "in_progress"
+status = "completed"
 plan = "plan-p2.md#p2-t4"
-commit = ""
+commit = "c4de190c7c87ca6d683d09a186d18b3b2f00f0d1"
 note = """
-77dea53b 独立 RecitalAssets 资产合同已提交，配置源码逐字节一致；独立构建、7 项配置测试、Host 定向 8 项、Mac 构建、Export Release 构建及 7 \
-项舞台测试通过。依赖检查 11 package/36 target，4 项门禁定向通过。完整证据见 research/p2-assets/README.md。
-2026-12-13 独立核对已建立的 F08/F10 旧 App 前置证据：F08 14 项事实断言与 516 文件逐 SHA 全部通过，16 个当前曲库源文件仍等于 P1；F10 空间 178 \
-引用、seek 191 文件及原生 784 实体重算通过，有效 SDK xcresult 为 1/1。详见 \
-research/p2-library-preconditions/independent-review-20261213.json；旧基线门已核销，原 P1 失败保留。此结果不冒充迁移后验收。
-P2-T4 仍在执行：准备职责拆分、Library 解耦及整个 Practice 退役尚待完成；新 App 必须复验 XML/MXL 真实导入、取消、冲突、删除、重启及受影响原生链路。\
+77dea53b 已交付独立 RecitalAssets；9ef78ea9 已完成 Library 解耦；12c416fa 已将中立规则和手别算法归位；c4de190c 完成 \
+ScorePreparation 静态书写入口、实际演奏装配及旧 Practice 退役。Library、静态准备均无专业引擎/QP 传递依赖，两个 App、Host 和 Export 已直接接入。\
+旧 F08/F10 前置门及 A/B 原验证保留，详见 research/p2-assets/README.md、research/p2-library/README.md、\
+research/p2-preparation/README.md。
+C 的 260 个完整准备观察、72 组错误顺序及六条源诊断已经独立核销；普通 import 静态客户端、Host 39 定义/98 实例、Export 42、依赖正反例 57 和舞台 7 通过。\
+当前包门及同源复用共1198定义：1196通过、MIDIIO既有2个虚拟endpoint权限跳过，实际3160通过实例；不将跳过计为实跑。完整覆盖与来源见 \
+research/p2-preparation/package-gates-c/README.md、c-static-client/、c-independent-review.md。
+迁移后 F08 XML/MXL 实际导入、冲突取消、重启恢复、删除取消/确认通过；F10 在32%与100%舞台比例完成定位/播放/暂停/恢复、四类静态取景，最终恢复32%并关闭返回曲库。\
+实际场景781→784→781实体，777个公共实体身份及最终局部/参考变换一致；源、安装文件及五曲输入已核。工具XPC和64MiB场景读取失败及其真实修复回执保留，未改安装的Roamer；\
+原始失败不列为App回归。范围与证据见 research/p2-preparation/c-native/README.md。
+最终仅删除三个内部helper的public修饰词。21字节逆变换恢复原SHA，修改后StaticConsumer实际编译/运行、三个错误及四个取消、完整普通事实与渲染比较、Export \
+Release增量构建通过。仅按精确私有类型地址规则归一，原比较器失败保留；完整包/Host/原生证据保持前三词删除前身份，由这次最小复验衔接。最终独立C Go与264路径提交回执见 \
+research/p2-preparation/final-delta-c01/。
+P1既有严格记谱Red、实体设备/第二输出/专业听评及动作质量未由本项核销；R1 T22、La candeur新准备/规划/候选和notation83继续暂停。本任务完成；正式阶段审计 \
+audit-p2.md 于 2026-12-13 判定 P2 Go。\
 """
 
 [[tasks]]
