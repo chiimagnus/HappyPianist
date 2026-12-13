@@ -220,6 +220,26 @@ import Practice
 ''')
         self.accept()
 
+    def test_host_source_layers_cannot_return(self):
+        for host in ("HappyPianistAVP", "HappyPianistMac"):
+            for parent in ("", "Library"):
+                for name in ("Models", "Services", "ViewModels", "Views"):
+                    path = self.f.root / host / parent / name
+                    with self.subTest(host=host, parent=parent, name=name):
+                        path.mkdir(parents=True)
+                        try:
+                            self.reject(f"{host}: retired source grouping {path.relative_to(self.f.root / host)}")
+                        finally:
+                            path.rmdir()
+
+    def test_host_features_preserve_type_and_resource_names(self):
+        self.f.write(self.f.root / "HappyPianistAVP/Library/SongLibraryViewModel.swift",
+                     "import Foundation\nstruct SongLibraryViewModel {}\n")
+        self.f.write(self.f.root / "HappyPianistAVP/Recital/Models.json", "{}\n")
+        self.f.write(self.f.root / "HappyPianistMac/MacRecitalView.swift", "import Foundation\n")
+        self.f.write(self.f.root / "Resources/Piano/Models/piano.usdz", "fixture")
+        self.accept()
+
     def test_shared_source_required_by_both_apps(self):
         self.f.change_project(lambda o: o["HappyPianistMac"]["fileSystemSynchronizedGroups"].remove("shared"))
         self.reject("HappyPianistMac: missing shared source")

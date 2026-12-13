@@ -334,6 +334,11 @@ class Graph:
         shared = swift_sources(self.root / "Shared")
         require(shared, "Shared contains no Swift sources")
         for app in ("HappyPianistAVP", "HappyPianistMac"):
+            host_root = self.root / app
+            for path in sorted(host_root.rglob("*")):
+                require(not (path.is_dir() and path.name.casefold() in
+                             {"models", "services", "viewmodels", "views"}),
+                        f"{app}: retired source grouping {path.relative_to(host_root)}")
             sources = self.targets[f"app-project/{app}"].sources
             for missing in sorted(shared - sources):
                 raise Violation(f"{app}: missing shared source {missing.relative_to(self.root)}")
