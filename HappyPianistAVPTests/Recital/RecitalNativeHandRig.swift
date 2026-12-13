@@ -2,6 +2,7 @@ import Foundation
 import PianoPerformance
 import RealityKit
 import simd
+@testable import HappyPianistAVP
 
 /// An anatomical interpretation of the imported skeleton, not a second character mesh.
 /// Reparenting in the solver preserves every rest-world matrix and inverse bind.

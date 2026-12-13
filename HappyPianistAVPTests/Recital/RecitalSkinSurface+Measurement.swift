@@ -2,6 +2,7 @@ import Foundation
 import PianoPerformance
 import RealityKit
 import simd
+@testable import HappyPianistAVP
 
 /// CPU-only measurements for the native hand rig and surface review.
 extension RecitalSkinSurface {
