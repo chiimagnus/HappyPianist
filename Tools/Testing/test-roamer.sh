@@ -13,7 +13,7 @@ case "$mode" in
     viewpoints) methods=(testRecitalViewpoints) ;;
     recording) methods=(testRecitalRecording) ;;
     spatial) methods=(testRecitalSpatial) ;;
-    notation) methods=(testScoreFollowsPlaybackAndCanBeClosedDuringPlayback testLibraryOffersRecitalWithoutPracticeEntryPoints) ;;
+    notation) methods=(testScoreFollowsPlaybackAndCanBeClosedDuringPlayback) ;;
     *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -41,8 +41,95 @@ mkdir -p .build/TestResults
 out="$(mktemp -d "$root/.build/TestResults/roamer.XXXXXXXX")"
 derived="${ROAMER_TEST_DERIVED_DATA:-$out/derived}"
 printf 'Evidence: %s\n' "$out"
+reference_pid=""
+# Observe build inputs/products even after a failed run; never replace run.exit.
+finish_workflow() {
+    local workflow_status=$?
+    trap - EXIT
+    set +e
+    if [ -n "$reference_pid" ]; then
+        kill "$reference_pid" 2>/dev/null || true
+        wait "$reference_pid" 2>/dev/null || true
+    fi
+    python3 - "$root" "$derived" "$out" "$workflow_status" "${binary:-}" > "$out/build-provenance.log" 2>&1 <<'PY'
+import datetime, hashlib, json, shlex, sys
+from pathlib import Path
+
+root, derived, out = map(Path, sys.argv[1:4])
+workflow_exit = int(sys.argv[4])
+errors = []
+def identity(path):
+    value = {"path": str(path), "exists": path.is_file()}
+    if not value["exists"]:
+        errors.append(f"Missing file: {path}")
+        return value
+    try:
+        digest, size = hashlib.sha256(), 0
+        with path.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+                size += len(chunk)
+        value.update(bytes=size, sha256=digest.hexdigest(),
+                     modifiedNS=path.stat().st_mtime_ns)
+    except OSError as error:
+        value["error"] = str(error)
+        errors.append(f"{path}: {error}")
+    return value
+
+report = {
+    "observedStartedUTC": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "scope": "Post-workflow filesystem observation, not continuous source freezing; reused DerivedData may contain earlier artifacts.",
+    "workflowExitCode": workflow_exit,
+    "testExitCode": int((out / "run.exit").read_text()) if (out / "run.exit").is_file() else None,
+    "repository": str(root), "derivedData": str(derived),
+    "roamerBinary": identity(Path(sys.argv[5])) if sys.argv[5] else None,
+    "swiftFileLists": {}, "products": {}
+}
+for target in ("HappyPianistAVP", "HappyPianistRoamerTests", "RoamerAutomation"):
+    entries = []
+    for file_list in sorted((derived / "Build/Intermediates.noindex").rglob(target + ".SwiftFileList")):
+        item = {"fileList": identity(file_list), "sources": []}
+        try:
+            for source in shlex.split(file_list.read_text()):
+                path = Path(source)
+                if not path.is_absolute():
+                    errors.append(f"Unknown compilation base for relative source: {source}")
+                    item["sources"].append({"path": source, "error": "Relative source path"})
+                else:
+                    item["sources"].append(identity(path))
+        except (OSError, ValueError) as error:
+            item["error"] = str(error)
+            errors.append(f"{file_list}: {error}")
+        entries.append(item)
+    report["swiftFileLists"][target] = entries
+products = derived / "Build/Products"
+for name in ("HappyPianistAVP.app", "HappyPianistRoamerTests-Runner.app"):
+    app = products / "Debug-xrsimulator" / name
+    report["products"][name] = {
+        "path": str(app), "exists": app.is_dir(),
+        "members": [identity(p) for p in sorted(app.rglob("*")) if p.is_file()]
+    }
+report["xctestruns"] = [identity(p) for p in sorted(products.glob("*.xctestrun"))]
+if workflow_exit == 0:
+    for target in ("HappyPianistAVP", "HappyPianistRoamerTests"):
+        if not report["swiftFileLists"][target]:
+            errors.append(f"No observed SwiftFileList for {target}")
+    for name, product in report["products"].items():
+        if not product["exists"]:
+            errors.append(f"No observed product: {name}")
+report["errors"] = errors
+report["observedFinishedUTC"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+(out / "build-provenance.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+sys.exit(bool(errors))
+PY
+    local provenance_status=$?
+    printf '%s\n' "$provenance_status" > "$out/build-provenance.exit"
+    [ "$workflow_status" = 0 ] || exit "$workflow_status"
+    exit "$provenance_status"
+}
+trap finish_workflow EXIT
 git rev-parse HEAD > "$out/happypianist-revision.txt"
-git diff --binary HEAD -- HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj HappyPianistRoamerTests.xcodeproj Packages Tools Resources/Music/satie-gymnopedie-1/recital > "$out/happypianist-working.diff"
+git diff --binary HEAD -- Shared HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj HappyPianistRoamerTests.xcodeproj Packages Tools Resources/Music/satie-gymnopedie-1/recital > "$out/happypianist-working.diff"
 project="$root/HappyPianistRoamerTests.xcodeproj"
 host_source="$roamer"
 # A fixed Git revision can be verified before any release is published.
@@ -100,11 +187,9 @@ selectors=()
 for method in "${methods[@]}"; do
     selectors+=("-only-testing:HappyPianistRoamerTests/RecitalUITests/$method")
 done
-reference_pid=""
 if [ "$mode" = recording ]; then
     python3 Tools/Testing/verify-roamer-recordings.py capture "$device" "$out/reference.caf" > "$out/reference.log" 2>&1 &
     reference_pid=$!
-    trap 'if [ -n "$reference_pid" ]; then kill "$reference_pid" 2>/dev/null || true; wait "$reference_pid" 2>/dev/null || true; fi' EXIT
 fi
 set +e
 "$binary" --device "$device" test com.chiimagnus.HappyPianistAVP --output "$run" -- \

@@ -255,6 +255,9 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 设置环境变量 `ROAMER_TEST_REVISION` 为同级 Roamer 仓库中可解析的 commit，
 可在隔离工程验证固定版本依赖与同版宿主，不修改主工程或原有依赖锁。
 本地提交不等于已发布版本。
+启动器在 `$out/build-provenance.json` 保存结束时实际可读的 App／测试 SwiftFileList、源文件、工具与产物 SHA，
+包含 App 内资源；采集时点和缺失／读取错误独立记录，复用 DerivedData 不等于本轮重新生成或源码持续冻结。
+主测试真实退出仍在 `run.exit`；失败时也保存可观察产物，采集失败另见 `build-provenance.exit`，不覆盖原测试退出。
 
 独立 `HappyPianistRoamerTests.xcodeproj` 复用主工程的 App target 与 UI 测试源，
 只有该工程的测试 target 依赖 Roamer；普通 XCTest 和正式 App 不引入它。
