@@ -1,3 +1,4 @@
+import RecitalAssets
 import Library
 import MusicCore
 import MusicXML

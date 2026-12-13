@@ -308,7 +308,7 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 当前按 [Roadmap](roadmap.md) 固定 Rain 和钢琴，优先验证真实短段、萨蒂整曲及同人物多曲目泛化。
 T18–T20 的历史装配、音乐及回放证据不能代替当前 Rain 的动态动作验收；不要求第二人物或多算法比较才能跑通首个闭环。
 
-共享 `PracticeTests.RecitalStageConfigurationTests` 只验证配置值、物理身份、路径、显示参数及研究／分发边界。
+共享 `RecitalAssetsTests.RecitalStageConfigurationTests` 只验证配置值、物理身份、路径、显示参数及研究／分发边界。
 `HappyPianistAVPTests.RecitalStageConfigurationTests` 验证实际文件解析、损坏后恢复、原生骨架装配、取消及标定身份失配拒绝；
 `RecitalFoundationTests.configuredScaleAndYawKeepActualPreviewAndLifeSizeMeasurementsHonest()` 另外在真实人物和琴实体上核对
 0.5／1 配置比例、yaw、普通预览、1:1 和受限尺寸的实际包围范围。它们均不证明像素中的人物或手指可见。

@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import Practice
+import RecitalAssets
 
 /// The selected, immutable inputs. Runtime entities remain owned by their view/runtime.
 struct LoadedRecitalStage: Sendable {

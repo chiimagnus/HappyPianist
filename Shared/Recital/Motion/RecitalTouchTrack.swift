@@ -1,6 +1,6 @@
 #if DEBUG
 import Foundation
-import Practice
+import RecitalAssets
 import simd
 
 /// Discrete offline measurements of a specific motion. A sampled empty frame means

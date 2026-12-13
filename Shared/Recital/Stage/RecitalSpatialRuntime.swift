@@ -1,6 +1,6 @@
 import Foundation
 import MusicCore
-import Practice
+import RecitalAssets
 import RealityKit
 import simd
 

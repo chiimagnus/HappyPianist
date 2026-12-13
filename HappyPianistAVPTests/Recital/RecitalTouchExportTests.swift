@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import RecitalAssets
 import PianoPerformance
 import Practice
 import RealityKit

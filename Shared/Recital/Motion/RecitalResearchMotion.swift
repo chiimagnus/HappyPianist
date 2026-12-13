@@ -1,5 +1,5 @@
 import Foundation
-import Practice
+import RecitalAssets
 import simd
 
 /// One local-pose interpolation operation for both reviewed performance and

@@ -1,4 +1,5 @@
 import CryptoKit
+import RecitalAssets
 import MusicCore
 import ScorePerformance
 import Foundation

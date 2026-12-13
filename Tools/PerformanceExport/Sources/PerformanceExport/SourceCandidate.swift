@@ -1,4 +1,5 @@
 import Darwin
+import RecitalAssets
 import Foundation
 import MusicCore
 import ScorePerformance

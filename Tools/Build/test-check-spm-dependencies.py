@@ -46,6 +46,8 @@ class Fixture:
             [
                 target("Practice", [product("MusicCore"), product("MusicXML")]),
                 target("Library", ['"Practice"']),
+                target("RecitalAssets"),
+                target("RecitalAssetsTests", ['"RecitalAssets"'], True),
                 target("HappyPianistTestFixtures"),
                 target("NotationIntegrationTests", [product("PianoNotation"), '"HappyPianistTestFixtures"'], True),
             ],
@@ -348,6 +350,20 @@ import Practice
             target("PianoPerformanceTests", ['"PianoPerformance"'], True),
         ])
         self.reject("piano performance boundary:")
+
+    def test_recital_assets_rejects_unrelated_target_dependency(self):
+        self.f.replace("HappyPianistCore", '.target(name: "RecitalAssets", dependencies: [])',
+                       '.target(name: "RecitalAssets", dependencies: ["Practice"])')
+        self.reject("recital assets boundary:")
+
+    def test_recital_assets_rejects_rendering_import(self):
+        self.f.write(self.f.packages / "HappyPianistCore/Sources/RecitalAssets/Test.swift", "import RealityKit\n")
+        self.reject("recital assets import boundary RealityKit")
+
+    def test_recital_assets_tests_reject_unrelated_dependency(self):
+        self.f.replace("HappyPianistCore", '.testTarget(name: "RecitalAssetsTests", dependencies: ["RecitalAssets"])',
+                       '.testTarget(name: "RecitalAssetsTests", dependencies: ["RecitalAssets", "Practice"])')
+        self.reject("recital assets boundary:")
 
     def test_musicxml_core_dependency_is_forbidden(self):
         self.f.add_package_edge("MusicXML", "../MusicCore")

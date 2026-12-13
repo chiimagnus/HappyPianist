@@ -1,5 +1,5 @@
 import Foundation
-import Practice
+import RecitalAssets
 import RealityKit
 import simd
 

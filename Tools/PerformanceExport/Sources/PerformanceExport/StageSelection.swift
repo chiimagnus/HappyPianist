@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import Practice
+import RecitalAssets
 
 /// Selects and verifies the same authored assets as the native host.
 /// This is provenance for reference planning, not anatomical or motion acceptance.

@@ -133,6 +133,7 @@ P1 冻结版本中的 MusicXML → MusicCore 耦合已移除；P2-T1 已按[本�
 `Packages/MIDIIO` 是独立、无 package 依赖的实时 CoreMIDI 通信包；设备事件、端点、时钟与资源生命周期不依赖 SMF 或产品诊断。独立保留，不链接到当前欣赏 App。
 `Packages/PianoNotation` 是独立原生 SwiftUI 钢琴记谱包，仅依赖 MusicCore；统一持有排版、字形、几何、渲染与 Bravura 资源。
 `Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：`Practice` 拥有钢琴分类与选择、演奏解释与物理击键生成，并按需调用 PianoPerformance 规划；真实消费者直接导入 ScorePerformance 的归档值与调度以及 PianoPerformance 的引擎能力，跨包记谱集成测试消费 PianoNotation。
+`RecitalAssets` 为仅依赖 Foundation 的独立 target，承载已有舞台配置、文件身份、路径及研究资产校验；双端与离线工具直接消费该合同。
 `Library` 的导入事务只调用 MusicXML 文件入口校验，不执行演奏准备或数值规划；它当前仅因曲谱路径解析复用准备错误而导入 Practice，manifest 也仍声明未被 Library 源码使用的 MusicCore。
 P2 将解除这条传递求解依赖：唯一 ScorePreparation 入口准备书写与音乐事实，欣赏归档加载和离线导出的实际装配点再接续专业引擎；该阶段验收须确认静态谱面和曲库不再传递链接接触 QP。
 独立应用诊断模块及日志菜单已退役；真实错误反馈和必要的领域测量仍由实际消费者负责。

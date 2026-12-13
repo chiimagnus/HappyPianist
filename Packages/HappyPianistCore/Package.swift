@@ -11,6 +11,7 @@ let package = Package(
     products: [
         .library(name: "Practice", targets: ["Practice"]),
         .library(name: "Library", targets: ["Library"]),
+        .library(name: "RecitalAssets", targets: ["RecitalAssets"]),
         .library(name: "HappyPianistTestFixtures", targets: ["HappyPianistTestFixtures"]),
     ],
     dependencies: [
@@ -21,6 +22,8 @@ let package = Package(
         .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"),
     ],
     targets: [
+        .target(name: "RecitalAssets"),
+        .testTarget(name: "RecitalAssetsTests", dependencies: ["RecitalAssets"]),
         .target(
             name: "Practice",
             dependencies: [
