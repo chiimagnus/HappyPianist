@@ -44,6 +44,7 @@ actor RecitalAudioPlayer {
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         execution.asUnownedSerialExecutor()
     }
+    private let makeEngine: @Sendable () -> AVAudioEngine
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var file: AVAudioFile?
@@ -59,14 +60,23 @@ actor RecitalAudioPlayer {
     private var volume: Float = 1
     private var generation = 0
     private var issue: String?
-    private var lifecycleTasks: [Task<Void, Never>] = []
+    private var graphObservers: [any NSObjectProtocol] = []
+    #if os(visionOS)
+    private var mediaResetTask: Task<Void, Never>?
+    private var ownsAudioSession = false
+    #endif
+
+    init(makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }) {
+        self.makeEngine = makeEngine
+    }
 
     var hasOutputGraph: Bool { engine != nil }
 
     isolated deinit {
-        lifecycleTasks.forEach { $0.cancel() }
-        player?.stop()
-        engine?.stop()
+        #if os(visionOS)
+        mediaResetTask?.cancel()
+        #endif
+        releaseOutputGraph()
         if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
     }
 
@@ -110,7 +120,7 @@ actor RecitalAudioPlayer {
         format = expected
         playbackFrames = 0...expected.frameCount
         schedule(from: 0)
-        observeLifecycle()
+        observeMediaServices()
     }
 
     /// Schedule only the authored source-sample interval. The audio callback ends
@@ -159,6 +169,7 @@ actor RecitalAudioPlayer {
                     try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
                 }
                 try session.setActive(true)
+                ownsAudioSession = true
                 #endif
                 file = try AVAudioFile(forReading: fileURL)
                 try makeGraph()
@@ -177,10 +188,8 @@ actor RecitalAudioPlayer {
     }
 
     func pause() {
-        guard isPlaying, let player else { return }
-        pausedFrame = renderedFrame()
-        pausedPresentationSeconds = presentationSeconds(for: pausedFrame,
-            outputLatency: max(0, player.outputPresentationLatency))
+        guard isPlaying else { return }
+        updatePlaybackPosition()
         releaseOutputGraph()
     }
 
@@ -209,21 +218,19 @@ actor RecitalAudioPlayer {
     }
 
     func snapshot() -> RecitalAudioSnapshot {
+        if isPlaying { updatePlaybackPosition() }
         let sampleRate = format?.sampleRate ?? 1
-        let rendered = isPlaying ? renderedFrame() : pausedFrame
-        let latency = isPlaying ? max(0, player?.outputPresentationLatency ?? 0) : 0
-        let renderedSeconds = Double(rendered) / sampleRate
-        let heardSeconds = isPlaying
-            ? presentationSeconds(for: rendered, outputLatency: latency)
-            : pausedPresentationSeconds
-        return RecitalAudioSnapshot(seconds: isFinished ? Double(playbackFrames.upperBound) / sampleRate : heardSeconds,
-                                    renderedSeconds: renderedSeconds,
+        return RecitalAudioSnapshot(seconds: pausedPresentationSeconds,
+                                    renderedSeconds: Double(pausedFrame) / sampleRate,
                                     playing: isPlaying, finished: isFinished, issue: issue)
     }
 
     func close() {
-        lifecycleTasks.forEach { $0.cancel() }
-        lifecycleTasks.removeAll()
+        #if os(visionOS)
+        mediaResetTask?.cancel()
+        mediaResetTask = nil
+        #endif
+        issue = nil
         releaseOutputGraph()
         file = nil
         fileURL = nil
@@ -236,29 +243,41 @@ actor RecitalAudioPlayer {
         pausedPresentationSeconds = 0
         isPlaying = false
         isFinished = false
-        issue = nil
     }
 
     private func releaseOutputGraph() {
         generation &+= 1
+        graphObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        graphObservers.removeAll()
         player?.stop()
         engine?.stop()
         player = nil
         engine = nil
         isPlaying = false
+        #if os(visionOS)
+        if ownsAudioSession {
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                ownsAudioSession = false
+            } catch {
+                issue = "声音已停止，但声音会话未能停用：\(error.localizedDescription)"
+            }
+        }
+        #endif
     }
 
     private func makeGraph() throws {
         guard let file else { throw RecitalAudioError.notLoaded }
-        let engine = AVAudioEngine()
+        let engine = makeEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
         // The mixer converts to the route format; the player stays on source samples.
         engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
         engine.mainMixerNode.outputVolume = volume
-        engine.prepare()
         self.engine = engine
         self.player = player
+        observeOutputGraph(engine)
+        engine.prepare()
     }
 
     private func schedule(from frame: Int64) {
@@ -285,56 +304,85 @@ actor RecitalAudioPlayer {
             / format.sampleRate
     }
 
-    private func renderedFrame() -> Int64 {
-        guard let player, let nodeTime = player.lastRenderTime,
+    private func updatePlaybackPosition() {
+        guard let engine, let player, let nodeTime = player.lastRenderTime,
               let playerTime = player.playerTime(forNodeTime: nodeTime),
-              playerTime.isSampleTimeValid, format != nil else { return pausedFrame }
-        return min(playbackFrames.upperBound, max(segmentStart, segmentStart + playerTime.sampleTime))
+              playerTime.isSampleTimeValid, format != nil else { return }
+        let latency = max(0, player.outputPresentationLatency)
+        guard engine.isRunning, player.isPlaying else { return }
+        // Hardware can stop before its notification arrives. Keep the last valid
+        // render/presentation pair; invalid time must not subtract latency again.
+        pausedFrame = min(playbackFrames.upperBound, max(segmentStart, segmentStart + playerTime.sampleTime))
+        pausedPresentationSeconds = presentationSeconds(for: pausedFrame, outputLatency: latency)
     }
 
     private func didFinish(generation: Int) {
-        guard generation == self.generation, let format else { return }
+        guard generation == self.generation, let format, let engine, let player else { return }
+        guard engine.isRunning, player.isPlaying else {
+            suspendForAudioChange(message: "声音输出已停止，请继续播放。", from: engine)
+            return
+        }
         pausedFrame = playbackFrames.upperBound
         pausedPresentationSeconds = Double(playbackFrames.upperBound) / format.sampleRate
         releaseOutputGraph()
         isFinished = true
     }
 
-    private func suspendForAudioChange(message: String) {
-        guard fileURL != nil else { return }
-        pause()
+    private func suspendForAudioChange(message: String, from expectedEngine: AVAudioEngine? = nil,
+                                       audioSessionInactive: Bool = false) {
+        guard !Task.isCancelled, fileURL != nil else { return }
+        if let expectedEngine, engine !== expectedEngine { return }
+        #if os(visionOS)
+        if audioSessionInactive { ownsAudioSession = false }
+        #endif
         issue = message
+        pause()
     }
 
-    private func observeLifecycle() {
-        #if os(visionOS)
-        lifecycleTasks = [
-            Task { [weak self] in
-                for await notification in NotificationCenter.default.notifications(named: AVAudioSession.interruptionNotification) {
-                    guard !Task.isCancelled else { return }
-                    let began = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                    if began == AVAudioSession.InterruptionType.began.rawValue {
-                        await self?.suspendForAudioChange(message: "声音已中断，请在准备好后继续播放。")
-                    }
-                }
-            },
-            Task { [weak self] in
-                for await notification in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification) {
-                    guard !Task.isCancelled else { return }
-                    let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-                    guard let rawReason, let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason),
-                          reason == .oldDeviceUnavailable || reason == .newDeviceAvailable
-                            || reason == .noSuitableRouteForCategory || reason == .routeConfigurationChange else { continue }
-                    await self?.suspendForAudioChange(message: "声音输出设备已改变，请继续播放。")
-                }
-            },
-            Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: AVAudioSession.mediaServicesWereResetNotification) {
-                    guard !Task.isCancelled else { return }
-                    await self?.suspendForAudioChange(message: "声音服务已重新启动，请继续播放。")
-                }
+    private func observeOutputGraph(_ engine: AVAudioEngine) {
+        let center = NotificationCenter.default
+        graphObservers = [
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) {
+                [weak self, weak engine] _ in
+                guard let engine else { return }
+                // This callback runs on an internal engine queue. Teardown belongs
+                // to the player's executor and must still own this exact graph.
+                Task { await self?.suspendForAudioChange(message: "声音输出设备已改变，请继续播放。", from: engine) }
             },
         ]
+        #if os(visionOS)
+        graphObservers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification,
+                                                object: nil, queue: nil) { [weak self, weak engine] notification in
+            let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            guard let engine, let rawReason, let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason),
+                  reason == .oldDeviceUnavailable || reason == .newDeviceAvailable
+                    || reason == .noSuitableRouteForCategory || reason == .routeConfigurationChange else { return }
+            Task { await self?.suspendForAudioChange(message: "声音输出设备已改变，请继续播放。", from: engine) }
+        })
+        if #available(visionOS 27.0, *) {
+            graphObservers.append(center.addObserver(forName: AVAudioSession.didBecomeInactiveNotification,
+                                                    object: nil, queue: nil) { [weak self, weak engine] notification in
+                guard let engine,
+                      let context = notification.userInfo?[AVAudioSession.deactivationContextKey]
+                        as? AVAudioSession.DeactivationContext,
+                      context.source == .system else { return }
+                // App-requested deactivation is our own release, not an interruption.
+                Task { await self?.suspendForAudioChange(message: "声音已中断，请在准备好后继续播放。",
+                                                       from: engine, audioSessionInactive: true) }
+            })
+        }
+        #endif
+    }
+
+    private func observeMediaServices() {
+        #if os(visionOS)
+        mediaResetTask = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: AVAudioSession.mediaServicesWereResetNotification) {
+                guard !Task.isCancelled else { return }
+                // The owner rechecks this same task's cancellation after the hop.
+                await self?.suspendForAudioChange(message: "声音服务已重新启动，请继续播放。", audioSessionInactive: true)
+            }
+        }
         #endif
     }
 }

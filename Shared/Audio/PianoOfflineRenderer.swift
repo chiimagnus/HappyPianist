@@ -22,7 +22,7 @@ enum PianoOfflineRenderError: LocalizedError {
     }
 }
 
-/// The same sampler, instrument and sequencer used for live piano playback.
+/// Render the performance through the shared sampler, instrument and sequencer.
 /// Render to a private file so seeking and resuming never retrigger held notes.
 enum PianoOfflineRenderer {
     static func render(midiData: Data, minimumDuration: Double,

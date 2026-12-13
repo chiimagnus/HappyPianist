@@ -181,8 +181,13 @@ Volume 在上前沿以单一原生玻璃 Ornament 承载完整控件面板（锚
 
 浏览器演奏及 TypeScript/Three.js 工具链已退役，历史研究保留在 Git 与 Feature 证据中。
 独立开发工具归入 `Tools/`：[PerformanceExport](../Tools/PerformanceExport/README.md) 消费 Swift 核心生成演奏事实。
-双端欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；离线图在接线前进入手动渲染模式，销毁前不切回实时硬件模式。欣赏播放器拥有临时 CAF 与实际样本时钟，仅在播放时创建输出图，暂停、曲终及关闭时释放输出图；恢复从实际呈现的源样本位置继续，避免跳过未播放的缓冲尾部。同步音频文件及图操作由独立串行执行器承载，不阻塞 Swift 协作执行器。
-当前 AVP 音频会话写入只在 `RecitalAudioPlayer`；其生命周期、路由及中断恢复仍由[架构计划 P4-T1](../.github/features/architecture-refactoring/plan-p4.md#p4-t1)核验，不为已退役业务增设协调层。R1 保留完整演出的实际音路与质量验收。
+双端欣赏共享 `PianoSamplerGraph`、YDP 音源和 MIDI 事件构造；离线图在接线前进入手动渲染模式，销毁前不切回实时硬件模式。
+`RecitalAudioPlayer` 拥有临时 CAF、输出图及唯一源样本时钟；同步音频文件及图操作由原串行执行器承载，不阻塞 Swift 协作执行器。
+仅播放时创建输出图，暂停、曲终及关闭时释放；有效读数成对保存源样本位置与呈现时间，系统先停图导致时间不可用时保持最后有效值。恢复从实际呈现位置继续，不跳过尚未呈现的缓冲尾部。
+播放中 seek 只更换调度片段，保留当前图。图变化通知携带实际 engine 身份，回到播放器后才清理；完成回调另核调度代次与图／节点状态，停止回调不能当作自然曲终。
+AVP 音频会话由该播放器唯一写入：激活成功后取得所有权，停止 I/O 并释放图后显式停用，停用失败保留错误反馈。
+visionOS 27.2 失活通知读取系统提供的 Context，区分系统失活与 App 自己的停用；需要暂停的音频变化保持暂停，等待用户显式恢复。媒体服务重置监听随已加载内容取消，不让旧任务恢复新输出。
+实际验证及未覆盖条件见[音频测试](testing.md#原生-r1-欣赏)；R1 保留完整演出的实际音路、音画与专业质量验收。
 `Tools/Build/` 负责构建装配和工程检查，`Tools/Testing/` 负责测试启动与录制验收；钢琴直接维护[正式资产](../Resources/Piano/README.md)，人物制作归入 [Tools/Performer](../Tools/Performer/README.md)，乐曲编辑及演奏导出归入 [Tools/PerformanceExport](../Tools/PerformanceExport/README.md)。
 `Resources/Piano/` 和 `Resources/Performer/` 分别拥有模型及标定，`Resources/Music/` 按乐曲集中所有来源版本及辅助资料。App 仅打包所需 USDZ、许可明确的演奏归档、音源及 UI 资源；本地研究 MusicXML 仅 Debug 打包，源码和其他辅助资料不进入 App。
 人物离线转换及测试归 `Tools/Performer/native/` 和 `Tools/Performer/tests/`，手部与光照素材生成入口归 `Tools/`。
