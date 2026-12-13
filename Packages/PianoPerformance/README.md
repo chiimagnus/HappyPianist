@@ -42,6 +42,14 @@ ScorePerformance 不复制或重新导出这些通用音乐事实。
 来源文件、实际键盘、配置 SHA、重新准备结果及 gate 与真实调度的整链认证仍归归档消费者。
 规划、物理时值生成、rearm/fermata 策略和活跃播放时钟不属于值校验。
 
+## 时间与调度
+
+`ScoreTempoMap` 持有中立速度事件及其时间换算；来源格式的声明选择仍由上层适配。
+`ScorePerformanceTimeline` 从唯一计划生成有序事件，`ScorePerformanceTimeSchedule` 统一解析秒数、谱面锚点和通道事件，
+`PianoKeyContactTimeline` 消费同一调度及来源身份，不另算接触时间。
+按 tick 查询已调度事件或锚点；任意边界查询同时适用于无事件的休止、范围外及尾部时间。
+不依赖练习步骤、具体格式、音频设备或活跃时钟；SMF 编码由实际音频适配者负责。
+
 ## 验证与后续迁移
 
 ```sh
@@ -53,8 +61,6 @@ python3 Tools/Build/test-check-spm-dependencies.py
 独立测试通过普通公开 import 验证归档值、无效物理计划、来源手别、机械参数和规划合同。
 实际 Practice、原生归档与离线工具同时消费这里的唯一定义。
 
-时间换算、事件调度、范围恢复和接触时间线仍在当前 Practice 消费者中，
-由[架构计划 P2-T2](../../.github/features/architecture-refactoring/plan-p2.md#p2-t2)的后续交付单元迁入。
-当前值单元不表示整项调度迁移或 Library/静态准备与求解器的依赖分离已经完成。
+专业指法与动作求解、Library/静态准备和求解器的依赖分离仍由 P2-T3/T4 负责。
 长期职责与完整独立能力判据见[架构](../../docs/architecture.md#target-package-boundaries)
 和[测试](../../docs/testing.md#independent-capability-acceptance)。

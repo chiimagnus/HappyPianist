@@ -1,6 +1,6 @@
 import CryptoKit
 import MusicCore
-import ScorePerformance
+@testable import ScorePerformance
 import HappyPianistTestFixtures
 import Foundation
 @testable import MusicXML
@@ -32,7 +32,7 @@ func preparationKeepsSongIdentityAndChangesRevisionWithScoreBytes() async throws
 
     #expect(first.identity.songID == songID)
     #expect(first.identity.scoreRevision == second.identity.scoreRevision)
-    #expect(first.steps.isEmpty == false)
+    #expect(first.performancePlan.noteEvents.isEmpty == false)
     #expect(first.measureSpans.isEmpty == false)
 
     try Data(preparationFixture.replacing("<step>C</step>", with: "<step>D</step>").utf8).write(to: url)
@@ -54,7 +54,7 @@ func preparationKeepsAllFourteenStandardWrittenRhythms() async throws {
 
     #expect(prepared.notationProjection.sourceNotes.compactMap { $0.writtenRhythm?.noteType } == ScoreNoteType.allCases)
     #expect(prepared.scoreContext.sourceScore.notes.first?.durationTicks == 15)
-    #expect(prepared.steps.count == ScoreNoteType.allCases.count)
+    #expect(prepared.performancePlan.noteEvents.count == ScoreNoteType.allCases.count)
 }
 
 @Test
@@ -66,7 +66,7 @@ func preparationAcceptsExactlyRecoverableOmittedType() async throws {
         file: ImportedMusicXMLFile(fileName: "Omitted Type", storedURL: url, importedAt: .now), options: .practice)
     #expect(prepared.scoreContext.sourceScore.notes.first?.writtenRhythm?.noteType == nil)
     #expect(prepared.notationProjection.sourceNotes.first?.writtenRhythm?.resolvedNoteType == .quarter)
-    #expect(!prepared.steps.isEmpty)
+    #expect(!prepared.performancePlan.noteEvents.isEmpty)
 }
 
 @Test
@@ -107,19 +107,18 @@ func cancelledPreparationDoesNotProducePreparedPractice() async throws {
 }
 
 @Test
-func preparationRejectsEmptyStepProjection() async throws {
-    let url = try writePreparationFixture(named: "empty-steps")
+func preparationRejectsNotesOutsidePianoRange() async throws {
+    let url = try writePreparationFixture(named: "outside-piano",
+        contents: preparationFixture.replacing("<octave>4</octave>", with: "<octave>0</octave>"))
     defer { try? FileManager.default.removeItem(at: url) }
 
-    let service = PracticePreparationService(
-        stepBuilder: EmptyStepBuilder()
-    )
+    let service = PracticePreparationService()
 
     await #expect(throws: PracticePreparationError.noPlayableNotes) {
         _ = try await service.prepare(
             songID: UUID(),
             from: url,
-            file: ImportedMusicXMLFile(fileName: "Empty Steps", storedURL: url, importedAt: .now),
+            file: ImportedMusicXMLFile(fileName: "Outside Piano", storedURL: url, importedAt: .now),
             options: .practice
         )
     }
@@ -290,7 +289,7 @@ func r1PhysicalStrokesPreserveLongTieOwnersAcrossIndependentAttacks(tempoBPM: In
     let rearmed = physical.strokes.filter { $0.rearmForEventID != nil }
     #expect(rearmed.count == 4 * heldNotes.count)
     #expect(Set(plan.noteEvents.filter { $0.midiNote == 66 }.map(\.velocity)).count > 1)
-    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+    let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
     for stroke in physical.strokes {
         let attack = try #require(logicalByID[stroke.id])
         #expect(stroke.onTick == attack.performedOnTick && stroke.velocity == attack.velocity)
@@ -405,8 +404,8 @@ func r1PhysicalOwnershipHonorsExplicitHandAssignments(provenance: ScoreHandAssig
     #expect(plan.noteEvents.first { $0.id == attack.id }?.handAssignment == assignments[attack.sourceNoteID])
     if hand == .left {
         #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-owner-hand-or-fingering-conflict" })
-        #expect(AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
-            tempoMap: MusicXMLTempoMap(performanceEvents: plan.tempoEvents), practiceHandMode: .both).events.isEmpty)
+        #expect(ScorePerformanceTimeline.build(plan: plan,
+            tempoMap: ScoreTempoMap(performanceEvents: plan.tempoEvents), handSelection: .both).events.isEmpty)
     } else {
         #expect(plan.physicalKeyValidationIssues.isEmpty)
         let stroke = try #require(plan.physicalKeyPlan?.strokes.first { $0.id == attack.id })
@@ -439,7 +438,7 @@ func r1PhysicalRearmUsesCanonicalTempoChangesAndHalfIOI() async throws {
         + chain + "<backup><duration>3</duration></backup>" + attack + secondVoiceRest + attack + attack)
     let (_, prepared, _) = try await prepareR1Pair(fixture)
     let plan = prepared.performancePlan, physical = try #require(plan.physicalKeyPlan)
-    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+    let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
     #expect(plan.tempoEvents.count == 2 && physical.strokes.count == 4)
     let held = try #require(plan.noteEvents.first)
     let carrier = physical.strokes[2], following = physical.strokes[3]
@@ -484,14 +483,12 @@ func r1SharedUnisonKeepsLogicalVoicesAndOnePhysicalStrike(tempo: Int, variant: S
             #expect(stroke.fingerings.map(\.text) == ["2"])
             #expect(stroke.handSourceEventID != stroke.id, "The louder voice must not erase the other voice's explicit hand.")
         }
-        let tempoMap = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
+        let tempoMap = ScoreTempoMap(performanceEvents: plan.tempoEvents)
         for start in Set(logical.map(\.performedOffTick) + [stroke.onTick, stroke.onTick + 1]) where start < stroke.physicalReleaseTick {
-            let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
-                stepProjection: prepared.steps, tempoMap: tempoMap, practiceHandMode: .both, transportStartTick: start)
-            let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+            let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempoMap, handSelection: .both, transportStartTick: start)
+            let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
                 tickToSeconds: { tempoMap.timeSeconds(atTick: $0) }, startTick: start)
-            let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-                guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+            let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
             let current = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
             #expect(current.carriedIn == (start > stroke.onTick))
             #expect(current.velocity == stroke.velocity)
@@ -518,8 +515,8 @@ func r1SharedUnisonWithinPedalledCompleteTiePreservesEveryLogicalOwner(repeated:
 func r1SharedUnisonRejectsContradictoryExplicitConstraints(variant: String) async throws {
     let (_, plan) = try await prepareR1PlanReview(sharedUnisonSource(tempo: 100, variant: variant), playable: false)
     #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-unison-hand-or-fingering-conflict" })
-    #expect(AutoplayPerformanceTimeline.build(plan: plan, guideProjection: [], stepProjection: [],
-        tempoMap: MusicXMLTempoMap(performanceEvents: plan.tempoEvents), practiceHandMode: .both).events.isEmpty)
+    #expect(ScorePerformanceTimeline.build(plan: plan,
+        tempoMap: ScoreTempoMap(performanceEvents: plan.tempoEvents), handSelection: .both).events.isEmpty)
 }
 
 @Test(arguments: ["missing-field", "missing-member", "duplicate-member", "wrong-representative", "lower-velocity", "split-group", "missing-provenance"])
@@ -555,12 +552,10 @@ func r1SharedUnisonWirePlanRejectsIncompleteOrForgedGroups(defect: String) async
     }
     let invalid = try JSONDecoder().decode(ScorePerformancePlan.self, from: bytes)
     #expect(!invalid.physicalKeyValidationIssues.isEmpty)
-    let timeline = AutoplayPerformanceTimeline.build(plan: invalid, guideProjection: prepared.highlightGuides,
-        stepProjection: prepared.steps, tempoMap: MusicXMLTempoMap(performanceEvents: invalid.tempoEvents), practiceHandMode: .both)
+    let timeline = ScorePerformanceTimeline.build(plan: invalid, tempoMap: ScoreTempoMap(performanceEvents: invalid.tempoEvents), handSelection: .both)
     #expect(timeline.events.isEmpty)
     #expect(PianoKeyContactTimeline(plan: invalid, timeline: timeline,
-        schedule: AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { Double($0) }, startTick: 0),
-        guideProjection: prepared.highlightGuides, stepProjection: prepared.steps).contacts.isEmpty)
+        schedule: ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: { Double($0) }, startTick: 0)).contacts.isEmpty)
 }
 
 private func sharedUnisonSource(tempo: Int, variant: String) -> String {
@@ -666,14 +661,12 @@ private func physicalOwnershipFixture(
 private func expectPhysicalStrokesReachPlaybackAndContacts(_ prepared: PreparedPractice) throws {
     let plan = prepared.performancePlan
     let physical = try #require(plan.physicalKeyPlan)
-    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
-        stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+    let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+    let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
     #expect(timeline.physicalKeyPlanIssues.isEmpty)
     #expect(timeline.transportMetrics == .empty)
-    let schedule = AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
-    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-        guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+    let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
     #expect(contacts.contacts.count == physical.strokes.count)
     for stroke in physical.strokes {
         let ons = timeline.events.filter {
@@ -740,12 +733,10 @@ func r1RearticulationChangesOnlyTheUniquePerformedRelease(tempoBPM: Int, slurred
         }
     }
 
-    let tempo = MusicXMLTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
-    let timeline = AutoplayPerformanceTimeline.build(plan: recital.performancePlan,
-        guideProjection: recital.highlightGuides, stepProjection: recital.steps, tempoMap: tempo, practiceHandMode: .both)
-    let schedule = AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
-    let contacts = PianoKeyContactTimeline(plan: recital.performancePlan, timeline: timeline, schedule: schedule,
-        guideProjection: recital.highlightGuides, stepProjection: recital.steps)
+    let tempo = ScoreTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
+    let timeline = ScorePerformanceTimeline.build(plan: recital.performancePlan, tempoMap: tempo, handSelection: .both)
+    let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+    let contacts = PianoKeyContactTimeline(plan: recital.performancePlan, timeline: timeline, schedule: schedule)
     #expect(contacts.contacts.count == events.count)
     for event in events {
         let contact = try #require(contacts.contact(forOccurrenceID: event.id.description))
@@ -826,7 +817,7 @@ func r1RearticulationUsesTheCanonicalTempoMapAndKeepsPedalEvents() async throws 
     #expect(recital.performancePlan.tempoEvents == baseline.performancePlan.tempoEvents)
     #expect(recital.performancePlan.controllerEvents == baseline.performancePlan.controllerEvents)
     #expect(recital.performancePlan.controllerEvents.count == 2)
-    let tempo = MusicXMLTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
+    let tempo = ScoreTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
     let events = recital.performancePlan.noteEvents
     for (event, next) in zip(events, events.dropFirst()) {
         let onset = tempo.timeSeconds(atTick: event.performedOnTick)
@@ -944,13 +935,11 @@ func r1SlurredRepeatedKeysKeepEveryExplicitRelease(releaseOffset: Double, explic
         try expectPlanReleasesReachPlaybackAndContacts(baseline)
     } else {
         let plan = baseline.performancePlan, explicit = baseline.performancePlan.noteEvents[explicitIndex]
-        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-        let timeline = AutoplayPerformanceTimeline.build(plan: plan,
-            guideProjection: baseline.highlightGuides, stepProjection: baseline.steps, tempoMap: tempo, practiceHandMode: .both)
-        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
-        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-            guideProjection: baseline.highlightGuides, stepProjection: baseline.steps)
+        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
         let next = plan.noteEvents[explicitIndex + 1]
         let noteOff = try #require(timeline.events.first {
             if case .noteOff = $0.kind { return $0.sourceEventID == explicit.id.description }
@@ -984,7 +973,7 @@ func r1CompletedTieTailKeepsOneAttackAndAllWrittenContributors(tempoBPM: Int, ch
     #expect(recital.scoreContext.sourceScore.notes == baseline.scoreContext.sourceScore.notes)
     #expect(recital.performancePlan.id.rawValue.hasSuffix(ScorePhysicalKeyPlan.r1PhysicalOwnershipID))
     #expect(Set(events.flatMap(\.contributingPerformedNoteIDs)).count == 2 * (chainLength + 2))
-    let tempo = MusicXMLTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
+    let tempo = ScoreTempoMap(performanceEvents: recital.performancePlan.tempoEvents)
     for (index, pair) in zip(original, events).enumerated() {
         let (before, after) = pair
         #expect(after.id == before.id && after.sourceNoteID == before.sourceNoteID)
@@ -1264,7 +1253,7 @@ private func buildR1ReviewPlan(
     let expressivity = MusicXMLRealisticPlaybackDefaults.expressivityOptions
     let words = expressivity.wordsSemanticsEnabled
         ? MusicXMLWordsSemanticsInterpreter().interpret(wordsEvents: score.wordsEvents, tempoEvents: score.tempoEvents) : nil
-    let tempo = MusicXMLTempoMap(tempoEvents: score.tempoEvents + (words?.derivedTempoEvents ?? []),
+    let tempo = MusicXMLTempoAdapter.makeMap(tempoEvents: score.tempoEvents + (words?.derivedTempoEvents ?? []),
         tempoRamps: words?.derivedTempoRamps ?? [], partID: context.structuralPartID)
     let timing = ScoreTimingScheduleBuilder().build(notes: score.notes,
         performanceTimingEnabled: MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
@@ -1300,12 +1289,10 @@ private func prepareR1PlanReview(
         try expectPhysicalStrokesReachPlaybackAndContacts(prepared)
     } else {
         #expect(!plan.physicalKeyValidationIssues.isEmpty)
-        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: baseline.highlightGuides,
-            stepProjection: baseline.steps, tempoMap: MusicXMLTempoMap(performanceEvents: plan.tempoEvents), practiceHandMode: .both)
+        let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: ScoreTempoMap(performanceEvents: plan.tempoEvents), handSelection: .both)
         #expect(timeline.events.isEmpty && !timeline.physicalKeyPlanIssues.isEmpty)
-        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { Double($0) }, startTick: 0)
-        #expect(PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-            guideProjection: baseline.highlightGuides, stepProjection: baseline.steps).contacts.isEmpty)
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: { Double($0) }, startTick: 0)
+        #expect(PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule).contacts.isEmpty)
         do {
             _ = try await service.prepare(songID: songID, from: url, file: file, options: .r1ReferencePlayback)
             Issue.record("An invalid physical plan must not become PreparedPractice")
@@ -1343,12 +1330,10 @@ private func preparationMeasuresFixture(_ contents: [String]) -> String {
 
 private func expectPlanReleasesReachPlaybackAndContacts(_ prepared: PreparedPractice) throws {
     let plan = prepared.performancePlan
-    let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-    let timeline = AutoplayPerformanceTimeline.build(plan: plan,
-        guideProjection: prepared.highlightGuides, stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
-    let schedule = AutoplayTimelineTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
-    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-        guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+    let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+    let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
+    let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+    let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
     #expect(contacts.contacts.count == plan.noteEvents.count)
     #expect(timeline.transportMetrics.retriggeredEventCount == 0)
     #expect(timeline.transportMetrics.preventedStaleOffCount == 0)
@@ -1428,9 +1413,3 @@ private let fourteenRhythmFixture = """
 <note><pitch><step>B</step><octave>5</octave></pitch><duration>8192</duration><type>maxima</type></note>
 </measure></part></score-partwise>
 """
-
-private struct EmptyStepBuilder: PracticeStepBuilderProtocol {
-    func buildSteps(from _: ScorePerformancePlan) -> PracticeStepBuildResult {
-        PracticeStepBuildResult(steps: [], unsupportedNoteCount: 0)
-    }
-}

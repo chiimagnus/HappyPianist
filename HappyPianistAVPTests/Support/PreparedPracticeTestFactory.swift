@@ -5,21 +5,6 @@ import ScorePerformance
 @testable import Practice
 @testable import HappyPianistAVP
 
-func makeTestScorePerformanceTempoEvents(
-    from tempoMap: MusicXMLTempoMap
-) -> [ScorePerformanceTempoEvent] {
-    tempoMap.performanceEvents().map {
-        ScorePerformanceTempoEvent(
-            sourceDirectionID: $0.sourceDirectionID,
-            performedOccurrenceIndex: $0.performedOccurrenceIndex,
-            tick: $0.tick,
-            quarterBPM: $0.quarterBPM,
-            endTick: $0.endTick,
-            endQuarterBPM: $0.endQuarterBPM
-        )
-    }
-}
-
 func makeTestScorePerformanceControllerEvents(
     from pedalTimeline: MusicXMLPedalTimeline
 ) -> [ScorePerformanceControllerEvent] {
@@ -67,7 +52,7 @@ func makeTestScorePerformancePlan(
             tempoEvents: score.tempoEvents
         )
         : nil
-    let tempoMap = MusicXMLTempoMap(
+    let tempoMap = MusicXMLTempoAdapter.makeMap(
         tempoEvents: score.tempoEvents + (wordsSemantics?.derivedTempoEvents ?? []),
         tempoRamps: wordsSemantics?.derivedTempoRamps ?? [],
         partID: memberPartIDs.first

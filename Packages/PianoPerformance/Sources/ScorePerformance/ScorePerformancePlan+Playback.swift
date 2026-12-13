@@ -1,5 +1,3 @@
-import ScorePerformance
-
 extension ScorePerformancePlan {
     /// One adapter shared by sound, physical contact and range reconstruction.
     var playbackKeyStrokes: [ScorePhysicalKeyStroke] {

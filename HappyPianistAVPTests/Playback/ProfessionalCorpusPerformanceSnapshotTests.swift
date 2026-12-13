@@ -1,6 +1,6 @@
 import Foundation
 import MusicCore
-import ScorePerformance
+@testable import ScorePerformance
 @testable import MusicXML
 @testable import Practice
 @testable import HappyPianistAVP
@@ -28,19 +28,17 @@ func professionalCorpusHighRiskFixturesCloseEveryScheduledNote() async throws {
     for fixture in fixtures {
         let performance = try makeCorpusPerformance(fixture)
         let range = try makeActiveRange(for: performance)
-        let timeline = AutoplayPerformanceTimeline.build(
+        let timeline = ScorePerformanceTimeline.build(
             plan: performance.plan,
-            guideProjection: performance.guides,
-            stepProjection: performance.steps,
             tempoMap: performance.tempoMap,
-            practiceHandMode: .both,
+            handSelection: .both,
             activeRange: range,
             transportStartTick: range.tickRange.lowerBound
         )
         let expectedApproximations = PerformanceRangeStateResolver().resolve(
             plan: performance.plan,
             at: range.tickRange.lowerBound,
-            practiceHandMode: .both
+            handSelection: .both
         ).approximations
         try requirePerformance(
             timeline.rangeStartApproximations == expectedApproximations,
@@ -55,13 +53,8 @@ func professionalCorpusHighRiskFixturesCloseEveryScheduledNote() async throws {
             detail: "active range emitted an event outside \(range.tickRange)"
         )
 
-        let sequenceBuilder = PracticeSequencerSequenceBuilder()
-        let schedule = sequenceBuilder.buildPerformanceEventSchedule(
-            timeline: timeline,
-            tempoMap: performance.tempoMap,
-            startTick: range.tickRange.lowerBound,
-            endTick: range.tickRange.upperBound
-        )
+        let sequenceBuilder = RecitalMIDISequenceBuilder()
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: performance.tempoMap.timeSeconds(atTick:), startTick: range.tickRange.lowerBound).channelEvents(tickToSeconds: performance.tempoMap.timeSeconds(atTick:), endTick: range.tickRange.upperBound)
         let sequence = try sequenceBuilder.buildSequence(from: schedule)
         try assertLoopClosesEveryScheduledNote(sequence.events, fixture: fixture)
     }
@@ -70,10 +63,8 @@ func professionalCorpusHighRiskFixturesCloseEveryScheduledNote() async throws {
 private struct CorpusPerformance {
     let fixture: PianoPerformanceCorpusFixture
     let plan: ScorePerformancePlan
-    let tempoMap: MusicXMLTempoMap
-    let steps: [PracticeStep]
-    let guides: [PianoHighlightGuide]
-    let timeline: AutoplayPerformanceTimeline
+    let tempoMap: ScoreTempoMap
+    let timeline: ScorePerformanceTimeline
 }
 
 private enum CorpusPerformanceSnapshotError: Error, LocalizedError {
@@ -110,26 +101,20 @@ private func makeCorpusPerformance(_ fixture: PianoPerformanceCorpusFixture) thr
         wordsEvents: performedOrder.score.wordsEvents,
         tempoEvents: performedOrder.score.tempoEvents
     )
-    let tempoMap = MusicXMLTempoMap(
+    let tempoMap = MusicXMLTempoAdapter.makeMap(
         tempoEvents: performedOrder.score.tempoEvents + wordsSemantics.derivedTempoEvents,
         tempoRamps: wordsSemantics.derivedTempoRamps,
         partID: includedPartIDs.sorted().first
     )
-    let steps = PracticeStepBuilder().buildSteps(from: plan).steps
-    let guides = PianoHighlightGuideBuilderService().buildGuides(plan: plan)
-    let timeline = AutoplayPerformanceTimeline.build(
+    let timeline = ScorePerformanceTimeline.build(
         plan: plan,
-        guideProjection: guides,
-        stepProjection: steps,
         tempoMap: tempoMap,
-        practiceHandMode: .both
+        handSelection: .both
     )
     return CorpusPerformance(
         fixture: fixture,
         plan: plan,
         tempoMap: tempoMap,
-        steps: steps,
-        guides: guides,
         timeline: timeline
     )
 }
@@ -165,7 +150,7 @@ private func assertFullTimelineContract(_ performance: CorpusPerformance) throws
             ExpectedTimelineEvent(sourceEventID: event.sourceEventID, tick: event.tick, kind: .noteOn(midi: midi, velocity: velocity))
         case let .noteOff(midi):
             ExpectedTimelineEvent(sourceEventID: event.sourceEventID, tick: event.tick, kind: .noteOff(midi: midi))
-        case .pauseSeconds, .controlChange, .tempo, .advanceStep, .advanceGuide:
+        case .pauseSeconds, .controlChange, .tempo:
             nil
         }
     }
@@ -231,13 +216,14 @@ private struct ExpectedTimelineEvent: Equatable {
     let kind: ExpectedTimelineEventKind
 }
 
-private func makeActiveRange(for performance: CorpusPerformance) throws -> PerformanceRange {
+private func makeActiveRange(for performance: CorpusPerformance) throws -> ScorePerformanceRange {
     let fixture = performance.fixture
-    guard performance.steps.isEmpty == false else {
+    let onsetTicks = Set(performance.plan.noteEvents.filter { (21...108).contains($0.midiNote) }.map(\.performedOnTick)).sorted()
+    guard onsetTicks.isEmpty == false else {
         throw CorpusPerformanceSnapshotError.violation(
             fixtureID: fixture.id,
             requirementID: requirementID(for: fixture),
-            detail: "cannot create active range without score steps"
+            detail: "cannot create active range without playable score notes"
         )
     }
     let lastTick = [
@@ -254,18 +240,12 @@ private func makeActiveRange(for performance: CorpusPerformance) throws -> Perfo
         )
     }
     let resolver = PerformanceRangeStateResolver()
-    let startTick = performance.steps
-        .map(\.tick)
-        .first { $0 > 0 && resolver.resolve(plan: performance.plan, at: $0, practiceHandMode: .both).approximations.isEmpty == false }
-        ?? performance.steps.map(\.tick).first(where: { $0 > 0 })
+    let startTick = onsetTicks
+        .first { $0 > 0 && resolver.resolve(plan: performance.plan, at: $0, handSelection: .both).approximations.isEmpty == false }
+        ?? onsetTicks.first(where: { $0 > 0 })
         ?? max(1, lastTick / 2)
     let endTick = max(startTick + 1, lastTick)
-    let stepIndices = performance.steps.indices.filter { index in
-        performance.steps[index].tick >= startTick && performance.steps[index].tick < endTick
-    }
-    let firstStep = stepIndices.first ?? max(0, performance.steps.count - 1)
-    let pastLastStep = (stepIndices.last ?? firstStep) + 1
-    return PerformanceRange(stepRange: firstStep ..< pastLastStep, tickRange: startTick ..< endTick)
+    return ScorePerformanceRange(tickRange: startTick ..< endTick)
 }
 
 private func isHighRiskFixture(_ fixture: PianoPerformanceCorpusFixture) -> Bool {
@@ -277,7 +257,7 @@ private func isHighRiskFixture(_ fixture: PianoPerformanceCorpusFixture) -> Bool
 }
 
 private func assertLoopClosesEveryScheduledNote(
-    _ events: [PracticeSequencerMIDIEvent],
+    _ events: [ScorePerformanceChannelEvent],
     fixture: PianoPerformanceCorpusFixture
 ) throws {
     for (index, event) in events.enumerated() {

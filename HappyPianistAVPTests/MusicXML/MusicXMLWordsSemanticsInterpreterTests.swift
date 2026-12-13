@@ -1,3 +1,4 @@
+import ScorePerformance
 @testable import Practice
 import Foundation
 import MusicCore
@@ -62,7 +63,7 @@ func wordsSemanticsDerivesTempoRampForRitWhenTargetIsSlower() {
     )
 
     #expect(result.derivedTempoRamps == [
-        MusicXMLTempoMap.TempoRamp(
+        MusicXMLTempoAdapter.TempoRamp(
             startTick: 0,
             endTick: 480,
             startQuarterBPM: 120,

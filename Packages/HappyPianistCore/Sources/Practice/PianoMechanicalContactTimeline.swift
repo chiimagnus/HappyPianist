@@ -60,7 +60,7 @@ public struct PianoMechanicalContactTimeline: Equatable, Sendable {
         contacts = .init(contacts: zip(nativeContacts.contacts, values).map { contact, gate in
             .init(occurrenceID: contact.occurrenceID, midiNote: contact.midiNote, staff: contact.staff,
                   handAssignment: contact.handAssignment, fingerings: contact.fingerings,
-                  velocity: contact.velocity, guideID: contact.guideID, stepIndex: contact.stepIndex,
+                  velocity: contact.velocity,
                   carriedIn: contact.carriedIn, timing: .scheduled(onsetSeconds: gate.attackStart,
                                                                 releaseSeconds: gate.releaseEnd),
                   performance: contact.performance)

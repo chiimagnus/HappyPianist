@@ -1,7 +1,7 @@
 import Foundation
 import MusicCore
 
-public struct PerformanceTransportReducer {
+struct PerformanceTransportReducer {
     struct Note: Equatable {
         let eventID: ScorePerformanceNoteEventID
         let midiNote: Int
@@ -29,7 +29,7 @@ public struct PerformanceTransportReducer {
         let orphanOffCount: Int
     }
 
-    public init() {}
+    init() {}
 
     func reduce(notes: [Note]) -> Reduction {
         let edges = notes.flatMap { note in

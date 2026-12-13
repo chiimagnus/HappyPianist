@@ -58,19 +58,17 @@ public enum PianoPerformancePlanningFailure: Error, LocalizedError, Sendable {
 }
 
 enum PianoPerformancePlanPreparation {
-    static func prepare(_ source: ScorePerformancePlan, guides: [PianoHighlightGuide], steps: [PracticeStep],
+    static func prepare(_ source: ScorePerformancePlan,
                         request: PianoPerformancePlanningRequest) throws -> ScorePerformancePlan {
         try Task.checkCancellation()
         guard request.isValid, let physical = source.physicalKeyPlan, physical.planning == nil,
               source.physicalKeyValidationIssues.isEmpty else { throw PianoPerformancePlanningFailure.invalidInput }
         let configuration = request.configuration
-        let tempo = MusicXMLTempoMap(performanceEvents: source.tempoEvents)
-        let timeline = AutoplayPerformanceTimeline.build(plan: source, guideProjection: guides,
-            stepProjection: steps, tempoMap: tempo, practiceHandMode: .both)
-        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+        let tempo = ScoreTempoMap(performanceEvents: source.tempoEvents)
+        let timeline = ScorePerformanceTimeline.build(plan: source, tempoMap: tempo, handSelection: .both)
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
             tickToSeconds: tempo.timeSeconds(atTick:), startTick: 0)
-        let native = PianoKeyContactTimeline(plan: source, timeline: timeline, schedule: schedule,
-            guideProjection: guides, stepProjection: steps)
+        let native = PianoKeyContactTimeline(plan: source, timeline: timeline, schedule: schedule)
         guard native.contacts.count == physical.strokes.count else { throw PianoPerformancePlanningFailure.invalidInput }
         let mechanical = try PianoMechanicalContactTimeline(nativeContacts: native,
             leadInSeconds: configuration.leadInSeconds, timing: configuration.mechanicalTiming)

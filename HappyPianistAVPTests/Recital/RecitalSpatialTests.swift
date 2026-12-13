@@ -25,11 +25,11 @@ struct RecitalSpatialTests {
         let contacts = PianoKeyContactTimeline(contacts: [
             .init(occurrenceID: "first", midiNote: 60, staff: 1,
                   handAssignment: .init(hand: .right, provenance: .heuristic), fingerings: [],
-                  velocity: 64, guideID: nil, stepIndex: nil, carriedIn: false,
+                  velocity: 64, carriedIn: false,
                   timing: .scheduled(onsetSeconds: 0, releaseSeconds: 1)),
             .init(occurrenceID: "second", midiNote: 60, staff: 1,
                   handAssignment: .init(hand: .right, provenance: .heuristic), fingerings: [],
-                  velocity: 64, guideID: nil, stepIndex: nil, carriedIn: false,
+                  velocity: 64, carriedIn: false,
                   timing: .scheduled(onsetSeconds: 1 + 8e-8, releaseSeconds: 2))
         ])
         let mechanical = try PianoMechanicalContactTimeline(nativeContacts: contacts, leadInSeconds: 1)

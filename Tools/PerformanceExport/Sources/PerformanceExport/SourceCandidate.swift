@@ -86,14 +86,12 @@ enum SourceCandidate {
         let prepared = try await prepareExportSource(at: input, interpretationProfileID: profile,
             requireMechanicalSourceSupport: true, pianoPerformancePlanning: planning)
         let plan = prepared.performancePlan
-        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
-            stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
         try PerformancePreparation.validateMechanicalSourceTiming(prepared, timeline: timeline)
-        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
-        let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-            guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+        let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
         let nativeContacts = Dictionary(uniqueKeysWithValues: native.contacts.map { ($0.occurrenceID, $0) })
         let strokes = Dictionary(uniqueKeysWithValues: (plan.physicalKeyPlan?.strokes ?? []).map { ($0.id.description, $0) })
         let canonical = plan.physicalKeyPlan != nil
@@ -322,8 +320,7 @@ enum SourceCandidate {
             return .init(occurrenceID: note.id, midiNote: note.midi, staff: note.staff,
                 handAssignment: note.sourceHandAssignment ?? (declaredHand == .unknown
                     ? .unknown : .init(hand: declaredHand, provenance: .heuristic)),
-                fingerings: [], velocity: UInt8((note.velocity * 127).rounded()),
-                guideID: nil, stepIndex: nil, carriedIn: false,
+                fingerings: [], velocity: UInt8((note.velocity * 127).rounded()), carriedIn: false,
                 timing: .scheduled(onsetSeconds: note.time, releaseSeconds: note.release))
         })
         let mechanical: PianoMechanicalContactTimeline

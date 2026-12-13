@@ -12,12 +12,8 @@ struct LiveAppGraph {
 
     static func make() -> LiveAppGraph {
         let parser: MusicXMLParserProtocol = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
-        let stepBuilder: PracticeStepBuilderProtocol = PracticeStepBuilder()
         let practicePreparationService: PracticePreparationServiceProtocol =
-            PracticePreparationService(
-                parser: parser,
-                stepBuilder: stepBuilder
-            )
+            PracticePreparationService(parser: parser)
         let recitalRoot = Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle")
         let recitalSession = RecitalSession(
             loader: RecitalArchiveLoader(

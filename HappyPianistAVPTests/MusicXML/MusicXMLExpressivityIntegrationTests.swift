@@ -91,10 +91,9 @@ func expressivityPipelineParsesAndPlumbsKeySignalsEndToEnd() throws {
     #expect(attributeTimeline.clef(atTick: 0, staffNumber: 2)?.signToken == "F")
 
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
-    let steps = PracticeStepBuilder().buildSteps(from: plan).steps
-    #expect(steps.map(\.tick) == [0, ScoreTimebase.ticksPerQuarter / 16])
-    #expect(steps.flatMap(\.notes).map(\.midiNote) == [60, 64])
-    #expect(steps[0].notes.first(where: { $0.midiNote == 60 })?.fingerings.map(\.text) == ["1"])
+    #expect(plan.noteEvents.map(\.performedOnTick) == [0, ScoreTimebase.ticksPerQuarter / 16])
+    #expect(plan.noteEvents.map(\.midiNote) == [60, 64])
+    #expect(plan.noteEvents.first(where: { $0.midiNote == 60 })?.fingerings.map(\.text) == ["1"])
 
     let c4 = plan.noteEvents.first(where: { $0.midiNote == 60 })
     let e4 = plan.noteEvents.first(where: { $0.midiNote == 64 })
@@ -137,7 +136,7 @@ func performancePlanKeepsTempoControllersAndAnnotationsInCanonicalTickDomain() t
         wordsEvents: score.wordsEvents,
         tempoEvents: score.tempoEvents
     )
-    let tempoMap = MusicXMLTempoMap(
+    let tempoMap = MusicXMLTempoAdapter.makeMap(
         tempoEvents: score.tempoEvents + words.derivedTempoEvents,
         tempoRamps: words.derivedTempoRamps,
         partID: "P1"
@@ -239,29 +238,23 @@ func fermataAcrossVoicesAndStaffsAddsOneTotalHold() throws {
     #expect(fermataAnnotations.first?.durationTicks == ScoreTimebase.ticksPerQuarter / 2)
     #expect(fermataAnnotations.first?.provenance.count == 2)
 
-    let tempoMap = MusicXMLTempoMap(tempoEvents: [
+    let tempoMap = MusicXMLTempoAdapter.makeMap(tempoEvents: [
         MusicXMLTempoEvent(
             tick: 0,
             quarterBPM: 120,
             scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
         ),
     ])
-    let timeline = AutoplayPerformanceTimeline.build(
+    let timeline = ScorePerformanceTimeline.build(
         plan: plan,
-        guideProjection: [],
-        stepProjection: [],
         tempoMap: tempoMap,
-        practiceHandMode: .both
+        handSelection: .both
     )
     let pauseEvents = timeline.events.filter {
         if case .pauseSeconds = $0.kind { return true }
         return false
     }
-    let playbackEvents = PracticeSequencerSequenceBuilder().buildPerformanceEventSchedule(
-        timeline: timeline,
-        tempoMap: tempoMap,
-        startTick: 0
-    )
+    let playbackEvents = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: tempoMap.timeSeconds(atTick:), startTick: 0).channelEvents(tickToSeconds: tempoMap.timeSeconds(atTick:))
     let chordNoteOffTimes = playbackEvents.compactMap { event -> TimeInterval? in
         switch event.kind {
         case .noteOff(midi: 60), .noteOff(midi: 64):
@@ -640,8 +633,8 @@ private func expressivePianoSemanticsSnapshot(
     )
     for ramp in words.derivedTempoRamps {
         lines.append(
-            "tempo-ramp|ticks=\(ramp.startTick)-\(ramp.endTick)"
-                + "|bpm=\(Int(ramp.startQuarterBPM))-\(Int(ramp.endQuarterBPM))"
+            "tempo-ramp|ticks=\(ramp.event.tick)-\(ramp.event.endTick!)"
+                + "|bpm=\(Int(ramp.event.quarterBPM))-\(Int(ramp.event.endQuarterBPM!))"
         )
     }
     for (kind, count) in score.unsupportedPerformanceNotationCountsByKind.sorted(by: { $0.key < $1.key }) {

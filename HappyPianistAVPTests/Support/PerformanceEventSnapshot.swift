@@ -1,3 +1,4 @@
+@testable import ScorePerformance
 import Foundation
 import MusicCore
 @testable import Practice
@@ -6,11 +7,11 @@ import MusicCore
 struct PerformanceEventSnapshot {
     private let encoder = PianoPerformanceSnapshotEncoder()
 
-    func encode(_ timeline: AutoplayPerformanceTimeline) -> String {
+    func encode(_ timeline: ScorePerformanceTimeline) -> String {
         encoder.encode(lines: timelineLines(timeline))
     }
 
-    func encodePerformanceContract(_ timeline: AutoplayPerformanceTimeline) -> String {
+    func encodePerformanceContract(_ timeline: ScorePerformanceTimeline) -> String {
         var lines = timelineLines(timeline)
         lines.append(contentsOf: timeline.rangeStartApproximations.map { approximation in
             encoder.encode(fields: [
@@ -27,7 +28,7 @@ struct PerformanceEventSnapshot {
         return encoder.encode(lines: lines)
     }
 
-    private func timelineLines(_ timeline: AutoplayPerformanceTimeline) -> [String] {
+    private func timelineLines(_ timeline: ScorePerformanceTimeline) -> [String] {
         timeline.events.enumerated().map { position, event in
             encoder.encode(fields: [
                 ("position", String(position)),
@@ -39,7 +40,7 @@ struct PerformanceEventSnapshot {
         }
     }
 
-    func encode(_ events: [PracticeSequencerMIDIEvent]) -> String {
+    func encode(_ events: [ScorePerformanceChannelEvent]) -> String {
         encoder.encode(lines: events.enumerated().map { position, event in
             encoder.encode(fields: [
                 ("position", String(position)),
@@ -50,7 +51,7 @@ struct PerformanceEventSnapshot {
         })
     }
 
-    private func timelineKind(_ kind: AutoplayPerformanceTimeline.EventKind) -> String {
+    private func timelineKind(_ kind: ScorePerformanceTimeline.EventKind) -> String {
         switch kind {
         case let .pauseSeconds(seconds):
             "pause:\(encoder.encode(seconds))"
@@ -62,14 +63,10 @@ struct PerformanceEventSnapshot {
             "tempo:\(encoder.encode(quarterBPM)):\(endTick.map(String.init) ?? "nil"):\(endQuarterBPM.map(encoder.encode) ?? "nil")"
         case let .noteOn(midi, velocity):
             "noteOn:\(midi):\(velocity)"
-        case let .advanceStep(index):
-            "advanceStep:\(index)"
-        case let .advanceGuide(index, guideID):
-            "advanceGuide:\(index):\(guideID)"
         }
     }
 
-    private func sequencerKind(_ kind: PracticeSequencerMIDIEvent.Kind) -> String {
+    private func sequencerKind(_ kind: ScorePerformanceChannelEvent.Kind) -> String {
         switch kind {
         case let .noteOn(midi, velocity):
             "noteOn:\(midi):\(velocity)"

@@ -148,16 +148,14 @@ enum PerformancePreparation {
               original.source.presentationIssues.isEmpty else {
             throw failure("Frozen performance does not match the native source plan or has unresolved presentation/release issues")
         }
-        let tempo = MusicXMLTempoMap(performanceEvents: plan.tempoEvents)
-        let timeline = AutoplayPerformanceTimeline.build(plan: plan, guideProjection: prepared.highlightGuides,
-            stepProjection: prepared.steps, tempoMap: tempo, practiceHandMode: .both)
+        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+        let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
         if canonical || initializeMechanicalGates || original.notes.contains(where: \.hasExplicitMechanicalGates) {
             try validateMechanicalSourceTiming(prepared, timeline: timeline)
         }
-        let schedule = AutoplayTimelineTimeSchedule(timeline: timeline,
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
-        let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule,
-            guideProjection: prepared.highlightGuides, stepProjection: prepared.steps)
+        let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
         let sourceEvents = Dictionary(uniqueKeysWithValues: plan.noteEvents.map { ($0.id.description, $0) })
         let strokes = Dictionary(uniqueKeysWithValues: (plan.physicalKeyPlan?.strokes ?? []).map { ($0.id.description, $0) })
         let nativeContacts = Dictionary(uniqueKeysWithValues: native.contacts.map { ($0.occurrenceID, $0) })
@@ -392,11 +390,12 @@ enum PerformancePreparation {
         var plannerSources = try Dictionary(uniqueKeysWithValues: [
             "PianoFingeringPlanner.swift", "PianoJointFingeringPlanner.swift", "PianoFingeringKeyboardLayout.swift",
             "PianoFingeringKeyboardLayout+Geometry.swift", "PianoMechanicalContactTimeline.swift",
-            "PianoPerformancePlanPreparation.swift", "PianoKeyContactTimeline.swift", "ScorePhysicalKeyPlan.swift",
+            "PianoPerformancePlanPreparation.swift",
         ].map { name in (name, hash(try Data(contentsOf: plannerRoot.appendingPathComponent(name)))) })
         let valuesRoot = exportRepositoryRoot.appendingPathComponent("Packages/PianoPerformance/Sources/ScorePerformance")
         for name in ["PianoFingeringValues.swift", "PianoMechanicalValues.swift",
-                     "PianoPerformancePlanningValues.swift", "ScorePhysicalKeyPlan.swift"] {
+                     "PianoPerformancePlanningValues.swift", "ScorePhysicalKeyPlan.swift",
+                     "PianoKeyContactTimeline.swift", "ScorePerformancePlan+Playback.swift"] {
             plannerSources["ScorePerformance/" + name] = hash(try Data(contentsOf: valuesRoot.appendingPathComponent(name)))
         }
         let sourceEncoder = JSONEncoder()
@@ -555,7 +554,7 @@ enum PerformancePreparation {
     }
 
     static func validateMechanicalSourceTiming(_ prepared: PreparedPractice,
-                                               timeline: AutoplayPerformanceTimeline) throws {
+                                               timeline: ScorePerformanceTimeline) throws {
         if MusicXMLRealisticPlaybackDefaults.performanceTimingEnabled,
            let conflict = prepared.scoreContext.preparedScore.notes.first(where: {
                $0.startsTie && $0.releaseTicks != nil
@@ -618,8 +617,7 @@ enum PerformancePreparation {
                 resolvedHands || isExplicit($0) ? $0 : nil
             } ?? source.handAssignment
             return .init(occurrenceID: note.id, midiNote: note.midi, staff: note.staff,
-                handAssignment: assignment, fingerings: source.fingerings, velocity: source.velocity,
-                guideID: source.guideID, stepIndex: source.stepIndex, carriedIn: source.carriedIn,
+                handAssignment: assignment, fingerings: source.fingerings, velocity: source.velocity, carriedIn: source.carriedIn,
                 timing: .scheduled(onsetSeconds: note.attackStart ?? note.time,
                     releaseSeconds: note.releaseEnd ?? note.release))
         })
