@@ -35,9 +35,18 @@ struct GrandStaffTupletDisplay: Equatable {
         let modification = rhythm?.timeModification
         func portion(_ source: ScoreTupletPortion?, defaultNumber: Int?, defaultType: ScoreNoteType?,
                      defaultDots: Int, showNumber: Bool, showType: Bool) -> Portion {
-            let number = source?.hasNumber == true ? source?.number : defaultNumber
-            let type = source?.hasType == true ? source?.noteType : defaultType
-            let dots = source.map { $0.hasType || $0.dotCount > 0 ? $0.dotCount : defaultDots } ?? defaultDots
+            let number: Int?
+            let type: ScoreNoteType?
+            let dots: Int
+            if let source {
+                number = source.hasNumber ? source.number : defaultNumber
+                type = source.hasType ? source.noteType : defaultType
+                dots = source.hasType || source.dotCount > 0 ? source.dotCount : defaultDots
+            } else {
+                number = defaultNumber
+                type = defaultType
+                dots = defaultDots
+            }
             return Portion(number: showNumber ? number : nil, noteType: showType ? type : nil,
                            dotCount: showType && type != nil ? dots : 0)
         }
