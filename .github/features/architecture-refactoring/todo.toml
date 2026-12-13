@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P2-T2"
+current_task_id = "P2-T4"
 
 [[tasks]]
 id = "P1-T1"
@@ -85,30 +85,46 @@ R1 T22、La candeur held-out 和记谱第 83 批继续暂停；本项不代表 P
 [[tasks]]
 id = "P2-T2"
 title = "建立唯一中立演奏计划与调度"
-status = "in_progress"
+status = "completed"
 plan = "plan-p2.md#p2-t2"
-commit = ""
+commit = "04b5a4fd097755c67808980f3ed422dac863651c"
 note = """
-首个归档值单元已实现、验证并通过独立审查。ScorePerformance 唯一值及历史校验、上层映射与真实消费者接线完成；冻结 B 的 wire/SHA/浮点 bits/完整 issues 零差异，\
-2728 坏计划无回退。新包20定义/114实例、Host归档27定义/85运行、记谱202定义、Export 36+14定义、依赖40项通过，Mac构建通过。T1 tie \
-144组合预期漏同步按原合同单独修正并提交86d6850a，旧失败留档；首轮Host缺import已修复。时间/调度/游标/SMF与对应旧steps/guides清理留下一单元，T2未完成。\
+归档值单元1f8e4fe6与时间/调度单元04b5a4fd已提交，值、时间、事件、机械接触及SMF输出合同保全。完整证据见research/p2-score-facts/README.md第12、\
+13节。
+本轮独立消费者360调度、6116边界、2772计划；仅240个范围外退休step的已调度边界归空，任意tick秒数逐位等价；五曲1951逻辑音/物理stroke、4059 \
+MIDI事件及SMF完整字节一致。真实Host 2406 tick/7218上下文查询等价。
+ScorePerformance64、Practice422、Host定向92、Export86、依赖42反例通过；Mac构建及11包/32 target门禁通过。\
+NotationIntegration历史歌词栅格1定义2 issue保留；Host全量既有Golden失败后中止，未冒称全绿。新AVP已真实启动，原图回传异常未验播放/seek；P1前置门仍有效。
+本轮无可用独立子代理，单代理交叉核对证据，不冒称盲审。T2已完成，不等于P2阶段Go；T3/T4继续独立引擎与准备边界。\
 """
 
 [[tasks]]
 id = "P2-T3"
 title = "将指法、人体运动与接触求解收敛为专业引擎"
-status = "pending"
+status = "completed"
 plan = "plan-p2.md#p2-t3"
-commit = ""
-note = ""
+commit = "c4a4160843c62e220ec33b979357c147e13bd2e8"
+note = """
+1879b99b 独立专业引擎及 c4a41608 旧离线生成退役已提交。64 中立、267 引擎、155 Practice、202 NotationIntegration、44 依赖、Host \
+定向 82 通过/1 跳过；离线规范 28/28、含继承合同 42/42、stage 7/7。冻结独立公开消费者及相同 C/QP/数值算法原容差保全；30 音符完整候选与五份实际完整归档重建字节相同。\
+旧生成 CLI/schema 已清理，历史资产仅负例与证据，通用音乐解释未删。详见 research/p2-engine/README.md。本轮无独立子代理工具，未冒称盲审；P2 阶段审计和 P1 \
+未验设备/UI 门仍保留。\
+"""
 
 [[tasks]]
 id = "P2-T4"
 title = "收敛曲谱准备并退役旧 Practice 模块"
-status = "pending"
+status = "in_progress"
 plan = "plan-p2.md#p2-t4"
 commit = ""
-note = ""
+note = """
+77dea53b 独立 RecitalAssets 资产合同已提交，配置源码逐字节一致；独立构建、7 项配置测试、Host 定向 8 项、Mac 构建、Export Release 构建及 7 \
+项舞台测试通过。依赖检查 11 package/36 target，4 项门禁定向通过。完整证据见 research/p2-assets/README.md。
+2026-12-13 独立核对已建立的 F08/F10 旧 App 前置证据：F08 14 项事实断言与 516 文件逐 SHA 全部通过，16 个当前曲库源文件仍等于 P1；F10 空间 178 \
+引用、seek 191 文件及原生 784 实体重算通过，有效 SDK xcresult 为 1/1。详见 \
+research/p2-library-preconditions/independent-review-20261213.json；旧基线门已核销，原 P1 失败保留。此结果不冒充迁移后验收。
+P2-T4 仍在执行：准备职责拆分、Library 解耦及整个 Practice 退役尚待完成；新 App 必须复验 XML/MXL 真实导入、取消、冲突、删除、重启及受影响原生链路。\
+"""
 
 [[tasks]]
 id = "P3-T1"

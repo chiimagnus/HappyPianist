@@ -88,6 +88,8 @@ schema 3、physical ownership v6 与 planning v2 是已有受测的值合同，�
 
 `AutoplayPerformanceTimeline.EventKind.advanceStep/advanceGuide`、`PianoKeyContactTimeline` 的 guideID/stepIndex 以及 `LoadedRecital.notationTick` 对 `schedule.scheduledCursorEvents` 的 `.guide` 筛选是实际耦合点。由同一已调度时间线直接导出实际演奏游标和 score tick，谱面呈现消费该游标，保留 pause/tempo/range 边界及高亮，不构造假 step/guide、不另建时钟或重算演奏。删除练习专用 step 索引、推进状态及只为退役行为存在的计数；真正可独立使用的手别、范围、复奏与通用重触键规则保留。规范物理演奏计划不经旧 transport 逻辑二次改写，泛用音乐事件的既有必要规则仍需测试。`Tools/PerformanceExport` 的规划来源校验/文件路径在本任务发生迁移时同步更新，不等待 T3/T4。
 
+SMF 输出适配迁入 Shared/Audio 后，三个前置错误的唯一类型为 `RecitalMIDISequenceBuilderError`。旧 `Practice.PracticeSequencerSequenceBuilderError` 的 Swift 限定类型名及自动 NSError domain 随实际编译宿主分别变为 `HappyPianistAVP.RecitalMIDISequenceBuilderError`、`HappyPianistMac.RecitalMIDISequenceBuilderError`；只允许这两个字段的上述明确替换。`invalidChannel`／`invalidTimestamp`／`invalidMIDIValue` 的 case、优先级、描述、failure/recovery 值及 NSError code 0／1／2 保持，`MIDIFile.MIDIFileEncodingError` 的全部字段、track/index 原样比较。不制造兼容错误域或 typealias，不宽泛忽略错误字段，不改旧 c01 输入及观察。通道事件的每个位置时间与 ID 查询的 last-wins 分别保真；退休导航载荷带来的非归档 ordinal 差异仍只按既定边界处理。旧 stepRange 与 tickRange 独立造成的范围外、仅含 advanceStep 的已调度 tick，在删除步骤后不再是已存事件边界；其任意 tick 查询秒数必须逐位保真。不得恢复虚假事件或忽略其它边界差异。
+
 验收：现有 MusicXML → 准备 → plan → MIDI/音频事件、谱面高亮、物理键门及离线归档字节或规范化逐字段等价（不可避免的可重建差异明确解释并重建同版资产，不改 SHA 冒充旧结果）；全部适用手别、范围、速度、循环、复奏、延音、跨声部、异常时基与播放边界。中立调度可直接从真实计划生成音乐与机械事件而无需 Practice step/guide；Shared/Recital 与 PerformanceExport 的完整准备入口在 T4 同步收敛。无硬件的最小 ScorePerformance 消费者独立使用，不链接接触 QP、RealityKit 或宿主。
 
 <a id="p2-t3"></a>
