@@ -67,7 +67,7 @@ MusicXML 的长期通用格式支持目标与当前钢琴记谱 Feature 的验�
 
 按产品功能与实际平台职责组织同一宿主内的 Swift 源码，不再采用顶层 Models、Services、ViewModels、Views 横向分组。界面、局部状态、值类型和必要的副作用在所属功能内靠近放置；复杂功能再按真实子职责细分。现有 MVVM 类型可在确有价值时保留，不把目录名、ViewModel 或 protocol 作为强制架构层。
 
-以下为本轮 AVP 目标组织示意，不是固定空目录模板：
+当前 AVP 源码在三个功能目录内平铺：
 
 ```text
 HappyPianistAVP/
@@ -76,7 +76,8 @@ HappyPianistAVP/
 └── Recital/         # AVP 欣赏 Volume 与窗口交接
 ```
 
-`HappyPianistMac` 使用同一原则：少量 App 装配和 Recital 平台代码可平铺或按实际功能归位，不为与 AVP 对称创建目录。两端共享能力仍归 Shared/独立 package；独立动作研究归实际研究 target。禁止将本来应共享的算法复制进功能目录，禁止将功能内重新划为四类横向树；真正的模块独立性由 target、公开接口和依赖门禁证明，不由文件夹层级证明。
+`HappyPianistMac` 的 `HappyPianistMacApp.swift`、`MacRecitalView.swift` 与 `RecitalCamera.swift` 保持根目录平铺。两端共享能力仍归 Shared/独立 package；独立动作研究归实际研究 target。禁止将本来应共享的算法复制进功能目录，禁止将功能内重新划为四类横向树；真正的模块独立性由 target、公开接口和依赖门禁证明，不由文件夹层级证明。
+两个 App 继续由原 Xcode 文件系统同步组递归编译宿主与 Shared；`HappyPianistAVP/App` 只放源码，独立的 `Resources/App` 资源组及 `Info.plist` 装配不随目录归位改变。
 
 本轮迁移、源文件身份及行为等价验收由[架构计划 P4-T3](../.github/features/architecture-refactoring/plan-p4.md#p4-t3)负责。
 

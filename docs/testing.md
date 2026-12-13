@@ -105,6 +105,7 @@ Makefile 的报告默认在 `.build/TestResults`；`make clean` 清理 App schem
 ## 依赖门禁
 
 `make check:dependencies` 使用 Python 标准库、SwiftPM manifest 的结构化输出及实际 Xcode 工程引用检查包级、target 级依赖和仓库内模块的源码 import，并核对两个 App 都编译全部 `Shared/` 源码且不引用对方的 Swift 文件。
+同一门禁拒绝两个宿主根目录及功能内重新出现 Models、Services、ViewModels、Views 分组；类型名、文件名及独立 `Resources/` 中的模型路径不受此目录约束。隔离夹具同时核对根层、功能内的回流反例与合法功能、资源名称。
 检查不构建、不启动模拟器、不下载依赖。因包含 Roamer 测试工程，需按现有配置将 Roamer 置于同级目录。ZIPFoundation 是已审核的外部依赖边界，实际版本解析与 SDK/Swift 语言检查仍由构建工具负责。
 
 模拟器及真机 Make 测试入口先执行同一检查；独立 package 阶段验收前也执行。MusicXML 及其独立测试的依赖闭包仅含本 SDK、ZIPFoundation 和必要系统库，门禁不再允许 MusicXML → MusicCore 过渡边。
