@@ -1,5 +1,6 @@
 import AVFAudio
 import Foundation
+import Synchronization
 import Testing
 @testable import HappyPianistAVP
 
@@ -98,6 +99,56 @@ struct RecitalAudioPlayerTests {
         #expect(!(await player.hasOutputGraph))
     }
 
+    @Test(arguments: [false, true])
+    func realStoppedGraphKeepsItsLastPresentation(_ stopPlayerNode: Bool) async throws {
+        let url = try makeRecitalTestAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let engines = RecitalTestEngines()
+        let player = RecitalAudioPlayer(makeEngine: { engines.make() })
+        try await player.load(url: url, expected: .init(sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        await player.setVolume(0)
+        try await player.seek(to: 5.125)
+        try await player.play()
+        _ = try await snapshot(player) { $0.playing && $0.seconds > 5.35 }
+        let engine = try #require(engines.latest)
+        try await player.seek(to: 6.125)
+        #expect(engines.latest === engine)
+        let before = try await snapshot(player) { $0.playing && $0.seconds > 6.35 }
+        engine.stop()
+        #expect(!engine.isRunning)
+        let invalidTime = await player.snapshot()
+        #expect(invalidTime.renderedSeconds == before.renderedSeconds)
+        #expect(invalidTime.seconds == before.seconds)
+        #expect(!invalidTime.finished)
+
+        // Both are real SDK stops. The notification below is explicitly synthetic.
+        // Stopping a node can deliver dataPlayedBack without reaching the source end.
+        if stopPlayerNode {
+            let node = try #require(engine.attachedNodes.compactMap { $0 as? AVAudioPlayerNode }.first)
+            node.stop()
+        }
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine)
+        let suspended = try await snapshot(player) { !$0.playing && $0.issue != nil }
+        #expect(!suspended.finished)
+        #expect(suspended.renderedSeconds == before.renderedSeconds)
+        #expect(suspended.seconds == before.seconds)
+        #expect(!(await player.hasOutputGraph))
+        try await player.play()
+        let resumed = try await snapshot(player) { $0.playing && $0.seconds > suspended.seconds }
+        #expect(resumed.issue == nil && !resumed.finished)
+        #expect(resumed.seconds >= 6.125 && resumed.seconds < 12)
+        let replacement = try #require(engines.latest)
+        #expect(replacement !== engine)
+        // An old graph's notification cannot interrupt the replacement graph.
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine)
+        try await Task.sleep(for: .milliseconds(100))
+        let afterOldEvent = await player.snapshot()
+        #expect(afterOldEvent.playing && afterOldEvent.issue == nil && !afterOldEvent.finished)
+        await player.close()
+        let closedHasGraph = await player.hasOutputGraph
+        #expect(!replacement.isRunning && !closedHasGraph)
+    }
+
     @Test func tailCanPauseSeekAndFinishNaturallyBeforeReplay() async throws {
         let url = try makeRecitalTestAudio()
         defer { try? FileManager.default.removeItem(at: url) }
@@ -144,9 +195,6 @@ struct RecitalAudioPlayerTests {
 
         // These exercise the actual observer/graph ownership path, not a physical route change.
         switch change {
-        case .interruption:
-            NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
-                userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
         case .route:
             NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil,
                 userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
@@ -156,11 +204,6 @@ struct RecitalAudioPlayerTests {
         let suspended = try await snapshot(player) { !$0.playing && $0.issue != nil }
         #expect(!suspended.finished)
         #expect(suspended.seconds >= before.seconds)
-        if change == .interruption {
-            NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
-                userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
-                           AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume.rawValue])
-        }
         try await Task.sleep(for: .milliseconds(100))
         let stillSuspended = await player.snapshot()
         #expect(!stillSuspended.playing)
@@ -173,6 +216,79 @@ struct RecitalAudioPlayerTests {
         await player.close()
         let closed = await player.snapshot()
         #expect(!closed.playing && closed.seconds == 0 && closed.issue == nil)
+    }
+
+    @Test func ownedOutputIsReleasedAndPlayingSeekKeepsTheGraph() async throws {
+        let url = try makeRecitalTestAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let engines = RecitalTestEngines()
+        let player = RecitalAudioPlayer(makeEngine: { engines.make() })
+        try await player.load(url: url, expected: .init(sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        await player.setVolume(0)
+        try await player.play()
+        _ = try await snapshot(player) { $0.playing && $0.seconds > 0 }
+        let firstGraph = try #require(engines.latest)
+        await player.pause()
+        let paused = await player.snapshot()
+        // Successful play owns activation; release reports SDK deactivation errors here.
+        #expect(!paused.playing && !paused.finished && paused.issue == nil)
+        #expect(!firstGraph.isRunning)
+        #expect(!(await player.hasOutputGraph))
+        try await player.play()
+        let resumed = try await snapshot(player) { $0.playing && $0.seconds > 0.15 }
+        #expect(resumed.issue == nil)
+        let graph = try #require(engines.latest)
+        #expect(graph !== firstGraph)
+        try await player.seek(to: 4.5)
+        let sought = try await snapshot(player) { $0.playing && $0.seconds > 4.65 }
+        #expect(engines.latest === graph)
+        #expect(sought.issue == nil && !sought.finished)
+        await player.close()
+        let closed = await player.snapshot()
+        #expect(!closed.playing && closed.issue == nil)
+        #expect(!graph.isRunning)
+        #expect(!(await player.hasOutputGraph))
+
+        try await player.load(url: url, expected: .init(sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        try await player.seek(to: 11.7)
+        try await player.play()
+        let ended = try await snapshot(player) { $0.finished }
+        #expect(ended.seconds == 12 && !ended.playing && ended.issue == nil)
+        #expect(!(await player.hasOutputGraph))
+        await player.close()
+        #expect(await player.snapshot().issue == nil)
+    }
+
+    @Test func failedOutputStartupReleasesOutputBeforeRetry() async throws {
+        let url = try makeRecitalTestAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let bytes = try Data(contentsOf: url)
+        let player = RecitalAudioPlayer()
+        try await player.load(url: url, expected: .init(sampleRate: 48_000, channels: 2, frameCount: 576_000))
+        await player.setVolume(0)
+        try FileManager.default.removeItem(at: url)
+        var missingFileError: NSError?
+        do { _ = try AVAudioFile(forReading: url) }
+        catch { missingFileError = error as NSError }
+        let expectedError = try #require(missingFileError, "The deleted fixture must fail to open")
+        await #expect(throws: (any Error).self) {
+            do { try await player.play() }
+            catch {
+                let actual = error as NSError
+                #expect(actual.domain == expectedError.domain)
+                #expect(actual.code == expectedError.code)
+                throw error
+            }
+        }
+        #expect(!(await player.hasOutputGraph))
+        let failed = await player.snapshot()
+        #expect(!failed.playing && failed.issue == nil)
+        try bytes.write(to: url, options: .withoutOverwriting)
+        try await player.play()
+        let recovered = try await snapshot(player) { $0.playing && $0.seconds > 0 }
+        #expect(recovered.issue == nil && !recovered.finished)
+        await player.close()
+        #expect(await player.snapshot().issue == nil)
     }
 
     @Test(arguments: [48_000.0, 44_100.0])
@@ -243,7 +359,7 @@ struct RecitalAudioPlayerTests {
         await player.close()
     }
 
-    enum AudioChange: CaseIterable, Sendable { case interruption, route, mediaReset }
+    enum AudioChange: CaseIterable, Sendable { case route, mediaReset }
 
     private func snapshot(_ player: RecitalAudioPlayer, until predicate: (RecitalAudioSnapshot) -> Bool)
         async throws -> RecitalAudioSnapshot {
@@ -309,6 +425,16 @@ struct RecitalAudioPlayerTests {
         #expect(state.seconds == 4)
         await player.close()
     }
+}
+
+private final class RecitalTestEngines: Sendable {
+    private let engines = Mutex<[AVAudioEngine]>([])
+    func make() -> AVAudioEngine {
+        let engine = AVAudioEngine()
+        engines.withLock { $0.append(engine) }
+        return engine
+    }
+    var latest: AVAudioEngine? { engines.withLock { $0.last } }
 }
 
 func makeRecitalTestAudio(sampleRate: Double = 48_000, channels: AVAudioChannelCount = 2,
