@@ -202,10 +202,21 @@ candeur新prepare/solve/候选和notation83继续暂停。\
 [[tasks]]
 id = "P4-T1"
 title = "统一欣赏所需的音频资源所有权"
-status = "pending"
+status = "completed"
 plan = "plan-p4.md#p4-t1"
-commit = ""
-note = ""
+commit = "0416e3143bf49f1d1d522a7cd93a18687415b745"
+note = """
+真实 engine.stop 后保留最后有效样本/呈现时间对，独立 node.stop 不再误报 EOF；图身份与调度片段代次分离，playing seek 保留图，恢复从已呈现位置建立新图。
+AVP 由唯一播放器激活/停用音频会话并保留停用错误；27.2 使用真实 Context 单路径；无消费者 SamplerGraph.live 已删除，离线取消/未完成文件清理保留。
+同一生产停图探针 Red→Green 18/18；真实 HAL 48k→44.1k、仍44.1k时新图续播48k源及恢复原设备格式 12/12。Host 47定义/123实例、\
+双端Debug/Release通过。
+独立双进程原生覆盖持键/CC64续播、交错暂停/关闭、两端自然EOF与24项恢复。数字续播四原窗通过；长窗用预先固定两校准窗拟合单一时基，原六留出窗及尾窗验证成立，不逐窗调参。
+完整证据见 research/p4-audio/verification-01.md 与 native-01/README.md；原Red、数值局部峰失配及修正、全部原始回执保持。
+Simulator SDK01c主队列回执到达但两类新通知各3秒窗raw为0；实际图释放/停用无错已验，真实system失活通知、第二物理输出与专业听评仍未验。SAS XPC仍存，\
+13个Sim混音源与0.704秒未录间隙保留，不归因组件或宣称历史破音全修复。
+P4-T1按实际提交完成；P4-T3尚待执行，P4整阶段Go仍需独立审计。R1暂停项与算法/资产/部署目标不变。
+\
+"""
 
 [[tasks]]
 id = "P4-T3"
