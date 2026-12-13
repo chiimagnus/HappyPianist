@@ -15,7 +15,7 @@
 <a id="p4-t1"></a>
 ### P4-T1 扩展曲库导入事务与来源身份
 
-- **位置**：`HappyPianistAVP/Views/Library/LibraryWindowView.swift`、`SongLibraryView.swift`、`ViewModels/Library/SongLibraryViewModel.swift` 的 `didTapImportMusicXML` / `importMusicXML`；共享 Library 的 `SongLibraryImportTransactionService`、`SongLibraryImportTransactionModels.swift`、`SongLibraryModels.swift`、`SongLibraryIndexStore`、`SongFileStore`、`SongLibraryEntryResolver`、`SongLibraryBootstrapLoader`；`Info.plist` 仅在系统类型确有缺口时调整。
+- **位置**：`HappyPianistAVP/Library/LibraryWindowView.swift`、`HappyPianistAVP/Library/SongLibraryView.swift`、`HappyPianistAVP/Library/SongLibraryViewModel.swift` 的 `didTapImportMusicXML` / `importMusicXML`；共享 Library 的 `SongLibraryImportTransactionService`、`SongLibraryImportTransactionModels.swift`、`SongLibraryModels.swift`、`SongLibraryIndexStore`、`SongFileStore`、`SongLibraryEntryResolver`、`SongLibraryBootstrapLoader`；`Info.plist` 仅在系统类型确有缺口时调整。
 - 使用一个原生曲谱导入入口，支持系统 MIDI UTType 及经 P3 证实的扩展名/真实文件格式；不只按扩展名信任内容。现有同卷暂存、冲突确认、原子提交、恢复及取消机制同时适用于 MusicXML/MXL/MIDI。格式、原始 fingerprint、谱面/演奏版本和经确认的推断配置归同一曲目；若必须更改索引和 journal schema，采用明确的一次性可恢复迁移，不能丢失待恢复事务、原曲目 ID、旧曲谱版本或内置资源。
 - **验证**：扩展现有 `SongLibraryImportQueueTests`、`SongLibraryImportTransactionTests`、`SongLibraryTransactionRecoveryIntegrationTests`、`SongLibraryIndexStoreTests`、`SongLibraryEntryResolverTests`。混合批量、同名不同格式/内容、重复文件、取消、权限拒绝、目录/符号链接/超限/损坏、并发选曲、替换/删除、孤儿、丢失文件、每个 journal 阶段中断和恢复、旧索引迁移全部核对最终磁盘与索引；失败不安装半成品、不覆盖用户数据。
 

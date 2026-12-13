@@ -221,10 +221,22 @@ P4-T1按实际提交完成；P4-T3尚待执行，P4整阶段Go仍需独立审计
 [[tasks]]
 id = "P4-T3"
 title = "取消四类横向目录，按功能整理双端宿主"
-status = "pending"
+status = "completed"
 plan = "plan-p4.md#p4-t3"
-commit = ""
-note = ""
+commit = "3b5db8994dddfca0c00e508143451e5ce8b44e5b"
+note = """
+AVP 10 份 Swift 原样归入 App 3 / Library 5 / Recital 2，Mac 3 份保持根部平铺；Shared、API、资源及 pbx 同步组不变。
+同一依赖门新增四类目录回流约束；旧 checker 对 16 个反例错误放行，修正后 59 定义与当前 11 packages/36 targets 通过。
+双端 Debug/Release 实际编译源与资源集合核对通过，Archive 32 定义/93 实例、Stage/Layout 9/9 通过；Mac 两配置全部成员与 T1 相同，\
+直接复用其真实交互/释放。
+新 AVP 二进制同 PID 完成静态/研究切换、播放暂停、正常返库重进与新 CAF 清理；17 项恢复门通过，九用户文件及历史四 CAF/三 reality 保持，两份本轮 Finder \
+副本已清理。
+完整证据见 research/p4-host-organization/verification-01.md、native-01/README.md；独立源码/产品/原生复核已通过。AX error \
+3、默认窗口位置及既有 GPU/音频/严格栅格限制保留，精确 SIGTERM 仅作测试清理。
+暂停记谱计划仅一行当前宿主路径随迁移修正；全部 R1 与 notation83 暂停状态不变。最终两端 Release 默认短链已安排 P5-T2，尚未实跑；P4 阶段 Gate 由唯一 \
+audit-p4.md 判定。
+\
+"""
 
 [[tasks]]
 id = "P5-T1"
