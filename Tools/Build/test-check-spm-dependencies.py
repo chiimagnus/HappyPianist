@@ -45,7 +45,7 @@ class Fixture:
             "HappyPianistCore", ["../MusicCore", "../MusicXML", "../PianoNotation"],
             [
                 target("Practice", [product("MusicCore"), product("MusicXML")]),
-                target("Library", ['"Practice"']),
+                target("Library", [product("MusicXML")]),
                 target("RecitalAssets"),
                 target("RecitalAssetsTests", ['"RecitalAssets"'], True),
                 target("HappyPianistTestFixtures"),
@@ -393,6 +393,16 @@ import Practice
     def add_core_zip_declaration(self):
         self.f.replace("HappyPianistCore", "dependencies: [",
                        'dependencies: [.package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.0"), ')
+
+    def test_library_rejects_preparation_dependency(self):
+        self.f.replace("HappyPianistCore", '.target(name: "Library", dependencies: [',
+                       '.target(name: "Library", dependencies: ["Practice", ')
+        self.reject("library boundary: happypianistcore/Library -> happypianistcore/Practice")
+
+    def test_library_rejects_platform_import(self):
+        self.f.write(self.f.packages / "HappyPianistCore/Sources/Library/Test.swift",
+                     "#if canImport(AVFoundation)\nimport AVFoundation\n#endif\n")
+        self.reject("library import boundary AVFoundation")
 
     def test_musicxml_container_fixtures_can_use_test_only_zip(self):
         self.add_core_zip_declaration()

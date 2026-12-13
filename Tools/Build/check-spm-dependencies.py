@@ -290,6 +290,7 @@ class Graph:
             score_facts = target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS
             engine = target.package == "pianoperformance" and target.module in ENGINE_TARGETS
             assets = target.package == "happypianistcore" and target.module in ASSET_TARGETS
+            library = target.package == "happypianistcore" and target.module == "Library"
             if (target.test_only and not (score_facts or engine or assets)) or target.package == "roamer":
                 continue
             seen = set()
@@ -311,6 +312,8 @@ class Graph:
                                 f"piano performance boundary: {path}")
                     if assets:
                         require(edge == "happypianistcore/RecitalAssets", f"recital assets boundary: {path}")
+                    if library:
+                        require(other.package in {"musicxml", "zipfoundation"}, f"library boundary: {path}")
                     if target.package in INDEPENDENT:
                         require(other.package == target.package or other.package in PACKAGE_EDGES[target.package],
                                 f"transitive boundary: {path}")
@@ -354,6 +357,9 @@ class Graph:
                         if target.test_only:
                             allowed |= {"PianoPerformance", "Testing"}
                         require(name in allowed, f"{where}: piano performance import boundary {name}")
+                    if target.package == "happypianistcore" and target.module == "Library":
+                        require(name in {"Swift", "Foundation", "CryptoKit", "MusicXML"},
+                                f"{where}: library import boundary {name}")
                     if target.package == "happypianistcore" and target.module in ASSET_TARGETS:
                         allowed = {"Swift", "Foundation"}
                         if target.test_only:

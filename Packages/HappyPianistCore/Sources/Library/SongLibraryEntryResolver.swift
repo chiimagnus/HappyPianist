@@ -1,5 +1,4 @@
 import Foundation
-import Practice
 
 public struct ResolvedSongLibraryEntry: Equatable, Sendable {
     public let entry: SongLibraryEntry
@@ -14,14 +13,9 @@ public struct ResolvedSongLibraryEntry: Equatable, Sendable {
     }
 }
 
-public struct SongLibraryEntryResolutionError: Error, Equatable, Sendable {
-    public let preparationError: PracticePreparationError
-
-    public init(
-        preparationError: PracticePreparationError
-    ) {
-        self.preparationError = preparationError
-    }
+public enum SongLibraryEntryResolutionError: Error, Equatable, Sendable {
+    case scoreFileNotFound
+    case scoreFileUnreadable(reason: String)
 }
 
 public protocol SongLibraryEntryResolving: Sendable {
@@ -49,16 +43,12 @@ public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
     public func resolve(songID: UUID) async -> Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError> {
         if let entry = bundledProvider.bundledEntries().first(where: { $0.id == songID }) {
             guard let scoreURL = bundledProvider.musicXMLURL(fileName: entry.musicXMLFileName) else {
-                return .failure(SongLibraryEntryResolutionError(
-                    preparationError: .scoreFileNotFound
-                ))
+                return .failure(.scoreFileNotFound)
             }
             do {
                 try validateBundledScore(at: scoreURL)
             } catch {
-                return .failure(SongLibraryEntryResolutionError(
-                    preparationError: (error as? PracticePreparationError) ?? mapFileAccessError(error)
-                ))
+                return .failure(mapFileAccessError(error))
             }
             return .success(ResolvedSongLibraryEntry(
                 entry: entry,
@@ -70,16 +60,10 @@ public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
         do {
             index = try await indexStore.load()
         } catch {
-            return .failure(SongLibraryEntryResolutionError(
-                preparationError: .scoreFileUnreadable(
-                    reason: PracticePreparationErrorDetails.safeErrorSummary(error)
-                )
-            ))
+            return .failure(.scoreFileUnreadable(reason: safeErrorSummary(error)))
         }
         guard let entry = index.entries.first(where: { $0.id == songID }) else {
-            return .failure(SongLibraryEntryResolutionError(
-                preparationError: .scoreFileNotFound
-            ))
+            return .failure(.scoreFileNotFound)
         }
 
         do {
@@ -89,33 +73,29 @@ public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
                 scoreURL: scoreURL
             ))
         } catch {
-            return .failure(SongLibraryEntryResolutionError(
-                preparationError: mapFileAccessError(error)
-            ))
+            return .failure(mapFileAccessError(error))
         }
     }
 
     private func validateBundledScore(at scoreURL: URL) throws {
-        do {
-            let attributes = try fileManager.attributesOfItem(atPath: scoreURL.path(percentEncoded: false))
-            guard attributes[.type] as? FileAttributeType == .typeRegular,
-                  fileManager.isReadableFile(atPath: scoreURL.path(percentEncoded: false))
-            else {
-                throw SongFileStoreError.unreadableScoreFile
-            }
-        } catch {
-            throw mapFileAccessError(error)
+        let attributes = try fileManager.attributesOfItem(atPath: scoreURL.path(percentEncoded: false))
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              fileManager.isReadableFile(atPath: scoreURL.path(percentEncoded: false))
+        else {
+            throw SongFileStoreError.unreadableScoreFile
         }
     }
 
-    private func mapFileAccessError(_ error: Error) -> PracticePreparationError {
+    private func mapFileAccessError(_ error: Error) -> SongLibraryEntryResolutionError {
         let cocoaError = error as? CocoaError
         if cocoaError?.code == .fileNoSuchFile || cocoaError?.code == .fileReadNoSuchFile {
             return .scoreFileNotFound
         }
-        return .scoreFileUnreadable(
-            reason: PracticePreparationErrorDetails.safeErrorSummary(error)
-        )
+        return .scoreFileUnreadable(reason: safeErrorSummary(error))
     }
 
+    private func safeErrorSummary(_ error: Error) -> String {
+        let nsError = error as NSError
+        return "\(String(reflecting: type(of: error))) [\(nsError.domain):\(nsError.code)]"
+    }
 }

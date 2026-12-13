@@ -664,8 +664,7 @@ struct RecitalArchiveIntegrationTests {
             scoreFileVersionID: UUID(), importedAt: .now)
         let old = RecitalGatedLibraryResolver(result: .success(ResolvedSongLibraryEntry(entry: entry,
             scoreURL: fixture.directory.appendingPathComponent(entry.musicXMLFileName))))
-        let retry = RecitalGatedLibraryResolver(result: .failure(SongLibraryEntryResolutionError(
-            preparationError: .scoreFileNotFound)))
+        let retry = RecitalGatedLibraryResolver(result: .failure(.scoreFileNotFound))
         session.requestLibrarySong(songID: entry.id, title: entry.displayName)
         let request = try #require(session.libraryRequest)
 
