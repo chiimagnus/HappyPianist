@@ -6,6 +6,14 @@ public enum ScoreWrittenArticulation: String, CaseIterable, Equatable, Hashable,
     case detachedLegato, staccatissimo, spiccato, stress, unstress, softAccent
     case breathComma, breathTick, breathUpbow, breathSalzedo
     case caesuraNormal, caesuraThick, caesuraShort, caesuraCurved, caesuraSingle
+    case scoop, plop, doit, falloff
+
+    public var isPitchGesture: Bool {
+        switch self {
+        case .scoop, .plop, .doit, .falloff: true
+        default: false
+        }
+    }
 
     public var isPause: Bool {
         switch self {
@@ -23,15 +31,17 @@ public struct ScoreArticulationAppearance: Equatable, Sendable {
     public let style: ScoreWrittenStyle
     public let isPrintObjectVisible: Bool
     public let editorial: ScoreEditorial?
+    public let pitchGesture: ScorePitchGestureAppearance?
 
     public init(sourceID: ScoreNotationSourceID? = nil, writtenArticulation: ScoreWrittenArticulation?,
                 style: ScoreWrittenStyle = .init(), isPrintObjectVisible: Bool = true,
-                editorial: ScoreEditorial? = nil) {
+                editorial: ScoreEditorial? = nil, pitchGesture: ScorePitchGestureAppearance? = nil) {
         self.sourceID = sourceID
         self.writtenArticulation = writtenArticulation
         self.style = style
         self.isPrintObjectVisible = isPrintObjectVisible
         self.editorial = editorial
+        self.pitchGesture = writtenArticulation?.isPitchGesture == true ? (pitchGesture ?? .init()) : nil
     }
 
     public init(articulation: ScoreArticulation) {

@@ -556,6 +556,11 @@ public struct MusicXMLCurveStyle: Equatable, Sendable {
 /// Each helper retains the original decoder's normalization; dimensions are not scaled here.
 enum MusicXMLLexical {
     static func trim(_ value: String?) -> String? { value?.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// XML Schema token whitespace is exactly space, tab, LF and CR, not Unicode whitespace.
+    static func xmlToken(_ value: String?) -> String? {
+        value?.components(separatedBy: CharacterSet(charactersIn: " \t\n\r"))
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
     static func nonempty(_ value: String?) -> String? {
         guard let result = trim(value), !result.isEmpty else { return nil }
         return result
@@ -568,7 +573,7 @@ enum MusicXMLLexical {
         return result
     }
     static func tenths(_ value: String?) -> Double? {
-        guard let token = trim(value), !token.isEmpty,
+        guard let token = xmlToken(value), !token.isEmpty,
               token.utf8.allSatisfy({ (48...57).contains($0) || $0 == 43 || $0 == 45 || $0 == 46 }),
               let number = Double(token), number.isFinite else { return nil }
         return number

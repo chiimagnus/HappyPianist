@@ -2,6 +2,7 @@ import CoreGraphics
 import MusicCore
 
 struct GrandStaffNotationViewportLayoutService {
+    static let maximumLineSpacing: CGFloat = 22
     static let minimumStaffBottomDistance = 8.0
     static let maximumStaffBottomDistance = 10.0
 
@@ -195,7 +196,7 @@ struct GrandStaffNotationViewportLayoutService {
         engravingMetrics: GrandStaffEngravingMetrics = .init()
     ) -> Layout {
         let header = measuredHeader ?? Header(context: context, staffState: staffState, metrics: engravingMetrics)
-        let resolvedLineSpacing = max(8, min(22, lineSpacing))
+        let resolvedLineSpacing = max(8, min(Self.maximumLineSpacing, lineSpacing))
 
         let bounds = staffStepBounds ?? {
             let trebleSteps = items.filter { $0.staffNumber <= 1 }.flatMap {
@@ -219,8 +220,11 @@ struct GrandStaffNotationViewportLayoutService {
         let bassExtraAboveUnits = CGFloat(max(0, bounds.maxBassStep - 8)) * 0.5
 
         let boundsMarks = marks + writtenPointMarks
-        let topMarkLevel = boundsMarks.filter { $0.placement == .above }.map(\.collisionLevel).max()
-        let bottomMarkLevel = boundsMarks.filter { $0.placement == .below }.map(\.collisionLevel).max()
+        // Pitch gestures already contribute exact positioned bounds below. A
+        // placement hint must not add a second margin, especially with default-y.
+        let laneMarks = boundsMarks.filter { $0.pitchGestureInk == nil }
+        let topMarkLevel = laneMarks.filter { $0.placement == .above }.map(\.collisionLevel).max()
+        let bottomMarkLevel = laneMarks.filter { $0.placement == .below }.map(\.collisionLevel).max()
         let topPaddingUnits = max(2.6, topMarkLevel.map { 5.2 + CGFloat($0) * 1.35 } ?? 0)
         let bottomPaddingUnits = max(1.8, bottomMarkLevel.map { 3.2 + CGFloat($0) * 1.35 } ?? 0)
         let staffHeightUnits: CGFloat = 4.0
@@ -324,7 +328,14 @@ struct GrandStaffNotationViewportLayoutService {
             }
             guard let bounds = mark.pointInkBounds(metrics: engravingMetrics) else { return nil }
             let baseline = mark.pointBaselineFromStaffBottom(metrics: engravingMetrics)
-            let staffBottom = mark.staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY
+            let staffBottom: CGFloat
+            if mark.pitchGestureInk != nil {
+                let frame = GrandStaffStaffGeometry.Frame(state: .init(staffLayout, at: mark.tick),
+                    origin: trebleTopLineY, gap: interStaffGapUnits * resolvedLineSpacing, unit: resolvedLineSpacing)
+                staffBottom = frame.staff(mark.staffNumber).bottom
+            } else {
+                staffBottom = mark.staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY
+            }
             let y = staffBottom + baseline * resolvedLineSpacing
             return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)
         }
@@ -386,7 +397,7 @@ struct GrandStaffNotationViewportLayoutService {
     }
 
     func horizontalStaffSpaceCapacity(size: CGSize, lineSpacing: CGFloat, header: Header = .init(context: nil)) -> Double {
-        let resolvedLineSpacing = max(8, min(22, lineSpacing))
+        let resolvedLineSpacing = max(8, min(Self.maximumLineSpacing, lineSpacing))
         let contentMinX = header.contentMinX(lineSpacing: resolvedLineSpacing)
         let contentMaxX: CGFloat = min(size.width - 18, size.width * 0.96)
         return Double(max(1, contentMaxX - contentMinX) / resolvedLineSpacing)

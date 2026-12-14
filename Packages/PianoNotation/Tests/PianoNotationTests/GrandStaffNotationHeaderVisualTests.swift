@@ -276,3 +276,110 @@ func wedgeStylesRenderDistinctInkWithoutChangingTheWrittenNotes() throws {
     #expect(try headerPixels(presentation(style: .solid, color: 0xFFFF0000), largeType: false, opaque: true) == rendered[6])
     #expect(try headerPixels(presentation(style: .solid, color: 0x40FF0000), largeType: false, opaque: true) != rendered[6])
 }
+
+
+@MainActor
+@Test(arguments: [ScoreWrittenArticulation.scoop, .plop, .doit, .falloff], [1, 2])
+func staticPitchGesturesRenderFromMusicCoreFactsAlone(kind: ScoreWrittenArticulation, staff: Int) throws {
+    try PianoNotationFont.register()
+    let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1",
+        staff: staff, voice: 1, sourceOrdinal: 0)
+    func render(_ visible: Bool) -> (ScoreNotationProjection, GrandStaffNotationPresentation) {
+        let appearance = ScoreArticulationAppearance(writtenArticulation: kind, style: .init(color: 0xFFFF0000),
+            isPrintObjectVisible: visible, pitchGesture: .init(shape: .curved, length: .long, lineType: .solid))
+        let note = ScoreNotationProjection.SourceNote(id: id, chordID: id, writtenOnTick: 0,
+            writtenDurationTicks: ScoreTimebase.ticksPerQuarter,
+            writtenPitch: .init(step: "C", octave: staff == 1 ? 5 : 3), writtenRhythm: .init(noteType: .quarter),
+            appearance: .init(articulationAppearances: [appearance]), staff: staff, stem: .none)
+        let score = ScoreNotationProjection(sourceNotes: [note])
+        return (score, GrandStaffNotationPresentationViewModel().makePresentation(
+            size: CGSize(width: 800, height: 320), lineSpacing: 16, projection: score,
+            overlay: .empty, measureSpans: [], context: nil, focusedHand: nil, scrollTick: 0))
+    }
+    let (score, shown) = render(true)
+    let (_, hidden) = render(false)
+    #expect(score.performedOccurrences.allSatisfy { $0.performanceEventIDs.isEmpty })
+    let mark = try #require(shown.notationLayout.marks.first)
+    let ink = try #require(mark.pitchGestureInk)
+    #expect(shown.notationLayout.marks.count == 1 && hidden.notationLayout.marks.isEmpty)
+    let before = kind == .scoop || kind == .plop
+    let above = kind == .plop || kind == .doit
+    #expect(before ? ink.bounds.minX < -1 && ink.bounds.maxX < 0.1 : ink.bounds.maxX > 1 && ink.bounds.minX > -0.1)
+    #expect(above ? ink.bounds.maxY > 1 && ink.bounds.minY > -0.1 : ink.bounds.minY < -1 && ink.bounds.maxY < 0.1)
+    let pixels = try headerPixels(shown, largeType: false, opaque: true)
+    let control = try headerPixels(hidden, largeType: false, opaque: true)
+    func redCount(_ bytes: [UInt8]) -> Int {
+        stride(from: 0, to: bytes.count, by: 4).filter {
+            Int(bytes[$0]) > Int(bytes[$0 + 1]) + 20 && Int(bytes[$0]) > Int(bytes[$0 + 2]) + 20
+        }.count
+    }
+    #expect(redCount(pixels) > 0 && redCount(control) == 0)
+}
+
+/// Measure connected red dash strokes in the actual shared Canvas. Their length
+/// along the line stays at 5 global tenths (8 pixels here), while ink size changes.
+@MainActor
+@Test(arguments: [1, 2])
+func pitchGestureExplicitDashesKeepTheirGlobalLengthAcrossStaffScaling(staff: Int) throws {
+    try PianoNotationFont.register()
+    let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0, sourceMeasureNumberToken: "1",
+        staff: staff, voice: 1, sourceOrdinal: 0)
+    let duration = ScoreTimebase.ticksPerQuarter
+    for scaling in [50.0, 100.0, 150.0] {
+        for (dash, space) in [(5.0, 3.0), (1000, 3), (5, 1000)] {
+            let appearance = ScoreArticulationAppearance(writtenArticulation: .doit, style: .init(color: 0xFFFF0000),
+                pitchGesture: .init(shape: .straight, length: .long, lineType: .dashed, dashLength: dash, spaceLength: space))
+            let note = ScoreNotationProjection.SourceNote(id: id, chordID: id, writtenOnTick: 0,
+                writtenDurationTicks: duration, writtenPitch: .init(step: "C", octave: staff == 1 ? 5 : 3),
+                writtenRhythm: .init(noteType: .quarter), appearance: .init(articulationAppearances: [appearance]), staff: staff, stem: .none)
+            let staffLayout = ScoreStaffLayout(staffSpans: [.init(staffNumber: staff, startTick: 0, endTick: duration,
+                definition: .init(staffSizePercent: 75, notationSizePercent: scaling))])
+            let score = ScoreNotationProjection(sourceNotes: [note], staffLayout: staffLayout)
+            let shown = GrandStaffNotationPresentationViewModel().makePresentation(size: CGSize(width: 800, height: 320),
+                lineSpacing: 16, projection: score, overlay: .empty, measureSpans: [], context: nil, focusedHand: nil, scrollTick: 0)
+            let pixels = try headerPixels(shown, largeType: false, opaque: true)
+            let width = 800
+            let height = pixels.count / 4 / width
+            var pending: Set<Int> = []
+            for p in 0..<(pixels.count / 4) {
+                let offset = p * 4
+                if Int(pixels[offset]) > Int(pixels[offset + 1]) + 20 && Int(pixels[offset]) > Int(pixels[offset + 2]) + 20 {
+                    pending.insert(p)
+                }
+            }
+            var strokes: [ClosedRange<Double>] = []
+            while let seed = pending.first {
+                pending.remove(seed)
+                var queue = [seed]
+                var along: [Double] = []
+                while let p = queue.popLast() {
+                    let x = p % width, y = p / width
+                    along.append((Double(x) - 0.65 * Double(y)) / sqrt(1 + 0.65 * 0.65))
+                    for dy in -1...1 {
+                        for dx in -1...1 where dx != 0 || dy != 0 {
+                            let nx = x + dx, ny = y + dy
+                            guard nx >= 0 && nx < width && ny >= 0 && ny < height else { continue }
+                            let neighbor = ny * width + nx
+                            if pending.remove(neighbor) != nil { queue.append(neighbor) }
+                        }
+                    }
+                }
+                if let first = along.min(), let last = along.max() { strokes.append(first...last) }
+            }
+            strokes.sort { $0.lowerBound < $1.lowerBound }
+            if dash == 1000 || space == 1000 { #expect(strokes.count == 1) }
+            else { #expect(strokes.count >= 2) }
+            for stroke in strokes.prefix(2) {
+                if dash == 1000 {
+                    #expect(stroke.upperBound - stroke.lowerBound > 16)
+                    continue
+                }
+                // The two rasterized endpoints can add/subtract up to sqrt(2)
+                // pixels in projection. This rejects 4/12-pixel scaled dashes.
+                #expect(abs((stroke.upperBound - stroke.lowerBound) - 8) <= 1.5,
+                    "staff \(staff), scaling \(scaling): \(stroke)")
+                print("PITCH_GESTURE_DASH|\(staff)|\(scaling)|\(dash)|\(space)|\(stroke.upperBound - stroke.lowerBound)")
+            }
+        }
+    }
+}
