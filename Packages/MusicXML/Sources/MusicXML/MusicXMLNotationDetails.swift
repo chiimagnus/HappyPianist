@@ -223,29 +223,45 @@ public enum MusicXMLWrittenArticulation: String, CaseIterable, Hashable, Sendabl
     case detachedLegato, staccatissimo, spiccato, stress, unstress, softAccent
     case breathComma, breathTick, breathUpbow, breathSalzedo
     case caesuraNormal, caesuraThick, caesuraShort, caesuraCurved, caesuraSingle
+    case scoop, plop, doit, falloff
+
+    public var isPitchGesture: Bool {
+        switch self {
+        case .scoop, .plop, .doit, .falloff: true
+        default: false
+        }
+    }
 }
 public struct MusicXMLArticulationAppearance: Equatable, Sendable {
     public let sourceID: MusicXMLNotationID?
     public let writtenArticulation: MusicXMLWrittenArticulation?
+    public let pitchGesture: MusicXMLPitchGestureAppearance?
     public let style: MusicXMLStyle
     public let isPrintObjectVisible: Bool
     public let editorial: MusicXMLEditorial?
     public let rawElementToken: String?
     public let textToken: String?
     public init(sourceID: MusicXMLNotationID? = nil, writtenArticulation: MusicXMLWrittenArticulation?,
-                style: MusicXMLStyle = .init(), isPrintObjectVisible: Bool = true, editorial: MusicXMLEditorial? = nil) {
+                style: MusicXMLStyle = .init(), isPrintObjectVisible: Bool = true, editorial: MusicXMLEditorial? = nil,
+                pitchGesture: MusicXMLPitchGestureAppearance? = nil) {
         self.sourceID = sourceID; self.writtenArticulation = writtenArticulation; self.style = style
+        self.pitchGesture = writtenArticulation?.isPitchGesture == true ? (pitchGesture ?? .init()) : nil
         self.isPrintObjectVisible = isPrintObjectVisible; self.editorial = editorial
         rawElementToken = nil; textToken = nil
     }
     init(sourceID: MusicXMLNotationID? = nil, rawElementToken: String, attributes: [String:String] = [:],
          textToken: String? = nil, isPrintObjectVisible: Bool = true, editorial: MusicXMLEditorial? = nil) {
         self.sourceID = sourceID; self.rawElementToken = rawElementToken; self.textToken = textToken
-        style = .init(attributes: attributes); self.isPrintObjectVisible = isPrintObjectVisible; self.editorial = editorial
-        writtenArticulation = Self.decode(rawElementToken, attributes: attributes, text: textToken)
+        var style = MusicXMLStyle(attributes: attributes)
+        style.placement = MusicXMLLexical.xmlToken(attributes["placement"]).flatMap(MusicXMLPlacement.init(rawValue:))
+        self.style = style; self.isPrintObjectVisible = isPrintObjectVisible; self.editorial = editorial
+        let shape = Self.decode(rawElementToken, attributes: attributes, text: textToken)
+        pitchGesture = shape?.isPitchGesture == true ? MusicXMLPitchGestureAppearance(attributes: attributes) : nil
+        writtenArticulation = shape?.isPitchGesture == true && pitchGesture == nil ? nil : shape
     }
     private static func decode(_ name: String, attributes: [String:String], text: String?) -> MusicXMLWrittenArticulation? {
-        guard attributes["placement"] == nil || attributes["placement"] == "above" || attributes["placement"] == "below" else { return nil }
+        let placement = MusicXMLLexical.xmlToken(attributes["placement"])
+        guard placement == nil || placement == "above" || placement == "below" else { return nil }
         switch name {
         case "accent": return .accent
         case "strong-accent":
@@ -258,6 +274,10 @@ public struct MusicXMLArticulationAppearance: Equatable, Sendable {
         case "stress": return .stress
         case "unstress": return .unstress
         case "soft-accent": return .softAccent
+        case "scoop": return .scoop
+        case "plop": return .plop
+        case "doit": return .doit
+        case "falloff": return .falloff
         case "breath-mark":
             switch MusicXMLLexical.trim(text) ?? "" {
             case "", "comma": return .breathComma; case "tick": return .breathTick

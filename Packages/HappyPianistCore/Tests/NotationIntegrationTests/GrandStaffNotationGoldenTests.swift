@@ -244,6 +244,7 @@ private func markKind(_ kind: GrandStaffNotationMark.Kind) -> String {
     case let .accidentalMark(ink): "accidentalMark:\(ink.glyphInk.glyphName)"
     case let .arpeggio(token): "arpeggio:\(token.rawValue)"
     case .fingering: "fingering"
+    case .pitchGesture: "pitchGesture"
     case .nonArpeggiate: "nonArpeggiate"
     }
 }

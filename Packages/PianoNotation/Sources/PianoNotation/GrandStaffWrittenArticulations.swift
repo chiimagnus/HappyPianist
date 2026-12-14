@@ -1,7 +1,7 @@
 import MusicCore
 
 extension ScoreWrittenArticulation {
-    func glyphToken(placement: GrandStaffNotationPlacement) -> GrandStaffGlyphToken {
+    func glyphToken(placement: GrandStaffNotationPlacement) -> GrandStaffGlyphToken? {
         let above = placement == .above
         return switch self {
         case .accent: above ? .articulationAccentAbove : .articulationAccentBelow
@@ -24,6 +24,7 @@ extension ScoreWrittenArticulation {
         case .caesuraShort: .caesuraShort
         case .caesuraCurved: .caesuraCurved
         case .caesuraSingle: .caesuraSingleStroke
+        case .scoop, .plop, .doit, .falloff: nil
         }
     }
 }
@@ -48,7 +49,8 @@ extension ScoreArticulationAppearance {
         let noteRange = item.staffStep...item.staffStep
         guard let shape = writtenArticulation, !shape.isPause,
               let end = stemEndItem,
-              let ink = metrics.bounds(for: shape.glyphToken(placement: resolvedPlacement(voice: item.voice)), enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
+              let token = shape.glyphToken(placement: resolvedPlacement(voice: item.voice)),
+              let ink = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
         else { return noteRange }
         let placement = resolvedPlacement(voice: item.voice)
         let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial)
@@ -72,12 +74,26 @@ extension ScoreArticulationAppearance {
         minimumStaffStep: Int,
         maximumStaffStep: Int,
         rightInkExtent: Double,
+        leftInkExtent: Double = 0,
         attachedRestID: String? = nil,
-        metrics: GrandStaffEngravingMetrics = .init()
+        metrics: GrandStaffEngravingMetrics = .init(),
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
     ) -> GrandStaffNotationMark? {
         guard isPrintObjectVisible, let shape = writtenArticulation else { return nil }
         let placement = resolvedPlacement(voice: voice)
-        let token = shape.glyphToken(placement: placement)
+        if let ink = GrandStaffPitchGestureInk(appearance: self, metrics: metrics, dimensions: dimensions) {
+            let offset = ink.precedesNote ? dimensions.globalInk(-leftInkExtent - 0.25) - ink.bounds.maxX
+                : dimensions.globalInk(rightInkExtent + 0.25) - ink.bounds.minX
+            return GrandStaffNotationMark(
+                id: "\(occurrenceID):articulation:\(sourceID?.sourceOrdinal ?? index)",
+                tick: tick, xPosition: 0, staffNumber: staffNumber, voice: voice,
+                kind: .pitchGesture(ink), text: nil, placement: placement, collisionLevel: 0,
+                minimumStaffStep: minimumStaffStep, maximumStaffStep: maximumStaffStep,
+                minimumStaffNumber: staffNumber, maximumStaffNumber: staffNumber,
+                attachedRestID: attachedRestID, articulationAppearance: self, rightOffsetStaffSpaces: offset,
+                attachedItemID: attachedRestID == nil ? occurrenceID : nil)
+        }
+        guard let token = shape.glyphToken(placement: placement) else { return nil }
         let bounds = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
         let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial)
         let offset = shape.isPause
