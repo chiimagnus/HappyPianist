@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P5-T3"
+current_task_id = ""
 
 [[tasks]]
 id = "P1-T1"
@@ -271,20 +271,22 @@ Tools03 六阶段、五曲 15 JSON／既有 MIDI 消费闭环、Host02 五入口
 QoS／Graphics 警告与 lighting raw false 均按有限证据保留。
 最终 Mac／AVP Release 默认 Satie 非零播放、暂停、正常结束及 CAF 自然释放通过；Roamer 原单方法 1／1，真实用户态恢复 24 门全真。完整原件及未验边界统一见 \
 research/p5-final-validation/verification-01.md。
-本项必要验收与独立复核已完成，真实验证提交见本任务 commit；P5-T3 与最终独立阶段 Gate 继续推进。R1 T22、La candeur 新准备／求解及 notation83 继续暂停。\
+本项必要验收与独立复核已完成，真实验证提交见本任务 commit；交接、原件归档与本轮缓存清理已闭合，独立 P5 阶段审计为 Go，见 audit-p5.md。R1 T22、La candeur \
+新准备／求解及 notation83 继续暂停。\
 """
 
 [[tasks]]
 id = "P5-T3"
 title = "交接 R1 与记谱暂停现场，关闭独立架构任务"
-status = "in_progress"
+status = "completed"
 plan = "plan-p5.md#p5-t3"
-commit = ""
+commit = "f7b5d15e5488c0eb74ad7e31f77c12990b784dec"
 note = """
-五份现行交接文档已按独审候选更新实际模块、测试入口与恢复条件；ScorePerformancePlanBuilder 归 ScorePreparation，计划／调度归 \
-ScorePerformance，旧 Practice 说明已改为现行边界。
-T22 十三原件、notation83 四归档、两个暂停 Feature 的 Todo 与原身份文件均逐字保持；没有启动 T22、La candeur 新准备／求解或 notation83。冻结 \
-Red 与历史恢复缺口按原记录保留。
-交接源与 SHA 核对见 research/p5-final-validation/t3-handoff-applied-01.json；文档改动无新增运行，实际提交后写回本任务 commit。\
-完成必要归档与本轮缓存清理后，等待独立最终阶段 Gate；后续暂停研发仍须用户明确恢复。\
+五份现行交接文档已按独审候选更新实际模块、测试入口与恢复条件，正式提交见本任务 commit；ScorePerformancePlanBuilder 归 ScorePreparation，\
+计划／调度归 ScorePerformance。
+T22 十三原件、notation83 四归档、两个暂停 Feature 的 Todo 与原身份文件均经独立核对逐字保持；没有启动 T22、La candeur 新准备／求解或 notation83，\
+原 Red 与历史恢复缺口保留。
+必要原件已按原相对路径与完整 SHA 归档，已核对备份与最终用户恢复后清理本轮 owned 构建／缓存和重复副本；真实 App／用户数据、P1、最终产品、原失败及未知目录均保留。原件映射与实际清理见 \
+research/p5-final-validation/verification-01.md、evidence-archive-01.json 与 owned-cleanup-01.json。
+任务验收、实际提交及归档／清理已闭合；独立 P5 阶段审计已给出 Go，见 audit-p5.md。阶段接受范围与原 Red／未验限制保持，后续暂停研发仍须用户明确恢复。\
 """
