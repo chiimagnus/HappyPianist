@@ -224,7 +224,7 @@ extension ScoreNotationProjection {
             MusicXMLCoreMapping.harmonicMark($0, displayStaff: try projectedStaff($0.scope))
         })
         marks.append(contentsOf: try score.notes.flatMap { note in
-            MusicXMLCoreMapping.noteDynamics(note, displayStaff: try staves.display(note.partID, note.staff ?? 1))
+            MusicXMLCoreMapping.notePoints(note, displayStaff: try staves.display(note.partID, note.staff ?? 1))
         })
         marks.append(contentsOf: try score.writtenFermataEvents.enumerated().map { index, event in
             let attachedNoteID = event.sourceNoteID.map {
@@ -443,7 +443,8 @@ extension ScoreNotationProjection {
                         kind: .mark, sourceKindToken: token, reason: .unsupportedTupletDisplay, placeholderPolicy: .omit))
                 }
             }
-            for declared in note.appearance.articulationAppearances where declared.writtenArticulation == nil {
+            for declared in note.appearance.articulationAppearances
+                where declared.writtenArticulation == nil && declared.pointContent == nil {
                 result.append(.init(sourceID: source.sourceID, sourceNotationID: declared.sourceID.map(MusicXMLCoreMapping.notationID),
                     kind: .mark, sourceKindToken: declared.rawElementToken, reason: .unsupportedArticulation, placeholderPolicy: .omit))
             }
@@ -461,7 +462,7 @@ extension ScoreNotationProjection {
                         reason: .unsupportedAccidentalToken, placeholderPolicy: .omit))
                 }
                 guard notation.writtenOrnament == nil, !notation.isDoubleTremoloEndpoint, notation.noteLineKind == nil,
-                      !hasSupportedAccidental, notation.writtenDynamics == nil,
+                      !hasSupportedAccidental, notation.writtenPointRuns == nil,
                       notation.writtenPauseAppearance?.writtenArticulation == nil,
                       note.isRest || notation.writtenSingleTremolo == nil else { continue }
                 result.append(.init(sourceID: source.sourceID, sourceNotationID: notation.sourceID, kind: .mark,

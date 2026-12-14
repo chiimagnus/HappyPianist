@@ -17,6 +17,10 @@ public enum MusicXMLPointRun: Equatable, Sendable {
     case rhythm(MusicXMLMetronomeRhythm)
     case metronomeArrow(isLeading: Bool)
     case symbol(String)
+    case harmonic(MusicXMLHarmonic)
+    case technicalArrow(MusicXMLTechnicalArrow)
+    case principalVoice(MusicXMLPrincipalVoice)
+    case staffDivide(MusicXMLStaffDivide)
     case octaveShift(size: Int, direction: MusicXMLOctaveDirection, continuation: Bool)
     case fermata
 }
@@ -283,6 +287,13 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
             : element.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch element.name {
         case "words", "rehearsal", "other-direction":
+            if element.name == "other-direction", element.attributes["smufl"] != nil {
+                guard element.children.isEmpty,
+                      element.attributes["print-object"] == nil || MusicXMLLexical.yesNo(element.attributes["print-object"]) != nil
+                else { return .unsupported(element.name) }
+                return MusicXMLWrittenSymbol.explicitSMuFL(element.attributes["smufl"], text: element.text,
+                    origin: .measureBoundary).map(Payload.point) ?? .unsupported(element.name)
+            }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .unsupported(element.name) }
             return .point(.init(kind: element.name == "rehearsal" ? .rehearsal : .text,
                 text: text, runs: [.text(text)]))
@@ -294,6 +305,9 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
             let name = MusicXMLLexical.xmlToken(element.attributes["smufl"]) ?? element.name
             guard name.hasPrefix(element.name) else { return .unsupported(element.name) }
             return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)], horizontalOrigin: .musicalPosition))
+        case "eyeglasses", "principal-voice", "staff-divide":
+            guard let point = MusicXMLWrittenSymbol.direction(element) else { return .unsupported(element.name) }
+            return .point(point)
         case "symbol":
             guard let name = MusicXMLLexical.xmlToken(element.text), !name.isEmpty else { return .unsupported(element.name) }
             return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)], horizontalOrigin: .musicalPosition))

@@ -20,7 +20,7 @@ struct MusicXMLParserDelegateState {
         let numberToken: String?
         let placementToken: String?
         var textToken: String?
-        var dynamicsElement: MusicXMLWrittenElement? = nil
+        var pointElement: MusicXMLWrittenElement? = nil
         let attributes: [String: String]
         let isPrintObjectVisible: Bool
         let accidentalAttachment: PendingAccidentalAttachment?

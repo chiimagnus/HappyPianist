@@ -1,0 +1,21 @@
+Canonical glyph names derived from Standard Music Font Layout (SMuFL), version 1.4.
+Copyright © 2021 Contributors to the Standard Music Font Layout Specification,
+published by the W3C Music Notation Community Group under the W3C Community
+Final Specification Agreement (FSA).
+Specification: https://www.w3.org/2021/03/smufl14/
+License: https://www.w3.org/2021/03/smufl14/preamble/license.html
+Agreement: https://www.w3.org/community/about/agreements/final/
+Source: https://github.com/w3c-cg/smufl/blob/753f551ca6f96bf24ba38aa2d8a317e706238c51/metadata/glyphnames.json
+SHA-256: 1d05352599a20983d1c901635dc75d76f063c0987a7bee65f145325fc3e0d29f
+
+Additional optional glyph names are derived from Bravura 1.392 font metadata,
+Copyright © 2015 Steinberg Media Technologies GmbH, under the SIL Open Font
+License 1.1. The accompanying Bravura-OFL.txt contains its copyright and license.
+Source: https://github.com/steinbergmedia/bravura/blob/301087ca0b0d30b65d81bc3e718ff64b613e2a9a/redist/bravura_metadata.json
+SHA-256: 5c18a034a857c69be2720fe0cab655a17df934556b51925690789d5530c9881c
+
+Bravura-SMuFL.json contains name-to-codepoint entries only. Standard SMuFL 1.4
+entries take precedence over optional font names; caesuraSingleStroke therefore
+uses U+E4D7. Regenerate with Tools/generate-smufl-names.py and the pinned sources.
+The original font is unchanged. Glyph availability is checked in the registered
+font before rendering; an absent glyph is never replaced by .notdef.

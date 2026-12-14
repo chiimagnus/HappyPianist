@@ -77,9 +77,13 @@ struct GrandStaffPointInk: Equatable {
             case let .metronomeArrow(isLeading):
                 guard let ink = GrandStaffMetronomeInk.arrow(isLeading: isLeading, attributes: attributes, metrics: metrics) else { return nil }
                 shaped = ink
-            case let .symbol(name):
-                guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
-                shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
+            case let .technicalArrow(value):
+                guard let ink = GrandStaffSymbolInk.arrow(value, attributes: attributes, metrics: metrics) else { return nil }
+                shaped = ink
+            case .symbol, .harmonic, .principalVoice, .staffDivide:
+                guard let name = GrandStaffSymbolInk.canonicalName(run),
+                      let character = PianoNotationSMuFL.character(named: name) else { return nil }
+                shaped = GrandStaffWrittenTextInk.measure(character, attributes: attributes,
                     musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88, metrics: metrics)
             case let .octaveShift(size, direction, continuation):
                 guard let glyph = metrics.octaveGlyph(size: size, direction: direction, continuation: continuation) else { return nil }
