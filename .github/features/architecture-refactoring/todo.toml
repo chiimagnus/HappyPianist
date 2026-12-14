@@ -241,15 +241,26 @@ audit-p4.md 判定。
 [[tasks]]
 id = "P5-T1"
 title = "审查全仓并清理重构遗留"
-status = "pending"
+status = "completed"
 plan = "plan-p5.md#p5-t1"
-commit = ""
-note = ""
+commit = "9ddf8771074910e5e70d8b05a5afad704ee6ec9d"
+note = """
+全仓职责、真实消费者、公开独立能力、宿主唯一归属与资源权限已交叉复核；未发现新增必须修改项，明确历史与暂停入口留 P5-T3。
+Roamer 错 selector／Shared 与结束后产物来源修正提交 bae04da3289fe6b12535b5d828ccf603a16b9429；真实 notation 1/1，\
+主退出与采集失败分列，恢复 18 门通过。
+无消费者逐帧统计及结束快照清理提交 9ddf8771074910e5e70d8b05a5afad704ee6ec9d；原三个消费指标与断言保留，Debug BFT、\
+Foundation/Handoff 4/4、恢复 18 门通过。
+未变依赖 checker 的 59 正反例与实际 11 包／36 target 门按 P4-T3 同源身份复用。完整包／Tools／Host、研究非空绑定、性能与最终 Release 原生归 \
+P5-T2，专项通过不代阶段 Go。
+原件统一见 research/p5-final-validation/verification-01.md。
+最终同源 Mac Debug／Mac Release／AVP Release 实际均退出 0；连同当前 AVP Debug BFT 完成四配置。实际源集合、发行 5 资源、链接及研究排除通过；\
+lighting 原 raw false 与有效载荷等价补证分列。原 CID／产物／范围见同一 verification。\
+"""
 
 [[tasks]]
 id = "P5-T2"
 title = "完成同输入全量回归与原生交付"
-status = "pending"
+status = "in_progress"
 plan = "plan-p5.md#p5-t2"
 commit = ""
 note = ""
