@@ -139,7 +139,7 @@ P1 冻结版本中的 MusicXML → MusicCore 耦合已移除；P2-T1 已按[本�
 `Packages/HappyPianistCore` 的实际依赖以 `Package.swift` 为准：`ScorePreparation` 只依赖 MusicXML、MusicCore 和 ScorePerformance，拥有钢琴分类与选择、书写映射、演奏解释及中立物理击键事实生成。`prepareWritten` 从真实书写内容建立静态投影，不要求可演奏音符或演奏计划。完整演奏由 Shared/Recital 与 PerformanceExport 显式调用 PianoHandRouter、生成事实并按需专业规划，最后关联真实演奏投影；准备 target 不导入专业引擎。跨包记谱集成测试消费 PianoNotation，确需验证完整组合的测试显式依赖 PianoPerformance。
 `RecitalAssets` 为仅依赖 Foundation 的独立 target，承载已有舞台配置、文件身份、路径及研究资产校验；双端与离线工具直接消费该合同。
 `Library` 的导入事务只调用 MusicXML 文件入口安全校验，不执行完整曲谱解析、演奏准备或数值规划。曲谱路径解析错误由 Library 自己表达，文件校验仍使用现有 SongFileStore；实际 target 只依赖 MusicXML 及其压缩依赖，不链接 MusicCore、ScorePreparation 或专业求解器。
-书写投影只映射一次，演奏投影复用书写事实与来源诊断，并按实际展开结果重建 occurrence 及演奏时间域关联；不二次合流诊断或借用书写 tick 代替实际演奏位置。来源身份由真实 songID 与同次受限读取所得原始 XML/MXL 字节的 SHA-256 组成，准备结果不虚构曲库导入元数据。静态谱面按 [P2-T4](../.github/features/architecture-refactoring/plan-p2.md#p2-t4) 使用普通 import 的独立消费者核验完整编译和链接闭包。
+书写投影只映射一次，演奏投影复用书写事实与来源诊断，并按实际展开结果重建 occurrence 及演奏时间域关联；不二次合流诊断或借用书写 tick 代替实际演奏位置。`project(performancePlan:)` 只接受同一准备结果的来源身份及中立音乐事实，允许专业规划更新计划标识和物理结果，不允许替换乐谱、演奏次序或音乐事件。来源身份由真实 songID 与同次受限读取所得原始 XML/MXL 字节的 SHA-256 组成，准备结果不虚构曲库导入元数据。静态谱面按 [P2-T4](../.github/features/architecture-refactoring/plan-p2.md#p2-t4) 使用普通 import 的独立消费者核验完整编译和链接闭包。
 独立应用诊断模块及日志菜单已退役；真实错误反馈和必要的领域测量仍由实际消费者负责。
 共享包不能反向依赖 AVP host；View 可持有自身的呈现状态，
 跨 Scene 或长生命周期业务状态必须有明确唯一 owner。
