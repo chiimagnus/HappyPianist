@@ -174,7 +174,7 @@ enum GrandStaffMetronomeInk {
             }
             placedTuplets.append((range, y + (number.path.isEmpty ? 0 : box.height / 2)))
         }
-        return scaled(path, advance: max(pen, path.boundingBoxOfPath.maxX), by: fontRatio)
+        return GrandStaffWrittenTextInk.scaled(path, advance: max(pen, path.boundingBoxOfPath.maxX), by: fontRatio)
     }
 
     static func arrow(isLeading: Bool, attributes: ScoreWrittenStyle,
@@ -189,17 +189,8 @@ enum GrandStaffMetronomeInk {
         path.addLine(to: .init(x: tip, y: y))
         path.addLine(to: .init(x: back, y: y - 0.16))
         let ink = path.copy(strokingWithWidth: 0.065, lineCap: .round, lineJoin: .round, miterLimit: 2)
-        return scaled(ink, advance: 1.2, by: fontRatio)
+        return GrandStaffWrittenTextInk.scaled(ink, advance: 1.2, by: fontRatio)
     }
 
-    private static func scaled(_ path: CGPath, advance: Double, by scale: Double) -> GrandStaffWrittenTextInk? {
-        let box = path.boundingBoxOfPath
-        guard scale.isFinite, scale > 0, !path.isEmpty,
-              GrandStaffStaffGeometry.Dimensions.canRepresent(
-                [box.minX, box.minY, box.maxX, box.maxY, box.width, box.height, advance].map { $0 * scale })
-        else { return nil }
-        var transform = CGAffineTransform(scaleX: scale, y: scale)
-        guard let result = path.copy(using: &transform) else { return nil }
-        return .init(path: result, advance: advance * scale, alignmentPoint: .zero)
-    }
+
 }

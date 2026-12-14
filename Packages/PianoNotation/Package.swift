@@ -11,7 +11,9 @@ let package = Package(
         .target(
             name: "PianoNotation",
             dependencies: [.product(name: "MusicCore", package: "MusicCore")],
-            resources: [.copy("Resources/Bravura.otf"), .copy("Resources/Bravura-OFL.txt")]
+            resources: [.copy("Resources/Bravura.otf"), .copy("Resources/Bravura-OFL.txt"),
+                .copy("Resources/Bravura-SMuFL.json"),
+                .copy("Resources/SMuFL-Attribution.txt")]
         ),
         .testTarget(
             name: "PianoNotationTests",
