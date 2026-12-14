@@ -114,7 +114,10 @@ accidental+canonical 的note/mark/notehead-text诊断已收口，合法命名字
 零skip/issue及 PianoNotation 两配置各159定义已通过；harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps 及其他适用边界仍进行。\
 合法 other+canonical accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 plan-p1.md#remaining-semantics。 \
 音符附属力度 source03 的 SDK／Core 双配置专项均通过（Core 各17定义/62实例）；source01历史全量与最终专项分开归属，原件、闭包及实际输出见 plan 对应行，\
-多谱表共用真实锚点、实际活动手集合、完整连接裁切与歌词端点范围本轮接入；最终选择性及严格旧图证据见 plan 的多谱表工作包，不覆盖剩余坐标／字号族或集中阶段门禁。T3仍未完成。\
+多谱表共用真实锚点、实际活动手集合、完整连接裁切与歌词端点范围本轮接入；最终选择性及严格旧图证据见 plan 的多谱表工作包，不覆盖剩余坐标／字号族或集中阶段门禁。T3仍未完成。
+旧 fidelity 几何 oracle 的 19 行横向压缩预期经单因子与独立审查后独立修正；其余 89 行及严格比较不变。原 633 闭包加该单文件的 Debug 定向 4 定义／17 实例、\
+84 PNG 全过，保留原 Red 与 Harmony 历史退出 1；证据及 P2 固定波浪周期／独立箭头未完边界见 plan 对应行。
+\
 """
 
 [[tasks]]
