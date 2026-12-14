@@ -82,15 +82,8 @@ struct RecitalPianoMotion: Sendable {
 final class RecitalSpatialRuntime {
     struct Metrics: Sendable {
         var frames = 0
-        var skippedInFlight = 0
-        var maximumSnapshotSeconds = 0.0
-        var maximumApplySeconds = 0.0
         var lastMusicSeconds = 0.0
-        var modelCount = 0
         var loadSeconds = 0.0
-        var maximumFrameGap = 0.0
-        var totalSnapshotSeconds = 0.0
-        var totalApplySeconds = 0.0
     }
 
     let root = Entity()
@@ -162,7 +155,6 @@ final class RecitalSpatialRuntime {
             imported = prepared
             models = prepared.models.map(\.entity)
             restTransforms = models.map(\.jointTransforms)
-            metrics.modelCount = prepared.partCount
         } else {
             try RecitalStaticStage.validatePerformer(performer, stage: stage)
         }
@@ -253,22 +245,15 @@ final class RecitalSpatialRuntime {
         root.removeFromParent()
     }
 
-    func requestFrame(deltaTime: Double) {
-        metrics.maximumFrameGap = max(metrics.maximumFrameGap, deltaTime)
+    func requestFrame() {
         guard !stopped, let programID else { return }
-        guard request == nil else { metrics.skippedInFlight += 1; return }
+        guard request == nil else { return }
         let currentGeneration = generation
-        let clock = ContinuousClock()
-        let start = clock.now
         request = Task { [weak self] in
             guard let self else { return }
             defer { if generation == currentGeneration { request = nil } }
             guard let snapshot = await session?.spatialSnapshot(programID: programID),
                   !Task.isCancelled, !stopped, generation == currentGeneration else { return }
-            let snapshotSeconds = Self.seconds(start.duration(to: clock.now))
-            metrics.maximumSnapshotSeconds = max(metrics.maximumSnapshotSeconds, snapshotSeconds)
-            metrics.totalSnapshotSeconds += snapshotSeconds
-            let applyStart = clock.now
             do {
                 try apply(at: snapshot.seconds)
             } catch {
@@ -279,9 +264,6 @@ final class RecitalSpatialRuntime {
                 return
             }
             metrics.frames += 1
-            let applySeconds = Self.seconds(applyStart.duration(to: clock.now))
-            metrics.maximumApplySeconds = max(metrics.maximumApplySeconds, applySeconds)
-            metrics.totalApplySeconds += applySeconds
             metrics.lastMusicSeconds = snapshot.seconds
         }
     }
@@ -289,7 +271,6 @@ final class RecitalSpatialRuntime {
     func stop() {
         guard !stopped else { return }
         stopped = true
-        session?.recordSpatialMetrics(metrics)
         clearProgram()
         performer?.stopAllAnimations(recursive: true)
         root.children.removeAll()
@@ -369,7 +350,7 @@ struct RecitalFrameSystem: System {
     init(scene: Scene) {}
     func update(context: SceneUpdateContext) {
         for entity in context.entities(matching: Self.query, updatingSystemWhen: .rendering) {
-            entity.components[RecitalFrameComponent.self]?.runtime.requestFrame(deltaTime: context.deltaTime)
+            entity.components[RecitalFrameComponent.self]?.runtime.requestFrame()
         }
     }
 }

@@ -32,7 +32,6 @@ final class RecitalSession {
     private(set) var presentationID: UUID?
     var spatialState = SpatialState.closed
     var spatialError: String?
-    private(set) var lastSpatialMetrics: RecitalSpatialRuntime.Metrics?
 
     enum SpatialState { case closed, opening, open, closing }
 
@@ -344,10 +343,6 @@ final class RecitalSession {
         guard !Task.isCancelled, currentGeneration == generation, self.audio === audio,
               spatialState == .open, spatialProgramID == programID, program != nil else { return nil }
         return snapshot
-    }
-
-    func recordSpatialMetrics(_ metrics: RecitalSpatialRuntime.Metrics) {
-        lastSpatialMetrics = metrics
     }
 
     private func enqueue(cleanup: (@Sendable () async -> Void)? = nil,
