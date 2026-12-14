@@ -102,5 +102,13 @@ private func boundDoubleSpan(_ start: ScoreNotationProjection.SourceNote,
         #expect(Set(pairing.invalidEndpoints.compactMap { $0.notation.sourceID }) == invalidIDs)
         #expect(Set(projection.fallbacks.filter { $0.reason == .invalidDoubleTremoloEndpoint }
             .compactMap(\.sourceNotationID)) == invalidIDs)
+
+        let noSpans = ScoreNotationProjection(sourceNotes: invalid,
+            invalidDoubleTremoloEndpoints: rejected)
+        #expect(noSpans.doubleTremoloPairing.spans.isEmpty)
+        #expect(noSpans.doubleTremoloPairing.occurrences.isEmpty)
+        #expect(noSpans.doubleTremoloPairing.unpairedChordOccurrences.isEmpty)
+        #expect(noSpans.doubleTremoloPairing.invalidEndpoints == rejected)
+        #expect(noSpans.fallbacks.map(\.sourceNotationID) == rejected.map { $0.notation.sourceID })
     }
 }

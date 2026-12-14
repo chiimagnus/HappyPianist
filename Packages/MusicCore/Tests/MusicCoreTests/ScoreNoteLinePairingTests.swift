@@ -160,6 +160,21 @@ private func span(_ notes: [ScoreNotationProjection.SourceNote], kind: ScoreNote
         noteLineSpans: [span([start, stop])], unresolvedBarlineContinuations: invalid,
         performedBarlineContinuations: explicitOrder).noteLinePairing
     #expect(explicit.unpairedBarlineVisits == explicitOrder)
+
+    let rejectedEndpoints = span([stop, start, stop]).endpoints
+    let visitVariants: [[ScoreBarlineLineContinuation]?] = [nil, [], explicitOrder]
+    for visits in visitVariants {
+        let noSpans = ScoreNotationProjection(sourceNotes: [start, stop],
+            invalidNoteLineEndpoints: rejectedEndpoints,
+            unresolvedBarlineContinuations: orderedDuplicates,
+            performedBarlineContinuations: visits)
+        let pairing = noSpans.noteLinePairing
+        #expect(pairing.spans.isEmpty && pairing.occurrences.isEmpty && pairing.unpairedVisits.isEmpty)
+        #expect(pairing.invalidEndpoints == rejectedEndpoints)
+        #expect(pairing.unresolvedBarlineContinuations == orderedDuplicates)
+        #expect(pairing.unpairedBarlineVisits == (visits ?? orderedDuplicates))
+        #expect(noSpans.fallbacks.map(\.sourceNotationID) == rejectedEndpoints.map { $0.notation.sourceID })
+    }
 }
 
 @Test func canonicalNoteLineGlyphsAndUnsupportedTypedAppearanceRetainDiagnosticIDs() {
