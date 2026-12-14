@@ -4,6 +4,8 @@
 
 ## 方案
 
+当前仍按用户要求暂停。接手点为[第 83 批原始进度与 Red](research/p1-reference/PitchGestures-progress-evidence.json)：2 定义／8 参数实例、700 issues、exit 65；[第 82 批已验成果](research/p1-reference/EditorialSpans-final-evidence.json)保留，不重复排队。仅在架构重构全部验收且用户授权后，将归档 `research/p1-reference/GrandStaffPitchGestureIntegrationTests.swift` 迁接至当前 `Packages/HappyPianistCore/Tests/NotationIntegrationTests/` 与 `NotationIntegrationTests` 目标；只作目标、依赖和公共 API 的必要迁接，保留原输入及断言，先核原 Red 的版本／环境适用性，再恢复该语义族实现。现阶段不迁回或执行测试、不修改原证据及暂停状态。
+
 以下源码位置以 dc904b05 为基线锚点；执行时使用 P0 已迁移并核对的实际位置，不在旧目录重新实现。遵循 [P0 的单一职责与依赖边界](plan-p0.md#responsibility-boundaries)：MusicXML 负责类型化格式文档、格式语义、源关联与结构结果，MusicCore 持有中立书写事实及通用规则；上层只将已解析结果映射为中立模型并应用产品演奏策略，PianoNotation 消费这些中立结果形成几何和绘制；不得为补全符号而将 parser、Practice 或播放状态引入记谱 package。
 
 基线 dc904b05：`MusicXMLParser` → `MusicXMLScore` → `PracticePreparationService` → `ScorePerformancePlan` / `ScoreNotationProjection` → `GrandStaffNotationLayoutService` → `GrandStaffNotationRenderer`。正式引擎在 `Packages/HappyPianistCore/Sources/Notation/`，已有 Bravura、SMuFL 映射、十四种标准时值、独立书写/演奏身份、跨谱表和视觉 golden 测试。
@@ -44,12 +46,12 @@ P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依�
 
 ## 任务
 
-执行依赖：T1 的全量覆盖清单和基线仍需独立完成；已具备规范依据、真实原谱及可执行 Red 的规则族可进入对应实施任务，不必等待其他独立规则族完成研究。不得因此跳过 T1 或 P1 阶段验收。P1-T5 为 P0 边界的自动化回归补项，可在当前任务安全交接后独立实施，最迟必须在进入 P2 前完成；不重新开启已审计的 P0。
+执行依赖：T1 的全量覆盖清单和基线仍需独立完成；已具备规范依据、真实原谱及可执行 Red 的规则族可进入对应实施任务，不必等待其他独立规则族完成研究。不得因此跳过 T1 或 P1 阶段验收。P1-T5 复用架构重构已交付的依赖检查、正反例及[阶段验收](../architecture-refactoring/audit-p4.md)，不再独立排队实现或重复核销；后续依赖变更走同一门禁，原 Todo 历史状态与 P0 审计保留。
 
 <a id="p1-t1"></a>
 ### P1-T1 建立适用记谱规则与外部对照基线
 
-- **位置**：`Packages/MusicXML/Sources/MusicXML/`、`Packages/MusicCore/Sources/MusicCore/ScoreNotationProjection.swift`、`Packages/HappyPianistCore/Sources/Practice/ScoreNotationProjection.swift`、`Packages/PianoNotation/Sources/PianoNotation/`；`PianoNotationTests`、`NotationIntegrationTests`、`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift`、`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelityPiano.musicxml`。
+- **位置**：`Packages/MusicXML/Sources/MusicXML/`、`Packages/MusicCore/Sources/MusicCore/ScoreNotationProjection.swift`、`Packages/HappyPianistCore/Sources/ScorePreparation/ScoreNotationProjection.swift`、`Packages/PianoNotation/Sources/PianoNotation/`；`PianoNotationTests`、`NotationIntegrationTests`、`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift`、`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelityPiano.musicxml`。
 - 按 MusicXML 4.0 schema 的钢琴适用元素、属性与组合，建立 SDK 类型化格式语义→中立模型映射→几何→实际画面的覆盖核销；每层只断言其职责，必要时另对实际演奏解释及 occurrence 映射做集成验证。沿用现有 7,070 个上下文路径索引，按上文语义族分组并为每条适用路径关联规范依据、参数化夹具和具体断言；区分已支持、部分支持、遗漏、非目标、非法输入。避免只核对 glyph 列表或把分组视作验证完成。
 - 固定同版真实曲谱：`Resources/Music/` 中 Bohemian Rhapsody、The Awesome Piano、Under Pressure、Despacito，及 `Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml`；区分萨蒂原版与演奏版。增加有明确许可的专业复调、浪漫派、高难度和现代钢琴曲，以及独立原创极端夹具。用户提供的四首曲目仅用于本地研究，按要求由 LFS 管理；其重新分发权尚未核实，Release 不打包。
 - 选择至少一个独立成熟制谱引擎对照整套样本；尝试第二引擎复核争议片段。记录版本、来源、许可、输入哈希、字体、缩放和显示范围；可用外部 CLI 离线渲染，但不引入正式运行时。先测现有代码的完整度、碰撞、加载/滚动成本；用同一片段对比成熟引擎，只有实测缺口、许可证兼容、visionOS 可用及原生集成成本成立，才决定复用具体实现或继续原生修复。
@@ -79,17 +81,17 @@ P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依�
 <a id="p1-t5"></a>
 ### P1-T5 将 SPM 单向依赖与独立性变为自动化回归门禁
 
-- **依据与位置**：沿用 [P0 依赖契约](plan-p0.md#responsibility-boundaries) 和 [实际架构](../../../docs/architecture.md)。核对 `Packages/*/Package.swift`、`Tools/PerformanceExport/Package.swift`、主 App 与 Roamer 测试工程的 package/product 引用。P0 已验证依赖方向，但目前缺少可重复执行的专用检查；不为此重拆现有包。
-- 在 `Tools/Build/` 提供一处轻量检查（优先 Python 标准库与 `swift package dump-package` 的结构化输出），以真实 manifest 及 target/product 引用构建依赖图，检查包级和 target 级有向无环、直接及传递依赖是否符合 P0 职责。区分正式 target、测试 target、离线工具和外部依赖；核对源码的直接/条件 import、重新导出及产品测试依赖泄漏，禁止 MusicCore 引入上层、MusicXML/PianoNotation 互相依赖、MIDIFile/MIDIIO 相互耦合，亦不得引入 Practice、宿主或接触求解。HappyPianistCore 对 PianoNotation 的依赖只允许用于集成测试，RoamerAutomation 只进入测试工程。新增模块或合理依赖变更须显式审查其职责及规则，不以关闭检查解决失败。
-- **目标边界衔接**：当前门禁核对已落地 P0 架构；MusicXML → MusicCore 只作为已知过渡依赖，不视为长期合规。按 [长期模块边界](../../../docs/architecture.md#target-package-boundaries) 和 [P0 补充审查](audit-p0-package-independence.md) 记录该例外；[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)实施时同步收紧同一检查规则和正反例，不建立平行门禁。本任务不实施格式模型迁移；图门禁之外须按[独立能力验收](../../../docs/testing.md#independent-capability-acceptance)证明 SDK 能力保全，已有依赖图检查结果不替代此要求。
-- **接入**：提供独立的 `make check:dependencies` 入口，并在现有 `make test:simulator` / `make test:device` 的构建测试前复用同一检查；独立 package 的阶段验收也运行该入口。违规输出包/target、具体边或完整循环路径并返回非零；manifest 解析失败或无法解析本地依赖不得静默通过。不要求启动模拟器、不新增运行时依赖、测试框架或平行规则文件；在 `docs/testing.md` 记录实际入口，不未经授权修改 GitHub Actions。
+- **依据与位置**：沿用 [P0 依赖契约](plan-p0.md#responsibility-boundaries) 和 [实际架构](../../../docs/architecture.md)。核对 `Packages/*/Package.swift`、`Tools/PerformanceExport/Package.swift`、主 App 与 Roamer 测试工程的 package/product 引用。现有 `Tools/Build/check-spm-dependencies.py` 与 `Tools/Build/test-check-spm-dependencies.py` 已提供可重复执行的检查和隔离夹具；复用同一入口，不重拆包或另建检查器。
+- 沿既有检查器核对真实 manifest、target/product 引用与源码消费，检查包级和 target 级有向无环、直接及传递依赖是否符合现行职责。区分正式 target、测试 target、离线工具和外部依赖；核对源码的直接/条件 import、重新导出及产品测试依赖泄漏，禁止 MusicCore 引入上层、MusicXML/PianoNotation 互相依赖、MIDIFile/MIDIIO 相互耦合，亦不得引入产品准备、宿主或接触求解。HappyPianistCore 对 PianoNotation 的依赖只允许用于集成测试，RoamerAutomation 只进入测试工程。新增模块或合理依赖变更须显式审查其职责及规则，不以关闭检查解决失败。
+- **目标边界衔接**：当前门禁核对[已落地模块边界](../../../docs/architecture.md#target-package-boundaries)；[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)已移除 MusicXML → MusicCore 依赖并收紧同一检查规则和正反例，不再保留该过渡例外。[P0 补充审查](audit-p0-package-independence.md)仅记录原阶段事实，不追溯改写，也不建立平行门禁。本任务不实施格式模型迁移；图门禁之外须按[独立能力验收](../../../docs/testing.md#independent-capability-acceptance)证明 SDK 能力保全，已有依赖图检查结果不替代此要求。
+- **接入**：使用已有 `make check:dependencies`；现有 `make test:simulator` / `make test:device` 在构建测试前复用同一检查，独立 package 的阶段验收也运行该入口。违规输出包/target、具体边或完整循环路径并返回非零；manifest 解析失败或无法解析本地依赖不得静默通过。不要求启动模拟器、不新增运行时依赖、测试框架或平行规则文件；在 `docs/testing.md` 记录实际入口，不未经授权修改 GitHub Actions。
 - **验证**：真实当前图通过；在隔离临时夹具中分别引入自环、双向及多级循环、无环但越层的边、传递反向耦合、未声明 import/重新导出、测试依赖进入生产及错误 product/path，均须准确失败；合法共享依赖、同一依赖身份被多入口使用、仅测试依赖、条件 import 与新增合规 target 不误报。覆盖 manifest 解析错误、缺失文件、重复身份及路径差异，确认单独命令与实际测试入口的退出状态一致。不得修改正在开发的真实 manifests 构造失败夹具。以后阶段修改依赖或新增包时运行同一检查，并在阶段审计核销。
 
 ## 阶段验收
 
-- P1-T5 的依赖边界检查及正反例验证全部通过后才进入 P2；P2–P4 延续此门禁。
+- P1-T5 复用既有依赖边界检查及正反例验收；P2–P4 的依赖变更继续通过同一门禁，不另排重复实现。
 
 - 以 P1-T1 的适用规则与真实样本为全集，按解析、投影、布局、渲染四层逐项核销；每个合法适用语义须有实际显示及与原谱对应的断言。新增合法项不再被静默丢弃。
 - 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
-- 测试按 P0 落地后 [docs/testing.md](../../../docs/testing.md) 的各独立 package scheme、HappyPianistCore-Package scheme（visionOS 27.2）与 App Host 测试执行；核对 MusicXMLTests、PracticeTests、PianoNotationTests、NotationIntegrationTests、现有 MusicXML/Notation/Recital/Playback 测试。运行所有受影响独立 package、产品 package 的完整测试和 `make test:simulator SIMULATOR_ID=<核实的UDID>`，核对退出状态；必要实际画面通过 Roamer。不要运行不支持的 macOS 宿主 swift test。
+- 测试按 [docs/testing.md](../../../docs/testing.md) 的实际 package 与 App Host 入口执行；核对 MusicXMLTests、ScorePreparationTests、ScorePerformanceTests、PianoNotationTests、NotationIntegrationTests 及现有 MusicXML/Notation/Recital/Playback 测试。运行所有受影响独立 package、产品 package 的完整测试和 `make test:simulator SIMULATOR_ID=<核实的UDID>`，核对非零实际执行数与退出状态；必要实际画面通过 Roamer。独立 package 的 macOS 测试按其 manifest 和当前工具链执行，不能代替 visionOS 27.2 Host 与原生交互验收。
 - 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/data-flow.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。

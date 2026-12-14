@@ -5,7 +5,7 @@
 ## 方案
 
 当前 `SongLibraryViewModel.importMusicXML` → `SongLibraryImportTransactionService.stageImports` → `stageOne` / `validateImportSource` → 事务提交和索引；该 service 只允许 xml/musicxml/mxl，`validateImportSource` 调用 `validateMusicXMLImportCandidate`。
-`SongLibraryEntry.musicXMLFileName`、事务 payload/journal、`SongFileStore` 与 `SongLibraryEntryResolver.resolve` 使用同一谱面身份；`PracticePreparationService.prepare` 接收 `ImportedMusicXMLFile`。
+`SongLibraryEntry.musicXMLFileName`、事务 payload/journal、`SongFileStore` 与 `SongLibraryEntryResolver.resolve` 使用同一谱面身份；`ScorePreparationService.readScore` 从源 URL 调用 MusicXML SDK，`preparePerformanceSource` 消费类型化结果并准备演奏输入。
 因此只增加 fileImporter 的类型会留下不一致的文件、曲谱版本和恢复语义。
 
 采用 P3 已验证的来源模型和准备出口，扩展现有事务与曲库；文件编解码、记谱推断和视觉导出由 P0/P2/P3 对应模块提供，产品只组合实际能力与用户事务，不另建 MIDI 曲库、播放器或制谱 UI。原始 MIDI 保存在当前曲库的授权 sandbox 副本；必要的用户确认及记谱修订按来源身份与版本保存，可再现而不改写原文件。原生欣赏 `RecitalArchiveLoader` 继续校验源、演奏计划、音频与空间归档；任意曲谱导入不等于正式整曲演出。
@@ -30,7 +30,7 @@
 <a id="p4-t3"></a>
 ### P4-T3 保证原生欣赏归档与三维演出不失真
 
-- **位置**：`Shared/Recital/RecitalArchive.swift` 的 `RecitalArchiveLoader`、`RecitalSession.requestLibrarySong` / `loadSong`、`RecitalWindowView`、`RecitalAudioPlayer`、`RecitalSpatialRuntime`；`Tools/PerformanceExport/` 仅修改确需支持新源的现有离线准备/验证入口。
+- **位置**：`Shared/Recital/RecitalArchive.swift` 的 `RecitalArchiveLoader`、`HappyPianistAVP/App/LiveAppGraph.swift` 的 `requestLibrarySong` / `loadLibrarySong`、共享 `RecitalSession.prepareSelection` / `loadSource`、`RecitalWindowView`、`RecitalAudioPlayer`、`RecitalSpatialRuntime`；`Tools/PerformanceExport/` 仅修改确需支持新源的现有离线准备/验证入口。
 - 使新来源身份、书写版本、完整实际演奏计划和归档的匹配明确可验证；沿用现有音频、琴键、动作、乐谱同源与实际样本时钟，继续拒绝不匹配资源。若导入曲目尚无 R1 同版音频/动作归档，仍按现行静态预览及明确状态处理，不以 MIDI 导入替代 R1 演出准备；乐谱审查与已支持的实际播放不受完整动作研究阻塞。
 - **验证**：使用现有 Satie 同版归档验证完全不退化；使用原创或获准的 MIDI fixture 生成相应候选并检查原始事件/计划/谱面及可用归档的身份一致，不能伪造人物动作。不同版本、缺失/损坏资源、同名替换、取消、迟到写回、切曲和 seek 时不得出现旧声谱/人物。复跑 `RecitalArchiveIntegrationTests`、`RecitalReferenceTests`、`RecitalSpaceOwnershipTests` 及相关真实交互测试。
 - 是否能在任意 MIDI 上完成真实人物连续运动仍由 [R1 Feature](../r1-recital-performer/idea.md) 验收，不在本阶段复制动作生成或放宽其质量门。
@@ -41,12 +41,12 @@
 - **位置**：P0 独立 MusicXML package、MusicCore 的共同书写事实、P1 已完成的语义覆盖、P3 的书写谱面及来源映射；产品 `SongLibraryView` / `SongLibraryViewModel` 和实际原生 fileExporter。
 - MusicXML/MXL writer 负责格式序列化、文件结构及合法性，只接收 MusicXML 自有的类型化文档与可用源事实；上层先将 MusicCore 中立书写事实映射为该文档，writer 的公开接口与实现不依赖 MusicCore、渲染、实际演奏设备或曲库事务。保留完整适用语义、双 Staff 同 Part、来源/修订、必要属性及署名；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
 - 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；使用系统文件导出与现有曲库边界，明确选区与反复书写范围，不修改原文件、曲库或播放状态。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或日志。
-- **验证**：独立 MusicXML 调用者仅用 SDK 自有类型化模型生成 XML/MXL，实际重新解析并与独立软件对照；上层另验 MusicCore→MusicXML 映射，两层都保留原来源与不可表示信息；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。必要原生 UI 通过 Roamer 验收；不依赖 MusicCore、PianoNotation、MIDIIO 或 Practice 完成文件编码。
+- **验证**：独立 MusicXML 调用者仅用 SDK 自有类型化模型生成 XML/MXL，实际重新解析并与独立软件对照；上层另验 MusicCore→MusicXML 映射，两层都保留原来源与不可表示信息；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。必要原生 UI 通过 Roamer 验收；不依赖 MusicCore、PianoNotation、MIDIIO 或产品准备模块完成文件编码。
 
 <a id="p4-t6"></a>
 ### P4-T6 完成标准 MIDI 演奏文件导出
 
-- **位置**：P0 的 MIDIFile package、P3 的原始事件与实际演奏映射、`PracticeSequencerSequenceBuilder` 的实际迁移位置及曲库导出消费者。
+- **位置**：P0 的 MIDIFile package、P3 的原始事件与实际演奏映射、`Shared/Audio/RecitalMIDISequenceBuilder.swift` 的现有 schedule→MIDIFile 编码链及曲库导出消费者。
 - MIDIFile 负责唯一 SMF 编码；产品从明确演奏版本提供目标时间基、实际 tempo、meter/key、轨道/通道、note-on/off、velocity、controller 和所需元数据，保留可追踪的来源与事件精度。不让 writer 推断记谱或决定播放策略；复用独立 MIDIFile 编码与曲库文件导出边界，保留原件分享。现有固定 60 BPM 的回放序列不是保留音乐节拍与轨道语义的交换文件，不得混用。无法表示或不可逆信息明确记录，不静默量化/变更原演奏。
 - 复用 P4-T5 的用户文件导出与取消/错误边界；明确所选演奏范围、反复展开、起始状态及末尾释放，不改变当前播放、源文件或归档。不另建播放器或曲库。
 - **验证**：独立解析实际 SMF 并逐事件比对真实音高、时间、轨道/通道、速度、力度、controller、元数据及事件顺序；必要时以另一音乐软件打开/播放验证。覆盖 PPQN/SMPTE 的已支持边界、tempo 变化、同 tick、重叠/重复音、踏板、不同格式来源、选区、非法/极端输入与原件分享，核对文件结果及失败恢复。

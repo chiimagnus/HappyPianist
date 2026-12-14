@@ -7,12 +7,12 @@
 现有原生五线谱已能呈现基本及部分复杂记谱，欣赏复用独立记谱引擎。
 但渐强渐弱等实际源谱标记缺失，连线、符号避让及专业排版仍有不足，尚无外部专业制谱对照验收。
 曲库正式输入限于 MusicXML/MXL，导致已有 MIDI 作品无法直接进入同一记谱与演奏链。
-本 Feature 目标是专业级、高保真、精美、完整的钢琴记谱，不是仅让音符显示在五线上。当前记谱准备仍依赖历史命名的共享 Practice 模块，文件格式、通用音乐语义和实时设备职责也未充分分离；先整理边界，再扩展功能。
+本 Feature 目标是专业级、高保真、精美、完整的钢琴记谱，不是仅让音符显示在五线上。当前记谱准备由 ScorePreparation 组合独立 MusicXML、MusicCore 与 ScorePerformance，PianoNotation 负责布局和绘制；后续能力沿已落地的职责边界扩展。
 
 ## 必须满足
 
 - P0 先拆分可独立复用的通用音乐模型、MusicXML/MXL、MIDI 文件处理与专业钢琴记谱 Swift Packages，各具明确 API 和独立测试；记谱包持有必要字体资源。其他开发者可仅使用 MusicXML 解析或 MIDI 文件能力，不必引入记谱、练习、接触求解、实时 MIDI 设备或宿主。通用音乐事实唯一，各模块单一职责、单向依赖、可独立验收，不为拆包而重复模型。格式解析、记谱推断、排版渲染、演奏计划、实时设备 I/O 与产品状态不得相互代行职责；每次迁移同步真实消费者并删除已替代的旧实现。后续公开发布另行决定。
-- 长期架构以 [模块边界与质量判据](../../../docs/architecture.md#target-architecture) 和 [统一音乐数据流](../../../docs/data-flow.md#target-music-flow) 为准：MusicXML、MIDIFile、MusicCore、MIDIIO 彼此独立；MusicXML 提供完整既有类型化格式能力，上层只映射已解析的格式模型并组合产品策略，不承担格式解析、源关联或结构解释。独立能力按[统一验收](../../../docs/testing.md#independent-capability-acceptance)核对。MusicXML 当前对 MusicCore 的直接依赖属于 [P0 补充审查](audit-p0-package-independence.md) 记录的待整改项，由[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)负责实施；不追溯改写原 P0 验收，也不把完整非钢琴格式支持扩大为本 Feature 的验收范围。当前暂停，架构验收后经用户授权从第 83 批既有 Red 接续。
+- 长期架构以 [模块边界与质量判据](../../../docs/architecture.md#target-architecture) 和 [统一音乐数据流](../../../docs/data-flow.md#target-music-flow) 为准：MusicXML、MIDIFile、MusicCore、MIDIIO 彼此独立；MusicXML 提供完整既有类型化格式能力，上层只映射已解析的格式模型并组合产品策略，不承担格式解析、源关联或结构解释。独立能力按[统一验收](../../../docs/testing.md#independent-capability-acceptance)核对。[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)已移除 MusicXML 对 MusicCore 的直接依赖，并将类型化格式解释留在 SDK；[P0 补充审查](audit-p0-package-independence.md)保留当时事实，不再作为当前依赖例外，也不把完整非钢琴格式支持扩大为本 Feature 的验收范围。当前暂停，架构验收后经用户授权从第 83 批既有 Red 接续。
 - P0 的单向依赖与独立消费边界须在后续开发中持续自动校验；不得等到最终交付才发现循环、越层依赖、测试依赖泄漏或隐式重新导出。
 
 - 支持标准钢琴独奏的完整适用记谱语义：音高拼写、时值与节奏、调号、拍号、谱号、多声部、跨谱表、和弦、装饰音、力度、奏法、踏板、连线、连音组、反复和演奏指示。以 MusicXML 4.0 中适用于钢琴的规则逐项核销；已有合法谱面信息不得无故省略或替换。
@@ -27,7 +27,7 @@
 
 ## 范围与取舍
 
-- 优先复用 Swift/SwiftUI、现有 MusicXML、Practice、Notation 和 Library 的有效实现，经 P0 整理职责与依赖；只保留一个正式记谱及演奏事实链。先用相同谱面比较成熟方案，再决定局部复用或替换，不能因自研而降低质量，也不为新功能引入无依据的平行引擎。
+- 优先复用 Swift/SwiftUI、现有 MusicXML、MusicCore、ScorePreparation、ScorePerformance、PianoNotation 和 Library 的有效实现，遵循已落地职责边界；只保留一个正式记谱及演奏事实链。先用相同谱面比较成熟方案，再决定局部复用或替换，不能因自研而降低质量，也不为新功能引入无依据的平行引擎。
 - 支持钢琴独奏所需的记谱全集，不以整个 MusicXML 的非钢琴器乐、歌剧或出版社排版能力作为产品目标；特殊钢琴记谱须明确支持范围，不得把真实曲谱中的缺失归为不重要。
 - 不扩展 DAW、通用多乐器编曲、完整制谱编辑器、出版级文档编辑、音频转谱或新的 OMR 功能。仅做 MIDI 导入所需的来源选择、记谱纠正及验证，不另建编辑器。
 - 本 Feature 与 [R1 完整原生欣赏](../r1-recital-performer/idea.md) 职责独立；当前按路线图暂停，不修改其动作质量门和阶段优先级，不承诺为任意 MIDI 即时生成已验收的全身演出。

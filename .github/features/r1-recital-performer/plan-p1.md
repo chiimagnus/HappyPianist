@@ -84,6 +84,10 @@ T21／T22 先以参考核对首段可见手型与自然动作；T4 用各类技�
 <a id="p1-t22"></a>
 ### P1-T22 · 原生实际触键与研究姿态发布
 
+暂停接续以[原冻结候选清单](research/2026-12-12/native-rain-generation/pair-reference-anchor/paused-candidate/pause-manifest.json)的 13 件原件及[架构恢复映射](../architecture-refactoring/research/p1-freeze/recovery-map.json)为准。原 1679 文件 Red、9 定义／12 实例中的 5 个行为失败及未执行 Green 均保留；不据架构验收核销动作质量。当前候选对应 `Packages/PianoPerformance/Sources/PianoPerformance/PianoHandSurfaceConstraints.swift` 和 `Packages/PianoPerformance/Tests/PianoPerformanceTests/PianoHandSurfacePairSupportTests.swift`，测试目标为 `PianoPerformanceTests`；生产原生捕获与舞台回放归 `Shared/Recital/Stage/`；研究生成与验证归 `HappyPianistAVPTests/Recital/` 的既有 Host 测试，不移入正式 target。
+
+架构重构全部验收且用户授权后，先核原清单、真实工作树与上述新 owner，按实际迁移差异接续候选并审查，不用旧整文件覆盖当前实现。核实授权的隔离构建容量和当前 27.2 设备，再以新 target 运行原 9 定义／12 实例 Green；实际通过后仅从原 Attempt79→Record80 单格回放验证改善，不重做已有 Red/性能实验、不先 fresh full。归档脚本的 CRH 绝对路径和旧 UDID 仅供追溯，须绑定当次真实输入、目标与设备后才执行。
+
 首要交付是可观看的 Rain 连续短段。固定当前萨蒂实际版本：从 0 s 准备，经 G2 攻击（0.965 s）、右手 B3／D4／F♯4（1.798333 s），到左手 D2 释放结束（4.170 s）。音乐重建时按事件身份重新定位，不把秒数写死在算法。
 从 `LoadedRecitalStage`、T21 材料与 `RecitalPianoContactSurface` 获取真实输入，沿主线生成双手的准备、攻击、持音、释放和换位，先用最简单可运行的真实求解闭环。不得用静帧、旧人物动画、骨点命中或随意插值补未解段。
 准备入场遵循[原生绑定与入场](../../../docs/piano-performance-quality.md#原生绑定与入场)：全局最高键高度只作准备策略与诊断，实际原手面与 88 个完整有限键体的几何碰撞／接触门不变。2026-12-12 同版零参数的最低手面低于全局最高键约 3.7204 mm，但写出前后完整表面审核均 clear，已证伪把该高度当必要条件；见[原始 v2 report](research/2026-12-12/native-binding-validation/zero-v2/report.json)及[实际回执](research/2026-12-12/native-binding-validation/zero-v2/t22-probe-zero-v2-receipt.json)。准备步不作为演出帧，clear 也不代表触键成功。
@@ -310,7 +314,7 @@ T22、T4、T7、T23、T2 和 T10 各自用真实画面、数值和必要录像�
 ## 执行
 
 架构重构验收后，经用户授权才恢复本 Feature。先核对当前 Git／工作树、迁移后的源码与测试入口、已运行命令、CodeGraph、Todo 和原冻结回执；不重复已通过项或覆盖并行改动。按上方里程碑选择演奏任务，主线保持一个当前任务；实际支持依赖只补对应产品部分，不将支持任务的部分完成标成整项完成。
-从 T22 既有暂停候选和真实 Red 接续，不重做已验收 T21；先核对架构计划 P5-T3 的新路径与冻结输入映射、CRH 或足够容量的授权隔离构建环境，再按 Todo 记载的第一步验证。短段通过立即扩至 T4，T7 正式装配按 B 需要同步推进；不重新启动旧研究队列。
+从 [T22 的当前恢复入口](#p1-t22)接续既有暂停候选和真实 Red，不重做已验收 T21；Todo 保留任务状态与原历史证据，不直接执行历史 CRH/设备命令。短段通过立即扩至 T4，T7 正式装配按 B 需要同步推进；不重新启动旧研究队列。
 每个实际任务执行实现 → 验证 → 审查 → 根因修复 → 再验证；使用现有 `feature_tool.py` 更新 Todo、证据和原子 Git 提交，不擅自发布或推送 main。
 有真实内置子代理时按中文目标、权限、独立文件归属、预算和验收协调；不可用则自行执行，不启动外部 Codex 会话替代。不要争用构建目录、模拟器或共享状态。
 技术原理与采用决策归对应 [专题](techniques/README.md)，必要原始证据归现有 research。保留可复现回执，清理无用缓存；不新增实验管理平台、平行计划或研究流水账。
