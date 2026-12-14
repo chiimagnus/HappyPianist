@@ -103,7 +103,7 @@ private struct EditorialSpanSnapshot {
         plan = makeTestScorePerformancePlan(from: score)
         let projection = try ScoreNotationProjection(sourceScore: score)
             .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(score)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 2000, height: 950), lineSpacing: 16, prepared: prepared, overlay: .empty,
@@ -153,11 +153,11 @@ private struct EditorialSpanSnapshot {
             return (span.scale / metrics.musicSizeRatio, [span.leadingEnclosure, span.trailingEnclosure])
         case .arpeggio:
             let mark = try #require(layout.marks.compactMap(\.arpeggioInk).first)
-            let geometry = mark.geometry(staffBottomDistance: 8)
+            let geometry = try #require(mark.geometry(staffBottom: { Double($0 - 1) * 8 }))
             return (geometry.widthScale, [geometry.enclosure])
         case .nonArpeggiate:
             let mark = try #require(layout.marks.compactMap(\.nonArpeggiateInk).first)
-            let geometry = mark.geometry(staffBottomDistance: 8, collisionLevel: 0)
+            let geometry = try #require(mark.geometry(staffBottom: { Double($0 - 1) * 8 }, collisionLevel: 0))
             return (geometry.lineWidth / GrandStaffNonArpeggiateInk.lineWidth, [geometry.enclosure])
         }
     }

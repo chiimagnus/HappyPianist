@@ -17,20 +17,8 @@ extension MusicXMLCoreMapping {
     }
 
     static func attributeTimeline(_ value: MusicXMLScore,
-                                  displayStaffScopes: [Int: ScoreEventScope]? = nil) -> ScoreAttributeTimeline {
-        let scopes: [Int: ScoreEventScope]
-        if let displayStaffScopes {
-            scopes = displayStaffScopes
-        } else {
-            let partIDs = Set(value.timeSignatureEvents.map(\.scope.partID)
-                + value.keySignatureEvents.map(\.scope.partID) + value.clefEvents.map(\.scope.partID))
-            if partIDs.count == 1, let partID = partIDs.first {
-                scopes = [1: .init(partID: partID, staff: 1, voice: nil),
-                          2: .init(partID: partID, staff: 2, voice: nil)]
-            } else {
-                scopes = [:]
-            }
-        }
+                                  displayStaffScopes: [Int: ScoreEventScope]? = nil) throws -> ScoreAttributeTimeline {
+        let scopes = try displayStaffScopes ?? MusicXMLDisplayStaves(score: value).scopes
         return .init(timeSignatureEvents: value.timeSignatureEvents.map(timeSignature),
                      keySignatureEvents: value.keySignatureEvents.map(keySignatureEvent),
                      clefEvents: value.clefEvents.map(clefEvent), displayStaffScopes: scopes)

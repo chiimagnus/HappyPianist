@@ -762,6 +762,8 @@ public struct MusicXMLStructureExpander {
             movementTitle: original.movementTitle,
             composers: original.composers,
             partMetadata: original.partMetadata.filter { selectedPartIDs.contains($0.partID) },
+            partGroupDeclarations: original.partGroupDeclarations,
+            partGroups: original.partGroups,
             notes: outputNotes,
             tempoEvents: outputTempoEvents,
             soundDirectives: outputSoundDirectives,

@@ -11,7 +11,7 @@ struct GrandStaffEndingSegment: Equatable, Sendable {
         let argb: UInt32?
 
         func translated(origin: Double) -> Self {
-            .init(anchor: .init(x: anchor.x - origin, staffBlend: anchor.staffBlend, y: anchor.y),
+            .init(anchor: .init(x: anchor.x - origin, staffAnchor: anchor.staffAnchor, y: anchor.y),
                   length: length, argb: argb)
         }
     }
@@ -22,7 +22,7 @@ struct GrandStaffEndingSegment: Equatable, Sendable {
         let argb: UInt32?
 
         func translated(origin: Double) -> Self {
-            .init(anchor: .init(x: anchor.x - origin, staffBlend: anchor.staffBlend, y: anchor.y),
+            .init(anchor: .init(x: anchor.x - origin, staffAnchor: anchor.staffAnchor, y: anchor.y),
                   path: path, argb: argb)
         }
     }
@@ -115,11 +115,12 @@ enum GrandStaffEndingLayout {
             let textY = GrandStaffLineStyle.staffSpaces(start.textY, within: -64...64) ?? -0.85
 
             return staffNumbers(start).compactMap { staff in
-                let blend: Double = staff >= 2 ? 1 : 0
                 // Explicit coordinates cannot reverse the source interval in
                 // a rolling score. Retain its original barline anchors then.
-                let a = GrandStaffLinePoint(x: x1 <= x2 ? x1 : startX, staffBlend: blend, y: y1)
-                let b = GrandStaffLinePoint(x: x1 <= x2 ? x2 : endX, staffBlend: blend, y: y2)
+                let a = GrandStaffLinePoint(x: x1 <= x2 ? x1 : startX,
+                    staffAnchor: .init(staff, atTick: start.tick), y: y1)
+                let b = GrandStaffLinePoint(x: x1 <= x2 ? x2 : endX,
+                    staffAnchor: .init(staff, atTick: end.tick), y: y2)
                 guard a.x <= b.x else { return nil }
                 let body = GrandStaffLineBody(start: a, end: b, phase: 0)
                 var jogs = [GrandStaffEndingSegment.Jog(anchor: a, length: jogLength(start) * editorialScale, argb: color)]
@@ -127,7 +128,7 @@ enum GrandStaffEndingLayout {
                     jogs.append(.init(anchor: b, length: jogLength(end) * metrics.editorialScale(end.editorial), argb: endColor))
                 }
                 let label: GrandStaffEndingSegment.Label? = labelPath.isEmpty ? nil : .init(
-                    anchor: .init(x: a.x + textX, staffBlend: blend, y: a.y - textY),
+                    anchor: .init(x: a.x + textX, staffAnchor: a.staffAnchor, y: a.y - textY),
                     path: labelPath, argb: color)
                 return .init(span: span, body: body, argb: color, jogs: jogs, label: label, lineWidth: metrics.lineWidth(.ending, fallback: 0.10) * editorialScale)
             }

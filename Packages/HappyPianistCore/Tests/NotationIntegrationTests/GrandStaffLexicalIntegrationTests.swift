@@ -107,7 +107,7 @@ private struct LexicalNotationSnapshot {
         plan = makeTestScorePerformancePlan(from: performed)
         projection = try ScoreNotationProjection(sourceScore: source)
             .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(performed)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(performed)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
             projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
@@ -737,7 +737,7 @@ private func lexicalKeyAccidentalRetainsInvalidDeclarationAcrossAttributes(
         #expect(mapped.accidental == .symbol(.named(named)))
         #expect(mapped.hasUnsupportedAccidentalDeclaration == (token == "not-an-accidental"))
 
-        let timeline = MusicXMLCoreMapping.attributeTimeline(value.performed)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(value.performed)
         for staff in [1, 2] {
             let atTarget = try #require(timeline.keySignature(atTick: targetTick, staffNumber: staff)?.signature.alterations.first)
             let inherited = try #require(timeline.keySignature(atTick: 2 * ScoreTimebase.ticksPerQuarter, staffNumber: staff)?.signature.alterations.first)

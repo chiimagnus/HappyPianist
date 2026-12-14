@@ -35,7 +35,7 @@ func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
     let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 2_000, scrollTick: 0)
     #expect(layout.doubleTremolos.count == 8)
     #expect(layout.doubleTremolos.map(\.strokes) == [2, 3, 2, 1, 2, 3, 2, 1])
-    #expect(layout.doubleTremolos.filter { $0.start.staffBlend != $0.end.staffBlend }.count == 4)
+    #expect(layout.doubleTremolos.filter { $0.start.staffAnchor.staffNumbers != $0.end.staffAnchor.staffNumbers }.count == 4)
     #expect(layout.chords.filter { $0.doubleTremoloStrokes > 0 }.count == 16)
     for segment in layout.doubleTremolos {
         let centerTick = Double(segment.occurrence.startTick + segment.occurrence.stopTick) / 2
@@ -45,8 +45,8 @@ func doubleTremolosRetainSourcePairsAcrossStavesAndRepeats() throws {
         #expect(range.upperBound - range.lowerBound <= 1.000001)
         #expect(clipped.strokes == segment.strokes)
         #expect(clipped.start.y.isFinite && clipped.end.y.isFinite)
-        let sourceGeometry = segment.geometry(staffDistance: 12)
-        let clippedGeometry = clipped.geometry(staffDistance: 12)
+        let sourceGeometry = segment.geometry(topY: { anchor in Double(anchor.y { $0.staff == 1 ? 0 : CGFloat(12) }) })
+        let clippedGeometry = clipped.geometry(topY: { anchor in Double(anchor.y { $0.staff == 1 ? 0 : CGFloat(12) }) })
         #expect(abs(sourceGeometry.slope) <= 0.35000001)
         #expect(abs(sourceGeometry.slope - clippedGeometry.slope) < 1e-8)
         #expect(abs(sourceGeometry.startStemExtension - clippedGeometry.startStemExtension) < 1e-8)

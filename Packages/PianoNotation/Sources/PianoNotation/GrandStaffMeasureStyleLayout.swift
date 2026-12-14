@@ -11,17 +11,21 @@ enum GrandStaffMeasureStyleLayout {
         let anchorTick: Int
         let isMeasureCentered: Bool
         let path: Path
-        let eventIDs: Set<ScorePerformanceNoteEventID>
+        let eventHands: [ScorePerformanceNoteEventID: ScoreHand]
         let argb: UInt32?
 
+        var eventIDs: Set<ScorePerformanceNoteEventID> { Set(eventHands.keys) }
+
         var bounds: CGRect { path.boundingRect }
-        var staffNumber: Int { style.staff >= 2 ? 2 : 1 }
+        var staffNumber: Int { style.staff }
     }
 
     struct Placement: Equatable, Sendable {
         let symbol: Symbol
         let xPosition: Double
-        let isHighlighted: Bool
+        let highlightedHands: Set<ScoreHand>
+
+        var isHighlighted: Bool { !highlightedHands.isEmpty }
     }
 
     struct Prepared: Sendable {
@@ -99,6 +103,11 @@ enum GrandStaffMeasureStyleLayout {
         func eventIDs(_ members: [Member]) -> Set<ScorePerformanceNoteEventID> {
             Set(members.flatMap { $0.occurrence.performanceEventIDs })
         }
+        func eventHands(_ members: [Member]) -> [ScorePerformanceNoteEventID: ScoreHand] {
+            Dictionary(members.flatMap { member in
+                member.occurrence.performanceEventIDs.map { ($0, member.occurrence.handAssignment.hand) }
+            }, uniquingKeysWith: { a, b in a == b ? a : .unknown })
+        }
         var result = Prepared()
         var centeredGroups: [GroupKey: [ScoreMeasureStyleSpan]] = [:]
         for span in projection.measureStyleSpans {
@@ -123,7 +132,7 @@ enum GrandStaffMeasureStyleLayout {
                 guard affectedMembers.allSatisfy({ $0.source.isRest }) else { return }
                 path = multipleRestInk(count: group.count, useSymbols: useSymbols, attributes: first.style, metrics: metrics)
                 for span in group.dropFirst() {
-                    result.hiddenBarlineStaffs[span.startTick, default: []].insert(span.staff >= 2 ? 2 : 1)
+                    result.hiddenBarlineStaffs[span.startTick, default: []].insert(span.staff)
                 }
             case let .measureRepeat(count, slashes):
                 guard let ink = repeatInk(slashes: slashes, dots: true, attributes: first.style, metrics: metrics) else { return }
@@ -134,7 +143,7 @@ enum GrandStaffMeasureStyleLayout {
             let start = first.startTick, end = last.endTick
             result.symbols.append(.init(style: first, startTick: start, endTick: end,
                 anchorTick: start + (end - start) / 2, isMeasureCentered: true,
-                path: path, eventIDs: eventIDs(affectedMembers),
+                path: path, eventHands: eventHands(affectedMembers),
                 argb: first.style.color))
         }
         for spans in centeredGroups.values {
@@ -179,7 +188,7 @@ enum GrandStaffMeasureStyleLayout {
                 for beat in beatSlices(span, pattern: beats, explicit: rhythm != nil) {
                     result.symbols.append(.init(style: span, startTick: beat.start, endTick: beat.end,
                         anchorTick: beat.start, isMeasureCentered: false, path: ink,
-                        eventIDs: eventIDs(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
+                        eventHands: eventHands(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
                         argb: span.style.color))
                 }
             case let .slash(false, useDots, rhythm):
@@ -197,7 +206,7 @@ enum GrandStaffMeasureStyleLayout {
                     }
                     result.symbols.append(.init(style: span, startTick: beat.start, endTick: beat.end,
                         anchorTick: beat.start, isMeasureCentered: false, path: path,
-                        eventIDs: eventIDs(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
+                        eventHands: eventHands(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
                         argb: span.style.color))
                 }
             }
@@ -229,7 +238,9 @@ enum GrandStaffMeasureStyleLayout {
             guard x + symbol.bounds.maxX / capacity >= -0.18,
                   x + symbol.bounds.minX / capacity <= 1.18 else { return nil }
             return .init(symbol: symbol, xPosition: x,
-                isHighlighted: !symbol.eventIDs.isDisjoint(with: overlay.activeEventIDs))
+                highlightedHands: Set(symbol.eventHands.compactMap {
+                    overlay.activeEventIDs.contains($0.key) ? $0.value : nil
+                }))
         }
     }
 

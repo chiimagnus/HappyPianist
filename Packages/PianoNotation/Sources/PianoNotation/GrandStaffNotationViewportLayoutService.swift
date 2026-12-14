@@ -3,21 +3,30 @@ import MusicCore
 
 struct GrandStaffNotationViewportLayoutService {
     static let maximumLineSpacing: CGFloat = 22
-    static let minimumStaffBottomDistance = 8.0
-    static let maximumStaffBottomDistance = 10.0
 
     struct StaffStepBounds: Equatable {
-        let minTrebleStep: Int
-        let maxTrebleStep: Int
-        let minBassStep: Int
-        let maxBassStep: Int
+        let ranges: [Int: ClosedRange<Int>]
+        static let `default` = Self(ranges: [1: 0...8, 2: 0...8])
+        func range(_ staff: Int) -> ClosedRange<Int> { ranges[staff] ?? 0...0 }
 
-        static let `default` = StaffStepBounds(
-            minTrebleStep: 0,
-            maxTrebleStep: 8,
-            minBassStep: 0,
-            maxBassStep: 8
-        )
+        static func resolve(staffLayout: ScoreStaffLayout,
+                            extents: [(tick: Int, staffNumber: Int, step: Int)],
+                            activeTickRange: Range<Int>? = nil, relatedTicks: Set<Int> = []) -> Self {
+            var ranges: [Int: ClosedRange<Int>] = [:]
+            for state in GrandStaffStaffGeometry.allStates(staffLayout, range: activeTickRange) {
+                for number in state.staffNumbers {
+                    let dimensions = GrandStaffStaffGeometry.Dimensions(state.definition(number))
+                    guard dimensions.hasStaffCoordinates else { continue }
+                    let previous = ranges[number] ?? 0...0
+                    ranges[number] = previous.lowerBound...max(previous.upperBound, dimensions.centerStep * 2)
+                }
+            }
+            for entry in extents where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
+                let previous = ranges[entry.staffNumber] ?? 0...0
+                ranges[entry.staffNumber] = min(previous.lowerBound, entry.step)...max(previous.upperBound, entry.step)
+            }
+            return .init(ranges: ranges)
+        }
     }
 
     /// Measured once before selecting the scrolling window. All consumers use
@@ -36,9 +45,10 @@ struct GrandStaffNotationViewportLayoutService {
             var clefs: [Int: GrandStaffClefInk.Placement] = [:]
             var keys: [Int: GrandStaffKeyLayout.Run] = [:]
             var meters: [Int: GrandStaffMeterInk.Placement] = [:]
-            for staff in [1, 2] where staffState.definition(staff).printsStaff {
+            for staff in staffState.staffNumbers where staffState.definition(staff).printsStaff {
                 let dimensions = GrandStaffStaffGeometry.Dimensions(staffState.definition(staff))
-                guard dimensions.inkScale > 0 else { continue }
+                guard dimensions.hasStaffCoordinates, dimensions.hasInkCoordinates,
+                      dimensions.inkScale > 0 else { continue }
                 clefs[staff] = context?.headerClef(staffNumber: staff, dimensions: dimensions, metrics: metrics)
                 keys[staff] = context?.keyRun(staffNumber: staff, dimensions: dimensions, metrics: metrics)
                 if let meter = context?.meters[staff] {
@@ -96,28 +106,26 @@ struct GrandStaffNotationViewportLayoutService {
         let contentMaxX: CGFloat
         let horizontalStaffSpaceCapacity: Double
 
-        var trebleTopLineY: CGFloat
-        var trebleBottomLineY: CGFloat
-        var bassTopLineY: CGFloat
-        var bassBottomLineY: CGFloat
-
-        var staffGeometry: GrandStaffStaffGeometry? = nil
+        var staffGeometry: GrandStaffStaffGeometry
         var scopedFrame: GrandStaffStaffGeometry.Frame? = nil
         var engravingMetrics: GrandStaffEngravingMetrics = .init()
-        var globalUnit: CGFloat { staffGeometry?.unit ?? lineSpacing }
+        var globalUnit: CGFloat { staffGeometry.unit }
+        var currentFrame: GrandStaffStaffGeometry.Frame { scopedFrame ?? staffGeometry.header }
+        func staffTopLineY(_ staff: Int) -> CGFloat { currentFrame.staff(staff).top }
+        func staffBottomLineY(_ staff: Int) -> CGFloat { currentFrame.staff(staff).bottom }
 
-        func frame(at x: Double) -> GrandStaffStaffGeometry.Frame? {
-            scopedFrame ?? staffGeometry?.frame(at: x)
+        func frame(at x: Double) -> GrandStaffStaffGeometry.Frame {
+            scopedFrame ?? staffGeometry.frame(at: x)
         }
 
         func scoped(at x: Double, staffNumber: Int) -> Self {
-            guard let geometry = staffGeometry, scopedFrame == nil else { return self }
-            return scoped(to: geometry.frame(at: x), staffNumber: staffNumber)
+            guard scopedFrame == nil else { return self }
+            return scoped(to: staffGeometry.frame(at: x), staffNumber: staffNumber)
         }
 
         func scoped(atTick tick: Int, staffNumber: Int) -> Self {
-            guard let geometry = staffGeometry, scopedFrame == nil else { return self }
-            return scoped(to: geometry.frame(atTick: tick), staffNumber: staffNumber)
+            guard scopedFrame == nil else { return self }
+            return scoped(to: staffGeometry.frame(atTick: tick), staffNumber: staffNumber)
         }
 
         func scoped(to frame: GrandStaffStaffGeometry.Frame, staffNumber: Int) -> Self {
@@ -129,35 +137,28 @@ struct GrandStaffNotationViewportLayoutService {
             result.noteHeight *= scale
             result.noteheadColumnWidth *= scale
             result.smuflFontSize *= scale
-            result.trebleTopLineY = frame.upper.top
-            result.trebleBottomLineY = frame.upper.bottom
-            result.bassTopLineY = frame.lower.top
-            result.bassBottomLineY = frame.lower.bottom
             return result
         }
 
         func prints(at x: Double, staffNumber: Int) -> Bool {
-            frame(at: x)?.staff(staffNumber).prints ?? true
+            frame(at: x).staff(staffNumber).prints
         }
 
         func staffY(_ step: Double, staffNumber: Int) -> CGFloat {
-            if let scopedFrame { return scopedFrame.staff(staffNumber).y(step) }
-            let bottom = staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY
-            return bottom - CGFloat(step) * lineSpacing / 2
+            currentFrame.staff(staffNumber).y(step)
         }
 
         func prints(atTick tick: Int, staffNumber: Int) -> Bool {
-            staffGeometry?.frame(atTick: tick).staff(staffNumber).prints ?? true
+            staffGeometry.frame(atTick: tick).staff(staffNumber).prints
         }
 
-        func staffLinePoint(x: Double, staffBlend: Double, y: Double) -> CGPoint {
-            let top = staffGeometry?.topY(atNormalizedX: x / horizontalStaffSpaceCapacity, staffBlend: staffBlend)
-                ?? (trebleTopLineY + (bassTopLineY - trebleTopLineY) * staffBlend)
+        func staffLinePoint(x: Double, staffAnchor: GrandStaffStaffAnchor, y: Double) -> CGPoint {
+            let top = staffGeometry.topY(atNormalizedX: x / horizontalStaffSpaceCapacity, staffAnchor: staffAnchor)
             return .init(x: contentMinX + x * globalUnit, y: top + y * globalUnit)
         }
 
-        func staffTopStep(_ staff: Int) -> Int { scopedFrame?.staff(staff).topStep ?? 8 }
-        func staffCenterStep(_ staff: Int) -> Int { scopedFrame?.staff(staff).centerStep ?? 4 }
+        func staffTopStep(_ staff: Int) -> Int { currentFrame.staff(staff).topStep }
+        func staffCenterStep(_ staff: Int) -> Int { currentFrame.staff(staff).centerStep }
 
         func xPosition(_ normalized: Double, clamped: Bool = true) -> CGFloat {
             let position = clamped ? max(-0.2, min(1.2, normalized)) : normalized
@@ -165,9 +166,7 @@ struct GrandStaffNotationViewportLayoutService {
         }
 
         func yPosition(staffStep: Int, staffNumber: Int) -> CGFloat {
-            if let scopedFrame { return scopedFrame.staff(staffNumber).y(Double(staffStep)) }
-            let bottomLineY = (staffNumber >= 2) ? bassBottomLineY : trebleBottomLineY
-            return bottomLineY - CGFloat(staffStep) * lineSpacing / 2
+            currentFrame.staff(staffNumber).y(Double(staffStep))
         }
     }
 
@@ -191,204 +190,164 @@ struct GrandStaffNotationViewportLayoutService {
         staffLayout: ScoreStaffLayout = .init(),
         staffRegions: [GrandStaffStaffGeometry.Region] = [],
         allStaffStates: [GrandStaffStaffGeometry.State] = [],
-        writtenStaffDistance: Double? = nil,
-        lyricInterstaffRoom: Bool = false,
+        writtenStaffDistances: [Int: Double] = [:],
+        lyricStaffNumbers: Set<Int> = [],
         engravingMetrics: GrandStaffEngravingMetrics = .init()
     ) -> Layout {
         let header = measuredHeader ?? Header(context: context, staffState: staffState, metrics: engravingMetrics)
-        let resolvedLineSpacing = max(8, min(Self.maximumLineSpacing, lineSpacing))
-
+        let unit = max(8, min(Self.maximumLineSpacing, lineSpacing))
+        let states = [staffState] + allStaffStates
         let bounds = staffStepBounds ?? {
-            let trebleSteps = items.filter { $0.staffNumber <= 1 }.flatMap {
-                [$0.staffStep] + $0.measuredHeadStaffSteps(metrics: engravingMetrics) + ($0.accidentalLayout?.writtenInkStaffSteps ?? [])
+            var ranges: [Int: ClosedRange<Int>] = [:]
+            for number in staffState.staffNumbers {
+                let dim = GrandStaffStaffGeometry.Dimensions(staffState.definition(number))
+                guard dim.hasStaffCoordinates else { continue }
+                let steps = items.filter { $0.staffNumber == number }.flatMap {
+                    [$0.staffStep] + $0.measuredHeadStaffSteps(metrics: engravingMetrics, dimensions: dim)
+                        + ($0.accidentalLayout?.writtenInkStaffSteps(dimensions: dim) ?? [])
+                } + [0, dim.centerStep * 2]
+                ranges[number] = (steps.min() ?? 0)...(steps.max() ?? 0)
             }
-            let bassSteps = items.filter { $0.staffNumber >= 2 }.flatMap {
-                [$0.staffStep] + $0.measuredHeadStaffSteps(metrics: engravingMetrics) + ($0.accidentalLayout?.writtenInkStaffSteps ?? [])
-            }
-            return StaffStepBounds(
-                minTrebleStep: trebleSteps.min() ?? 0,
-                maxTrebleStep: trebleSteps.max() ?? 8,
-                minBassStep: bassSteps.min() ?? 0,
-                maxBassStep: bassSteps.max() ?? 8
-            )
+            return StaffStepBounds(ranges: ranges)
         }()
 
-        let trebleExtraAboveUnits = max(0, CGFloat(bounds.maxTrebleStep) - 8) * 0.5
-        let bassExtraBelowUnits = max(0, -CGFloat(bounds.minBassStep)) * 0.5
-
-        let trebleExtraBelowUnits = max(0, -CGFloat(bounds.minTrebleStep)) * 0.5
-        let bassExtraAboveUnits = max(0, CGFloat(bounds.maxBassStep) - 8) * 0.5
+        func above(_ number: Int, in state: GrandStaffStaffGeometry.State) -> CGFloat {
+            let definition = state.definition(number)
+            let dim = GrandStaffStaffGeometry.Dimensions(definition)
+            guard definition.printsStaff, dim.hasStaffCoordinates else { return 0 }
+            return CGFloat(max(0, dim.baseline(bounds.range(number).upperBound) - dim.height))
+        }
+        func below(_ number: Int, in state: GrandStaffStaffGeometry.State) -> CGFloat {
+            let definition = state.definition(number)
+            let dim = GrandStaffStaffGeometry.Dimensions(definition)
+            guard definition.printsStaff, dim.hasStaffCoordinates else { return 0 }
+            return CGFloat(max(0, -dim.baseline(bounds.range(number).lowerBound)))
+        }
+        func occupied(_ state: GrandStaffStaffGeometry.State) -> [Int] {
+            state.staffNumbers.filter {
+                let definition = state.definition($0)
+                return definition.occupiesSpace && GrandStaffStaffGeometry.Dimensions(definition).hasStaffCoordinates
+            }
+        }
 
         let boundsMarks = marks + writtenPointMarks
-        // Explicit vertical coordinates own their anchor. Do not let a placement
-        // hint add a contradictory second margin to the actual measured bounds.
         let laneMarks = boundsMarks.filter { !$0.followsNotePitch && $0.writtenPosition?.defaultY == nil }
         let topMarkLevel = laneMarks.filter { $0.placement == .above }.map(\.collisionLevel).max()
         let bottomMarkLevel = laneMarks.filter { $0.placement == .below }.map(\.collisionLevel).max()
-        let topPaddingUnits = max(2.6, topMarkLevel.map { 5.2 + CGFloat($0) * 1.35 } ?? 0)
-        let bottomPaddingUnits = max(1.8, bottomMarkLevel.map { 3.2 + CGFloat($0) * 1.35 } ?? 0)
-        let staffHeightUnits: CGFloat = 4.0
-        // In engraved piano music, the gap between treble/bass staves is typically
-        // noticeably larger than the intra-staff line spacing, leaving room for
-        // middle-C ledger lines and shared dynamics.
-        let baseInterStaffGapUnits: CGFloat = Self.minimumStaffBottomDistance - staffHeightUnits
-        let maxInterStaffGapUnits: CGFloat = Self.maximumStaffBottomDistance - staffHeightUnits
-        let interStaffCollisionPadUnits: CGFloat = 1.4
+        let topPadding: CGFloat = max(2.6, topMarkLevel.map { 5.2 + CGFloat($0) * 1.35 } ?? 0)
+        let bottomPadding: CGFloat = max(1.8, bottomMarkLevel.map { 3.2 + CGFloat($0) * 1.35 } ?? 0)
+        let minimumGap = CGFloat(GrandStaffStaffGeometry.minimumGap)
+        let gapUnits = GrandStaffStaffGeometry.gaps(states: states, ranges: bounds.ranges,
+            lyricStaffNumbers: lyricStaffNumbers, writtenStaffDistances: writtenStaffDistances).mapValues { CGFloat($0) }
+        let topExtra = states.compactMap { state in
+            occupied(state).first.map { above($0, in: state) }
+        }.max() ?? 0
+        let origin = topPadding * unit + topExtra * unit
+        let gaps = gapUnits.mapValues { $0 * unit }
+        func frame(_ state: GrandStaffStaffGeometry.State) -> GrandStaffStaffGeometry.Frame {
+            .init(state: state, origin: origin, gap: minimumGap * unit, unit: unit, gaps: gaps)
+        }
+        let headerFrame = frame(staffState)
+        let geometry = GrandStaffStaffGeometry(header: headerFrame, scoreLayout: staffLayout,
+            regions: staffRegions, origin: origin, gap: minimumGap * unit, unit: unit, gaps: gaps)
+        let frames = states.map(frame).filter(\.isRepresentable)
+        let totalHeightUnits = states.compactMap { state -> CGFloat? in
+            let unitFrame = GrandStaffStaffGeometry.Frame(state: state, origin: topPadding + topExtra,
+                gap: minimumGap, unit: 1, gaps: gapUnits)
+            guard unitFrame.isRepresentable else { return nil }
+            return unitFrame.bottom + (occupied(state).last.map { below($0, in: state) } ?? 0) + bottomPadding
+        }.max() ?? (topPadding + bottomPadding)
 
-        let requiredInterStaffGapUnits = trebleExtraBelowUnits + bassExtraAboveUnits + interStaffCollisionPadUnits
-        let interStaffGapUnits = writtenStaffDistance.map {
-            max(requiredInterStaffGapUnits, min(256, CGFloat($0)))
-        } ?? (lyricInterstaffRoom ? max(baseInterStaffGapUnits, requiredInterStaffGapUnits)
-            : min(maxInterStaffGapUnits, max(baseInterStaffGapUnits, requiredInterStaffGapUnits)))
-
-        let totalHeightUnits =
-            topPaddingUnits
-                + trebleExtraAboveUnits
-                + staffHeightUnits
-                + interStaffGapUnits
-                + staffHeightUnits
-                + bassExtraBelowUnits
-                + bottomPaddingUnits
-
-        let noteWidth = resolvedLineSpacing * engravingMetrics.noteheadViewportBounds.width
-        let noteHeight = resolvedLineSpacing * engravingMetrics.noteheadViewportBounds.height
-        let noteheadColumnWidth = resolvedLineSpacing * engravingMetrics.noteheadColumnWidth
-        let smuflFontSize = resolvedLineSpacing * engravingMetrics.smuflEmSize
-
-        let contextMinX: CGFloat = 4 + resolvedLineSpacing * header.leading
-        let contentMinX = header.contentMinX(lineSpacing: resolvedLineSpacing)
+        let noteWidth = unit * engravingMetrics.noteheadViewportBounds.width
+        let noteHeight = unit * engravingMetrics.noteheadViewportBounds.height
+        let noteheadColumnWidth = unit * engravingMetrics.noteheadColumnWidth
+        let smuflFontSize = unit * engravingMetrics.smuflEmSize
+        let contextMinX: CGFloat = 4 + unit * header.leading
+        let contentMinX = header.contentMinX(lineSpacing: unit)
         let contextWidth = contentMinX - contextMinX
         let contentMaxX: CGFloat = min(size.width - 18, size.width * 0.96)
-        let staffSpaceCapacity = horizontalStaffSpaceCapacity(
-            size: size,
-            lineSpacing: resolvedLineSpacing, header: header
-        )
-
-        let topPadding = topPaddingUnits * resolvedLineSpacing
-        let trebleTopLineY = topPadding + trebleExtraAboveUnits * resolvedLineSpacing
-        let trebleBottomLineY = trebleTopLineY + resolvedLineSpacing * 4
-        let bassTopLineY = trebleBottomLineY + interStaffGapUnits * resolvedLineSpacing
-        let bassBottomLineY = bassTopLineY + resolvedLineSpacing * 4
-
-        let headerFrame = GrandStaffStaffGeometry.Frame(state: staffState, origin: trebleTopLineY,
-            gap: interStaffGapUnits * resolvedLineSpacing, unit: resolvedLineSpacing)
-        let geometry: GrandStaffStaffGeometry? = if staffState == .standard && staffRegions.isEmpty {
-            nil
-        } else {
-            GrandStaffStaffGeometry(header: headerFrame,
-                scoreLayout: staffLayout, regions: staffRegions, origin: trebleTopLineY, gap: interStaffGapUnits * resolvedLineSpacing,
-                unit: resolvedLineSpacing)
+        let capacity = horizontalStaffSpaceCapacity(size: size, lineSpacing: unit, header: header)
+        func lineTop(_ x: Double, _ anchor: GrandStaffStaffAnchor) -> CGFloat {
+            geometry.topY(atNormalizedX: x / capacity, staffAnchor: anchor)
         }
-        func lineTop(_ x: Double, _ blend: Double) -> CGFloat {
-            geometry?.topY(atNormalizedX: x / staffSpaceCapacity, staffBlend: blend)
-                ?? (trebleTopLineY + (bassTopLineY - trebleTopLineY) * blend)
-        }
-        let wedgePoints = wedges.flatMap { [$0.start, $0.end] }
-        let wedgeBounds = wedgePoints.map { point -> (CGFloat, CGFloat) in
-            let center = lineTop(point.x, point.staffBlend)
-                + resolvedLineSpacing * point.y
-            let halfSpread = resolvedLineSpacing * max(0.4, point.spread / 2 + max(0, engravingMetrics.hairpinThickness - 0.16) / 2)
-            return (center - halfSpread, center + halfSpread)
+        let wedgeBounds = wedges.flatMap { [$0.start, $0.end] }.map { point -> (CGFloat, CGFloat) in
+            let center = lineTop(point.x, point.staffAnchor) + unit * point.y
+            let half = unit * max(0.4, point.spread / 2 + max(0, engravingMetrics.hairpinThickness - 0.16) / 2)
+            return (center - half, center + half)
         }
         let noteLineBounds = noteLines.flatMap { line in
-            let enclosurePadding = [line.leadingEnclosure, line.trailingEnclosure]
-                .filter { !$0.isEmpty }.map { Double($0.boundingRect.height) / 2 }.max() ?? 0
-            let padding = max(enclosurePadding, line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.2 * line.editorialScale)
+            let enclosure = [line.leadingEnclosure, line.trailingEnclosure].filter { !$0.isEmpty }
+                .map { Double($0.boundingRect.height) / 2 }.max() ?? 0
+            let padding = max(enclosure, line.wave?.halfHeight(metrics: engravingMetrics) ?? 0.2 * line.editorialScale)
                 + (line.label.map { hypot($0.bounds.width / 2, $0.bounds.height + 0.2) } ?? 0)
             return [line.start, line.end].map { endpoint -> (CGFloat, CGFloat) in
-                let center = lineTop(endpoint.x, endpoint.staffBlend)
-                    + resolvedLineSpacing * endpoint.y
-                return (center - resolvedLineSpacing * padding, center + resolvedLineSpacing * padding)
+                let center = lineTop(endpoint.x, endpoint.staffAnchor) + unit * endpoint.y
+                return (center - unit * padding, center + unit * padding)
             }
         }
-        let lineExtents = directionLines.flatMap(\.verticalExtents) + endings.flatMap(\.verticalExtents)
-        let directionLineBounds = lineExtents.map { extent -> (CGFloat, CGFloat) in
-            let center = lineTop(extent.point.x, extent.point.staffBlend)
-                + resolvedLineSpacing * extent.point.y
-            return (center + resolvedLineSpacing * extent.range.lowerBound,
-                center + resolvedLineSpacing * extent.range.upperBound)
+        let lineBounds = (directionLines.flatMap(\.verticalExtents) + endings.flatMap(\.verticalExtents)).map {
+            extent -> (CGFloat, CGFloat) in
+            let center = lineTop(extent.point.x, extent.point.staffAnchor) + unit * extent.point.y
+            return (center + unit * extent.range.lowerBound, center + unit * extent.range.upperBound)
         }
         let headerMeterBounds = header.meters.map { staff, ink -> (CGFloat, CGFloat) in
             let physical = headerFrame.staff(staff)
             let center = physical.y(Double(physical.centerStep))
-            return (center - ink.bounds.maxY * resolvedLineSpacing, center - ink.bounds.minY * resolvedLineSpacing)
+            return (center - ink.bounds.maxY * unit, center - ink.bounds.minY * unit)
         }
-        let headerKeyBounds: [(CGFloat, CGFloat)] = [1, 2].compactMap { staff in
-            guard let run = header.keys[staff] else { return nil }
+        let headerKeyBounds = header.keys.compactMap { staff, run -> (CGFloat, CGFloat)? in
             let steps = run.additionalInkStaffSteps(scale: 1)
             guard let low = steps.min(), let high = steps.max() else { return nil }
             let physical = headerFrame.staff(staff)
             return (physical.y(Double(high)), physical.y(Double(low)))
         }
         let measuredMarkBounds = boundsMarks.compactMap { mark -> (CGFloat, CGFloat)? in
-            if let bounds = mark.verticalMarkBounds(staffBottomDistance:
-                    Double((bassBottomLineY - trebleBottomLineY) / resolvedLineSpacing)) {
-                return (trebleBottomLineY + bounds.minY * resolvedLineSpacing,
-                        trebleBottomLineY + bounds.maxY * resolvedLineSpacing)
+            let frame = geometry.frame(atTick: mark.tick)
+            guard frame.isRepresentable, frame.staff(mark.staffNumber).prints else { return nil }
+            if let bounds = mark.verticalMarkBounds(staffBottom: { Double(frame.staff($0).bottom / unit) }) {
+                return (bounds.minY * unit, bounds.maxY * unit)
             }
             guard let bounds = mark.pointInkBounds(metrics: engravingMetrics) else { return nil }
             let baseline = mark.pointBaselineFromStaffBottom(metrics: engravingMetrics)
-            let frame = GrandStaffStaffGeometry.Frame(state: .init(staffLayout, at: mark.tick),
-                origin: trebleTopLineY, gap: interStaffGapUnits * resolvedLineSpacing, unit: resolvedLineSpacing)
-            let staffBottom = frame.staff(mark.staffNumber).bottom
-            let y = staffBottom + baseline * resolvedLineSpacing
-            return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)
+            let y = frame.staff(mark.staffNumber).bottom + baseline * unit
+            return (y - bounds.maxY * unit, y - bounds.minY * unit)
         }
         let headerClefBounds = header.clefs.map { staff, run -> (CGFloat, CGFloat) in
-            let baseline = headerFrame.staff(staff).y(Double(run.staffStep)) - run.verticalOffset * resolvedLineSpacing
-            let unit = resolvedLineSpacing * run.scale
-            return (baseline - run.ink.bounds.maxY * unit, baseline - run.ink.bounds.minY * unit)
+            let baseline = headerFrame.staff(staff).y(Double(run.staffStep)) - run.verticalOffset * unit
+            let inkUnit = unit * run.scale
+            return (baseline - run.ink.bounds.maxY * inkUnit, baseline - run.ink.bounds.minY * inkUnit)
         }
-        // Reserve the full score's largest printed staff frame, not just the
-        // state of the current scroll position.
-        let frames = allStaffStates.map { GrandStaffStaffGeometry.Frame(state: $0,
-            origin: trebleTopLineY, gap: interStaffGapUnits * resolvedLineSpacing, unit: resolvedLineSpacing) }
-        let frameMinY = frames.flatMap { frame in
-            [frame.upper.y(Double(bounds.maxTrebleStep)), frame.lower.y(Double(bounds.maxBassStep))]
-        }.min() ?? 0
-        let frameMaxY = frames.flatMap { frame in
-            [frame.bottom, frame.upper.y(Double(bounds.minTrebleStep)), frame.lower.y(Double(bounds.minBassStep))]
-        }.max() ?? 0
-        let canvasMetrics = canvasMetrics(
-            lineSpacing: resolvedLineSpacing,
-            noteWidth: noteWidth,
-            noteHeight: noteHeight,
-            size: size,
-            items: items,
-            chords: chords,
-            beams: beams,
-            trebleBottomLineY: trebleBottomLineY,
-            bassBottomLineY: bassBottomLineY,
-            contextMinY: min(0, frameMinY, headerClefBounds.map(\.0).min() ?? 0, headerMeterBounds.map(\.0).min() ?? 0, headerKeyBounds.map(\.0).min() ?? 0, wedgeBounds.map(\.0).min() ?? 0, measuredMarkBounds.map(\.0).min() ?? 0, noteLineBounds.map(\.0).min() ?? 0, directionLineBounds.map(\.0).min() ?? 0),
-            contextMaxY: max(frameMaxY, totalHeightUnits * resolvedLineSpacing, headerClefBounds.map(\.1).max() ?? 0, headerMeterBounds.map(\.1).max() ?? 0, headerKeyBounds.map(\.1).max() ?? 0, wedgeBounds.map(\.1).max() ?? 0,
-                measuredMarkBounds.map(\.1).max() ?? 0, noteLineBounds.map(\.1).max() ?? 0, directionLineBounds.map(\.1).max() ?? 0),
-            staffStepBounds: bounds,
-            tremoloHeadroomStaffSpaces: tremoloHeadroomStaffSpaces,
-            engravingMetrics: engravingMetrics
-        )
+        let inkRanges = frames.flatMap { frame in
+            frame.staffNumbers.compactMap { number -> (CGFloat, CGFloat)? in
+                let staff = frame.staff(number)
+                guard staff.prints else { return nil }
+                let range = bounds.range(number)
+                return (staff.y(Double(range.upperBound)) - noteHeight * staff.inkScale * 0.9,
+                        staff.y(Double(range.lowerBound)) + noteHeight * staff.inkScale * 0.9)
+            }
+        }
+        let contextBounds = headerClefBounds + headerMeterBounds + headerKeyBounds
+            + wedgeBounds + measuredMarkBounds + noteLineBounds + lineBounds
+        let finiteBounds = contextBounds.filter {
+            GrandStaffStaffGeometry.Dimensions.canRepresent([Double($0.0 / unit), Double($0.1 / unit)])
+        }
+        let maxInkScale = frames.flatMap { frame in
+            frame.staffNumbers.map { frame.staff($0) }.filter(\.prints).map(\.inkScale)
+        }.max() ?? 1
+        let canvas = canvasMetrics(lineSpacing: unit, inkRanges: inkRanges,
+            contextMinY: min(0, finiteBounds.map(\.0).min() ?? 0),
+            contextMaxY: max(totalHeightUnits * unit, frames.map(\.bottom).max() ?? 0,
+                            finiteBounds.map(\.1).max() ?? 0),
+            maximumInkScale: maxInkScale, tremoloHeadroomStaffSpaces: tremoloHeadroomStaffSpaces,
+            engravingMetrics: engravingMetrics)
 
-        return Layout(
-            size: CGSize(width: size.width, height: canvasMetrics.requiredHeight),
-            context: context,
-            header: header,
-            requiredHeight: canvasMetrics.requiredHeight,
-            canvasYOffset: canvasMetrics.contentYOffset,
-            lineSpacing: resolvedLineSpacing,
-            noteWidth: noteWidth,
-            noteHeight: noteHeight,
-            noteheadColumnWidth: noteheadColumnWidth,
-            smuflFontSize: smuflFontSize,
-            contextMinX: contextMinX,
-            contextWidth: contextWidth,
-            contentMinX: contentMinX,
-            contentMaxX: contentMaxX,
-            horizontalStaffSpaceCapacity: staffSpaceCapacity,
-            trebleTopLineY: trebleTopLineY,
-            trebleBottomLineY: trebleBottomLineY,
-            bassTopLineY: bassTopLineY,
-            bassBottomLineY: bassBottomLineY,
-            staffGeometry: geometry, engravingMetrics: engravingMetrics
-        )
+        return Layout(size: CGSize(width: size.width, height: canvas.requiredHeight),
+            context: context, header: header, requiredHeight: canvas.requiredHeight,
+            canvasYOffset: canvas.contentYOffset, lineSpacing: unit,
+            noteWidth: noteWidth, noteHeight: noteHeight, noteheadColumnWidth: noteheadColumnWidth,
+            smuflFontSize: smuflFontSize, contextMinX: contextMinX, contextWidth: contextWidth,
+            contentMinX: contentMinX, contentMaxX: contentMaxX,
+            horizontalStaffSpaceCapacity: capacity, staffGeometry: geometry, engravingMetrics: engravingMetrics)
     }
 
     func horizontalStaffSpaceCapacity(size: CGSize, lineSpacing: CGFloat, header: Header = .init(context: nil)) -> Double {
@@ -405,58 +364,25 @@ struct GrandStaffNotationViewportLayoutService {
 
     private func canvasMetrics(
         lineSpacing: CGFloat,
-        noteWidth _: CGFloat,
-        noteHeight: CGFloat,
-        size _: CGSize,
-        items _: [GrandStaffNotationItem],
-        chords _: [GrandStaffNotationChord],
-        beams _: [GrandStaffNotationBeam],
-        trebleBottomLineY: CGFloat,
-        bassBottomLineY: CGFloat,
+        inkRanges: [(CGFloat, CGFloat)],
         contextMinY: CGFloat,
         contextMaxY: CGFloat,
-        staffStepBounds: StaffStepBounds,
+        maximumInkScale: CGFloat,
         tremoloHeadroomStaffSpaces: Double,
         engravingMetrics: GrandStaffEngravingMetrics
     ) -> CanvasMetrics {
-        var minY: CGFloat = contextMinY
-        var maxY: CGFloat = contextMaxY
-
-        func yPosition(staffStep: Int, staffNumber: Int) -> CGFloat {
-            let bottomLineY = (staffNumber >= 2) ? bassBottomLineY : trebleBottomLineY
-            return bottomLineY - CGFloat(staffStep) * lineSpacing / 2
-        }
-
-        // Keep the scrollable vertical extents stable so the staff doesn't "jump"
-        // when a high/low note enters or leaves the horizontal window.
-        let trebleTopY = yPosition(staffStep: staffStepBounds.maxTrebleStep, staffNumber: 1)
-        let trebleBottomY = yPosition(staffStep: staffStepBounds.minTrebleStep, staffNumber: 1)
-        let bassTopY = yPosition(staffStep: staffStepBounds.maxBassStep, staffNumber: 2)
-        let bassBottomY = yPosition(staffStep: staffStepBounds.minBassStep, staffNumber: 2)
-
-        minY = min(minY, trebleTopY - noteHeight * 0.9)
-        minY = min(minY, bassTopY - noteHeight * 0.9)
-        maxY = max(maxY, trebleBottomY + noteHeight * 0.9)
-        maxY = max(maxY, bassBottomY + noteHeight * 0.9)
-
-        // Add deterministic headroom/footroom so stems and beams won't clip,
-        // while keeping the scroll extents stable (no vertical jumping).
-        let beamStrokeWidth = lineSpacing * engravingMetrics.beamThickness
+        var minY = min(contextMinY, inkRanges.map(\.0).min() ?? contextMinY)
+        var maxY = max(contextMaxY, inkRanges.map(\.1).max() ?? contextMaxY)
+        let beamWidth = lineSpacing * engravingMetrics.beamThickness
         let stemLength = lineSpacing * engravingMetrics.defaultStemLength
-        let beamStackStride = lineSpacing * engravingMetrics.beamSpacing
-        let headroom = stemLength
-            + CGFloat(max(0, engravingMetrics.maximumBeamCount - 1)) * beamStackStride
-            + beamStrokeWidth
-
-        let tremoloHeadroom = lineSpacing * tremoloHeadroomStaffSpaces
-        minY -= max(headroom, tremoloHeadroom)
-        maxY += max(headroom * 0.65, tremoloHeadroom)
-
-        let padding: CGFloat = lineSpacing * 0.8
-        let requiredHeight = max(1, (maxY - minY) + padding * 2)
-        let contentYOffset = -minY + padding
-        return CanvasMetrics(requiredHeight: requiredHeight, contentYOffset: contentYOffset)
+        let beamStride = lineSpacing * engravingMetrics.beamSpacing
+        let headroom = (stemLength
+            + CGFloat(max(0, engravingMetrics.maximumBeamCount - 1)) * beamStride + beamWidth) * maximumInkScale
+        let tremolo = lineSpacing * tremoloHeadroomStaffSpaces
+        minY -= max(headroom, tremolo)
+        maxY += max(headroom * 0.65, tremolo)
+        let padding = lineSpacing * 0.8
+        return .init(requiredHeight: max(1, maxY - minY + padding * 2),
+                     contentYOffset: -minY + padding)
     }
-
-
 }

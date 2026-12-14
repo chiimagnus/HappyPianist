@@ -3,7 +3,7 @@ import MusicXML
 
 extension MusicXMLCoreMapping {
     static func measureStyle(_ value: MusicXMLMeasureStyleSpan, timeline: ScoreAttributeTimeline,
-                             displayStaff: (String, Int) -> Int) -> ScoreMeasureStyleSpan {
+                             displayStaff: (String, Int) throws -> Int) rethrows -> ScoreMeasureStyleSpan {
         let kind: ScoreMeasureStyleSpan.Kind = switch value.kind {
         case let .multipleRest(count, symbols): .multipleRest(count: count, useSymbols: symbols)
         case let .measureRepeat(count, slashes): .measureRepeat(count: count, slashes: slashes)
@@ -12,7 +12,7 @@ extension MusicXMLCoreMapping {
         }
         return .init(declarationMeasureID: measureID(value.declarationMeasureID),
                      declarationOrdinal: value.declarationOrdinal, measure: measure(value.measure),
-                     staff: displayStaff(value.measure.partID, value.staffNumber),
+                     staff: try displayStaff(value.measure.partID, value.staffNumber),
                      startTick: value.startTick, endTick: value.endTick, groupOffset: value.groupOffset,
                      kind: kind, excludedVoices: value.excludedVoices, style: style(value.style),
                      meter: timeline.meter(atTick: value.writtenTick,
@@ -75,10 +75,10 @@ extension MusicXMLCoreMapping {
               }))
     }
 
-    static func system(_ value: MusicXMLSystemLayout, displayStaff: (String, Int) -> Int) -> ScorePrintLayout.System {
+    static func system(_ value: MusicXMLSystemLayout, displayStaff: (String, Int) throws -> Int) throws -> ScorePrintLayout.System {
         var distances: [Int: Double] = [:]
         for distance in value.staffDistances {
-            let staff = distance.partID.map { displayStaff($0, distance.staffNumber) } ?? distance.staffNumber
+            let staff = try distance.partID.map { try displayStaff($0, distance.staffNumber) } ?? distance.staffNumber
             distances[staff] = distance.distance / 10
         }
         func divider(_ value: MusicXMLSystemLayout.Divider) -> ScorePrintLayout.Divider {
@@ -97,19 +97,19 @@ extension MusicXMLCoreMapping {
         })
     }
 
-    static func partLabel(_ value: MusicXMLPartNames, displayStaff: (String, Int) -> Int) -> ScorePrintLayout.PartLabel {
+    static func partLabel(_ value: MusicXMLPartNames, staves: MusicXMLDisplayStaves) -> ScorePrintLayout.PartLabel {
         .init(partID: value.partID,
-              staffNumbers: Set([displayStaff(value.partID, 1), displayStaff(value.partID, 2)]).sorted(),
+              staffNumbers: staves.displayedStaves(in: value.partID),
               name: value.name.map(nameDisplay), abbreviation: value.abbreviation.map(nameDisplay))
     }
 
-    static func printLayout(_ source: MusicXMLScore, displayStaff: (String, Int) -> Int) -> ScorePrintLayout {
+    static func printLayout(_ source: MusicXMLScore, staves: MusicXMLDisplayStaves) throws -> ScorePrintLayout {
+        let displayStaff: (String, Int) throws -> Int = staves.display
         let parts = Set(source.measures.map(\.partID))
         let order = source.partMetadata.map(\.partID) + parts.sorted()
-        let primary = order.first { parts.contains($0) && displayStaff($0, 1) == 1 }
-            ?? order.first { parts.contains($0) }
+        let primary = staves.scopes[1]?.partID ?? order.first { parts.contains($0) }
         let resolved = source.resolvedPrintLayout(primaryPartID: primary)
-        let measures = resolved.measures.map { id, value in
+        let measures = try resolved.measures.map { id, value in
             var mapped = ScorePrintLayout.Measure()
             mapped.width = value.width.map { $0 / 10 }
             mapped.distance = value.distance.map { $0 / 10 }
@@ -120,17 +120,17 @@ extension MusicXMLCoreMapping {
             mapped.blankPages = value.blankPages
             mapped.pageNumber = value.pageNumber
             mapped.page = page(value.page)
-            mapped.system = system(value.system, displayStaff: displayStaff)
-            mapped.numbering = value.numbering.map { declared in
+            mapped.system = try system(value.system, displayStaff: displayStaff)
+            mapped.numbering = try value.numbering.map { declared in
                 let numbering = declared.value
                 let frequency: ScorePrintLayout.Numbering.Frequency = switch numbering.frequency {
                 case .none: .none; case .measure: .measure; case .system: .system
                 }
-                return .init(frequency: frequency, staffNumber: displayStaff(declared.partID, numbering.staffNumber),
+                return .init(frequency: frequency, staffNumber: try displayStaff(declared.partID, numbering.staffNumber),
                              style: style(numbering.style), systemDisplay: numbering.systemDisplay.map(systemDisplay),
                              multipleRestAlways: numbering.multipleRestAlways, multipleRestRange: numbering.multipleRestRange)
             }
-            mapped.partLabels = value.partLabels.map { partLabel($0, displayStaff: displayStaff) }.sorted {
+            mapped.partLabels = value.partLabels.map { partLabel($0, staves: staves) }.sorted {
                 let a = $0.staffNumbers.first ?? 1, b = $1.staffNumbers.first ?? 1
                 return a == b ? $0.partID < $1.partID : a < b
             }
@@ -138,7 +138,7 @@ extension MusicXMLCoreMapping {
         }
         return .init(millimeters: resolved.defaults.millimeters, tenths: resolved.defaults.tenths,
                      engraving: engravingDefaults(resolved.defaults.engraving), page: page(resolved.defaults.page),
-                     system: system(resolved.defaults.system, displayStaff: displayStaff),
+                     system: try system(resolved.defaults.system, displayStaff: displayStaff),
                      measures: Dictionary(uniqueKeysWithValues: measures))
     }
 
@@ -158,26 +158,28 @@ extension MusicXMLCoreMapping {
     }
 
     static func staffLayout(source: MusicXMLScore, performed: MusicXMLScore,
-                            displayStaff: (String, Int) -> Int) throws -> ScoreStaffLayout {
+                            staves display: MusicXMLDisplayStaves) throws -> ScoreStaffLayout {
+        let displayStaff: (String, Int) throws -> Int = display.display
         let timeline = try MusicXMLStaffLayoutTimeline(measures: source.measures,
-            attributes: source.writtenAttributes, notes: source.notes, defaultStaffNumbers: [1, 2])
+            attributes: source.writtenAttributes, notes: source.notes)
         var staves: [ScoreStaffLayout.StaffSpan] = []
         var groups: [ScoreStaffLayout.GroupSpan] = []
         for span in try timeline.performedSpans(measures: performed.measures) {
             let part = span.partID
-            let supportedStaves = displayStaff(part, 1) == displayStaff(part, 2) ? [1] : [1, 2]
-            for staff in supportedStaves {
-                staves.append(.init(staffNumber: displayStaff(part, staff),
+            for staff in display.sourceStaffNumbers[part] ?? [1] {
+                staves.append(.init(staffNumber: try displayStaff(part, staff), partID: part,
                     startTick: span.startTick, endTick: span.endTick,
                     definition: staffDefinition(span.definition(staff))))
             }
-            if let symbol = span.symbol, let range = symbol.resolvedRange(staffCount: span.staffCount) {
-                let top = displayStaff(part, range.lowerBound), bottom = displayStaff(part, range.upperBound)
-                guard (1...2).contains(top), (1...2).contains(bottom) else { continue }
+            let symbol = span.symbol ?? (span.staffCount > 1 ? .init(kind: .brace) : nil)
+            if let symbol, let range = symbol.resolvedRange(staffCount: span.staffCount) {
+                let top = try displayStaff(part, range.lowerBound), bottom = try displayStaff(part, range.upperBound)
                 let kind: ScoreStaffLayout.GroupSymbol.Kind = switch symbol.kind {
                 case .none: .none; case .brace: .brace; case .line: .line; case .bracket: .bracket; case .square: .square
                 }
-                groups.append(.init(partID: part, startTick: span.startTick, endTick: span.endTick,
+                groups.append(.init(identity: .part(part), memberPartIDs: [part],
+                    staffNumbers: try (display.sourceStaffNumbers[part] ?? []).filter { range.contains($0) }.map { try displayStaff(part, $0) },
+                    startTick: span.startTick, endTick: span.endTick,
                     symbol: .init(kind: kind, topStaff: min(top, bottom), bottomStaff: max(top, bottom),
                                   style: style(symbol.style))))
             }
@@ -185,13 +187,13 @@ extension MusicXMLCoreMapping {
 
         // Product display staves merge equal adjacent states after the SDK's actual visits.
         var compactStaves: [ScoreStaffLayout.StaffSpan] = []
-        for staff in [1, 2] {
+        for staff in Set(staves.map(\.staffNumber)).sorted() {
             let sorted = staves.filter { $0.staffNumber == staff }.sorted { $0.startTick < $1.startTick }
             var last: ScoreStaffLayout.StaffSpan?
             for span in sorted {
                 if let previous = last, previous.endTick == span.startTick, previous.definition == span.definition {
-                    last = .init(staffNumber: staff, startTick: previous.startTick, endTick: span.endTick,
-                                 definition: span.definition)
+                    last = .init(staffNumber: staff, partID: span.partID,
+                                 startTick: previous.startTick, endTick: span.endTick, definition: span.definition)
                 } else {
                     if let previous = last { compactStaves.append(previous) }
                     last = span
@@ -199,18 +201,47 @@ extension MusicXMLCoreMapping {
             }
             if let last { compactStaves.append(last) }
         }
+        let staffStates = ScoreStaffLayout(staffSpans: compactStaves)
+        let ticks = Set(compactStaves.flatMap { [$0.startTick, $0.endTick] }).sorted()
+        for group in source.partGroups {
+            let members = group.memberPartIDs.filter { display.sourceStaffNumbers[$0] != nil }
+            guard !members.isEmpty else { continue }
+            for (start, end) in zip(ticks, ticks.dropFirst()) where start < end {
+                let numbers = members.flatMap { display.displayedStaves(in: $0) }.filter {
+                    staffStates.definition(staffNumber: $0, atTick: start)?.isPresent == true
+                }.sorted()
+                guard let first = numbers.first, let last = numbers.last else { continue }
+                let symbol = group.start.symbol.map { symbol in
+                    let kind: ScoreStaffLayout.GroupSymbol.Kind = switch symbol.kind {
+                    case .none: .none; case .brace: .brace; case .line: .line; case .bracket: .bracket; case .square: .square
+                    }
+                    return ScoreStaffLayout.GroupSymbol(kind: kind, topStaff: first, bottomStaff: last,
+                                                       style: style(symbol.style))
+                }
+                groups.append(.init(identity: .partGroup(sourceOrdinal: group.start.sourceOrdinal, number: group.start.number),
+                    memberPartIDs: members, staffNumbers: numbers, startTick: start, endTick: end,
+                    symbol: symbol,
+                    barline: group.start.barline.map { value in
+                        switch value { case .yes: .yes; case .no: .no; case .mensurstrich: .mensurstrich }
+                    }, barlineColor: group.start.barlineStyle.color))
+            }
+        }
         var compactGroups: [ScoreStaffLayout.GroupSpan] = []
-        for part in Set(groups.map(\.partID)).sorted() {
-            let sorted = groups.filter { $0.partID == part }.sorted { $0.startTick < $1.startTick }
+        var identities: [ScoreStaffLayout.GroupSpan.Identity] = []
+        for group in groups where !identities.contains(group.identity) { identities.append(group.identity) }
+        for identity in identities {
+            let sorted = groups.filter { $0.identity == identity }.sorted { $0.startTick < $1.startTick }
             for span in sorted {
-                if let last = compactGroups.last, last.partID == part, last.endTick == span.startTick,
-                   last.symbol == span.symbol {
-                    compactGroups[compactGroups.count - 1] = .init(partID: part, startTick: last.startTick,
-                        endTick: span.endTick, symbol: span.symbol)
+                if let last = compactGroups.last, last.identity == identity, last.endTick == span.startTick,
+                   last.symbol == span.symbol, last.staffNumbers == span.staffNumbers,
+                   last.barline == span.barline, last.barlineColor == span.barlineColor {
+                    compactGroups[compactGroups.count - 1] = .init(identity: identity,
+                        memberPartIDs: span.memberPartIDs, staffNumbers: span.staffNumbers,
+                        startTick: last.startTick, endTick: span.endTick, symbol: span.symbol,
+                        barline: span.barline, barlineColor: span.barlineColor)
                 } else { compactGroups.append(span) }
             }
         }
-        let changed = compactStaves.contains { $0.definition != .init() } || !compactGroups.isEmpty
-        return changed ? .init(staffSpans: compactStaves, groupSpans: compactGroups) : .init()
+        return .init(staffSpans: compactStaves, groupSpans: compactGroups)
     }
 }

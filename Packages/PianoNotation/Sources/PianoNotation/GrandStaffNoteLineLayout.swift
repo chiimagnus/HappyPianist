@@ -55,6 +55,16 @@ struct GrandStaffNoteLineSegment: Equatable, Sendable {
         return (0..<1).contains(fraction) ? fraction : nil
     }
 
+    func translated(origin: Double) -> Self {
+        .init(kind: kind, startIdentity: startIdentity, endIdentity: endIdentity,
+            startTick: startTick, endTick: endTick,
+            start: .init(x: start.x - origin, staffAnchor: start.staffAnchor, y: start.y),
+            end: .init(x: end.x - origin, staffAnchor: end.staffAnchor, y: end.y),
+            appearance: appearance, wave: wave, label: label, editorialScale: editorialScale,
+            leadingEnclosure: leadingEnclosure, trailingEnclosure: trailingEnclosure,
+            sourceWidth: sourceWidth, phase: phase)
+    }
+
     func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
         let a = max(start.x, lower), b = min(end.x, upper)
         guard a < b, start.x < end.x else { return nil }
@@ -133,10 +143,12 @@ struct GrandStaffNoteLineLayout {
         items: [GrandStaffNotationItem],
         marks: [GrandStaffNotationMark],
         spacing: GrandStaffHorizontalSpacingService.Layout,
+        writtenBarlines: [ScoreWrittenBarline] = [],
         staffLayout: ScoreStaffLayout = .init(), metrics: GrandStaffEngravingMetrics = .init()
     ) -> [GrandStaffNoteLineSegment] {
         guard !pairing.occurrences.isEmpty else { return [] }
         let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let barlinesByMeasure = Dictionary(grouping: writtenBarlines, by: \.measureOccurrenceID)
         let marksByItem = Dictionary(grouping: marks.filter { $0.measuredInkBounds != nil }) {
             $0.attachedItemID
         }
@@ -206,7 +218,7 @@ struct GrandStaffNoteLineLayout {
                 let adjustedY = y - (GrandStaffLineStyle.staffSpaces(attributes.position.relativeY, within: verticalRange) ?? 0)
                 if verticalRange.contains(adjustedY) { y = adjustedY }
             }
-            return .init(x: x, staffBlend: anchor.staff >= 2 ? 1 : 0, y: y)
+            return .init(x: x, staffAnchor: .init(anchor.staff, atTick: anchor.tick), y: y)
         }
 
         func lineGlyph(_ name: ScoreNoteLineGlyph) -> GrandStaffGlyphToken? {
@@ -300,8 +312,14 @@ struct GrandStaffNoteLineLayout {
                         let staff = boundary.displayStaff ?? inheritedStaff
                         let below = (endpoint.placement ?? inheritedPlacement) == .below
                         let clearance = waveHeight + metrics.accidentalNoteheadGap
+                        let location = barlinesByMeasure[boundary.measureOccurrenceID]?.first {
+                            $0.sourceOrdinal == boundary.barlineOrdinal
+                        }?.location
+                        let geometryTick = location == .right && boundary.tick > Int.min ? boundary.tick - 1 : boundary.tick
+                        let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(
+                            staffNumber: staff, atTick: geometryTick))
                         var x = origin
-                        var y = below ? max(5.5, 4 + clearance) : min(-1.5, -clearance)
+                        var y = below ? dimensions.height + max(1.5, clearance) : min(-1.5, -clearance)
                         if explicit {
                             x += GrandStaffLineStyle.staffSpaces(endpoint.style.position.defaultX, within: horizontalRange) ?? 0
                             x += GrandStaffLineStyle.staffSpaces(endpoint.style.position.relativeX, within: horizontalRange) ?? 0
@@ -310,7 +328,7 @@ struct GrandStaffNoteLineLayout {
                             if verticalRange.contains(adjustedY) { y = adjustedY }
                         }
                         inheritedStaff = staff
-                        resolved = .init(x: x, staffBlend: staff >= 2 ? 1 : 0, y: y)
+                        resolved = .init(x: x, staffAnchor: .init(staff, atTick: geometryTick), y: y)
                     }
                     inheritedPlacement = endpoint.placement ?? inheritedPlacement
                     result.append(resolved)
@@ -326,14 +344,14 @@ struct GrandStaffNoteLineLayout {
             // positions and cross-staff/placement changes remain distinct.
             let resolvedPoints: [GrandStaffNoteLineSegment.Point]
             if span.kind == .wavyLine,
-               Set(positions.map(\.staffBlend)).count == 1,
+               Set(positions.map { $0.staffAnchor.staffNumbers }).count == 1,
                endpoints.allSatisfy({
                    !$0.style.declaredFields.contains(.defaultY) && !$0.style.declaredFields.contains(.relativeY)
                        && ($0.placement ?? first.placement ?? .above) == (first.placement ?? .above)
                }) {
                 let below = first.placement == .below
                 let y = below ? positions.map(\.y).max() : positions.map(\.y).min()
-                resolvedPoints = positions.map { .init(x: $0.x, staffBlend: $0.staffBlend, y: y ?? $0.y) }
+                resolvedPoints = positions.map { .init(x: $0.x, staffAnchor: $0.staffAnchor, y: y ?? $0.y) }
             } else { resolvedPoints = positions }
 
             return (0..<(endpoints.count - 1)).compactMap { i in
@@ -366,6 +384,18 @@ struct GrandStaffNoteLineLayout {
         let upper = min(origin + viewportWidth,
             activeTickRange.map { spacing.position(at: Double($0.upperBound)) } ?? origin + viewportWidth)
         guard lower < upper else { return [] }
-        return lines.compactMap { $0.clipped(lower: lower, upper: upper, origin: origin) }
+        return lines.compactMap { line in
+            guard line.start.x < upper, line.end.x > lower else { return nil }
+            let source: GrandStaffNoteLineSegment
+            if let activeTickRange {
+                guard let clipped = line.clipped(
+                    lower: spacing.position(at: Double(activeTickRange.lowerBound)),
+                    upper: spacing.position(at: Double(activeTickRange.upperBound)), origin: 0) else { return nil }
+                source = clipped
+            } else { source = line }
+            // Screen clipping belongs to the Canvas rectangle. Replacing the
+            // endpoints would cut a sloped stroke perpendicular to itself.
+            return source.translated(origin: origin)
+        }
     }
 }

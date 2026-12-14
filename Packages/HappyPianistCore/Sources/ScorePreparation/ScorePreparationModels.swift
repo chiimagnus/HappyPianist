@@ -37,6 +37,7 @@ public struct ScorePreparationInput: Sendable {
     public let structuralPartID: String
     public let orderSelection: MusicXMLOrderSelection
     public let options: ScorePreparationOptions
+    let displayStaves: MusicXMLDisplayStaves
 
     public var handRoutingInput: ScoreHandRoutingInput {
         .init(musicXMLScore: preparedScore, instruments: [logicalInstrument])
@@ -50,6 +51,7 @@ public struct ScorePerformancePreparation: Sendable {
     let attributeTimeline: ScoreAttributeTimeline?
     let unsupportedNoteCount: Int
     let scoreContext: PreparedScoreContext
+    let displayStaves: MusicXMLDisplayStaves
 }
 
 public struct PreparedScorePerformance: Sendable {

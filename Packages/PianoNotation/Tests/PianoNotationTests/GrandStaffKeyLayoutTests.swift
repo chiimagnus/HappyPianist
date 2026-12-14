@@ -3,8 +3,8 @@ import MusicCore
 @testable import PianoNotation
 import Testing
 
-private let treblePlacement = GrandStaffClefPlacement(signToken: "G", line: 2, staffNumber: 1)
-private let bassPlacement = GrandStaffClefPlacement(signToken: "F", line: 4, staffNumber: 2)
+private let treblePlacement = GrandStaffClefPlacement(signToken: "G", line: 2, staffNumber: 1)!
+private let bassPlacement = GrandStaffClefPlacement(signToken: "F", line: 4, staffNumber: 2)!
 
 @Test(arguments: [-7, -2, 0, 2, 7, Int.min, Int.max])
 func traditionalKeyLayoutKeepsExplicitCancellationOrderAndBounds(fifths: Int) {
@@ -114,9 +114,9 @@ func headerKeyUsesActualClefAndSharesDefaultPlacementWithNotes() {
 }
 
 @Test(arguments: ["G", "F", "C"])
-func explicitKeyOctavesApplyToNumberedGlyphsAcrossAllTraditionalClefs(sign: String) {
+func explicitKeyOctavesApplyToNumberedGlyphsAcrossAllTraditionalClefs(sign: String) throws {
     for line in 1...5 {
-        let clef = GrandStaffClefPlacement(signToken: sign, line: line, staffNumber: 1)
+        let clef = try #require(GrandStaffClefPlacement(signToken: sign, line: line, staffNumber: 1))
         for fifths in [-7, 7] {
             let pitches = fifths > 0 ? ["F", "C", "G", "D", "A", "E", "B"] : ["B", "E", "A", "D", "G", "C", "F"]
             let defaults = clef.traditionalKeySteps(sharps: fifths > 0)
@@ -125,7 +125,7 @@ func explicitKeyOctavesApplyToNumberedGlyphsAcrossAllTraditionalClefs(sign: Stri
                     let run = GrandStaffKeyLayout.Run.make(signature: .init(fifths: fifths,
                         octaves: [.init(number: number, octave: octave)]), clef: clef)
                     var expected = defaults
-                    expected[number - 1] = clef.staffStep(step: pitches[number - 1], octave: octave)
+                    expected[number - 1] = try #require(clef.staffStep(step: pitches[number - 1], octave: octave))
                     #expect(run.staffSteps == expected)
                     #expect(run.width == 7 * GrandStaffKeyLayout.Run.traditionalStride)
                     #expect(run.additionalInkStaffSteps(scale: 1).isEmpty == (expected == defaults))

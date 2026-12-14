@@ -43,12 +43,14 @@ public struct ScoreStaffLayout: Equatable, Sendable {
 
     public struct StaffSpan: Equatable, Sendable {
         public let staffNumber: Int
+        public let partID: String?
         public let startTick: Int
         public let endTick: Int
         public let definition: Definition
 
-        public init(staffNumber: Int, startTick: Int, endTick: Int, definition: Definition) {
+        public init(staffNumber: Int, partID: String? = nil, startTick: Int, endTick: Int, definition: Definition) {
             self.staffNumber = staffNumber
+            self.partID = partID
             self.startTick = startTick
             self.endTick = endTick
             self.definition = definition
@@ -75,17 +77,35 @@ public struct ScoreStaffLayout: Equatable, Sendable {
     }
 
     public struct GroupSpan: Equatable, Sendable {
-        public let partID: String
+        public enum Identity: Hashable, Sendable {
+            case part(String)
+            case partGroup(sourceOrdinal: Int, number: String)
+            case neutral
+        }
+        public enum Barline: String, Sendable { case yes, no; case mensurstrich = "Mensurstrich" }
+        public let identity: Identity
+        /// Real source IDs in part-list order, unaffected by display ordering.
+        public let memberPartIDs: [String]
+        public let staffNumbers: [Int]
         public let startTick: Int
         public let endTick: Int
-        public let symbol: GroupSymbol
+        public let symbol: GroupSymbol?
+        public let barline: Barline?
+        public let barlineColor: UInt32?
 
-        public init(partID: String, startTick: Int, endTick: Int, symbol: GroupSymbol) {
-            self.partID = partID
+        public init(identity: Identity, memberPartIDs: [String], staffNumbers: [Int],
+                    startTick: Int, endTick: Int, symbol: GroupSymbol?,
+                    barline: Barline? = .yes, barlineColor: UInt32? = nil) {
+            self.identity = identity
+            self.memberPartIDs = memberPartIDs
+            self.staffNumbers = staffNumbers.sorted()
             self.startTick = startTick
             self.endTick = endTick
             self.symbol = symbol
+            self.barline = barline
+            self.barlineColor = barlineColor
         }
+
     }
 
     public let staves: [Int: [StaffSpan]]
@@ -95,10 +115,10 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         staves = Dictionary(grouping: staffSpans, by: \.staffNumber).mapValues {
             $0.sorted { $0.startTick < $1.startTick }
         }
-        self.groupSpans = groupSpans.sorted {
-            if $0.startTick != $1.startTick { return $0.startTick < $1.startTick }
-            return $0.partID < $1.partID
-        }
+        self.groupSpans = groupSpans.enumerated().sorted {
+            if $0.element.startTick != $1.element.startTick { return $0.element.startTick < $1.element.startTick }
+            return $0.offset < $1.offset
+        }.map(\.element)
     }
 
     public func definition(staffNumber: Int, atTick tick: Int) -> Definition? {
@@ -114,12 +134,18 @@ public struct ScoreStaffLayout: Equatable, Sendable {
             ? span.definition : nil
     }
 
-    public func symbols(atTick tick: Int) -> [GroupSymbol] {
-        let active = groupSpans.filter { $0.startTick <= tick && tick < $0.endTick }.map(\.symbol)
+    public func groups(atTick tick: Int) -> [GroupSpan] {
+        let active = groupSpans.filter { $0.startTick <= tick && tick < $0.endTick }
         if !active.isEmpty { return active }
         if tick == groupSpans.map(\.endTick).max() {
-            return groupSpans.filter { $0.endTick == tick }.map(\.symbol)
+            return groupSpans.filter { $0.endTick == tick }
         }
         return []
+    }
+
+    public func symbols(atTick tick: Int) -> [GroupSymbol] { groups(atTick: tick).compactMap(\.symbol) }
+
+    public func staffNumbers(inPart partID: String) -> [Int] {
+        staves.keys.filter { staves[$0]?.contains { $0.partID == partID } == true }.sorted()
     }
 }

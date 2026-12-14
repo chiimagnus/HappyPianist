@@ -79,7 +79,9 @@ family-routed 5851 仍非通过。原谱四谱表有许可原件及实际审图�
 共 6 定义/23 实例/39 issues 原件保留；其中非法 accidental token+canonical 的 note/accidental-mark/notehead-text \
 边界由本轮词法57路径闭合，其他缺口未据此核销。已有、候选、待合流及所有缺口归属见 plan-p1.md#remaining-semantics 和 \
 research/p1-reference/coverage-baseline.md#current-scope-review；T1 与 P1 均未完成。 key-accidental \
-非法声明状态的独立 3 路径已接入，原件 Red→Green 与适用边界见 plan 的对应行；不核销其他缺口。\
+非法声明状态的独立 3 路径已接入，原件 Red→Green 与适用边界见 plan 的对应行；不核销其他缺口。 多谱表／附加 ossia 与有限谱表尺寸的 85 路径本轮接入，实际产品链及 633 \
+输入选择性证据见 plan 对应行；原 3／4 谱表、900%／65 线 Red 已闭合。group-name／display／abbreviation、group-time、\
+嵌套／交叠／组号复用仍待专项，138 条 group 路径不据此批量核销；零时长来源顺序、其余 caps／font-size=0 及阶段门禁仍未完成。\
 """
 
 [[tasks]]
@@ -110,7 +112,7 @@ accidental+canonical 的note/mark/notehead-text诊断已收口，合法命名字
 零skip/issue及 PianoNotation 两配置各159定义已通过；harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps 及其他适用边界仍进行。\
 合法 other+canonical accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 plan-p1.md#remaining-semantics。 \
 音符附属力度 source03 的 SDK／Core 双配置专项均通过（Core 各17定义/62实例）；source01历史全量与最终专项分开归属，原件、闭包及实际输出见 plan 对应行，\
-T3仍未完成。\
+多谱表共用真实锚点、实际活动手集合、完整连接裁切与歌词端点范围本轮接入；最终选择性及严格旧图证据见 plan 的多谱表工作包，不覆盖剩余坐标／字号族或集中阶段门禁。T3仍未完成。\
 """
 
 [[tasks]]
@@ -132,10 +134,14 @@ research/p1-metronome-20261214/tempo-interpretation/verification.md。共享速�
 长段斜率与巨大起点局部时长均有真实 Red→Green；首个未来 tempo 回填 tick0 是已核对并保留的既有契约。基于7903a9f3的627输入，\
 Debug／Release各共享演奏72／232、Core11／36，48数值观察和168产品导出跨配置逐字相同；6个旧纯逻辑测试原体迁入共享入口并删除Host副本，证据见 \
 research/p1-metronome-20261214/tempo-clock/verification.md。本族不完成T4。继续principal-voice/staff-divide、\
-harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、eyeglasses、canonical 和原谱音乐图示；DirectionLine/Ending 独立 caps 与 \
-font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 \
-canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。 音符附属力度独立13路径已接入；\
-dynamics／symbol／segno／coda原点由SDK typed事实承载，mixed offset与实际纸面列宽原件已闭合。最新组合全量／Reference留给集中合流，不完成T4。\
+harmony/figured-bass、eyeglasses、canonical 和原谱音乐图示；DirectionLine/Ending 独立 caps 与 font-size=0 \
+尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 canonical \
+呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。 音符附属力度独立13路径已接入；dynamics／symbol／segno／coda原点由SDK \
+typed事实承载，mixed offset与实际纸面列宽原件已闭合。最新组合全量／Reference留给集中合流，不完成T4。 多谱表／附加 ossia 与谱表尺寸 85 路径本轮接入：实际 \
+part/staff 路由、0／1／2／3／4 谱表及恢复、900%／65 线、跨谱连接／括号／纸面沿同一事实链。7cd898d8 基底的最终 633 输入，选择性 19 定义／126 实例、0 \
+skip／issue，162 PNG，14 条旧 golden 原 hash 均通过；完整证据见 research/p1-staff-layout-20261214/verification.md。\
+零时长来源顺序原件 2 issues、剩余 group 显示与组合、独立 caps／font-size=0 仍 pending；最新组合完整 Debug／Release、Reference \
+与阶段门禁待集中执行，P1／T4 继续进行。\
 """
 
 [[tasks]]

@@ -27,7 +27,7 @@ private struct PointCoordinatePaperSnapshot {
             .associatingPerformance(plan: plan, sourceScore: source, performedScore: performed)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
             measureSpans: performed.measures.map(MusicXMLCoreMapping.measure),
-            attributeTimeline: MusicXMLCoreMapping.attributeTimeline(performed),
+            attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(performed),
             title: "Point coordinates", composer: "", size: .init(width: 1200, height: 1400), maximumPages: 1)
         let renderedImage = try #require(pages.first)
         image = renderedImage

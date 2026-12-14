@@ -23,10 +23,10 @@ func clefInkSharesTheWrittenPitchAnchorAndConventionalKeyPitchClasses(sign: Stri
     }
     for staff in 1...2 {
         for writtenLine in 1...5 {
-            let base = GrandStaffClefPlacement(signToken: sign, line: writtenLine, staffNumber: staff)
-            let changed = GrandStaffClefPlacement(signToken: sign, line: writtenLine, staffNumber: staff, octaveChange: shift)
+            let base = try #require(GrandStaffClefPlacement(signToken: sign, line: writtenLine, staffNumber: staff))
+            let changed = try #require(GrandStaffClefPlacement(signToken: sign, line: writtenLine, staffNumber: staff, octaveChange: shift))
             for octave in 0...9 {
-                #expect(changed.staffStep(step: "C", octave: octave) == base.staffStep(step: "C", octave: octave) - 7 * shift)
+                #expect(try #require(changed.staffStep(step: "C", octave: octave)) == #require(base.staffStep(step: "C", octave: octave)) - 7 * shift)
             }
             for sharp in [true, false] {
                 #expect(changed.traditionalKeySteps(sharps: sharp) == base.traditionalKeySteps(sharps: sharp))

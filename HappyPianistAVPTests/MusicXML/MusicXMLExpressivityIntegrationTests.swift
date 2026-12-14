@@ -84,7 +84,7 @@ func expressivityPipelineParsesAndPlumbsKeySignalsEndToEnd() throws {
     let pedalTimeline = MusicXMLPedalTimeline(events: score.pedalEvents + wordsSemantics.derivedPedalEvents)
     #expect(pedalTimeline.controllerChanges().map(\.value) == [127, 0])
 
-    let attributeTimeline = MusicXMLCoreMapping.attributeTimeline(score)
+    let attributeTimeline = try MusicXMLCoreMapping.attributeTimeline(score)
     #expect(attributeTimeline.timeSignature(atTick: 0)?.beats == 4)
     #expect(attributeTimeline.keySignature(atTick: 0)?.fifths == -3)
     #expect(attributeTimeline.clef(atTick: 0, staffNumber: 1)?.signToken == "G")

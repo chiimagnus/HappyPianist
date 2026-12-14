@@ -40,7 +40,7 @@ func mappedMeterAppearancePreservesIndependentAlternateAndRepeatRestoration() th
     #expect(expansion.approximationReason == nil)
     #expect(expansion.score.measures.map(\.sourceMeasureIndex) == [1, 2, 3, 2, 3, 4])
     let restored = try #require(expansion.score.measures.first { $0.sourceMeasureIndex == 2 && $0.occurrenceIndex > 1 })
-    let timeline = MusicXMLCoreMapping.attributeTimeline(expansion.score)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(expansion.score)
     #expect(timeline.meter(atTick: restored.startTick, staffNumber: 1) == meter)
     #expect(timeline.meter(atTick: restored.startTick, staffNumber: 2) == meter)
 }
@@ -74,7 +74,7 @@ func mappedMeterWrittenAttributesRemainOriginalAcrossStaffScopeAndRepeatRestorat
     let expanded = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
     #expect(expanded.approximationReason == nil)
     let visit = try #require(expanded.score.measures.first { $0.sourceMeasureIndex == 2 && $0.occurrenceIndex > 1 })
-    let timeline = MusicXMLCoreMapping.attributeTimeline(expanded.score)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded.score)
     #expect(timeline.meter(atTick: visit.startTick, staffNumber: 1)?.totalBeats == 4)
     #expect(timeline.meter(atTick: visit.startTick, staffNumber: 2) == original.meter)
     #expect(source.timeSignatureEvents[1].meter.style.sourceAttributes == MusicXMLOpaqueAttributes(attributes))

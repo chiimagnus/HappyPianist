@@ -40,8 +40,8 @@ func endingLineUsesWrittenBarlineCoordinatesAndClipsOriginalDecorations() throws
     let body = try #require(segment.body)
     let label = try #require(segment.label)
     #expect(segment.span.start == start && segment.span.end == stop)
-    #expect(body.start == .init(x: 1.5, staffBlend: 0, y: -4.5))
-    #expect(body.end == .init(x: 39.75, staffBlend: 0, y: -5))
+    #expect(body.start == .init(x: 1.5, staffAnchor: .init(1, atTick: 0), y: -4.5))
+    #expect(body.end == .init(x: 39.75, staffAnchor: .init(1, atTick: 400), y: -5))
     #expect(segment.argb == 0x80FF0000)
     #expect(segment.jogs.map(\.length) == [1, 1.5])
     #expect(segment.jogs.map(\.argb) == [0x80FF0000, 0xFF0000FF])
@@ -72,8 +72,8 @@ func endingVisibilityAndSystemRelationAffectOnlyTheirOwnInk() throws {
         let start = endingEndpoint(.start, tick: 0, staff: 2, systemDisplay: system)
         let stop = endingEndpoint(.stop, tick: 400, staff: 2)
         let segments = endingSegments([start, stop])
-        let expected: [Double] = system == nil ? [1] : system == .onlyTop ? [0] : [0, 1]
-        #expect(segments.compactMap { $0.body?.start.staffBlend } == expected)
+        let expected: [Set<Int>] = system == nil ? [[2]] : system == .onlyTop ? [[1]] : [[1], [2]]
+        #expect(segments.compactMap { $0.body?.start.staffAnchor.staffNumbers } == expected)
         #expect(segments.allSatisfy { $0.jogs.count == 2 })
     }
     for endType: ScoreWrittenEndingEndpoint.Role in [.stop, .discontinue] {

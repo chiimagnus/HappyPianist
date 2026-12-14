@@ -40,7 +40,7 @@ import Testing
                     let strokeRadius = metrics.beamThickness * segment.scale / 2
                     #expect(segment.start.x - strokeRadius > leftInkEdge)
                     #expect(segment.end.x + strokeRadius < rightInkEdge)
-                    #expect((segment.start.staffBlend == segment.end.staffBlend) == (staff == 1))
+                    #expect((segment.start.staffAnchor.staffNumbers == segment.end.staffAnchor.staffNumbers) == (staff == 1))
                     #expect(full.chords.allSatisfy { $0.doubleTremoloStrokes == count })
                     #expect(full.chords.allSatisfy { $0.tremoloStemLength(beamed: false, metrics: metrics)
                         >= GrandStaffDoubleTremoloLayout.stackHeight(strokes: count, metrics: metrics) })
@@ -53,9 +53,9 @@ import Testing
                     let retained = try #require(endpointOnly.doubleTremolos.first)
                     #expect(retained.visibleXRange == nil)
                     for distance in [8.0, 12.0, 20.0] {
-                        let geometry = segment.geometry(staffDistance: distance)
-                        let cropped = clipped.geometry(staffDistance: distance)
-                        let endpointGeometry = retained.geometry(staffDistance: distance)
+                        let geometry = segment.geometry(topY: { anchor in Double(anchor.y { $0.staff == 1 ? 0 : CGFloat(distance) }) })
+                        let cropped = clipped.geometry(topY: { anchor in Double(anchor.y { $0.staff == 1 ? 0 : CGFloat(distance) }) })
+                        let endpointGeometry = retained.geometry(topY: { anchor in Double(anchor.y { $0.staff == 1 ? 0 : CGFloat(distance) }) })
                         #expect(abs(geometry.slope) <= 0.35000001)
                         #expect(abs(geometry.slope - cropped.slope) < 1e-8)
                         #expect(abs(geometry.startStemExtension - cropped.startStemExtension) < 1e-8)
@@ -64,8 +64,8 @@ import Testing
                         let gap = metrics.beamSpacing * segment.scale / sqrt(1 + geometry.slope * geometry.slope)
                             - metrics.beamThickness * segment.scale
                         #expect(gap > 0)
-                        let a = segment.start.staffBlend * distance + segment.start.y
-                        let b = segment.end.staffBlend * distance + segment.end.y
+                        let a = Double(segment.start.staffAnchor.y { $0.staff == 1 ? 0 : CGFloat(distance) }) + segment.start.y
+                        let b = Double(segment.end.staffAnchor.y { $0.staff == 1 ? 0 : CGFloat(distance) }) + segment.end.y
                         #expect(segment.start.isAbove ? geometry.startY <= a + 1e-8 : geometry.startY >= a - 1e-8)
                         #expect(segment.end.isAbove ? geometry.endY <= b + 1e-8 : geometry.endY >= b - 1e-8)
                     }

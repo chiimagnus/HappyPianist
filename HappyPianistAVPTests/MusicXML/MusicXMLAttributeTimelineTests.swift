@@ -73,7 +73,7 @@ func parserAndAttributeTimelinePreserveAdditiveMeterFacts() throws {
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let event = try #require(score.timeSignatureEvents.first.map(MusicXMLCoreMapping.timeSignature))
-    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(score)
 
     #expect(event.meter.components == [.init(beatGroups: [3, 2, 3], beatType: 8)])
     #expect(event.meter.displayText == "3+2+3/8")
@@ -123,7 +123,7 @@ func parserAndProjectionPreserveStaffAttributeTimelineStemAndBeamFacts() throws 
     </score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(score)
 
     #expect(timeline.keySignature(atTick: 0, partID: "P1", staffNumber: 1)?.fifths == 2)
     #expect(timeline.keySignature(atTick: 0, partID: "P1", staffNumber: 2)?.fifths == -2)

@@ -21,27 +21,35 @@ struct GrandStaffArpeggioInk: Equatable {
     let upper: Endpoint
     let lower: Endpoint
     let glyphBounds: GrandStaffGlyphBounds
-    let automaticRight: Double
+    var automaticRight: Double
     let absoluteX: Double?
     let relativeX: Double
     let argb: UInt32?
     var editorial: GrandStaffEditorialStyle = .init()
+    var inkScale: Double = 1
+    var layoutOrder: Int = 0
+    var horizontalBounds: ClosedRange<Double>?
 
-    func geometry(staffBottomDistance: Double) -> Geometry {
+    func geometry(staffBottom: (Int) -> Double) -> Geometry? {
         func y(_ endpoint: Endpoint) -> Double {
-            (endpoint.staffNumber >= 2 ? staffBottomDistance : 0) - endpoint.yStaffSpaces
+            staffBottom(endpoint.staffNumber) - endpoint.yStaffSpaces
         }
         let requestedTop = y(upper)
         let requestedBottom = y(lower)
-        let height = max(2.2, requestedBottom - requestedTop)
-        let bottom = (requestedTop + requestedBottom + height) / 2
+        guard inkScale > 0 else { return nil }
+        let height = max(2.2 * inkScale, requestedBottom - requestedTop)
+        let center = (requestedTop + requestedBottom) / 2
+        let bottom = center + height / 2
         let scale = height / glyphBounds.height
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([requestedTop, requestedBottom, height,
+            scale, (absoluteX ?? automaticRight) + relativeX]) else { return nil }
         // The arpeggiation must continue to cover all owning pitches.
         // Change the transverse ink size, not its written pitch extent.
-        let widthScale = editorial.scale
-        let left = glyphBounds.minX * scale * widthScale
-        let right = glyphBounds.maxX * scale * widthScale
-        let body = CGRect(x: left, y: -bottom, width: right - left, height: height)
+        let widthScale = editorial.scale * inkScale
+        let left = glyphBounds.minX * widthScale
+        let right = glyphBounds.maxX * widthScale
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([left, right, right - left, widthScale]) else { return nil }
+        let body = CGRect(x: left, y: -height / 2, width: right - left, height: height)
         let surround = editorial.enclosures.isEmpty ? Path()
             : editorial.enclosure(bounds: body, metrics: .init())
         let extent = surround.isEmpty ? body : body.union(surround.boundingRect)
@@ -49,18 +57,11 @@ struct GrandStaffArpeggioInk: Equatable {
         let baseline = bottom + glyphBounds.minY * scale
         return Geometry(x: x, baselineY: baseline, scale: scale, widthScale: widthScale,
             bounds: .init(minX: x + (surround.isEmpty ? left : extent.minX),
-                          minY: surround.isEmpty ? bottom - height : -extent.maxY,
+                          minY: surround.isEmpty ? bottom - height : center - extent.maxY,
                           maxX: x + (surround.isEmpty ? right : extent.maxX),
-                          maxY: surround.isEmpty ? bottom : -extent.minY),
+                          maxY: surround.isEmpty ? bottom : center - extent.minY),
             enclosure: surround.isEmpty ? Path()
-                : surround.applying(.init(a: 1, b: 0, c: 0, d: -1, tx: x, ty: 0)))
+                : surround.applying(.init(a: 1, b: 0, c: 0, d: -1, tx: x, ty: center)))
     }
 
-    // The viewport chooses a bounded inter-staff gap; reserve the union of
-    // possible ink, so scrolling and resizing cannot clip a cross-staff sign.
-    var horizontalBounds: ClosedRange<Double> {
-        let a = geometry(staffBottomDistance: GrandStaffNotationViewportLayoutService.minimumStaffBottomDistance).bounds
-        let b = geometry(staffBottomDistance: GrandStaffNotationViewportLayoutService.maximumStaffBottomDistance).bounds
-        return min(a.minX, b.minX)...max(a.maxX, b.maxX)
-    }
 }

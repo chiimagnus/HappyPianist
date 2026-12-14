@@ -45,16 +45,22 @@ struct GrandStaffNonArpeggiateInk: Equatable {
     let lower: Endpoint
     let argb: UInt32?
     var editorial: GrandStaffEditorialStyle = .init()
+    var inkScale: Double = 1
+    var horizontalBounds: ClosedRange<Double>?
 
-    func geometry(staffBottomDistance: Double, collisionLevel: Int) -> Geometry {
+    func geometry(staffBottom: (Int) -> Double, collisionLevel: Int) -> Geometry? {
         func y(_ endpoint: Endpoint) -> Double {
-            (endpoint.staffNumber >= 2 ? staffBottomDistance : 0) - endpoint.yStaffSpaces
+            staffBottom(endpoint.staffNumber) - endpoint.yStaffSpaces
         }
-        let hook = Self.hook * editorial.scale
-        let lineWidth = Self.lineWidth * editorial.scale
+        guard inkScale > 0 else { return nil }
+        let hook = Self.hook * editorial.scale * inkScale
+        let lineWidth = Self.lineWidth * editorial.scale * inkScale
         let a = upper.resolvedX(collisionLevel: collisionLevel), b = lower.resolvedX(collisionLevel: collisionLevel)
         let top = y(upper), bottom = y(lower)
-        let body = CGRect(x: min(a, b) - lineWidth / 2, y: -max(top, bottom) - lineWidth / 2,
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([a, b, top, bottom, bottom - top,
+            hook, lineWidth]) else { return nil }
+        let center = (top + bottom) / 2
+        let body = CGRect(x: min(a, b) - lineWidth / 2, y: -abs(bottom - top) / 2 - lineWidth / 2,
             width: abs(a - b) + hook + lineWidth, height: abs(bottom - top) + lineWidth)
         let surround = editorial.enclosures.isEmpty ? Path() : editorial.enclosure(bounds: body, metrics: .init())
         let padding = surround.isEmpty || upper.isAbsoluteX || lower.isAbsoluteX ? 0
@@ -62,27 +68,18 @@ struct GrandStaffNonArpeggiateInk: Equatable {
         return Geometry(upperX: a - padding, lowerX: b - padding,
                         upperY: top, lowerY: bottom, hook: hook, lineWidth: lineWidth,
                         enclosure: surround.isEmpty ? Path() :
-                            surround.applying(.init(a: 1, b: 0, c: 0, d: -1, tx: -padding, ty: 0)))
+                            surround.applying(.init(a: 1, b: 0, c: 0, d: -1, tx: -padding, ty: center)))
     }
 
-    func horizontalBounds(collisionLevel: Int) -> ClosedRange<Double> {
-        let bounds = geometry(staffBottomDistance: 0, collisionLevel: collisionLevel).bounds
-        guard !editorial.enclosures.isEmpty else { return bounds.minX...bounds.maxX }
-        let a = geometry(staffBottomDistance: GrandStaffNotationViewportLayoutService.minimumStaffBottomDistance,
-            collisionLevel: collisionLevel).bounds
-        let b = geometry(staffBottomDistance: GrandStaffNotationViewportLayoutService.maximumStaffBottomDistance,
-            collisionLevel: collisionLevel).bounds
-        return min(bounds.minX, a.minX, b.minX)...max(bounds.maxX, a.maxX, b.maxX)
-    }
 }
 
 extension GrandStaffNotationMark {
     var verticalMarkHorizontalBounds: ClosedRange<Double>? {
-        arpeggioInk?.horizontalBounds ?? nonArpeggiateInk?.horizontalBounds(collisionLevel: collisionLevel)
+        arpeggioInk?.horizontalBounds ?? nonArpeggiateInk?.horizontalBounds
     }
 
-    func verticalMarkBounds(staffBottomDistance: Double) -> GrandStaffGlyphBounds? {
-        arpeggioInk?.geometry(staffBottomDistance: staffBottomDistance).bounds
-            ?? nonArpeggiateInk?.geometry(staffBottomDistance: staffBottomDistance, collisionLevel: collisionLevel).bounds
+    func verticalMarkBounds(staffBottom: (Int) -> Double) -> GrandStaffGlyphBounds? {
+        arpeggioInk?.geometry(staffBottom: staffBottom)?.bounds
+            ?? nonArpeggiateInk?.geometry(staffBottom: staffBottom, collisionLevel: collisionLevel)?.bounds
     }
 }

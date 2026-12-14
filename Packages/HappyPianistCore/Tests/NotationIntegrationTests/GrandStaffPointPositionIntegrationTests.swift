@@ -138,7 +138,7 @@ func displacedPointInkRemainsVisibleWhenItsOwnerLeavesTheViewport() throws {
                 #expect(x + bounds.maxX * layout.lineSpacing > layout.contentMinX)
                 #expect(x + bounds.minX * layout.lineSpacing < layout.contentMaxX)
                 if attached { #expect(mark.xPosition < -0.2 && x < layout.xPosition(mark.xPosition)) }
-                let bottom = staff == 1 ? layout.trebleBottomLineY : layout.bassBottomLineY
+                let bottom = layout.staffBottomLineY(staff)
                 let baseline = bottom + mark.pointBaselineFromStaffBottom(metrics: metrics) * layout.lineSpacing
                 #expect(baseline + layout.canvasYOffset - bounds.maxY * layout.lineSpacing >= 0)
                 #expect(baseline + layout.canvasYOffset - bounds.minY * layout.lineSpacing <= layout.requiredHeight)

@@ -7,14 +7,14 @@ import SwiftUI
 struct GrandStaffWedgeSegment: Equatable, Sendable {
     struct Point: Equatable, Sendable {
         let x: Double
-        let staffBlend: Double
+        let staffAnchor: GrandStaffStaffAnchor
         let y: Double
         let spread: Double
 
         func interpolated(to other: Self, fraction: Double, x: Double) -> Self {
             Self(
                 x: x,
-                staffBlend: staffBlend + (other.staffBlend - staffBlend) * fraction,
+                staffAnchor: staffAnchor.interpolated(to: other.staffAnchor, fraction: fraction),
                 y: y + (other.y - y) * fraction,
                 spread: spread + (other.spread - spread) * fraction
             )
@@ -124,7 +124,7 @@ struct GrandStaffWedgeLayout {
                         ?? openSpread * (crescendo ? fraction : 1 - fraction)
                 }
                 let placement = appearance.line.style.placement ?? first.appearance.line.style.placement
-                let staffBlend = endpoint.staff >= 2 ? 1.0 : 0.0
+                let staffAnchor = GrandStaffStaffAnchor(endpoint.staff, atTick: event.writtenTick)
                 let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: endpoint.staff, atTick: event.writtenTick))
                 let defaultY = placement == .above ? -1.5 : dimensions.height + 2.2
                 let verticalRange = -verticalLimit...verticalLimit
@@ -133,7 +133,7 @@ struct GrandStaffWedgeLayout {
                     ?? defaultY
                 let adjustedY = y - (GrandStaffLineStyle.staffSpaces(appearance.line.style.position.relativeY, within: verticalRange) ?? 0)
                 return .init(
-                    x: x, staffBlend: staffBlend,
+                    x: x, staffAnchor: staffAnchor,
                     y: verticalRange.contains(adjustedY) ? adjustedY : y,
                     spread: spread * metrics.editorialScale(event.editorial ?? first.editorial)
                 )

@@ -269,7 +269,7 @@ func notationProfessionalReferenceProbe() async throws {
                 // adapter. A source-only image must not be mistaken for a successful import.
                 print("NOTATION_REFERENCE_PREPARATION_FAILURE|\(digest)|\(error)")
                 Issue.record("Reference product preparation failed: \(digest): \(error)")
-                timeline = MusicXMLCoreMapping.attributeTimeline(score)
+                timeline = try MusicXMLCoreMapping.attributeTimeline(score)
                 model = VisualNotationModel(
                     measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
                     projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
@@ -515,7 +515,7 @@ func notationCrossMeasureBeamOccurrencesKeepHiddenFanAndContinuousInk() throws {
         let plan = makeTestScorePerformancePlan(from: expanded)
         let projection = try ScoreNotationProjection(sourceScore: written).associatingPerformance(
         plan: plan, sourceScore: written, performedScore: expanded)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
         return (VisualNotationModel(measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), projection: projection,
             overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)), plan)
     }
@@ -674,7 +674,7 @@ func notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences() thr
         plan: plan, sourceScore: written, performedScore: expanded)
     let controlProjection = try ScoreNotationProjection(sourceScore: control).associatingPerformance(
         plan: controlPlan, sourceScore: control, performedScore: comparison)
-    let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
     try #require(expanded.measures.count == 4)
     for (index, measure) in expanded.measures.enumerated() {
         let range = measure.startTick..<measure.endTick
@@ -759,7 +759,7 @@ func notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs() throws {
         plan: plan, sourceScore: written, performedScore: expanded)
     let controlProjection = try ScoreNotationProjection(sourceScore: hidden).associatingPerformance(
         plan: controlPlan, sourceScore: hidden, performedScore: comparison)
-    let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
     try #require(expanded.measures.count == 10)
     for (index, measure) in expanded.measures.enumerated() {
         let range = measure.startTick..<measure.endTick
@@ -804,7 +804,7 @@ func notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences() throws 
         plan: plan, sourceScore: written, performedScore: expanded)
     let controlProjection = try ScoreNotationProjection(sourceScore: withoutOuter).associatingPerformance(
         plan: controlPlan, sourceScore: withoutOuter, performedScore: comparison)
-    let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
         let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNestedTuplets")
@@ -1049,7 +1049,7 @@ func notationWrittenBeamStylesUseIndependentLevelAndHookInk() throws {
                 let plan = makeTestScorePerformancePlan(from: expanded)
                 let projection = try ScoreNotationProjection(sourceScore: source).associatingPerformance(
                     plan: plan, sourceScore: source, performedScore: expanded)
-                let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
+                let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
                 let model = VisualNotationModel(measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure), projection: projection,
                     overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick))
                 return try visualSnapshot(model: model, scrollTick: Double(tick),
@@ -1855,7 +1855,7 @@ func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
                             continue
                         }
                         let layout = presentation.viewportLayout
-                        let distance = Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing)
+                        let distance = Double((layout.staffBottomLineY(2) - layout.staffBottomLineY(1)) / layout.lineSpacing)
                         let translation = try #require(snapshot.contentTranslation)
                         // 测量后的 1/4 谱首已计入正文坐标。
                         let headerMeter = try #require(layout.headerMeterInk[1])
@@ -1865,12 +1865,12 @@ func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
                             + (layout.header.meterOrigin + headerMeter.bounds.maxX) * layout.lineSpacing
                         #expect(layout.contentMinX > headerRight && layout.contentMinX < layout.contentMaxX)
                         #expect(layout.xPosition(0, clamped: false) == layout.contentMinX)
-                        let bottom = layout.trebleBottomLineY + translation.y
+                        let bottom = layout.staffBottomLineY(1) + translation.y
                         var expected = CGRect.null
                         var resolved: [GrandStaffArpeggioInk.Geometry] = []
                         for mark in marks {
                             let ink = try #require(mark.arpeggioInk)
-                            let geometry = ink.geometry(staffBottomDistance: distance)
+                            let geometry = try #require(ink.geometry(staffBottom: { Double($0 - 1) * distance }))
                             resolved.append(geometry)
                             let b = geometry.bounds
                             let x = layout.xPosition(mark.xPosition, clamped: false) + translation.x
@@ -1983,11 +1983,11 @@ func notationNonArpeggiateStylesUseMeasuredBracketInk() throws {
                     let mark = try #require(marks.first)
                     let ink = try #require(mark.nonArpeggiateInk)
                     let layout = presentation.viewportLayout
-                    let distance = Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing)
-                    let geometry = ink.geometry(staffBottomDistance: distance, collisionLevel: mark.collisionLevel)
+                    let distance = Double((layout.staffBottomLineY(2) - layout.staffBottomLineY(1)) / layout.lineSpacing)
+                    let geometry = try #require(ink.geometry(staffBottom: { Double($0 - 1) * distance }, collisionLevel: mark.collisionLevel))
                     geometries[name] = geometry
                     let translation = try #require(snapshot.contentTranslation)
-                    let baseline = layout.trebleBottomLineY + translation.y
+                    let baseline = layout.staffBottomLineY(1) + translation.y
                     let origin = layout.xPosition(mark.xPosition, clamped: false) + translation.x
                     let bounds = geometry.bounds
                     let expected = CGRect(x: origin + bounds.minX * layout.lineSpacing,
@@ -2185,7 +2185,7 @@ func notationCurvePairingPreservesContinuedAndLocalInk() throws {
 @MainActor
 private func ruleVisualModel(xml: String, tick: Int) throws -> VisualNotationModel {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(score)
     return VisualNotationModel(
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
         projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
@@ -3283,7 +3283,7 @@ func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
                     absentXML: xml(start: "", stop: "", pitch: pitch, octave: octave, staff: staff)
                 ) { line in
                     #expect(line.kind == kind && line.appearance.lineType == lineType)
-                    #expect(line.start.staffBlend == 0 && line.end.staffBlend == (staff == 2 ? 1 : 0))
+                    #expect(line.start.staffAnchor.staffNumbers == [1] && line.end.staffAnchor.staffNumbers == [staff])
                     #expect(line.label?.text == (kind == .slide ? "slide" : "gliss."))
                     #expect(line.wave?.tile == (lineType == .wavy ? .wiggleGlissando : nil))
                     if lineType == .dashed {

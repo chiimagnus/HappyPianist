@@ -16,7 +16,7 @@ public extension ScorePreparationInput {
         let pedalTimeline = MusicXMLPedalTimeline(events: preparedScore.pedalEvents + wordsSemantics.derivedPedalEvents)
         let fermataTimeline = MusicXMLFermataTimeline(fermataEvents: preparedScore.fermataEvents,
             notes: preparedScore.notes, interpretationProfile: options.interpretationProfile)
-        let attributeTimeline = logicalInstrument.attributeTimeline(for: preparedScore)
+        let attributeTimeline = try MusicXMLCoreMapping.attributeTimeline(preparedScore, displayStaffScopes: displayStaves.scopes)
         let timingSchedule = ScoreTimingScheduleBuilder().build(
             notes: preparedScore.notes, performanceTimingEnabled: true, graceEnabled: expressivityOptions.graceEnabled,
             logicalInstruments: [logicalInstrument], arpeggiateEnabled: expressivityOptions.arpeggiateEnabled,
@@ -41,7 +41,7 @@ public extension ScorePreparationInput {
             attributeTimeline: attributeTimeline, unsupportedNoteCount: unsupportedNoteCount,
             scoreContext: PreparedScoreContext(sourceScore: sourceScore, preparedScore: preparedScore,
                 logicalInstrument: logicalInstrument, structuralPartID: structuralPartID,
-                orderSelection: orderSelection, handAssignments: handAssignments))
+                orderSelection: orderSelection, handAssignments: handAssignments), displayStaves: displayStaves)
     }
 }
 
@@ -65,10 +65,10 @@ public extension ScorePerformancePreparation {
         let performed: ScoreNotationProjection
         do {
             written = try ScoreNotationProjection(sourceScore: scoreContext.sourceScore,
-                instruments: [scoreContext.logicalInstrument])
+                staves: displayStaves)
             performed = try written.associatingPerformance(plan: performancePlan,
                 sourceScore: scoreContext.sourceScore, performedScore: scoreContext.preparedScore,
-                instruments: [scoreContext.logicalInstrument])
+                staves: displayStaves)
         } catch let error as MusicXMLPositionError {
             throw ScorePreparationError.unexpected(stage: "notationProjection",
                 reason: ScorePreparationErrorDetails.safeErrorSummary(error))

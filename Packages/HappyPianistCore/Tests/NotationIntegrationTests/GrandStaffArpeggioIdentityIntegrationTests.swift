@@ -67,8 +67,8 @@ func arpeggiateGroupsFollowWrittenNumberAcrossVoicesStavesAndRepeats() throws {
                     #expect(b.lower.staffNumber == a.lower.staffNumber)
                     #expect(b.upper.yStaffSpaces == a.upper.yStaffSpaces + 1)
                     #expect(b.lower.yStaffSpaces == a.lower.yStaffSpaces + 1)
-                    let g = a.geometry(staffBottomDistance: 8)
-                    let h = b.geometry(staffBottomDistance: 8)
+                    let g = try #require(a.geometry(staffBottom: { Double($0 - 1) * 8 }))
+                    let h = try #require(b.geometry(staffBottom: { Double($0 - 1) * 8 }))
                     #expect(abs(h.bounds.minY - g.bounds.minY + 1) < 0.000001)
                     #expect(abs(h.bounds.height - g.bounds.height) < 0.000001)
                 }
@@ -85,7 +85,7 @@ func arpeggiateGroupsFollowWrittenNumberAcrossVoicesStavesAndRepeats() throws {
                 if !shared {
                     for tick in Set(marks.map(\.tick)) {
                         let inks = marks.filter { $0.tick == tick }.compactMap(\.arpeggioInk)
-                            .map(\.horizontalBounds).sorted { $0.lowerBound < $1.lowerBound }
+                            .compactMap(\.horizontalBounds).sorted { $0.lowerBound < $1.lowerBound }
                         #expect(inks.count == 2)
                         if inks.count == 2 { #expect(inks[0].upperBound < inks[1].lowerBound) }
                     }

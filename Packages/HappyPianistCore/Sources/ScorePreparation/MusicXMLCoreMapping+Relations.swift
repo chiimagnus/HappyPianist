@@ -79,10 +79,10 @@ extension MusicXMLCoreMapping {
     }
 
     static func noteLineSpan(_ value: MusicXMLNoteLinePairing.Span,
-                             displayStaff: (MusicXMLScope) -> Int?) -> ScoreNoteLinePairing.Span {
-        .init(kind: noteLineKind(value.kind), endpoints: value.endpoints.map(noteLineEndpoint),
+                             displayStaff: (MusicXMLScope) throws -> Int) throws -> ScoreNoteLinePairing.Span {
+        try .init(kind: noteLineKind(value.kind), endpoints: value.endpoints.map(noteLineEndpoint),
               barlineContinuations: value.barlineContinuations.map {
-                  barlineContinuation($0, displayStaff: displayStaff(.init(partID: $0.sourceID.measure.partID)))
+                  barlineContinuation($0, displayStaff: try displayStaff(.init(partID: $0.sourceID.measure.partID)))
               })
     }
 
@@ -122,12 +122,12 @@ extension MusicXMLCoreMapping {
     }
 
     static func directionLinePairing(_ value: MusicXMLDirectionLinePairing,
-                                     displayStaff: (MusicXMLScope) -> Int?) -> ScoreDirectionLinePairing {
-        func endpoint(_ value: MusicXMLDirectionLineEndpoint) -> ScoreDirectionLineEndpoint {
-            directionLineEndpoint(value, displayStaff: displayStaff(value.scope) ?? 1)
+                                     displayStaff: (MusicXMLScope) throws -> Int) throws -> ScoreDirectionLinePairing {
+        func endpoint(_ value: MusicXMLDirectionLineEndpoint) throws -> ScoreDirectionLineEndpoint {
+            directionLineEndpoint(value, displayStaff: try displayStaff(value.scope))
         }
-        return .init(sourceSpans: value.sourceSpans.map { .init(endpoints: $0.endpoints.map(endpoint)) },
-                     performedSpans: value.performedSpans.map { .init(endpoints: $0.endpoints.map(endpoint)) },
+        return try .init(sourceSpans: value.sourceSpans.map { try .init(endpoints: $0.endpoints.map(endpoint)) },
+                     performedSpans: value.performedSpans.map { try .init(endpoints: $0.endpoints.map(endpoint)) },
                      unresolvedSourceEndpoints: value.unresolvedSourceEndpoints.map(endpoint))
     }
 
@@ -147,12 +147,12 @@ extension MusicXMLCoreMapping {
     }
 
     static func endingPairing(_ value: MusicXMLEndingPairing,
-                              displayStaff: (MusicXMLScope) -> Int?) -> ScoreEndingPairing {
-        func endpoint(_ value: MusicXMLEndingEndpoint) -> ScoreWrittenEndingEndpoint {
-            endingEndpoint(value, displayStaff: displayStaff(.init(partID: value.sourceKey.measure.partID)) ?? 1)
+                              displayStaff: (MusicXMLScope) throws -> Int) throws -> ScoreEndingPairing {
+        func endpoint(_ value: MusicXMLEndingEndpoint) throws -> ScoreWrittenEndingEndpoint {
+            endingEndpoint(value, displayStaff: try displayStaff(.init(partID: value.sourceKey.measure.partID)))
         }
-        return .init(sourceSpans: value.sourceSpans.map { .init(start: endpoint($0.start), end: endpoint($0.end)) },
-                     performedSpans: value.performedSpans.map { .init(start: endpoint($0.start), end: endpoint($0.end)) },
+        return try .init(sourceSpans: value.sourceSpans.map { try .init(start: endpoint($0.start), end: endpoint($0.end)) },
+                     performedSpans: value.performedSpans.map { try .init(start: endpoint($0.start), end: endpoint($0.end)) },
                      unresolvedSourceEndpoints: value.unresolvedSourceEndpoints.map(endpoint))
     }
 }

@@ -1,14 +1,58 @@
 import Foundation
+import CoreGraphics
 import MusicCore
+
+/// An affine combination of actual owning staves. Retaining the source tick
+/// keeps clipped cross-staff spans stable across staff visibility/size changes.
+struct GrandStaffStaffAnchor: Equatable, Hashable, Sendable {
+    struct Reference: Equatable, Hashable, Sendable {
+        let staff: Int
+        let tick: Int?
+    }
+    let weights: [Reference: Double]
+    var staffNumbers: Set<Int> { Set(weights.keys.map(\.staff)) }
+
+    init(_ staff: Int, atTick tick: Int? = nil) {
+        weights = [.init(staff: staff, tick: tick): 1]
+    }
+
+    private init(weights: [Reference: Double]) {
+        self.weights = weights.filter { $0.value != 0 }
+    }
+
+    func interpolated(to other: Self, fraction: Double) -> Self {
+        var weights = self.weights.mapValues { $0 * (1 - fraction) }
+        for (reference, weight) in other.weights {
+            weights[reference, default: 0] += weight * fraction
+        }
+        return .init(weights: weights)
+    }
+
+    func y(_ top: (Reference) -> CGFloat) -> CGFloat {
+        let references = weights.keys.sorted {
+            if $0.staff != $1.staff { return $0.staff < $1.staff }
+            return ($0.tick ?? Int.min) < ($1.tick ?? Int.min)
+        }
+        guard let first = references.first else { return 0 }
+        let origin = top(first)
+        return origin + references.dropFirst().reduce(CGFloat.zero) {
+            $0 + (top($1) - origin) * CGFloat(weights[$1] ?? 0)
+        }
+    }
+
+    func y(in frame: GrandStaffStaffGeometry.Frame) -> CGFloat {
+        y { frame.staff($0.staff).top }
+    }
+}
 
 struct GrandStaffLinePoint: Equatable, Sendable {
     let x: Double
-    let staffBlend: Double
-    /// Positive down from the corresponding top staff line.
+    let staffAnchor: GrandStaffStaffAnchor
+    /// Positive down from the owning staff's top line, in global staff spaces.
     let y: Double
 
     func interpolated(to other: Self, fraction: Double, x: Double) -> Self {
-        .init(x: x, staffBlend: staffBlend + (other.staffBlend - staffBlend) * fraction,
+        .init(x: x, staffAnchor: staffAnchor.interpolated(to: other.staffAnchor, fraction: fraction),
             y: y + (other.y - y) * fraction)
     }
 }

@@ -152,7 +152,7 @@ func preparationBindsSplitPartAttributesToTheSameWrittenAndPerformedStaffRoles(o
     let prepared = try await preparePerformanceForTest(service: service, songID: UUID(), from: url,
         options: .init(scoreOrder: order))
     let timeline = try #require(prepared.attributeTimeline)
-    let sourceTimeline = prepared.scoreContext.logicalInstrument.attributeTimeline(for: prepared.scoreContext.sourceScore)
+    let sourceTimeline = try prepared.scoreContext.logicalInstrument.attributeTimeline(for: prepared.scoreContext.sourceScore)
     let upper = ScoreEventScope(partID: "RH", staff: 1, voice: nil)
     let lower = ScoreEventScope(partID: "LH", staff: 1, voice: nil)
     #expect(timeline.displayStaffScopes == [1: upper, 2: lower])
