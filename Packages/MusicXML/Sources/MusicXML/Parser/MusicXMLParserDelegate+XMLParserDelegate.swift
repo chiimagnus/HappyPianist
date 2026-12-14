@@ -17,6 +17,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         qualifiedName _: String?,
         attributes attributeDict: [String: String] = [:]
     ) {
+        // Keep this event's source snapshot only while its synchronous handlers consume it.
+        defer { state.currentSourceReference = nil }
         guard abortIfCancelled(parser) == false else { return }
         state.elementPath.append(elementName)
         state.currentElement = elementName
@@ -67,6 +69,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI _: String?, qualifiedName _: String?) {
+        defer { state.currentSourceReference = nil }
         guard abortIfCancelled(parser) == false else { return }
         let text = state.elementText.trimmingCharacters(in: .whitespacesAndNewlines)
         state.editorial.readLeaf(path: state.elementPath, text: state.elementText)
