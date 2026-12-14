@@ -56,7 +56,10 @@ public struct MusicXMLDoubleTremoloPairing: Equatable, Sendable {
     public let invalidEndpoints: [Endpoint]
 
     public init(notes: [MusicXMLNoteEvent]) {
-        let sourceNotes = MusicXMLSourceNotes.canonical(notes)
+        self.init(notes: notes, sourceNotes: MusicXMLSourceNotes.canonical(notes))
+    }
+
+    init(notes: [MusicXMLNoteEvent], sourceNotes: [MusicXMLCanonicalNote]) {
         let relevant = sourceNotes.filter { notes[$0.inputIndex].performanceNotations.contains(where: \.isDoubleTremoloEndpoint) }
         guard !relevant.isEmpty else {
             spans = []; invalidEndpoints = []

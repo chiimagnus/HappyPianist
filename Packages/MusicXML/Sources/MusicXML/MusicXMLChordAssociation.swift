@@ -25,7 +25,10 @@ public struct MusicXMLChordAssociation: Equatable, Sendable {
     public let chordIDs: [MusicXMLNoteID:MusicXMLNoteID]
     public let sourceIndices: [Int]
     public init(notes: [MusicXMLNoteEvent]) {
-        let sources = MusicXMLSourceNotes.canonical(notes)
+        self.init(sources: MusicXMLSourceNotes.canonical(notes))
+    }
+
+    init(sources: [MusicXMLCanonicalNote]) {
         chordIDs = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.chordID) })
         sourceIndices = sources.map(\.inputIndex)
     }

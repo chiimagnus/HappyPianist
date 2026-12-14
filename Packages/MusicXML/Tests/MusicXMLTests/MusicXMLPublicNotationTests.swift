@@ -238,3 +238,43 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
     #expect(current.source == score.source && current != score)
     #expect(MusicXMLChordAssociation(notes: current.notes).chordIDs[ids[1]] == ids[0])
 }
+
+@Test(arguments: [false, true])
+func publicCombinedNoteAssociationsPreserveIndependentResults(repeated: Bool) throws {
+    var source = try publicNotationScore("""
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+    <beam number="1">begin</beam><notations><tied type="start"/><slur type="start" number="1"/>
+    <non-arpeggiate type="bottom" number="1"/><glissando type="start" number="1"/>
+    <ornaments><tremolo type="start">2</tremolo></ornaments></notations></note>
+    <note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+    <notations><non-arpeggiate type="top" number="1"/></notations></note>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+    <beam number="1">end</beam><notations><tied type="stop"/><slur type="stop" number="1"/>
+    <glissando type="stop" number="1"/><ornaments><tremolo type="stop">2</tremolo></ornaments></notations></note>
+    <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>
+    <notations><ornaments><wavy-line type="stop" number="2"/></ornaments></notations></note>
+    <barline><wavy-line type="continue" number="2"/></barline>
+    """)
+    if repeated {
+        source.repeatDirectives = [.init(partID: "P1", measureNumber: 1, direction: .backward)]
+        let result = MusicXMLStructureExpander().expandStructureIfPossible(score: source)
+        #expect(result.didExpand)
+        source = result.score
+    }
+    let boundaries = source.writtenBarlines.flatMap(\.lineContinuations)
+    let combined = MusicXMLNoteAssociations(notes: source.notes, sourceBarlineContinuations: boundaries)
+    #expect(combined.chords == MusicXMLChordAssociation(notes: source.notes))
+    #expect(combined.beams == MusicXMLBeamAssociation(notes: source.notes))
+    #expect(combined.curves == MusicXMLCurvePairing(notes: source.notes))
+    #expect(combined.doubleTremolos == MusicXMLDoubleTremoloPairing(notes: source.notes))
+    #expect(combined.noteLines == MusicXMLNoteLinePairing(notes: source.notes, sourceBarlineContinuations: boundaries))
+    #expect(combined.nonArpeggiates == MusicXMLNonArpeggiatePairing(notes: source.notes))
+    #expect(combined.chords.sourceIndices.count == 4)
+    #expect(!combined.beams.membersByNoteID.isEmpty)
+    #expect(!combined.curves.spans.isEmpty)
+    #expect(!combined.doubleTremolos.spans.isEmpty)
+    #expect(!combined.noteLines.spans.isEmpty)
+    #expect(!combined.noteLines.invalidEndpoints.isEmpty)
+    #expect(!combined.noteLines.unresolvedBarlineContinuations.isEmpty)
+    #expect(!combined.nonArpeggiates.spans.isEmpty)
+}

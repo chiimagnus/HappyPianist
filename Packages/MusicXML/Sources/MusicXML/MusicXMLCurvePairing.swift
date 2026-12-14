@@ -34,6 +34,10 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
     public let invalidEndpoints: [Endpoint]
 
     public init(notes: [MusicXMLNoteEvent]) {
+        self.init(notes: notes, sources: MusicXMLSourceNotes.canonical(notes))
+    }
+
+    init(notes: [MusicXMLNoteEvent], sources: [MusicXMLCanonicalNote]) {
         var endpoints: [Endpoint] = []
         var groups: [Key: [Int]] = [:]
         var resolved: [[Int]] = []
@@ -47,7 +51,7 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
             return value.isFinite ? value : nil
         }
 
-        for source in MusicXMLSourceNotes.canonical(notes) {
+        for source in sources {
             let note = notes[source.inputIndex]
             guard let noteID = note.sourceID else { continue }
             func add(_ kind: Kind, _ sourceID: MusicXMLNotationID?, _ ordinal: Int,
