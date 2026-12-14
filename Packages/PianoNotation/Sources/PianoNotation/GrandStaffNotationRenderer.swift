@@ -699,6 +699,23 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for mark in marks {
+            if let ink = mark.pointInk, let image = ink.imageInk {
+                let staff = layout.staffGeometry.frame(atTick: mark.tick).staff(mark.staffNumber)
+                guard staff.definition.printsStaff, staff.dimensions.hasStaffCoordinates else { continue }
+                let point = markPoint(mark, layout: layout)
+                let unit = layout.globalUnit
+                let bounds = image.bounds
+                context.draw(Image(decorative: image.bitmap, scale: 1),
+                    in: CGRect(x: point.x + bounds.minX * unit, y: point.y - bounds.maxY * unit,
+                               width: bounds.width * unit, height: bounds.height * unit))
+                if !ink.path.isEmpty {
+                    let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
+                    drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                        layer.fill(ink.path.applying(transform), with: .color(color.opacity(opacity)))
+                    }
+                }
+                continue
+            }
             guard layout.prints(atTick: mark.tick, staffNumber: mark.staffNumber) else { continue }
             if let ink = mark.pointInk {
                 let point = markPoint(mark, layout: layout)

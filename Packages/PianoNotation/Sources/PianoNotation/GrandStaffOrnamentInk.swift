@@ -316,7 +316,8 @@ extension GrandStaffNotationMark {
             return GrandStaffStaffGeometry.Dimensions.canRepresent([ink.upper.x, ink.lower.x,
                 ink.upper.yStaffSpaces, ink.lower.yStaffSpaces, ink.editorial.scale])
         }
-        guard dimensions.inkScale > 0 else { return false }
+        // Bitmap extents are global distances, independent of the local glyph scale.
+        guard pointInk?.imageInk != nil || dimensions.inkScale > 0 else { return false }
         let x = writtenXOffset ?? rightOffsetStaffSpaces ?? 0
         let y = pointBaselineFromStaffBottom(metrics: metrics)
         var values = [x, y]
