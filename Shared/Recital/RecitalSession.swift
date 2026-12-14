@@ -33,7 +33,7 @@ final class RecitalSession {
     var spatialState = SpatialState.closed
     var spatialError: String?
 
-    enum SpatialState { case closed, opening, open, closing }
+    enum SpatialState { case closed, opening, open }
 
     @ObservationIgnored private let loader: RecitalArchiveLoader
     @ObservationIgnored private let initiallyMuted: Bool
