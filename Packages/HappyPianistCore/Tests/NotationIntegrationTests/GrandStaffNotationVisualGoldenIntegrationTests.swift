@@ -70,11 +70,18 @@ private struct StandardVisualFixture {
     init() throws {
         score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
             .parse(fileURL: testFixtureURL("NotationFidelity/standard-visual.musicxml"))
-        let plan = makeTestScorePerformancePlan(from: score)
+        // This fixture explicitly assigns notes on the upper staff to the right
+        // hand and those on the lower staff to the left as performance facts.
+        let hands = Dictionary(uniqueKeysWithValues: score.notes.compactMap { note -> (ScoreSourceNoteID, ScoreHandAssignment)? in
+            guard let id = note.sourceID else { return nil }
+            return (MusicXMLCoreMapping.noteID(id), .init(hand: note.staff == 2 ? .left : .right, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: hands)
         projection = try ScoreNotationProjection(sourceScore: score)
             .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
         let upper = try #require(plan.noteEvents.first { $0.staff == 1 })
         let lower = try #require(plan.noteEvents.first { $0.staff == 2 })
+        #expect(upper.handAssignment.hand == .right && lower.handAssignment.hand == .left)
         overlay = .init(activeEventIDs: [upper.id, lower.id], activeTickRange: nil)
     }
 
@@ -92,7 +99,7 @@ private struct StandardVisualFixture {
     func paper() async throws -> VisualGoldenRaster {
         let pages = try await GrandStaffScorePaperRenderer.openingPages(
             projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
-            attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score),
+            attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score),
             title: "Notation fidelity", composer: "", size: .init(width: 800, height: 800), maximumPages: 1)
         return try VisualGoldenRaster(try #require(pages.first))
     }

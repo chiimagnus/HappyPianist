@@ -111,7 +111,7 @@ func writtenBarlineStylesAndMiddlePositionAreNotDiscarded() throws {
             } else {
                 let bar = try #require(bars.first)
                 #expect(bars.count == 1)
-                #expect(bar.staffNumber == nil)
+                #expect(bar.staffNumbers == [1, 2] && bar.connection == .yes)
                 #expect(bar.appearance.layers.first?.ink == GrandStaffBarlineInk(style: style))
                 #expect(bar.appearance.layers.first?.argb == 0x80FF0000)
             }

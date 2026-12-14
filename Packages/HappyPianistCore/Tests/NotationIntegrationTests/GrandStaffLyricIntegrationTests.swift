@@ -191,14 +191,14 @@ private func lyricSnapshot(_ xml: String) async throws -> (ScorePerformancePlan,
     let plan = makeTestScorePerformancePlan(from: performed)
     let projection = try ScoreNotationProjection(sourceScore: score)
         .associatingPerformance(plan: plan, sourceScore: score, performedScore: performed)
-    let timeline = MusicXMLCoreMapping.attributeTimeline(performed)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(performed)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
         size: .init(width: 1800, height: 900), lineSpacing: 16,
         projection: projection, overlay: .empty, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure),
         context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil, scrollTick: 0)
     let sourceProjection = try ScoreNotationProjection(sourceScore: score)
         .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
-    let sourceTimeline = MusicXMLCoreMapping.attributeTimeline(score)
+    let sourceTimeline = try MusicXMLCoreMapping.attributeTimeline(score)
     let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: sourceProjection,
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: sourceTimeline, title: "Lyrics",
         composer: "", size: .init(width: 1100, height: 1500), maximumPages: 2)

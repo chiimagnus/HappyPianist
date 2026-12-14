@@ -38,7 +38,7 @@ func noteLinesPreserveEndpointsAndPlaybackAcrossRepeats() throws {
     #expect(drawn.filter { $0.kind == .wavyLine }.count == 6)
     #expect(drawn.filter { $0.kind == .slide }.allSatisfy {
         $0.appearance.lineType == .dashed && $0.appearance.dashLength == 0.8
-            && $0.appearance.spaceLength == 0.4 && $0.start.staffBlend == 0 && $0.end.staffBlend == 1
+            && $0.appearance.spaceLength == 0.4 && $0.start.staffAnchor.staffNumbers == [1] && $0.end.staffAnchor.staffNumbers == [2]
             && $0.label?.text == "slide"
     })
     #expect(drawn.filter { $0.kind == .glissando && $0.appearance.lineType == .wavy }.allSatisfy {
@@ -54,9 +54,22 @@ func noteLinesPreserveEndpointsAndPlaybackAcrossRepeats() throws {
         let clipped = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 1,
             scrollTick: Double(tick))
         #expect(!clipped.noteLines.isEmpty)
-        #expect(clipped.noteLines.allSatisfy {
-            $0.start.x >= 0 && $0.end.x <= 1 + 1e-9 && $0.phase >= 0 && $0.sourceWidth >= $0.end.x - $0.start.x
-        })
+        let reference = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 1000,
+            scrollTick: Double(tick))
+        for line in clipped.noteLines {
+            let source = try #require(drawn.first {
+                $0.kind == line.kind && $0.startIdentity == line.startIdentity && $0.endIdentity == line.endIdentity
+            })
+            let complete = try #require(reference.noteLines.first {
+                $0.kind == line.kind && $0.startIdentity == line.startIdentity && $0.endIdentity == line.endIdentity
+            })
+            #expect(line.start.x < 1 && line.end.x > 0)
+            #expect(abs(line.start.x + 499.5 - complete.start.x) < 1e-9)
+            #expect(abs(line.end.x + 499.5 - complete.end.x) < 1e-9)
+            #expect(line.start.staffAnchor == source.start.staffAnchor && line.end.staffAnchor == source.end.staffAnchor)
+            #expect(line.start.y == source.start.y && line.end.y == source.end.y)
+            #expect(line.phase == source.phase && line.sourceWidth == source.sourceWidth)
+        }
     }
     let hiddenProjection = try ScoreNotationProjection(sourceScore: hidden)
         .associatingPerformance(plan: hiddenPlan, sourceScore: hidden, performedScore: hiddenExpanded)

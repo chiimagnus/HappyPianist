@@ -2,7 +2,7 @@
 struct GrandStaffClefPlacement: Equatable, Sendable {
     let bottomLineDiatonicIndex: Int
 
-    init(signToken: String?, line: Int?, staffNumber: Int, octaveChange: Int? = nil, lineCount: Int = 5) {
+    init?(signToken: String?, line: Int?, staffNumber: Int, octaveChange: Int? = nil, lineCount: Int = 5) {
         let reference: (index: Int, defaultLine: Int)
         switch signToken?.uppercased() {
         case "G": reference = (32, 2)
@@ -15,8 +15,10 @@ struct GrandStaffClefPlacement: Equatable, Sendable {
             bottomLineDiatonicIndex = staffNumber >= 2 ? 18 : 30
             return
         }
-        let resolvedLine = line.flatMap { (1 ... max(1, min(64, lineCount))).contains($0) ? $0 : nil } ?? reference.defaultLine
-        bottomLineDiatonicIndex = reference.index - (resolvedLine - 1) * 2 + 7 * Self.displayOctaveChange(octaveChange)
+        let resolvedLine = line.flatMap { (1 ... max(1, lineCount)).contains($0) ? $0 : nil } ?? reference.defaultLine
+        guard let index = Int(exactly: Double(reference.index) - Double(resolvedLine - 1) * 2
+            + 7 * Double(Self.displayOctaveChange(octaveChange))) else { return nil }
+        bottomLineDiatonicIndex = index
     }
 
     /// Keep imported integer facts intact; only octave shifts within the written piano pitch domain are drawable.
@@ -59,9 +61,9 @@ struct GrandStaffClefPlacement: Equatable, Sendable {
         }
     }
 
-    func staffStep(step: String, octave: Int) -> Int {
+    func staffStep(step: String, octave: Int) -> Int? {
         let stepIndex = ["C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6][step.uppercased()] ?? 0
-        return octave * 7 + stepIndex - bottomLineDiatonicIndex
+        return Int(exactly: Double(octave) * 7 + Double(stepIndex) - Double(bottomLineDiatonicIndex))
     }
 
     /// Conventional octave placement by bottom-line pitch class, not staff identity.

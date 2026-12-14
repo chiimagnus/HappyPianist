@@ -36,7 +36,7 @@ struct GrandStaffDirectionLineSegment: Equatable, Sendable {
         }
 
         func translated(origin: Double) -> Self {
-            .init(anchor: .init(x: anchor.x - origin, staffBlend: anchor.staffBlend, y: anchor.y),
+            .init(anchor: .init(x: anchor.x - origin, staffAnchor: anchor.staffAnchor, y: anchor.y),
                 kind: kind, argb: argb)
         }
     }
@@ -74,6 +74,7 @@ struct GrandStaffDirectionLineLayout {
 
     static func prepare(pairing: ScoreDirectionLinePairing, marks: [GrandStaffNotationMark],
                         spacing: GrandStaffHorizontalSpacingService.Layout,
+                        staffLayout: ScoreStaffLayout = .init(),
                         metrics: GrandStaffEngravingMetrics = .init()) -> [GrandStaffDirectionLineSegment] {
         func position(_ tick: Int) -> Double {
             spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
@@ -105,16 +106,19 @@ struct GrandStaffDirectionLineLayout {
                 $0.isWord && $0.sourceElementOrdinal < first.elementOrdinal
             } : nil
             let firstMark = endpointMark(first) ?? linkedWord
-            let initialY = firstMark.map { $0.point.y } ?? (below ? 6.2 : -4.2)
-            let inheritedY = GrandStaffWrittenPosition(first.appearance.style)?.defaultY.map { -$0 } ?? initialY
+            let inheritedY = GrandStaffWrittenPosition(first.appearance.style)?.defaultY.map { -$0 }
+                ?? firstMark?.point.y
             func anchor(_ endpoint: Endpoint) -> Point {
                 if let mark = endpointMark(endpoint) { return mark.point }
                 let explicit = GrandStaffWrittenPosition(endpoint.appearance.style)
                 let x = explicit?.x(automatic: position(endpoint.tick),
                     origin: spacing.barlinePositionsByTick[endpoint.measureStartTick] ?? position(endpoint.measureStartTick))
                     ?? position(endpoint.tick)
-                let y = -(explicit?.y(automatic: -inheritedY, origin: 0) ?? -inheritedY)
-                return .init(x: x, staffBlend: endpoint.displayStaff >= 2 ? 1 : 0, y: y)
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(
+                    staffNumber: endpoint.displayStaff, atTick: endpoint.tick))
+                let automaticY = inheritedY ?? (below ? dimensions.height + 2.2 : -4.2)
+                let y = -(explicit?.y(automatic: -automaticY, origin: 0) ?? -automaticY)
+                return .init(x: x, staffAnchor: .init(endpoint.displayStaff, atTick: endpoint.tick), y: y)
             }
             var points = endpoints.map(anchor)
             guard points.allSatisfy({ GrandStaffStaffGeometry.Dimensions.canRepresent([$0.x, $0.y]) }) else { continue }
@@ -123,12 +127,12 @@ struct GrandStaffDirectionLineLayout {
                 let p = linkedWord.point
                 let bounds = linkedWord.bounds
                 points[0] = .init(x: max(points[0].x, p.x + bounds.maxX + 0.25),
-                    staffBlend: points[0].staffBlend, y: points[0].y)
+                    staffAnchor: points[0].staffAnchor, y: points[0].y)
             }
             // A fixed page X must not reverse a rolling line.
             if zip(points, points.dropFirst()).contains(where: { $0.0.x > $0.1.x }) {
                 points = zip(endpoints, points).map {
-                    .init(x: position($0.0.tick), staffBlend: $0.1.staffBlend, y: $0.1.y)
+                    .init(x: position($0.0.tick), staffAnchor: $0.1.staffAnchor, y: $0.1.y)
                 }
             }
 
@@ -261,7 +265,7 @@ struct GrandStaffDirectionLineLayout {
             spacing.barlinePositionsByTick[ink.source.horizontalOriginTick] ?? position(ink.source.horizontalOriginTick)
         } else { position(mark.tick) }
         let point = Point(x: origin + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0),
-            staffBlend: mark.staffNumber >= 2 ? 1 : 0,
+            staffAnchor: .init(mark.staffNumber, atTick: mark.tick),
             y: mark.dimensions.height + mark.pointBaselineFromStaffBottom(metrics: metrics))
         return .init(sourceID: occurrence.sourceID, sourceElementOrdinal: ink.source.sourceElementOrdinal,
             tick: mark.tick, staffNumber: mark.staffNumber, isWord: mark.kind == .text || mark.kind == .rehearsal,

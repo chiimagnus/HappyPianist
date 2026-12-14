@@ -9,6 +9,8 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var movementTitle: String?
     public var composers: [String]
     public var partMetadata: [MusicXMLPartMetadata]
+    public var partGroupDeclarations: [MusicXMLPartGroupDeclaration]
+    public var partGroups: [MusicXMLPartGroup]
     public var notes: [MusicXMLNoteEvent]
     public var tempoEvents: [MusicXMLTempoEvent]
     public var soundDirectives: [MusicXMLSoundDirective]
@@ -47,6 +49,8 @@ public struct MusicXMLScore: Equatable, Sendable {
         movementTitle: String? = nil,
         composers: [String] = [],
         partMetadata: [MusicXMLPartMetadata] = [],
+        partGroupDeclarations: [MusicXMLPartGroupDeclaration] = [],
+        partGroups: [MusicXMLPartGroup] = [],
         notes: [MusicXMLNoteEvent] = [],
         tempoEvents: [MusicXMLTempoEvent] = [],
         soundDirectives: [MusicXMLSoundDirective] = [],
@@ -84,6 +88,8 @@ public struct MusicXMLScore: Equatable, Sendable {
         self.movementTitle = movementTitle
         self.composers = composers
         self.partMetadata = partMetadata
+        self.partGroupDeclarations = partGroupDeclarations
+        self.partGroups = partGroups
         self.notes = notes
         self.tempoEvents = tempoEvents
         self.soundDirectives = soundDirectives

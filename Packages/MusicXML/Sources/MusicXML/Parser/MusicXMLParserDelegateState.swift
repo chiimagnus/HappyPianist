@@ -111,6 +111,7 @@ struct MusicXMLParserDelegateState {
     var currentCreatorIsComposer = false
     var partMetadataByID: [String: MusicXMLPartMetadata] = [:]
     var partMetadataOrder: [String] = []
+    var partGroupDeclarations: [MusicXMLPartGroupDeclaration] = []
     var bodyPartIDs: Set<String> = []
     var metadataError: MusicXMLParserError?
     var writtenRhythmError: MusicXMLParserError?

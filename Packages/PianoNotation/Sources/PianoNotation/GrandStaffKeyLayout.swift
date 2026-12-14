@@ -103,7 +103,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         }
 
         static func make(signature: ScoreKeySignature, cancellation: Bool = false,
-                         selectedIndices: [Int]? = nil, clef: GrandStaffClefPlacement,
+                         selectedIndices: [Int]? = nil, clef: GrandStaffClefPlacement?,
                          appearance: ScoreWrittenStyle? = nil,
                          editorial: ScoreEditorial? = nil,
                          dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
@@ -111,7 +111,8 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             let attributes = appearance ?? signature.style
             let editorial = editorial ?? signature.editorial
             let fontScale = metrics.musicFontRatio(attributes.fontSize) * dimensions.inkScale * metrics.editorialScale(editorial)
-            guard GrandStaffStaffGeometry.Dimensions.canRepresent([fontScale]) else {
+            guard let clef, dimensions.hasStaffCoordinates, dimensions.hasInkCoordinates,
+                  GrandStaffStaffGeometry.Dimensions.canRepresent([fontScale]) else {
                 return .init(cancellation: cancellation, x: 0, glyphs: [], width: 0, fontScale: fontScale,
                     verticalOffset: 0, argb: attributes.color, dimensions: dimensions, editorial: editorial, metrics: metrics)
             }
@@ -126,7 +127,11 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
                 guard let pitchIndex = steps.firstIndex(of: element.step) else { continue }
                 let defaultStep = clef.traditionalKeySteps(sharps: sharps)[pitchIndex]
                 let octave = signature.octaves.last { $0.number == index + 1 && (0...9).contains($0.octave) }
-                let step = octave.map { clef.staffStep(step: element.step, octave: $0.octave) } ?? defaultStep
+                let step: Int
+                if let octave {
+                    guard let written = clef.staffStep(step: element.step, octave: octave.octave) else { continue }
+                    step = written
+                } else { step = defaultStep }
                 let written: ScoreWrittenAccidental?
                 if cancellation {
                     written = .standard(.natural)
@@ -191,7 +196,7 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
 
     static func make(
         signature: ScoreKeySignature?, previous: ScoreKeySignature?,
-        cancellation: ScoreKeyCancellation?, clef: GrandStaffClefPlacement,
+        cancellation: ScoreKeyCancellation?, clef: GrandStaffClefPlacement?,
         precedingClef: GrandStaffClefPlacement? = nil, origin: Double,
         barlineExtent: Double?,
         dimensions: GrandStaffStaffGeometry.Dimensions = .standard,

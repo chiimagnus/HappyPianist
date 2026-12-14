@@ -24,11 +24,11 @@ public enum GrandStaffScorePaperRenderer {
         var unit: CGFloat { presentation.viewportLayout.globalUnit * scale }
         var topLine: CGFloat {
             let layout = presentation.viewportLayout
-            return (layout.trebleTopLineY + layout.canvasYOffset) * scale
+            return (layout.staffGeometry.header.top + layout.canvasYOffset) * scale
         }
         var bottomLine: CGFloat {
             let layout = presentation.viewportLayout
-            let bottom = layout.staffGeometry?.header.bottom ?? layout.bassBottomLineY
+            let bottom = layout.staffGeometry.header.bottom
             return origin.y + (bottom + layout.canvasYOffset) * scale
         }
     }
@@ -170,7 +170,7 @@ public enum GrandStaffScorePaperRenderer {
                             size: CGSize(width: width, height: size.height), lineSpacing: lineSpacing,
                             prepared: prepared, overlay: overlay, context: context, focusedHand: nil,
                             scrollTick: Double(lower) + Double(upper - lower) / 2,
-                            writtenStaffDistance: style.staffDistances[2]
+                            writtenStaffDistances: style.staffDistances
                         )
                         let layout = presentation.notationLayout
                         let anchors = layout.items.map(\.xPosition) + layout.rests.map(\.xPosition)
@@ -198,7 +198,7 @@ public enum GrandStaffScorePaperRenderer {
                             let scale = contentWidth / width
                             let bounded = within(presentation, range: range)
                             let layout = bounded.viewportLayout
-                            let topLine = (layout.trebleTopLineY + layout.canvasYOffset) * scale
+                            let topLine = (layout.staffGeometry.header.top + layout.canvasYOffset) * scale
                             let y: CGFloat
                             if let previous = systems.last {
                                 let safe = previous.origin.y + previous.height + gap
@@ -301,9 +301,12 @@ public enum GrandStaffScorePaperRenderer {
         for (index, measure) in system.measures.enumerated() {
             let value = printLayout.measure(measure.sourceMeasureID)
             guard !value.isImplicit, let numbering = value.numbering, numbering.frequency != .none else { continue }
+            let staffFrame = layout.staffGeometry.frame(atTick: measure.startTick)
+            let visibleStaffs = staffFrame.staffNumbers.filter { staffFrame.staff($0).prints }
+            guard let topStaff = visibleStaffs.first, let bottomStaff = visibleStaffs.last else { continue }
             let staff = switch numbering.systemDisplay {
-            case .onlyTop: 1
-            case .onlyBottom: 2
+            case .onlyTop: topStaff
+            case .onlyBottom: bottomStaff
             default: numbering.staffNumber
             }
             let multipleRest = notation.measureStyles.map(\.symbol).first {
@@ -324,19 +327,19 @@ public enum GrandStaffScorePaperRenderer {
             let barline = notation.barlines.first { $0.tick == measure.startTick }
             let x = barline.map { layout.xPosition($0.xPosition, clamped: false) } ?? layout.contentMinX
             let scoped = layout.scoped(atTick: measure.startTick, staffNumber: staff)
-            let y = (staff >= 2 ? scoped.bassTopLineY : scoped.trebleTopLineY) + layout.canvasYOffset
+            let y = scoped.staffTopLineY(staff) + layout.canvasYOffset
             let anchor = CGPoint(x: system.origin.x + x * system.scale,
                                  y: system.origin.y + y * system.scale)
             drawText(label, attributes: numbering.style,
                 anchor: anchor, automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
             let extraStaff: Int? = switch numbering.systemDisplay {
-            case .alsoTop where staff != 1: 1
-            case .alsoBottom where staff != 2: 2
+            case .alsoTop where staff != topStaff: topStaff
+            case .alsoBottom where staff != bottomStaff: bottomStaff
             default: nil
             }
             if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff) {
                 let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff)
-                let line = extraStaff == 1 ? extra.trebleTopLineY : extra.bassTopLineY
+                let line = extra.staffTopLineY(extraStaff)
                 drawText(label, attributes: numbering.style, anchor: CGPoint(x: anchor.x,
                     y: system.origin.y + (line + layout.canvasYOffset) * system.scale),
                     automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
@@ -387,8 +390,8 @@ public enum GrandStaffScorePaperRenderer {
             guard let first = visibleStaves.first, let last = visibleStaves.last else { continue }
             let upper = layout.scoped(atTick: tick, staffNumber: first)
             let lower = layout.scoped(atTick: tick, staffNumber: last)
-            let top = (first == 1 ? upper.trebleTopLineY : upper.bassTopLineY) + layout.canvasYOffset
-            let bottom = (last == 1 ? lower.trebleBottomLineY : lower.bassBottomLineY) + layout.canvasYOffset
+            let top = upper.staffTopLineY(first) + layout.canvasYOffset
+            let bottom = lower.staffBottomLineY(last) + layout.canvasYOffset
             let available = max(1, system.origin.x - frame.content.minX)
             let fit = name.leftExtent > 0 ? min(1, available / (name.leftExtent * system.unit)) : 1
             let unit = system.unit * fit
@@ -454,7 +457,9 @@ public enum GrandStaffScorePaperRenderer {
             attributeChanges: layout.attributeChanges.filter { range.contains($0.tick) },
             context: layout.context, doubleTremolos: layout.doubleTremolos, noteLines: layout.noteLines,
             directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles,
-            staffRegions: layout.staffRegions, lyrics: layout.lyrics)
+            staffRegions: layout.staffRegions, lyrics: layout.lyrics,
+            offscreenItems: layout.offscreenItems, offscreenChords: layout.offscreenChords,
+            offscreenRests: layout.offscreenRests)
         return GrandStaffNotationPresentation(notationLayout: bounded, viewportLayout: value.viewportLayout,
             focusedHand: value.focusedHand, chordsByID: value.chordsByID, itemsByChordID: value.itemsByChordID,
             beamedChordIDs: value.beamedChordIDs, defaultScrollAnchorY: value.defaultScrollAnchorY)

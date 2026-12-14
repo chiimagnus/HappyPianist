@@ -89,7 +89,7 @@ private func headerPresentation(
     ] : []
     let notation = GrandStaffNotationLayout(items: items, chords: chords,
         rests: all ? [.init(id: "rest", staffNumber: 2, voice: 2, tick: 0, xPosition: 0,
-            noteType: .quarter, durationTicks: 480, augmentationDots: GrandStaffAugmentationDot.layout(
+            noteType: .quarter, anchorGlyphToken: .restQuarter, durationTicks: 480, augmentationDots: GrandStaffAugmentationDot.layout(
                 count: 1, attributes: [], staffStep: 4, automaticStep: 5,
                 referenceLeft: GrandStaffEngravingMetrics().bounds(for: .restQuarter)!.minX,
                 referenceRight: GrandStaffEngravingMetrics().bounds(for: .restQuarter)!.maxX,
@@ -107,9 +107,10 @@ private func headerPresentation(
             bracket: true, placement: .above, startOccurrenceID: "before", endOccurrenceID: "upper",
             startXPosition: -0.18, endXPosition: 0.5, continuesFromPrevious: false, continuesToNext: false,
             nestingLevel: 0)] : [],
-        barlines: all ? [.init(id: "barline", tick: 0, xPosition: 0, staffNumber: nil,
+        barlines: all ? [.init(id: "barline", tick: 0, xPosition: 0,
+            staffAnchors: [.init(staff: 1, tick: 0), .init(staff: 2, tick: 0)],
             appearance: .init(layers: [.init(ink: .init(style: .regular), argb: nil, offset: 0)],
-                forward: false, backward: false))] : [],
+                forward: false, backward: false), connection: .yes)] : [],
         beams: all ? [.init(id: "beam", chordIDs: ["before", "upper"],
             segments: [.init(level: 1, startChordID: "before", endChordID: "upper", hookDirection: nil)])] : [],
         ledgerLines: all ? [.init(id: "ledger", tick: 0, xPosition: 0, staffNumber: 1, staffStep: 12,
@@ -131,7 +132,7 @@ private func headerPresentation(
         context: context)
     let viewport = GrandStaffNotationViewportLayoutService().makeLayout(
         size: CGSize(width: width, height: 238), lineSpacing: CGFloat(lineSpacing), items: items,
-        context: context, staffStepBounds: .init(minTrebleStep: -12, maxTrebleStep: 32, minBassStep: -26, maxBassStep: 24))
+        context: context, staffStepBounds: .init(ranges: [1: -12...32, 2: -26...24]))
     return GrandStaffNotationPresentation(notationLayout: notation, viewportLayout: viewport,
         focusedHand: nil, chordsByID: Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) }),
         itemsByChordID: Dictionary(grouping: items, by: { $0.chordID ?? "" }),
@@ -142,7 +143,8 @@ private func headerNote(
     _ id: String, x: Double, staff: Int, step: Int, highlighted: Bool
 ) -> GrandStaffNotationItem {
     GrandStaffNotationItem(occurrenceID: id, staffNumber: staff, voice: staff, hand: staff == 1 ? .right : .left,
-        tick: 0, xPosition: x, staffStep: step, displayedAccidental: nil, isHighlighted: highlighted,
+        tick: 0, xPosition: x, staffStep: step, displayedAccidental: nil,
+        highlightedHands: highlighted ? [staff == 1 ? .right : .left] : [],
         fingerings: [], noteType: .eighth, noteheadInk: .glyph(.noteheadBlack), chordID: id,
         noteheadXOffset: 0, accidentalLayout: nil, augmentationDots: [],
         beamID: nil, durationTicks: 240, isGrace: false, noteSize: .full, articulations: [], dotCount: 0)

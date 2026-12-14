@@ -121,7 +121,11 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         }
         fileprivate var hasText: Bool { !runs.isEmpty }
         fileprivate var y: Double { dimensions.height - baseline }
-        fileprivate var blend: Double { note.staff >= 2 ? 1 : 0 }
+        fileprivate var extensionBaseline: Double {
+            extensionFact.flatMap { GrandStaffWrittenPosition($0.style) }?
+                .y(automatic: baseline - 0.12, origin: dimensions.height) ?? baseline - 0.12
+        }
+        fileprivate var staffAnchor: GrandStaffStaffAnchor { .init(note.staff, atTick: note.tick) }
     }
 
     let labels: [Label]
@@ -390,6 +394,42 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         }
     }
 
+    /// Reserve measured source labels and connector endpoints before horizontal
+    /// spacing. A connector that is later too short to draw cannot enlarge this
+    /// envelope; every drawn connector interpolates between these same endpoints.
+    static func measuredExtentSteps(_ anchors: [Anchor], metrics: GrandStaffEngravingMetrics)
+        -> [(tick: Int, staffNumber: Int, step: Int)] {
+        var result: [(Int, Int, Int)] = []
+        func include(_ note: AnchorNote, dimensions: GrandStaffStaffGeometry.Dimensions,
+                     baseline: Double, low: Double, high: Double) {
+            result += dimensions.staffSteps(lower: baseline + low, upper: baseline + high)
+                .map { (note.tick, note.staff, $0) }
+        }
+        for anchor in anchors where anchor.visible && anchor.hasText {
+            include(anchor.note, dimensions: anchor.dimensions, baseline: anchor.baseline,
+                low: anchor.bounds.minY, high: anchor.bounds.maxY)
+        }
+        let half = metrics.lineWidth(.lyricExtension, fallback: 0.10) / 2
+        forEachConnection(anchors, hyphen: { a, b in
+            guard let path = a.hyphen else { return }
+            for endpoint in [a, b] {
+                include(endpoint.note, dimensions: endpoint.dimensions, baseline: endpoint.baseline,
+                    low: path.boundingRect.minY, high: path.boundingRect.maxY)
+            }
+        }, extensionLine: { a, b in
+            for endpoint in [a, b] {
+                include(endpoint.note, dimensions: endpoint.dimensions, baseline: endpoint.extensionBaseline,
+                    low: -half, high: half)
+            }
+        }, automaticExtension: { anchor, end in
+            include(anchor.note, dimensions: anchor.dimensions, baseline: anchor.extensionBaseline,
+                low: -half, high: half)
+            include(end.note, dimensions: end.dimensions, baseline: anchor.baseline - 0.12,
+                low: -half, high: half)
+        })
+        return result
+    }
+
     static func prepare(_ anchors: [Anchor], spacing: GrandStaffHorizontalSpacingService.Layout,
                         metrics: GrandStaffEngravingMetrics) -> Self {
         func position(_ anchor: Anchor) -> Double {
@@ -397,7 +437,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 + anchor.xOffset
         }
         func point(_ anchor: Anchor, x: Double, y: Double? = nil) -> GrandStaffLinePoint {
-            .init(x: x, staffBlend: anchor.blend, y: y ?? anchor.y)
+            .init(x: x, staffAnchor: anchor.staffAnchor, y: y ?? anchor.y)
         }
         let labels = anchors.filter { $0.visible && $0.hasText }.map {
             Label(owner: $0.note.id, ordinal: $0.ordinal, verse: $0.verse, tick: $0.note.tick,
@@ -429,8 +469,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             let automaticX = anchor.hasText ? anchor.xOffset + anchor.bounds.maxX + 0.15 : anchor.noteRight
             let rhythmic = position(anchor) - anchor.xOffset
             let x = rhythmic + (written?.x(automatic: automaticX, origin: anchor.noteLeft) ?? automaticX)
-            let baseline = anchor.baseline - 0.12
-            let y = anchor.dimensions.height - (written?.y(automatic: baseline, origin: anchor.dimensions.height) ?? baseline)
+            let y = anchor.dimensions.height - anchor.extensionBaseline
             return point(anchor, x: x, y: y)
         }
         func extensionLine(_ a: Anchor, end: AnchorNote, point: GrandStaffLinePoint) {
@@ -442,6 +481,27 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         func extensionLine(_ a: Anchor, _ b: Anchor) {
             extensionLine(a, end: b.note, point: extensionPoint(b))
         }
+        forEachConnection(anchors, hyphen: hyphens, extensionLine: extensionLine) { anchor, end in
+            let x = (spacing.rhythmicPositionsByTick[end.note.tick] ?? spacing.position(at: Double(end.note.tick))) + end.right
+            extensionLine(anchor, end: end.note, point: .init(x: x, staffAnchor: .init(end.note.staff, atTick: end.note.tick),
+                y: end.dimensions.height - anchor.baseline + 0.12))
+        }
+        let orderedLabels = labels.sorted { ($0.tick, $0.staff, $0.owner.description, $0.ordinal)
+            < ($1.tick, $1.staff, $1.owner.description, $1.ordinal) }
+        let orderedConnectors = connectors.sorted {
+            ($0.ticks.lowerBound, $0.staff, $0.startOwner.description, $0.endOwner.description, $0.body.start.y, $0.body.start.x)
+                < ($1.ticks.lowerBound, $1.staff, $1.startOwner.description, $1.endOwner.description, $1.body.start.y, $1.body.start.x)
+        }
+        return .init(labels: orderedLabels, connectors: orderedConnectors)
+    }
+
+    /// Source traversal determines connector membership once for both measured
+    /// bounds and final horizontal placement. A leading hyphen keeps its font
+    /// at the trailing baseline, even when the next label uses a smaller font.
+    private static func forEachConnection(_ anchors: [Anchor],
+        hyphen: (Anchor, Anchor) -> Void, extensionLine: (Anchor, Anchor) -> Void,
+        automaticExtension: (Anchor, AutomaticEnd) -> Void
+    ) {
         for group in Dictionary(grouping: anchors, by: \.lane).values {
             let ordered = group.sorted { ($0.note.tick, $0.note.id.sourceID.sourceOrdinal, $0.ordinal)
                 < ($1.note.tick, $1.note.id.sourceID.sourceOrdinal, $1.ordinal) }
@@ -457,7 +517,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 guard anchor.visible else { continue }
                 if anchor.hasText {
                     if let a = previousText, (a.endSyllable == .begin || a.endSyllable == .middle),
-                       (anchor.startSyllable == .middle || anchor.startSyllable == .end) { hyphens(a, anchor) }
+                       (anchor.startSyllable == .middle || anchor.startSyllable == .end) { hyphen(a, anchor) }
                     previousText = anchor
                 }
                 switch anchor.extensionMode {
@@ -471,9 +531,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                     if anchor.extensionFact != nil {
                         if anchor.hasText {
                             if let end = anchor.automaticEnd {
-                                let x = (spacing.rhythmicPositionsByTick[end.note.tick] ?? spacing.position(at: Double(end.note.tick))) + end.right
-                                extensionLine(anchor, end: end.note, point: .init(x: x, staffBlend: anchor.blend,
-                                    y: end.dimensions.height - anchor.baseline + 0.12))
+                                automaticExtension(anchor, end)
                                 open = nil
                             } else {
                                 open = anchor
@@ -488,13 +546,6 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 }
             }
         }
-        let orderedLabels = labels.sorted { ($0.tick, $0.staff, $0.owner.description, $0.ordinal)
-            < ($1.tick, $1.staff, $1.owner.description, $1.ordinal) }
-        let orderedConnectors = connectors.sorted {
-            ($0.ticks.lowerBound, $0.staff, $0.startOwner.description, $0.endOwner.description, $0.body.start.y, $0.body.start.x)
-                < ($1.ticks.lowerBound, $1.staff, $1.startOwner.description, $1.endOwner.description, $1.body.start.y, $1.body.start.x)
-        }
-        return .init(labels: orderedLabels, connectors: orderedConnectors)
     }
 
     func visible(spacing: GrandStaffHorizontalSpacingService.Layout, scrollPosition: Double,
@@ -505,7 +556,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             guard activeRange?.contains(label.tick) ?? true,
                   label.point.x + label.bounds.maxX >= lower,
                   label.point.x + label.bounds.minX <= upper else { return nil }
-            let point = GrandStaffLinePoint(x: label.point.x - origin, staffBlend: label.point.staffBlend, y: label.point.y)
+            let point = GrandStaffLinePoint(x: label.point.x - origin, staffAnchor: label.point.staffAnchor, y: label.point.y)
             return .init(owner: label.owner, ordinal: label.ordinal, verse: label.verse, tick: label.tick,
                 staff: label.staff, point: point, runs: label.runs, bounds: label.bounds)
         }
@@ -523,24 +574,4 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         return .init(labels: labels, connectors: connectors)
     }
 
-    func extentSteps(staffLayout: ScoreStaffLayout) -> [(tick: Int, staffNumber: Int, step: Int)] {
-        func steps(tick: Int, staff: Int, point: GrandStaffLinePoint, low: Double, high: Double)
-            -> [(Int, Int, Int)] {
-            let dim = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
-            let baseline = dim.height - point.y
-            return dim.staffSteps(lower: baseline + low, upper: baseline + high).map { (tick, staff, $0) }
-        }
-        return labels.flatMap { label in
-            steps(tick: label.tick, staff: label.staff, point: label.point, low: label.bounds.minY, high: label.bounds.maxY)
-        } + connectors.flatMap { connector in
-            let bounds: ClosedRange<Double> = switch connector.kind {
-            case let .extend(width): (-width / 2)...(width / 2)
-            case let .hyphens(path, _, _): path.boundingRect.minY...path.boundingRect.maxY
-            }
-            return steps(tick: connector.ticks.lowerBound, staff: connector.staff, point: connector.body.start,
-                low: bounds.lowerBound, high: bounds.upperBound)
-                + steps(tick: connector.ticks.upperBound, staff: connector.staff, point: connector.body.end,
-                    low: bounds.lowerBound, high: bounds.upperBound)
-        }
-    }
 }

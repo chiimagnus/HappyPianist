@@ -62,7 +62,7 @@ struct GrandStaffNotationPresentationViewModel {
         context: GrandStaffNotationContext?,
         focusedHand: ScoreHand?,
         scrollTick: Double?,
-        writtenStaffDistance: Double? = nil
+        writtenStaffDistances: [Int: Double] = [:]
     ) -> GrandStaffNotationPresentation {
         let staffState = layoutService.staffState(prepared: prepared, overlay: overlay, scrollTick: scrollTick)
         let header = GrandStaffNotationViewportLayoutService.Header(context: context, staffState: staffState, metrics: prepared.metrics)
@@ -72,11 +72,9 @@ struct GrandStaffNotationPresentationViewModel {
             header: header
         )
         let relatedTicks = overlay.activeTickRange.map { prepared.relatedExtentTicks(overlapping: $0) } ?? []
-        let staffStepBounds = resolvedStaffStepBounds(
-            prepared: prepared,
-            activeTickRange: overlay.activeTickRange,
-            relatedTicks: relatedTicks
-        )
+        let staffStepBounds = GrandStaffNotationViewportLayoutService.StaffStepBounds.resolve(
+            staffLayout: prepared.input.projection.staffLayout, extents: prepared.staffExtentSteps,
+            activeTickRange: overlay.activeTickRange, relatedTicks: relatedTicks)
 
         let notationLayout = layoutService.makeLayout(
             prepared: prepared,
@@ -86,11 +84,9 @@ struct GrandStaffNotationPresentationViewModel {
             scrollTick: scrollTick
         )
 
-        let lyricInterstaffRoom = prepared.lyricExtentSteps.contains { entry in
-            guard (overlay.activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) else { return false }
-            let top = prepared.input.projection.staffLayout.pianoDefinition(staffNumber: entry.staffNumber, atTick: entry.tick).lineCount
-            return entry.staffNumber == 1 ? entry.step < 0 : entry.step > (top - 1) * 2
-        }
+        let lyricStaffNumbers = Set(prepared.lyricExtentSteps.filter {
+            (overlay.activeTickRange?.contains($0.tick) ?? true) || relatedTicks.contains($0.tick)
+        }.map(\.staffNumber))
         let viewportLayout = viewportLayoutService.makeLayout(
             size: size,
             lineSpacing: lineSpacing,
@@ -112,7 +108,7 @@ struct GrandStaffNotationPresentationViewModel {
             staffRegions: notationLayout.staffRegions,
             allStaffStates: notationLayout.staffRegions.isEmpty ? [] :
                 GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange),
-            writtenStaffDistance: writtenStaffDistance, lyricInterstaffRoom: lyricInterstaffRoom,
+            writtenStaffDistances: writtenStaffDistances, lyricStaffNumbers: lyricStaffNumbers,
             engravingMetrics: prepared.metrics
         )
 
@@ -120,8 +116,8 @@ struct GrandStaffNotationPresentationViewModel {
             notationLayout: notationLayout,
             viewportLayout: viewportLayout,
             focusedHand: focusedHand,
-            chordsByID: Dictionary(uniqueKeysWithValues: notationLayout.chords.map { ($0.id, $0) }),
-            itemsByChordID: Dictionary(grouping: notationLayout.items, by: { $0.chordID ?? "" }),
+            chordsByID: Dictionary(uniqueKeysWithValues: (notationLayout.chords + notationLayout.offscreenChords).map { ($0.id, $0) }),
+            itemsByChordID: Dictionary(grouping: notationLayout.items + notationLayout.offscreenItems, by: { $0.chordID ?? "" }),
             beamedChordIDs: Set(notationLayout.beams.flatMap(\.chordIDs)),
             defaultScrollAnchorY: resolvedDefaultScrollAnchorY(layout: viewportLayout)
         )
@@ -130,41 +126,11 @@ struct GrandStaffNotationPresentationViewModel {
     private func resolvedDefaultScrollAnchorY(
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> CGFloat {
-        let trebleTop = layout.trebleTopLineY + layout.canvasYOffset
-        let bassBottom = layout.bassBottomLineY + layout.canvasYOffset
-        let center = (trebleTop + bassBottom) / 2
+        let frame = layout.staffGeometry.header
+        let center = (frame.top + frame.bottom) / 2 + layout.canvasYOffset
         return min(max(0, center), layout.requiredHeight)
     }
 
-    private func resolvedStaffStepBounds(
-        prepared: GrandStaffNotationLayoutService.Prepared,
-        activeTickRange: Range<Int>?,
-        relatedTicks: Set<Int>
-    ) -> GrandStaffNotationViewportLayoutService.StaffStepBounds {
-        var minTrebleStep = 0
-        var maxTrebleStep = 8
-        var minBassStep = 0
-        var maxBassStep = 8
-
-        // A clipped span may still depend on both of its source anchors.
-        for entry in prepared.staffExtentSteps where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
-            let step = entry.step
-            if entry.staffNumber >= 2 {
-                minBassStep = min(minBassStep, step)
-                maxBassStep = max(maxBassStep, step)
-            } else {
-                minTrebleStep = min(minTrebleStep, step)
-                maxTrebleStep = max(maxTrebleStep, step)
-            }
-        }
-
-        return GrandStaffNotationViewportLayoutService.StaffStepBounds(
-            minTrebleStep: minTrebleStep,
-            maxTrebleStep: maxTrebleStep,
-            minBassStep: minBassStep,
-            maxBassStep: maxBassStep
-        )
-    }
 }
 
 @MainActor

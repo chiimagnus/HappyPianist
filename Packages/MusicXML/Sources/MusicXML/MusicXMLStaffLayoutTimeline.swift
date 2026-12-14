@@ -12,7 +12,7 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
 
         public func definition(_ staff: Int) -> MusicXMLStaffDefinition {
             var result = definitions[staff] ?? .init()
-            result.isPresent = staff <= staffCount
+            result.isPresent = staff > 0 && staff <= staffCount
             return result
         }
     }
@@ -24,16 +24,13 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
         let relevant = attributes.filter {
             switch $0.content { case .staves, .staffDetails, .partSymbol: true; default: false }
         }
-        guard !relevant.isEmpty else {
-            spans = [:]
-            return
-        }
         let byPart = Dictionary(grouping: relevant) { $0.sourceMeasureID.partID }
         let byMeasure = Dictionary(grouping: relevant, by: \.sourceMeasureID)
         let measureParts = Dictionary(grouping: measures, by: \.partID)
         let noteParts = Dictionary(grouping: notes, by: \.partID)
         var result: [MusicXMLMeasureID: [Span]] = [:]
-        for (part, declarations) in byPart {
+        for (part, partMeasures) in measureParts {
+            let declarations = byPart[part] ?? []
             // Only materialized staff numbers require individual state. The
             // count remains an exact source value, even for an empty staff.
             let staffNumbers = Set(defaultStaffNumbers + [1] + (noteParts[part] ?? []).map { $0.staff ?? 1 }
@@ -41,14 +38,16 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
                     if case let .staffDetails(details) = $0.content { return details.staffNumber }
                     return nil
                 }).filter { $0 > 0 }
-            var staffCount = max(1, staffNumbers.max() ?? 1)
+            // MusicXML defaults to one staff. Future notes, details and caller
+            // materialization hints cannot change the effective source count.
+            var staffCount = 1
             var definitions: [Int: MusicXMLStaffDefinition] = [:]
             var symbol: MusicXMLPartSymbol?
-            for measure in (measureParts[part] ?? []).sorted(by: {
+            for measure in partMeasures.sorted(by: {
                 $0.sourceMeasureIndex < $1.sourceMeasureIndex
             }) {
                 let length = try MusicXMLTickPosition.difference(measure.endTick, measure.startTick)
-                guard length > 0 else { continue }
+                guard length >= 0 else { continue }
                 let events = (byMeasure[measure.sourceMeasureID] ?? []).sorted {
                     if $0.offsetTicks != $1.offsetTicks { return $0.offsetTicks < $1.offsetTicks }
                     return $0.sourceOrdinal < $1.sourceOrdinal
@@ -112,7 +111,11 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
     }
 
     public func definition(measure: MusicXMLMeasureID, offset: Int, staff: Int) -> MusicXMLStaffDefinition {
-        guard let span = spans[measure]?.last(where: { $0.startOffset <= offset }) else { return .init() }
+        guard let span = spans[measure]?.last(where: { $0.startOffset <= offset }) else {
+            var result = MusicXMLStaffDefinition()
+            result.isPresent = staff == 1
+            return result
+        }
         return span.definition(staff)
     }
 

@@ -8,7 +8,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     private static let writtenPartNames: Set<String> = [
         "part-name", "part-name-display", "part-abbreviation", "part-abbreviation-display"
     ]
-    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print", "lyric"])
+    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print", "lyric", "part-group"])
 
     func parser(
         _ parser: XMLParser,
@@ -40,6 +40,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             || (elementName == "print" && parent == "measure")
             || (elementName == "lyric" && parent == "note" && state.isInNote)
             || (elementName == "defaults" && state.elementPath.count == 2)
+            || (elementName == "part-group" && parent == "part-list")
             || (Self.writtenPartNames.contains(elementName) && parent == "score-part"
                 && state.currentScorePartMetadata != nil) {
             if state.writtenElementStack.isEmpty { state.writtenElementRootSourceReference = state.currentSourceReference }
@@ -94,6 +95,10 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                         .init(element: $0.name, text: $0.text, attributes: $0.attributes)
                     }, ordinal: state.noteLyrics.count, timeOnlyPasses: parseTimeOnlyPasses(attributes: element.attributes),
                     editorial: state.editorial.editorial(for: "lyric")))
+            } else if element.name == "part-group" {
+                state.partGroupDeclarations.append(.init(sourceOrdinal: state.partGroupDeclarations.count,
+                    partListIndex: state.partMetadataOrder.count, element: element,
+                    sourceReference: state.writtenElementRootSourceReference))
             } else if element.name == "defaults" {
                 state.writtenDefaults = element
             } else if Self.writtenPartNames.contains(element.name) {

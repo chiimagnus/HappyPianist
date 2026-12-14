@@ -34,7 +34,7 @@ private struct BoundarySnapshot {
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 1200, height: 500), lineSpacing: 14,
             prepared: prepared, overlay: .empty,
-            context: .init(attributeTimeline: instruments.first?.attributeTimeline(for: source)
+            context: .init(attributeTimeline: try instruments.first?.attributeTimeline(for: source)
                 ?? MusicXMLCoreMapping.attributeTimeline(source), atTick: 0),
             focusedHand: nil, scrollTick: Double(scrollTick))
     }
@@ -721,7 +721,7 @@ func p2BoundaryMeasureRepeatInvalidFontWeightResetsTheBoldCountInFinalInk() thro
         ]), scrollTick: 3 * ScoreTimebase.ticksPerQuarter)
         if let events { #expect(actual.plan.noteEvents == events) } else { events = actual.plan.noteEvents }
         let native = actual.source.resolvedMeasureStyles(performedMeasures: actual.source.measures)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(actual.source)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(actual.source)
         #expect(!native.isEmpty)
         #expect(actual.projection.measureStyleSpans == native.map {
             MusicXMLCoreMapping.measureStyle($0, timeline: timeline, displayStaff: { _, staff in staff })
@@ -801,7 +801,7 @@ private func boundaryPaperBuffers(_ snapshot: BoundarySnapshot) async throws -> 
     let pages = try await GrandStaffScorePaperRenderer.openingPages(
         projection: snapshot.projection,
         measureSpans: snapshot.source.measures.map(MusicXMLCoreMapping.measure),
-        attributeTimeline: MusicXMLCoreMapping.attributeTimeline(snapshot.source),
+        attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(snapshot.source),
         title: "Presence", composer: "", size: .init(width: 900, height: 1250), maximumPages: 1)
     #expect(pages.count == 1)
     return try pages.map { page in

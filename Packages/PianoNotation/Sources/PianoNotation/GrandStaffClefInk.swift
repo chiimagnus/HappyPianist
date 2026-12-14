@@ -22,7 +22,7 @@ struct GrandStaffClefInk: Equatable, Sendable {
         init?(_ source: ScoreClef, x: Double, headerStaff: Int? = nil, beforeBarline: Bool = false,
               dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
               metrics: GrandStaffEngravingMetrics = .init()) {
-            guard source.isPrintObjectVisible else { return nil }
+            guard source.isPrintObjectVisible, dimensions.hasStaffCoordinates, dimensions.hasInkCoordinates else { return nil }
             guard let baseGlyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
                 octaveChange: source.octaveChange) else { return nil }
             let glyph = metrics.glyph(for: baseGlyph)
@@ -41,7 +41,8 @@ struct GrandStaffClefInk: Equatable, Sendable {
             }
             let defaultLine = GrandStaffClefPlacement.defaultLine(signToken: source.signToken)
             let line = source.line.flatMap { (1...max(1, dimensions.lineCount)).contains($0) ? $0 : nil } ?? defaultLine
-            staffStep = (line - 1) * 2
+            guard let resolvedStep = Int(exactly: Double(line - 1) * 2) else { return nil }
+            staffStep = resolvedStep
             let baseScale = headerStaff != nil ? 1 : source.isAdditional
                 ? metrics.noteSizeRatio(source.style.symbolSize ?? .full)
                 : 0.78

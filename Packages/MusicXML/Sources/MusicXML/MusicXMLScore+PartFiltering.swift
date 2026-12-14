@@ -12,6 +12,8 @@ extension MusicXMLScore {
             movementTitle: movementTitle,
             composers: composers,
             partMetadata: partMetadata.filter { partIDs.contains($0.partID) },
+            partGroupDeclarations: partGroupDeclarations,
+            partGroups: partGroups,
             notes: notes.filter { partIDs.contains($0.partID) },
             tempoEvents: tempoEvents.filter { partIDs.contains($0.scope.partID) },
             soundDirectives: soundDirectives.filter { partIDs.contains($0.partID) },

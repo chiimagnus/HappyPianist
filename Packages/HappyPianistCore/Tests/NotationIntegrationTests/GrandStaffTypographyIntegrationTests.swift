@@ -128,7 +128,7 @@ private func typographyPresentation(_ xml: String) throws -> (ScorePerformancePl
     let plan = makeTestScorePerformancePlan(from: score)
     let projection = try ScoreNotationProjection(sourceScore: score)
         .associatingPerformance(plan: plan, sourceScore: score, performedScore: score)
-    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(score)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
         size: .init(width: 1800, height: 900), lineSpacing: 16,
         projection: projection, overlay: .empty, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
@@ -141,7 +141,7 @@ private func typographyPaper(_ xml: String) async throws -> [Data] {
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let projection = try ScoreNotationProjection(sourceScore: score)
         .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
-    let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+    let timeline = try MusicXMLCoreMapping.attributeTimeline(score)
     let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
         measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: timeline, title: "Typography",
         composer: "", size: .init(width: 1100, height: 1500), maximumPages: 2)
