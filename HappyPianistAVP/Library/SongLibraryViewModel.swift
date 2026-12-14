@@ -20,7 +20,7 @@ final class SongLibraryViewModel {
     @ObservationIgnored private var selectionPersistenceReadyRevision = 0
     @ObservationIgnored private var selectionPersistenceFailedRevision: Int?
     @ObservationIgnored private var selectionPersistenceNeedsDrain = false
-    @ObservationIgnored private var importStagingTask: Task<SongLibraryImportBatchStageResult, Never>?
+    @ObservationIgnored private var importActionTask: Task<Void, Never>?
     @ObservationIgnored private var importQueue: [SongLibraryImportBatchItem] = []
     @ObservationIgnored private var importQueueIndex = 0
     @ObservationIgnored private var importQueueGeneration = 0
@@ -223,142 +223,160 @@ final class SongLibraryViewModel {
         importQueueGeneration += 1
         let generation = importQueueGeneration
         importState = .staging(count: selectedURLs.count)
-        let stagingTask = Task {
-            await importTransactionService.stageImports(from: selectedURLs)
-        }
-        importStagingTask = stagingTask
-        let batch = await stagingTask.value
-        if generation == importQueueGeneration {
-            importStagingTask = nil
-        }
-        guard generation == importQueueGeneration else {
-            for item in batch.items {
-                guard case let .staged(descriptor) = item else { continue }
-                _ = await importTransactionService.cancel(operationID: descriptor.id)
+        await performImportAction {
+            let batch = await self.importTransactionService.stageImports(from: selectedURLs)
+            // Cancellation owns the returned batch, even when staging finishes late.
+            self.importQueue = batch.items
+            self.importQueueIndex = 0
+            guard generation == self.importQueueGeneration else { return }
+            if let blocked = batch.blocked {
+                self.importQueue = []
+                self.importState = .idle
+                self.errorMessage = blocked.message
+                return
             }
-            return
+            await self.drainImportQueue(generation: generation)
         }
-        if let blocked = batch.blocked {
-            importState = .idle
-            errorMessage = blocked.message
-            return
-        }
-
-        importQueue = batch.items
-        importQueueIndex = 0
-        await drainImportQueue(generation: generation)
     }
 
     func cancelPendingImport(operationID: UUID) async {
-        guard case let .awaitingConfirmation(pending, _, _) = importState,
+        guard importActionTask == nil,
+              case let .awaitingConfirmation(pending, position, count) = importState,
               pending.id == operationID,
               case let .staged(descriptor) = currentImportQueueItem,
               descriptor.id == operationID
         else { return }
         let generation = importQueueGeneration
-        guard await importTransactionService.cancel(operationID: operationID) else {
-            errorMessage = "无法安全取消当前导入，请重新启动后恢复。"
-            return
+        importState = .processing(operationID: operationID, index: position, count: count)
+        await performImportAction {
+            let cancelled = await self.importTransactionService.cancel(operationID: operationID)
+            guard generation == self.importQueueGeneration else { return }
+            guard cancelled else {
+                self.importState = .awaitingConfirmation(pending, index: position, count: count)
+                self.errorMessage = "无法安全取消当前导入，请重新启动后恢复。"
+                return
+            }
+            self.importQueueIndex += 1
+            await self.drainImportQueue(generation: generation)
         }
-        guard generation == importQueueGeneration else { return }
-        importQueueIndex += 1
-        await drainImportQueue(generation: generation)
     }
 
     func confirmPendingImport(operationID: UUID) async {
-        guard case let .awaitingConfirmation(pending, position, count) = importState,
+        guard importActionTask == nil,
+              case let .awaitingConfirmation(pending, position, count) = importState,
               pending.id == operationID,
               case let .staged(descriptor) = currentImportQueueItem,
               descriptor.id == operationID
         else { return }
         let generation = importQueueGeneration
-        importState = .processing(
-            operationID: operationID,
-            index: position,
-            count: count
-        )
-        let result = await importTransactionService.confirm(operationID: operationID)
-        guard generation == importQueueGeneration else { return }
-        guard handleImportResult(
-            result,
-            descriptor: descriptor,
-            position: position,
-            count: count
-        ) else { return }
-        importQueueIndex += 1
-        await drainImportQueue(generation: generation)
+        importState = .processing(operationID: operationID, index: position, count: count)
+        await performImportAction {
+            let result = await self.importTransactionService.confirm(operationID: operationID)
+            guard generation == self.importQueueGeneration else { return }
+            guard self.handleImportResult(
+                result,
+                descriptor: descriptor,
+                position: position,
+                count: count
+            ) else { return }
+            self.importQueueIndex += 1
+            await self.drainImportQueue(generation: generation)
+        }
     }
 
     func continueAfterImportFailure() async {
-        guard case .itemFailure = importState,
-              currentImportQueueItem != nil
+        guard importActionTask == nil, case let .itemFailure(_, position, count) = importState,
+              let item = currentImportQueueItem
         else { return }
         let generation = importQueueGeneration
-        if case let .staged(descriptor) = currentImportQueueItem {
-            guard await importTransactionService.cancel(operationID: descriptor.id) else {
-                errorMessage = "无法安全清理当前导入，请重新启动后恢复。"
-                return
-            }
-            do {
-                index = try await indexStore.load()
-                repairSelectionAfterImportReload()
-            } catch {
-                errorMessage = "清理导入后无法刷新曲库：\(error.localizedDescription)"
-                return
-            }
+        if case let .staged(descriptor) = item {
+            importState = .processing(operationID: descriptor.id, index: position, count: count)
         }
-        guard generation == importQueueGeneration else { return }
-        importQueueIndex += 1
-        await drainImportQueue(generation: generation)
+        await performImportAction {
+            if case let .staged(descriptor) = item {
+                let cancelled = await self.importTransactionService.cancel(operationID: descriptor.id)
+                guard generation == self.importQueueGeneration else { return }
+                guard cancelled else {
+                    self.importState = .itemFailure(
+                        SongLibraryImportItemFailure(fileName: descriptor.fileName, message: "无法安全清理当前导入，请重新启动后恢复。"),
+                        index: position,
+                        count: count
+                    )
+                    return
+                }
+                do {
+                    let snapshot = try await self.indexStore.load()
+                    guard generation == self.importQueueGeneration else { return }
+                    self.index = snapshot
+                    self.repairSelectionAfterImportReload()
+                } catch {
+                    guard generation == self.importQueueGeneration else { return }
+                    self.importState = .itemFailure(
+                        SongLibraryImportItemFailure(fileName: descriptor.fileName, message: "清理导入后无法刷新曲库：\(error.localizedDescription)"),
+                        index: position,
+                        count: count
+                    )
+                    return
+                }
+            }
+            guard generation == self.importQueueGeneration else { return }
+            self.importQueueIndex += 1
+            await self.drainImportQueue(generation: generation)
+        }
+    }
+
+    /// One task owns every call that advances the current queue. Cancellation
+    /// waits for it before touching the same transaction's files or journal.
+    private func performImportAction(_ action: @escaping @MainActor () async -> Void) async {
+        let task = Task { @MainActor [weak self] in
+            defer { self?.importActionTask = nil }
+            await action()
+        }
+        importActionTask = task
+        await task.value
     }
 
     func cancelAllImports() async {
-        guard importState.isActive else { return }
+        guard importState.isActive, importState != .cancelling else { return }
+        let previousState = importState
+        importState = .cancelling
         importQueueGeneration += 1
-        let stagingTask = importStagingTask
-        stagingTask?.cancel()
-        if let stagingTask {
-            _ = await stagingTask.value
+        let actionTask = importActionTask
+        if case .staging = previousState {
+            actionTask?.cancel()
         }
-        importStagingTask = nil
-        let operationIDs = importQueue.dropFirst(importQueueIndex).compactMap { item -> UUID? in
+        // Once a transaction is processing, let the store finish or roll back
+        // before cancelling its journal. Never interrupt a committed import.
+        await actionTask?.value
+        let descriptors = importQueue.dropFirst(importQueueIndex).compactMap { item -> SongLibraryStagedImport? in
             guard case let .staged(descriptor) = item else { return nil }
-            return descriptor.id
+            return descriptor
         }
-        var failedOperationIDs: [UUID] = []
-        for operationID in operationIDs {
-            if await importTransactionService.cancel(operationID: operationID) == false {
-                failedOperationIDs.append(operationID)
+        var cleanupFailed = false
+        for descriptor in descriptors {
+            if await importTransactionService.cancel(operationID: descriptor.id) == false {
+                cleanupFailed = true
             }
         }
-        if let failedOperationID = failedOperationIDs.first {
-            let descriptor = importQueue.compactMap { item -> SongLibraryStagedImport? in
-                guard case let .staged(descriptor) = item,
-                      descriptor.id == failedOperationID
-                else { return nil }
-                return descriptor
-            }.first ?? SongLibraryStagedImport(id: failedOperationID, fileName: "未知曲谱")
-            importQueue = [.staged(descriptor)]
+        if cleanupFailed {
+            // Leave all journals intact for the existing startup recovery path.
+            importQueue = []
             importQueueIndex = 0
-            importState = .itemFailure(
-                SongLibraryImportItemFailure(
-                    fileName: descriptor.fileName,
-                    message: "无法安全取消，请重新启动后恢复。"
-                ),
-                index: 1,
-                count: 1
-            )
+            bootstrapState = .failed
+            errorMessage = "无法安全取消导入，请恢复曲库后重试。"
+            importState = .idle
             return
         }
         importQueue = []
         importQueueIndex = 0
-        importState = .idle
         do {
             index = try await indexStore.load()
             repairSelectionAfterImportReload()
         } catch {
+            bootstrapState = .failed
             errorMessage = "取消导入后无法刷新曲库：\(error.localizedDescription)"
         }
+        importState = .idle
     }
 
     private var currentImportQueueItem: SongLibraryImportBatchItem? {

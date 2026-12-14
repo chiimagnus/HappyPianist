@@ -322,6 +322,8 @@ private struct LibraryImportStatusView: View {
                 Button("继续下一项", action: onContinue)
                     .buttonStyle(.borderedProminent)
                 Button("取消剩余导入", role: .cancel, action: onCancelAll)
+            case .cancelling:
+                EmptyView()
             case .idle, .staging, .processing:
                 // 父视图仅在导入进行中创建此视图。
                 Button("取消导入", role: .cancel, action: onCancelAll)
@@ -333,7 +335,7 @@ private struct LibraryImportStatusView: View {
 
     private var showsProgress: Bool {
         switch state {
-        case .staging, .processing:
+        case .staging, .processing, .cancelling:
             true
         case .idle, .awaitingConfirmation, .itemFailure:
             false
@@ -342,6 +344,8 @@ private struct LibraryImportStatusView: View {
 
     private var statusText: String {
         switch state {
+        case .cancelling:
+            "正在安全取消导入…"
         case let .staging(count):
             "正在暂存 \(count) 项曲谱…"
         case let .processing(_, index, count):
