@@ -314,3 +314,26 @@ func publicDataCancellationPrecedesItsNewRawByteLimit(cancelled: Bool) async thr
         try MusicXMLParser(ticksPerQuarter: 3840).parse(data: precisionXML(note.replacingOccurrences(of: "<duration>1</duration>", with: "")))
     }
 }
+
+@Test(arguments: [false, true])
+func publicMidDocumentCancellationPrecedesMalformedTail(timewise: Bool) throws {
+    let note = "<note><rest/><duration>1</duration><type>quarter</type></note>"
+    var data = precisionXML(String(repeating: note, count: 100), timewise: timewise)
+    data.append(contentsOf: "<".utf8)
+    // A malformed tail prevents timewise replay, so cancellation must be
+    // observed while the original document is still being buffered.
+    if timewise {
+        #expect(throws: MusicXMLTimewiseConverterError.invalidXML) {
+            try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
+        }
+    } else {
+        #expect(throws: MusicXMLParserError.self) {
+            try MusicXMLParser(ticksPerQuarter: 3840).parse(data: data)
+        }
+    }
+    let counter = Mutex(0)
+    let parser = MusicXMLParser(ticksPerQuarter: 3840, isCancelled: {
+        counter.withLock { count in count += 1; return count >= 64 }
+    })
+    #expect(throws: CancellationError.self) { try parser.parse(data: data) }
+}
