@@ -210,6 +210,19 @@ Roamer getPose同步XPC阻塞、系统vhmdd crash、一次advertised reboot、�
 
 ## 发现项与关闭条件
 
+## 发现 F-92
+
+- 任务：`P2-T4`
+- 严重级别：`High`
+- 状态：`Resolved`
+- 位置：`Packages/HappyPianistCore/Sources/ScorePreparation/ScorePreparationService.swift:124`
+- 摘要：`独立 SDK 的合法非规范时基被准备层直接解释为 3840 ticks/quarter`
+- 风险：`书写位置及实际演奏计划可错时，输入 480/960 时基仍宣称规范时基，造成音符时值失真。`
+- 预期修复：`准备层统一要求产品规范时基，移除未被使用的 parser/structureExpander 注入及唯一实现的 parser protocol；独立 SDK 仍支持调用者选择时基。`
+- 验证：`timebase-red.exit=1；两个合法独立 SDK 时基，书写、written/performed 三种入口共 6 项应拒未拒的断言失败；规范时基对照通过。复跑准备和独立 SDK 套件。`
+- 解决证据：`原版 timebase-red.exit=1（480/960 两实例各三入口共6 issues）。修后规范时基对照与异时基三入口精确错误通过，Debug/Release ScorePreparationTests 各155定义全部通过；独立 MusicXML 216定义 exit0，保留 SDK 自定时基、文件安全策略和取消能力。唯一实现的 MusicXMLParserProtocol 和从未使用的准备层注入移除，无兼容转发；实际准备服务协议仍有 Host 替身，保留。原件 research/post-delivery-review/。`
+
+
 ## 发现 F-90
 
 - 任务：`P2-T4`
