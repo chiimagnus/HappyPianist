@@ -5,14 +5,14 @@
 ## 问题与目标
 
 现有原生五线谱已能呈现基本及部分复杂记谱，欣赏复用独立记谱引擎。
-但渐强渐弱等实际源谱标记缺失，连线、符号避让及专业排版仍有不足，尚无外部专业制谱对照验收。
+仍有部分合法源谱标记缺失，连线、符号避让及专业排版仍有不足，完整外部专业制谱对照验收尚未完成。
 曲库正式输入限于 MusicXML/MXL，导致已有 MIDI 作品无法直接进入同一记谱与演奏链。
 本 Feature 目标是专业级、高保真、精美、完整的钢琴记谱，不是仅让音符显示在五线上。当前记谱准备由 ScorePreparation 组合独立 MusicXML、MusicCore 与 ScorePerformance，PianoNotation 负责布局和绘制；后续能力沿已落地的职责边界扩展。
 
 ## 必须满足
 
 - P0 先拆分可独立复用的通用音乐模型、MusicXML/MXL、MIDI 文件处理与专业钢琴记谱 Swift Packages，各具明确 API 和独立测试；记谱包持有必要字体资源。其他开发者可仅使用 MusicXML 解析或 MIDI 文件能力，不必引入记谱、练习、接触求解、实时 MIDI 设备或宿主。通用音乐事实唯一，各模块单一职责、单向依赖、可独立验收，不为拆包而重复模型。格式解析、记谱推断、排版渲染、演奏计划、实时设备 I/O 与产品状态不得相互代行职责；每次迁移同步真实消费者并删除已替代的旧实现。后续公开发布另行决定。
-- 长期架构以 [模块边界与质量判据](../../../docs/architecture.md#target-architecture) 和 [统一音乐数据流](../../../docs/data-flow.md#target-music-flow) 为准：MusicXML、MIDIFile、MusicCore、MIDIIO 彼此独立；MusicXML 提供完整既有类型化格式能力，上层只映射已解析的格式模型并组合产品策略，不承担格式解析、源关联或结构解释。独立能力按[统一验收](../../../docs/testing.md#independent-capability-acceptance)核对。[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)已移除 MusicXML 对 MusicCore 的直接依赖，并将类型化格式解释留在 SDK；[P0 补充审查](audit-p0-package-independence.md)保留当时事实，不再作为当前依赖例外，也不把完整非钢琴格式支持扩大为本 Feature 的验收范围。架构重构已验收；2026-12-14 经用户授权优先恢复本 Feature，从第 83 批既有 Red 接续。
+- 长期架构以 [模块边界与质量判据](../../../docs/architecture.md#target-architecture) 和 [统一音乐数据流](../../../docs/data-flow.md#target-music-flow) 为准：MusicXML、MIDIFile、MusicCore、MIDIIO 彼此独立；MusicXML 提供完整既有类型化格式能力，上层只映射已解析的格式模型并组合产品策略，不承担格式解析、源关联或结构解释。独立能力按[统一验收](../../../docs/testing.md#independent-capability-acceptance)核对。[独立架构计划 P2-T1](../architecture-refactoring/plan-p2.md#p2-t1)已移除 MusicXML 对 MusicCore 的直接依赖，并将类型化格式解释留在 SDK；[P0 补充审查](audit-p0-package-independence.md)保留当时事实，不再作为当前依赖例外，也不把完整非钢琴格式支持扩大为本 Feature 的验收范围。架构重构已验收；2026-12-14 经用户授权恢复本 Feature。第 83 批与 macOS 标准基准已交付，继续按 [P1 现行计划](plan-p1.md#remaining-semantics)核销剩余语义与阶段验收。
 - P0 的单向依赖与独立消费边界须在后续开发中持续自动校验；不得等到最终交付才发现循环、越层依赖、测试依赖泄漏或隐式重新导出。
 
 - 支持标准钢琴独奏的完整适用记谱语义：音高拼写、时值与节奏、调号、拍号、谱号、多声部、跨谱表、和弦、装饰音、力度、奏法、踏板、连线、连音组、反复和演奏指示。以 MusicXML 4.0 中适用于钢琴的规则逐项核销；已有合法谱面信息不得无故省略或替换。
