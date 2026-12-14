@@ -1,3 +1,4 @@
+import AVFAudio
 import CryptoKit
 import MusicCore
 import ScorePerformance
@@ -69,6 +70,40 @@ struct RecitalArchiveIntegrationTests {
         #expect(!session.isLoading)
         #expect(!session.isPlaying)
         #expect(!session.isBusy)
+    }
+
+    @MainActor @Test func interruptedSessionCanResumeWithoutReloadingItsProgram() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let session = RecitalSession(loader: fixture.loader, initiallyMuted: true)
+        do {
+            session.present(UUID())
+            session.select(fixture.entry)
+            try await waitForRecitalState { session.canPlay }
+            session.spatialState = .open
+            let programID = session.spatialProgramID
+            session.seek(to: 1)
+            try await waitForRecitalState { !session.isBusy && session.positionSeconds >= 1 }
+            session.togglePlayback()
+            try await waitForRecitalState { session.isPlaying && session.positionSeconds > 1.1 }
+            // The SDK observer path is real; this notification does not simulate
+            // a physical route change or prove that the system delivers it.
+            NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil,
+                userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
+            try await waitForRecitalState { !session.isPlaying && session.errorMessage != nil }
+            let pausedPosition = session.positionSeconds
+            #expect(pausedPosition > 1)
+            #expect(session.canPlay && !session.requiresReloadAfterError)
+            #expect(session.spatialProgramID == programID)
+            session.togglePlayback()
+            try await waitForRecitalState { session.isPlaying && session.positionSeconds > pausedPosition }
+            #expect(session.errorMessage == nil && !session.requiresReloadAfterError)
+            #expect(session.spatialProgramID == programID)
+            await session.close()
+        } catch {
+            await session.close()
+            throw error
+        }
     }
 
     @Test func libraryRecitalMatchesActualScoreBytesNotFilename() async throws {
@@ -693,6 +728,7 @@ struct RecitalArchiveIntegrationTests {
         try JSONEncoder().encode(RecitalCatalog(version: 0, pieces: [alternate, fixture.entry])).write(to: catalogURL)
         await graph.loadLibrarySong(request)
         #expect(session.errorMessage == RecitalArchiveError.invalidCatalog.localizedDescription)
+        #expect(session.requiresReloadAfterError)
         #expect(session.selectedID == nil && session.program == nil && !session.isLoading && !session.isBusy)
         #expect(graph.libraryRequest == request && session.presentationID == request.id)
         try catalogBytes.write(to: catalogURL)
@@ -705,6 +741,7 @@ struct RecitalArchiveIntegrationTests {
         #expect(session.selectedID == fixture.entry.id)
         #expect(session.program == nil && !session.canPlay)
         #expect(session.errorMessage == RecitalArchiveError.hashMismatch("performance.json").localizedDescription)
+        #expect(session.requiresReloadAfterError)
 
         try performanceBytes.write(to: performanceURL)
         // The window's Retry repeats this same request rather than selecting an archive by default.
