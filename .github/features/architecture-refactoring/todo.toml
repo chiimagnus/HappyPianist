@@ -1,5 +1,5 @@
 version = 1
-current_task_id = ""
+current_task_id = "P5-T2"
 
 [[tasks]]
 id = "P1-T1"
@@ -263,7 +263,7 @@ title = "完成同输入全量回归与原生交付"
 status = "in_progress"
 plan = "plan-p5.md#p5-t2"
 commit = ""
-note = ""
+note = "source04 两项优化已提交，包与离线成本按现行合同有界核销；保留 Release 原 Red 与解析残差。Tools03／Host02／最终构建及原生链待验，详见 research/p5-final-validation/verification-01.md。"
 
 [[tasks]]
 id = "P5-T3"

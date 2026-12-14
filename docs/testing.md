@@ -307,6 +307,31 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
   音频资源释放、无残留发声。
 - 3D 资产加载、实体尺度与坐标、空间手势、进入/退出及资源释放。
 
+### 原生性能采样
+
+visionOS 27.2 的 RealityKit Trace 先用 `xcrun xctrace list devices` 核对实际唯一设备显示名、UDID 与 runtime，
+再绑定本次新进程的 PID、启动时间和已安装 App 的二进制身份。
+本项目的 Xcode 27.2 环境已验证使用显示名选择设备；UDID 选择曾导致 attach 失败，
+Apple 另记录了同类问题：[Xcode 27.3 RC 已修复问题 191118993 / FB25339861](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes)。
+将下列变量填写为已核实的实际值；每次使用全新的输出路径：
+
+```sh
+xcrun xctrace record --template "RealityKit Trace" \
+  --device "$trace_device_name" --attach "$trace_app_pid" \
+  --time-limit 30s --output "$trace_output"
+xcrun xctrace export --input "$trace_output" --toc
+```
+
+比较前固定输入、构建配置、显示状态、取景和播放起点，停止并行构建或分析负载；
+记录实际输入、trace 起止及可比乐段，工具返回时间不等于精确音乐时刻。
+从真实 TOC 核对设备、目标进程与时间范围，按导出表的 schema 和 ID/ref 解析实际 Process、Frame；
+各类 RealityKit 指标分别报告分布、尖峰及对应帧。RealityKit Frames 属于 render server 的帧记录，
+App System Times 属于应用内部子系统开销；二者分别解读，不能求和或把全局帧表当 App FPS。
+RSS 只报告同一 trace 区间内的定时采样及采样最大值，不作为完整生涯峰值或无泄漏证明。
+模拟器帧时仅作同环境观察，不能代替真机帧时与功耗验收，见 Apple [visionOS 性能分析](https://developer.apple.com/documentation/visionos/analyzing-the-performance-of-your-visionos-app)。
+每次运行是一项观察，保留全部运行次序和差异；具体固定入口、失败及原表见
+[架构最终验收原生回执](../.github/features/architecture-refactoring/research/p5-final-validation/native-01/README.md)。
+
 ### 原生 R1 欣赏
 
 当前按 [Roadmap](roadmap.md) 固定 Rain 和钢琴，优先验证真实短段、萨蒂整曲及同人物多曲目泛化。
