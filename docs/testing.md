@@ -22,6 +22,16 @@
 
 格式边界的具体输入、原断言对应及已批准字段差异由[架构 P2-T1](../.github/features/architecture-refactoring/plan-p2.md#p2-t1)持有；准备边界归 [P2-T4](../.github/features/architecture-refactoring/plan-p2.md#p2-t4)。准备迁移须逐字段比较既有完整结果及错误优先级，类型所有权变化逐名声明；静态入口新增允许的输入与来源诊断丢失修复分别验收，不能整体忽略 fallback。普通 import 的静态消费者使用实际 manifest 和新建构建缓存，执行真实纸面渲染并核验无 PianoPerformance/CPianoContactQP 的 target 与最终链接闭包。保留首次冷渲染失败及真实调用顺序，不通过预热或放宽像素断言覆盖旧 Red。长期文档不另建一套实验状态表。
 
+<a id="notation-engine-acceptance"></a>
+## 专业钢琴记谱引擎验收
+
+记谱引擎的研发与阶段验收在 macOS 独立闭环执行，不启动 Vision Pro Simulator 或真机，不以 App 启动为前提。此约定只适用于 `piano-notation-engine`，不改变 R1 的 visionOS 产品验收、部署目标或已有失败记录。
+
+- 独立格式、事实与排版模块运行对应 `swift test --package-path Packages/<包名>`；PianoNotation 仅依赖 MusicCore。用实际字体、布局、Canvas / ImageRenderer 和纸面输出验证真实像素，不只断言中间模型。
+- `swift test --package-path Packages/HappyPianistCore` 核对 MusicXML、ScorePreparation、演奏事实与实际谱面渲染；执行受影响包完整回归及 `make check:dependencies`。历史 Host 断言若仅验证共享引擎，则按职责迁入现有包测试，保持原夹具、参数、严格像素/事件判据与实际执行数；不新建平行渲染器。确需原平台的 golden 单独保留，不直接用 macOS 哈希覆盖。
+- Debug/Release 的语义、几何、实际像素、完整曲谱、导出文件、取消/恢复与性能按对应阶段核销，参考成熟制谱输出并进行专业视觉审查。macOS 离屏结果不证明 visionOS 帧率、空间交互或显示一致性；这些专属条件交 R1 补验。
+- 仅当共享测试不能验证且现有 [macOS App](configuration.md#mac-recital) 已提供真实选曲、乐谱、导航、无障碍或播放等入口时，使用该 App 核验，优先隔离测试数据。当前 Mac 欣赏入口没有 AVP 曲库导入/修订 UI；真实文件事务和编码输出在隔离测试中执行，AVP 独有文件选择、导出、导航与空间交互归 R1。不得为测试新增 Mac 产品入口、专用 App 或 GUI 框架。未覆盖的 macOS 产品条件及专业引擎条件仍如实记录；独立引擎阶段不以 AVP Host、Roamer 或真机为门禁。
+
 ## 运行入口
 
 | 范围 | 命令 |
@@ -119,7 +129,7 @@ ScorePerformance 的生产与纯值测试 target 闭包只允许自身和 MusicC
 
 ## 专业记谱对照
 
-曲谱基线、规范核销和待修复的语义断言位于 Feature `piano-notation-engine`。在专用 visionOS 27.2 Simulator 上，以 `HappyPianistAVP` scheme 定向运行 Host Tests：
+曲谱基线、规范核销和待修复的语义断言位于 Feature `piano-notation-engine`。下列为既有 visionOS Host 专项入口，保留供 R1 产品集成复验和追溯历史证据；本 Feature 按[记谱引擎验收](#notation-engine-acceptance)在 macOS 运行，逐项将可独立执行的断言迁入已有包测试。
 
 | 环境变量（传给 xcodebuild 的 TEST_RUNNER_ 前缀） | 测试 |
 | --- | --- |

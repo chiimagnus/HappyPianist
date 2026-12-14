@@ -6,7 +6,7 @@
 
 2026-12-14 用户授权恢复专业记谱研发。第 83 批的[原始进度与 Red](research/p1-reference/PitchGestures-progress-evidence.json)为 2 个测试定义／8 参数实例、700 issues、exit 65；[第 82 批已验成果](research/p1-reference/EditorialSpans-final-evidence.json)不重复排队。第 83 批仅准备了参考、合法夹具和失败测试，尚未修改生产源码。
 
-当前接手点：从 `research/p1-reference/GrandStaffPitchGestureIntegrationTests.swift` 迁接至 `Packages/HappyPianistCore/Tests/NotationIntegrationTests/`。已按新包与投影 API 迁接的[草稿及编译失败回执](research/p1-reference/PitchGestures-resume-migration-01.json)仍需修正测试的 mark 识别：中立 `ScoreArticulationAppearance` 已无 `rawElementToken`，按 SDK 类型化声明与现有 `sourceID` 映射核对原记号；不恢复旧格式字段，不放宽原输入和语义断言。本次编译失败不算功能 Red，草稿保留在 research，迁接成功后重建并确认实际 Red，再完成 scoop/plop/doit/falloff 整族。
+当前接手点：第 83 批原失败测试已按 SDK `sourceID` 映射迁接，macOS 独立 `NotationIntegrationTests` 真实复现 2 个定义／8 参数实例、700 issues、exit 1（[新 Red 回执](research/p1-reference/PitchGestures-resume-red-macos-02.json)）；未启动 App 或 Simulator。迁接测试原件保存在 `research/p1-reference/GrandStaffPitchGestureIntegrationTests-resume-red-macos-02.swift`，未将预期失败测试加入正式测试树。恢复该测试至 `Packages/HappyPianistCore/Tests/NotationIntegrationTests/` 后按同一输入完成 scoop/plop/doit/falloff 整族；不得恢复旧格式字段或放宽原断言。
 
 当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 
@@ -20,7 +20,7 @@
 
 - **并行写入**：优先隔离代理工作区；同一共享文件、API、fixture、golden、索引、manifest、文档或状态表在同一集成轮次只有一个写入者。能独立修改的实现可并行；共享入口的候选在隔离环境准备并由指定集成者串行接入，不能隔离时仅一名写入者，其余做研究、夹具、测试或审查。每次接入前核对最新提交、冲突与依赖，接入后重建并复跑受影响组合；禁止覆盖其他代理改动或用旧构建证明新源码。分支、远端操作和 PR 仍遵守仓库授权，不直接推 main。
 - **持续执行**：用现有 `todo.toml` 记录父任务状态，当前会话 Todo List 追踪每个语义族工作包、负责者、依赖和实际回执；不另建永久看板，不把 `current_task_id` 当作唯一可并行任务。共享 Todo、7,070 上下文索引及阶段文档由指定责任者串行回写。完成独立改动即原子提交并同步所属文档；整族核销后才完成对应父任务，不以批次数或代理数量计完成度。
-- **资源与验证**：可并行的规范审查、独立参考渲染、纯逻辑测试与隔离构建充分并行；按实际 CPU、内存、磁盘和工具链承载量动态调整并发，不靠固定代理上限，也不以过度争用拖慢全部任务。每个执行者使用独立 SwiftPM scratch、DerivedData、日志和输出目录；共享模拟器／设备、原生 UI 及同环境性能测量串行或经核实使用独立设备。优先复用未变的依赖与同版有效证据，不复制整套缓存。长命令及时检查实际状态、退出回执和文件身份；续接不重复启动同一任务。
+- **资源与验证**：可并行的规范审查、独立参考渲染、纯逻辑测试与隔离构建充分并行；按实际 CPU、内存、磁盘和工具链承载量动态调整并发，不靠固定代理上限，也不以过度争用拖慢全部任务。每个执行者使用独立 SwiftPM scratch、DerivedData、日志和输出目录；本 Feature 不运行 Vision Pro Simulator 或真机；独立渲染与同环境性能测量隔离资源，确有必要的 macOS App 交互串行执行。优先复用未变的依赖与同版有效证据，不复制整套缓存。长命令及时检查实际状态、退出回执和文件身份；续接不重复启动同一任务。
 - **质量闭环**：可复现缺陷先真实 Red，再实现、验证、独立审查、根因修复与再验证；逐项覆盖所有适用条件、异常、复杂曲目、边界和最大可行组合。独立审查者不得审计自己实施的改动；阶段 Gate 由未参与该阶段实现的代理从实际源码、提交与原始证据给出，No-Go 返回所属工作包修复。不可取得独立代理时如实标注，不能把自审或交叉审查写成独立盲审。既有失败不得通过删除测试、放宽断言或擅自改 golden 核销；确实不能执行的验收逐项记录影响及解阻条件。每包同一任务内清除已替代代码、资产、兼容层和重复机制；收尾仅归档必要版本身份、结果、失败与复现入口，删除可重建临时产物。
 
 按阶段依赖持续推进当前已授权范围，普通技术困难自行诊断，不等待用户逐项指示；只在缺必要授权、输入或硬件等真实阻塞时报告，并继续不受影响的工作。前阶段未通过审计不得进入后阶段正式实施；可并行准备不依赖前阶段实现结论的规范、参考样本及测试方案，不提前核销后续任务。具体依赖见各阶段方案。
@@ -119,7 +119,7 @@
 
 - **位置**：`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift` 的 `visualNotationModel`、`visualSnapshot`、`normalizedSnapshot` 与上述严格测试；现有 `visual.golden.txt`（`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/`）。沿 `MusicXMLParser` → `ScoreNotationProjection` → `GrandStaffNotationPresentationViewModel` → `GrandStaffNotationRenderer` → SwiftUI `ImageRenderer` 核对源事实、几何、字体和像素归一化，不另建渲染器或测试框架。
 - **定位与处理**：追溯旧基准提交 `f1ee4451` 至重构前的相关变更；固定输入、字体、800 × 320 视口、scrollTick 960、谱线间距 14、displayScale 2 和 rasterizationScale 1，区分字体／SDK／系统栅格化差异与真实布局、字形或墨迹变化。尽可能定位首次变化的提交及具体符号／区域；无法还原旧环境时明确证据上限。使用实际图像差分、几何和规范／独立专业参考核对五线谱；若存在产品缺陷，从所属共享语义或绘制根因修复；若是测试环境不确定性，修复基准可重复性；若证实为正确且经过独立视觉审查的变化，才有依据更新旧基准。保留原 Red，不通过容差放宽、删除断言或直接替换哈希核销。
-- **验收**：原严格测试可重复通过，或经独立审查证明并修正其基准契约后保持严格、可重复的断言。检查同根因涉及的滚动谱、纸面及实际演出谱面，覆盖适用的 Debug／Release、macOS 包测试与 visionOS 27.2 Host／原生画面、明暗主题、显示比例与视口、长曲和密集符号组合；源书写事实、实际演奏事件和高亮关联不退化。先专项 Red→Green，再运行受影响完整套件及本阶段门禁；无法执行的真机或其他适用条件按既有验证约定单列。不得将这一个夹具的像素等价扩大为全部记谱质量已通过。
+- **验收**：将共享渲染的原严格断言迁入 macOS 集成测试，按同环境证据定位并修正根因或经独立审查确认基准契约，保持严格、可重复的断言；原 visionOS 专属基准的实际复验归 R1。检查同根因涉及的滚动谱、纸面及实际演出谱面，覆盖 macOS 的 Debug／Release 包测试及离屏实际画面、明暗主题、显示比例与视口、长曲和密集符号组合；历史 visionOS 严格 golden 原件及断言保留，移植共享渲染断言至独立集成层并明确各平台基准；源书写事实、实际演奏事件和高亮关联不退化。先专项 Red→Green，再运行受影响完整套件及本阶段门禁；visionOS 原平台专属结果交 R1 核验，不能假称其旧 golden 已通过；macOS 当前严格基准仍须独立证明。其他适用条件按既有验证约定单列。不得将这一个夹具的像素等价扩大为全部记谱质量已通过。
 
 ## 阶段验收
 
@@ -127,6 +127,6 @@
 
 - 以 P1-T1 的适用规则与真实样本为全集，按解析、投影、布局、渲染四层逐项核销；每个合法适用语义须有实际显示及与原谱对应的断言。新增合法项不再被静默丢弃。
 - 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
-- 测试按 [docs/testing.md](../../../docs/testing.md) 的实际 package 与 App Host 入口执行；核对 MusicXMLTests、ScorePreparationTests、ScorePerformanceTests、PianoNotationTests、NotationIntegrationTests 及现有 MusicXML/Notation/Recital/Playback 测试。运行所有受影响独立 package、产品 package 的完整测试和 `make test:simulator SIMULATOR_ID=<核实的UDID>`，核对非零实际执行数与退出状态；必要实际画面通过 Roamer。独立 package 的 macOS 测试按其 manifest 和当前工具链执行，不能代替 visionOS 27.2 Host 与原生交互验收。
+- 按[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)运行所有受影响独立 package 及产品 package 的 macOS 完整测试，核对 MusicXMLTests、ScorePreparationTests、ScorePerformanceTests、PianoNotationTests、NotationIntegrationTests。现有 Host 中不依赖宿主的记谱断言按实际职责迁入上述测试层，保留夹具、参数、严格断言和实际像素；不复制实现或以纯几何替代绘制。真正依赖 AVP 宿主的断言留在原测试目标交 R1 集成验收，不把运行 App、`make test:simulator`、Roamer 或真机设为本阶段门禁。核对实际执行数、完整退出状态和未覆盖边界。
 - P1-T6 的历史标准图差异须完成根因定位、处理及严格回归验收，不因已证明重构前后等价而自动关闭。
 - 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/data-flow.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。
