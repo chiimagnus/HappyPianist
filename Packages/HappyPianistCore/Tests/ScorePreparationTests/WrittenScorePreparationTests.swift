@@ -118,6 +118,38 @@ struct WrittenScorePreparationTests {
     }
 
     @Test
+    func projectionRejectsPerformanceFromAnotherSource() async throws {
+        let service = ScorePreparationService()
+        let songID = UUID()
+        func prepare(step: String) async throws -> ScorePerformancePreparation {
+            let note = "<pitch><step>\(step)</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>"
+            let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
+                .parse(data: Data(writtenScore(note: note).utf8))
+            let input = try await service.preparePerformanceSource(songID: songID, parsedScore: source, options: .written)
+            return try input.preparePerformance(handAssignments: [:])
+        }
+        let first = try await prepare(step: "C")
+        let other = try await prepare(step: "G")
+        #expect(first.performancePlan.sourceScoreIdentity != other.performancePlan.sourceScoreIdentity)
+        #expect(first.performancePlan.noteEvents.map(\.midiNote) == [60])
+        #expect(other.performancePlan.noteEvents.map(\.midiNote) == [67])
+        let valid = try first.project(performancePlan: first.performancePlan)
+        #expect(valid.performancePlan == first.performancePlan)
+        let source = first.performancePlan
+        let differentNotesWithSameSource = ScorePerformancePlan(
+            id: source.id, sourceScoreIdentity: source.sourceScoreIdentity, order: source.order,
+            resolution: source.resolution, noteEvents: other.performancePlan.noteEvents,
+            tempoEvents: source.tempoEvents, controllerEvents: source.controllerEvents,
+            annotations: source.annotations, approximations: source.approximations,
+            physicalKeyPlan: source.physicalKeyPlan)
+        for plan in [other.performancePlan, differentNotesWithSameSource] {
+            #expect(throws: ScorePreparationError.self) {
+                _ = try first.project(performancePlan: plan)
+            }
+        }
+    }
+
+    @Test
     func writtenPreparationKeepsMultiplePianosAmbiguous() async throws {
         let note = "<note><rest/><duration>1</duration><type>quarter</type></note>"
         let xml = """
