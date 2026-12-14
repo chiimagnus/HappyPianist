@@ -9,11 +9,11 @@ extension MusicXMLParserDelegate {
             }
         case "creator":
             state.currentCreatorIsComposer = state.elementPath == ["score-partwise", "identification", "creator"]
-                && normalizedMetadataToken(attributeDict["type"]) == "composer"
+                && MusicXMLLexical.xmlToken(attributeDict["type"]) == "composer"
         case "part-list":
             state.isInPartList = true
         case "score-part" where state.isInPartList:
-            guard let partID = normalizedMetadataToken(attributeDict["id"]) else {
+            guard let partID = MusicXMLLexical.xmlToken(attributeDict["id"]), !partID.isEmpty else {
                 state.metadataError = .invalidPartMetadata(reason: "score-part is missing id")
                 break
             }
@@ -25,13 +25,13 @@ extension MusicXMLParserDelegate {
             }
             state.currentScorePartMetadata = MusicXMLPartMetadata(partID: partID)
         case "score-instrument" where state.currentScorePartMetadata != nil:
-            guard let instrumentID = normalizedMetadataToken(attributeDict["id"]) else {
+            guard let instrumentID = MusicXMLLexical.xmlToken(attributeDict["id"]), !instrumentID.isEmpty else {
                 state.metadataError = .invalidPartMetadata(reason: "score-instrument is missing id")
                 break
             }
             state.currentScoreInstrumentMetadata = MusicXMLScoreInstrumentMetadata(id: instrumentID, name: nil)
         case "midi-instrument" where state.currentScorePartMetadata != nil:
-            guard let instrumentID = normalizedMetadataToken(attributeDict["id"]) else {
+            guard let instrumentID = MusicXMLLexical.xmlToken(attributeDict["id"]), !instrumentID.isEmpty else {
                 state.metadataError = .invalidPartMetadata(reason: "midi-instrument is missing id")
                 break
             }
@@ -42,7 +42,7 @@ extension MusicXMLParserDelegate {
                 bank: nil
             )
         case "part":
-            guard let partID = normalizedMetadataToken(attributeDict["id"]) else {
+            guard let partID = MusicXMLLexical.xmlToken(attributeDict["id"]), !partID.isEmpty else {
                 state.metadataError = .invalidPartMetadata(reason: "part is missing id")
                 break
             }
@@ -90,8 +90,8 @@ extension MusicXMLParserDelegate {
         case "time":
             if state.isInAttributes {
                 state.isInTime = true
-                state.primaryMeter = .init(symbolToken: normalizedMetadataToken(attributeDict["symbol"]),
-                    separatorToken: normalizedMetadataToken(attributeDict["separator"]))
+                state.primaryMeter = .init(symbolToken: attributeDict["symbol"],
+                    separatorToken: attributeDict["separator"])
                 state.interchangeableMeter = nil
                 state.isInInterchangeableMeter = false
                 state.timeRelationToken = nil
@@ -99,8 +99,8 @@ extension MusicXMLParserDelegate {
                 state.timeSenzaMisuraText = nil
             }
         case "interchangeable" where state.isInTime:
-            state.interchangeableMeter = .init(symbolToken: normalizedMetadataToken(attributeDict["symbol"]),
-                separatorToken: normalizedMetadataToken(attributeDict["separator"]))
+            state.interchangeableMeter = .init(symbolToken: attributeDict["symbol"],
+                separatorToken: attributeDict["separator"])
             state.isInInterchangeableMeter = true
         case "key":
             if state.isInAttributes {
@@ -121,7 +121,7 @@ extension MusicXMLParserDelegate {
         case "key-octave" where state.isInKey:
             state.keyOctaveAttributes = attributeDict
         case "key-accidental" where state.isInKey:
-            state.keyAlteration?.smuflName = normalizedMetadataToken(attributeDict["smufl"])
+            state.keyAlteration?.smuflName = attributeDict["smufl"]
         case "transpose":
             if state.isInAttributes {
                 state.isInTranspose = true
@@ -148,7 +148,7 @@ extension MusicXMLParserDelegate {
             state.currentDirectionVoiceToken = nil
             state.pendingWedgeAttributes = []
             state.currentDirectionStaff = nil
-            state.currentDirectionPlacementToken = attributeDict["placement"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            state.currentDirectionPlacementToken = MusicXMLLexical.xmlToken(attributeDict["placement"])
             state.isInDirectionTypeDynamics = false
         case "direction-type":
             break
@@ -164,7 +164,7 @@ extension MusicXMLParserDelegate {
             recordOctaveShiftEvent(attributes: attributeDict)
         case "offset":
             if state.isInDirection, state.isInSound == false {
-                state.currentDirectionOffsetAffectsSound = attributeDict["sound"] == "yes"
+                state.currentDirectionOffsetAffectsSound = MusicXMLLexical.yesNo(attributeDict["sound"]) == true
             }
         case "barline":
             state.isInBarline = true
@@ -202,11 +202,7 @@ extension MusicXMLParserDelegate {
             state.noteIsMeasureRest = false
             state.restDisplayStepToken = nil
             state.restDisplayOctaveToken = nil
-            let printObjectToken = attributeDict["print-object"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-            state.noteIsPrintObjectVisible = printObjectToken != "no" &&
-                printObjectToken != "false" && printObjectToken != "0"
+            state.noteIsPrintObjectVisible = MusicXMLLexical.yesNo(attributeDict["print-object"]) != false
             state.noteIsChord = false
             state.noteIsGrace = false
             state.noteIsCue = false
@@ -227,7 +223,6 @@ extension MusicXMLParserDelegate {
             state.noteheadTextRunAttributes = [:]
             state.accidentalAttributes = [:]
             state.noteHasAccidental = false
-            state.noteType = nil
             state.noteTypeToken = nil
             state.noteTypeSizeToken = nil
             state.noteDotAttributes = []
@@ -273,7 +268,7 @@ extension MusicXMLParserDelegate {
         case "notations":
             if state.isInNote {
                 state.isInNoteNotations = true
-                state.noteNotationsVisible = attributeDict["print-object"] != "no"
+                state.noteNotationsVisible = MusicXMLLexical.yesNo(attributeDict["print-object"]) != false
             }
         case "ornaments":
             if state.isInNote {
@@ -354,9 +349,7 @@ extension MusicXMLParserDelegate {
         case "rest":
             if state.isInNote {
                 state.noteIsRest = true
-                state.noteIsMeasureRest = attributeDict["measure"]?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased() == "yes"
+                state.noteIsMeasureRest = MusicXMLLexical.yesNo(attributeDict["measure"]) == true
             }
         case "chord":
             if state.isInNote {
@@ -392,16 +385,17 @@ extension MusicXMLParserDelegate {
     }
 
     func handleEndElement(_ elementName: String, text: String) {
-        finalizePerformanceNotationText(elementName: elementName, text: text)
+        // Written values retain their source text; each declared XML type owns its lexical decoding.
+        let sourceText = state.elementText
+        finalizePerformanceNotationText(elementName: elementName, text: sourceText)
         if state.isInNoteArticulations, state.elementPath.dropLast().last == "articulations",
            let index = state.noteArticulationAppearances.indices.last,
            state.noteArticulationAppearances[index].rawElementToken == elementName {
-            let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            state.noteArticulationAppearances[index].textToken = token.isEmpty ? nil : token
+            state.noteArticulationAppearances[index].textToken = sourceText
         }
         switch elementName {
         case "tuplet-number", "tuplet-type", "tuplet-dot":
-            updateTupletPortion(elementName: elementName, text: text)
+            updateTupletPortion(elementName: elementName, text: sourceText)
         case "work-title" where state.elementPath == ["score-partwise", "work", "work-title"]:
             state.workTitle = normalizedMetadataToken(text)
         case "movement-title" where state.elementPath == ["score-partwise", "movement-title"]:
@@ -446,11 +440,11 @@ extension MusicXMLParserDelegate {
             if let value, value > 0 {
                 state.partDivisions[state.currentPartID] = value
                 state.partDivisionDeclarations[state.currentPartID] = .init(
-                    unitsPerQuarter: value, lexicalValue: state.elementText,
+                    unitsPerQuarter: value, lexicalValue: sourceText,
                     sourceReference: state.currentSourceReference)
             }
             state.timeDeclarations.append(.init(kind: .divisions, partID: state.currentPartID,
-                sourceMeasureIndex: state.currentMeasureIndex, lexicalValue: state.elementText,
+                sourceMeasureIndex: state.currentMeasureIndex, lexicalValue: sourceText,
                 integerValue: value, divisions: previous, tickBefore: tick, tickAfter: tick,
                 projectedTicks: nil, sourceReference: state.currentSourceReference))
         case "beats" where state.isInTime:
@@ -462,11 +456,11 @@ extension MusicXMLParserDelegate {
                 state.currentMeterSignature.beatTypes.append(beatType)
             }
         case "time-relation" where state.isInInterchangeableMeter:
-            state.timeRelationToken = normalizedMetadataToken(text)
+            state.timeRelationToken = sourceText
         case "interchangeable" where state.isInInterchangeableMeter:
             state.isInInterchangeableMeter = false
         case "senza-misura" where state.isInTime:
-            state.timeSenzaMisuraText = text
+            state.timeSenzaMisuraText = sourceText
         case "time" where state.isInTime:
             let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
             if let meter = makeCurrentMeter() {
@@ -476,7 +470,7 @@ extension MusicXMLParserDelegate {
                         meter: meter,
                         scope: MusicXMLScope(
                             partID: state.currentPartID,
-                            staff: normalizedMetadataToken(state.timeAttributes["number"]).flatMap(Int.init),
+                            staff: MusicXMLLexical.xmlToken(state.timeAttributes["number"]).flatMap(Int.init),
                             voice: nil
                         )
                     )
@@ -486,10 +480,10 @@ extension MusicXMLParserDelegate {
         case "cancel" where state.isInKey:
             state.keyCancellationFifths = Int(text)
         case "key-octave" where state.isInKey:
-            if let number = normalizedMetadataToken(state.keyOctaveAttributes["number"]).flatMap(Int.init),
+            if let number = MusicXMLLexical.xmlToken(state.keyOctaveAttributes["number"]).flatMap(Int.init),
                number > 0, let octave = Int(text), (0...9).contains(octave) {
                 state.keyOctaves.append(.init(number: number, octave: octave,
-                    cancelToken: normalizedMetadataToken(state.keyOctaveAttributes["cancel"])))
+                    cancelToken: state.keyOctaveAttributes["cancel"]))
             }
         case "fifths" where state.isInKey:
             state.sawKeyFifths = true
@@ -498,19 +492,18 @@ extension MusicXMLParserDelegate {
             if let previous = state.keyAlteration?.fact {
                 state.keyAlterations.append(previous)
             }
-            state.keyAlteration = .init(step: text.trimmingCharacters(in: .whitespacesAndNewlines))
+            state.keyAlteration = .init(step: sourceText)
         case "key-alter" where state.isInKey:
             state.keyAlteration?.alter = Double(text)
         case "key-accidental" where state.isInKey:
-            state.keyAlteration?.accidentalToken = normalizedMetadataToken(text)
+            state.keyAlteration?.accidentalToken = sourceText
         case "mode" where state.isInKey:
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            state.keyModeToken = trimmed.isEmpty ? nil : trimmed
+            state.keyModeToken = sourceText
         case "key" where state.isInKey:
             if let alteration = state.keyAlteration?.fact {
                 state.keyAlterations.append(alteration)
             }
-            let octaves = state.keyOctaves.filter { $0.cancelToken != "yes" }
+            let octaves = state.keyOctaves.filter { !$0.cancellation }
             let signature: MusicXMLKeySignature?
             if let fifths = state.keyFifths {
                 signature = .init(fifths: fifths, modeToken: state.keyModeToken,
@@ -531,11 +524,11 @@ extension MusicXMLParserDelegate {
                         signature: signature,
                         cancellation: state.keyCancellationFifths.map { fifths in
                             .init(fifths: fifths, locationToken: state.keyCancellationLocationToken,
-                                octaves: state.keyOctaves.filter { $0.cancelToken == "yes" })
+                                octaves: state.keyOctaves.filter(\.cancellation))
                         },
                         scope: MusicXMLScope(
                             partID: state.currentPartID,
-                            staff: normalizedMetadataToken(state.keyAttributes["number"]).flatMap(Int.init),
+                            staff: MusicXMLLexical.xmlToken(state.keyAttributes["number"]).flatMap(Int.init),
                             voice: nil
                         )
                     )
@@ -566,8 +559,7 @@ extension MusicXMLParserDelegate {
             }
             state.isInTranspose = false
         case "sign" where state.isInClef:
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            state.clefSignToken = trimmed.isEmpty ? nil : trimmed
+            state.clefSignToken = sourceText
         case "line" where state.isInClef:
             state.clefLine = Int(text)
         case "clef-octave-change" where state.isInClef:
@@ -575,7 +567,7 @@ extension MusicXMLParserDelegate {
         case "clef" where state.isInClef:
             if state.clefSignToken != nil {
                 let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-                let numberToken = state.clefNumberToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let numberToken = MusicXMLLexical.xmlToken(state.clefNumberToken)
                 let staff = numberToken.flatMap(Int.init)
                 state.clefEvents.append(
                     MusicXMLClefEvent(
@@ -583,7 +575,7 @@ extension MusicXMLParserDelegate {
                         signToken: state.clefSignToken,
                         line: state.clefLine,
                         octaveChange: state.clefOctaveChange,
-                        numberToken: numberToken?.isEmpty == true ? nil : numberToken,
+                        numberToken: state.clefNumberToken,
                         scope: MusicXMLScope(partID: state.currentPartID, staff: staff, voice: nil),
                         attributes: state.clefAttributes,
                         editorial: state.editorial.editorial(for: "attributes")
@@ -635,7 +627,7 @@ extension MusicXMLParserDelegate {
         case "fermata":
             if let attributes = state.currentFermataAttributes {
                 let appearance = MusicXMLFermataAppearance(
-                    shapeToken: text,
+                    shapeToken: sourceText,
                     attributes: attributes,
                     isPrintObjectVisible: !state.isInNote ||
                         (state.noteIsPrintObjectVisible && state.noteNotationsVisible)
@@ -660,7 +652,7 @@ extension MusicXMLParserDelegate {
                 : state.isInBackup ? .backup : state.isInForward ? .forward : nil
             if state.isInNote {
                 state.noteDurationUnits = units
-                state.noteDurationToken = state.elementText
+                state.noteDurationToken = sourceText
                 state.noteDurationReference = state.currentSourceReference
                 state.noteDurationDivisions = divisions
             }
@@ -677,33 +669,32 @@ extension MusicXMLParserDelegate {
             }
             if let kind {
                 state.timeDeclarations.append(.init(kind: kind, partID: state.currentPartID,
-                    sourceMeasureIndex: state.currentMeasureIndex, lexicalValue: state.elementText,
+                    sourceMeasureIndex: state.currentMeasureIndex, lexicalValue: sourceText,
                     integerValue: units, divisions: divisions, tickBefore: before,
                     tickAfter: state.partTick[state.currentPartID] ?? state.currentMeasureStartTick,
                     projectedTicks: projection, sourceReference: state.currentSourceReference))
             }
         case "type" where state.isInNote && state.elementPath.suffix(2) == ["note", "type"]:
-            state.noteType = text
-            state.noteTypeToken = state.elementText
+            state.noteTypeToken = sourceText
         case "display-text", "accidental-text":
             if state.isInNote, state.elementPath.suffix(3) == ["note", "notehead-text", elementName],
                let kind = MusicXMLNoteheadTextRun.Kind(rawValue: elementName) {
-                state.noteheadTextRuns.append(.init(kind: kind, text: state.elementText,
+                state.noteheadTextRuns.append(.init(kind: kind, text: sourceText,
                     style: .init(attributes: state.noteheadTextRunAttributes),
                     accidental: kind == .accidentalText
-                        ? MusicXMLAccidental(token: state.elementText, attributes: state.noteheadTextRunAttributes) : nil))
+                        ? MusicXMLAccidental(token: sourceText, attributes: state.noteheadTextRunAttributes) : nil))
                 state.noteheadTextRunAttributes = [:]
             }
         case "notehead" where state.isInNote:
-            state.noteNoteheadToken = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            state.noteNoteheadToken = sourceText
         case "actual-notes" where state.isInNote && state.isInTimeModification:
             state.noteTimeModificationActualNotes = Int(text)
-            state.noteTimeModificationActualNotesToken = state.elementText
+            state.noteTimeModificationActualNotesToken = sourceText
         case "normal-notes" where state.isInNote && state.isInTimeModification:
             state.noteTimeModificationNormalNotes = Int(text)
-            state.noteTimeModificationNormalNotesToken = state.elementText
+            state.noteTimeModificationNormalNotesToken = sourceText
         case "normal-type" where state.isInNote && state.isInTimeModification:
-            state.noteTimeModificationNormalType = text
+            state.noteTimeModificationNormalType = sourceText
         case "time-modification":
             if state.isInNote {
                 state.isInTimeModification = false
@@ -723,17 +714,16 @@ extension MusicXMLParserDelegate {
                 state.noteNotationsVisible = true
             }
         case "display-step" where state.isInNote && state.noteIsRest:
-            state.restDisplayStepToken = text
+            state.restDisplayStepToken = sourceText
         case "display-octave" where state.isInNote && state.noteIsRest:
-            state.restDisplayOctaveToken = text
+            state.restDisplayOctaveToken = sourceText
         case "step" where state.isInNote:
-            state.noteStep = text
+            state.noteStep = sourceText
         case "alter" where state.isInNote:
             state.noteAlter = Double(text)
-            state.noteAlterToken = state.elementText
+            state.noteAlterToken = sourceText
         case "accidental" where state.isInNote:
-            let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            state.noteAccidentalToken = token.isEmpty ? nil : token
+            state.noteAccidentalToken = sourceText
         case "octave" where state.isInNote:
             state.noteOctave = Int(text)
         case "staff" where state.isInNote:
@@ -834,13 +824,13 @@ extension MusicXMLParserDelegate {
                 }
             }
         case "stem" where state.isInNote:
-            state.noteStem = MusicXMLStem(sourceToken: text)
+            state.noteStem = MusicXMLStem(sourceToken: sourceText)
         case "beam" where state.isInNote:
             state.noteBeams.append(MusicXMLBeam(
-                numberToken: normalizedMetadataToken(state.currentBeamAttributes["number"]),
-                value: MusicXMLBeamValue(sourceToken: text),
-                repeaterToken: normalizedMetadataToken(state.currentBeamAttributes["repeater"]),
-                fanToken: normalizedMetadataToken(state.currentBeamAttributes["fan"]),
+                numberToken: state.currentBeamAttributes["number"],
+                value: MusicXMLBeamValue(sourceToken: sourceText),
+                repeaterToken: state.currentBeamAttributes["repeater"],
+                fanToken: state.currentBeamAttributes["fan"],
                 colorToken: state.currentBeamAttributes["color"],
                 idToken: state.currentBeamAttributes["id"]
             ))

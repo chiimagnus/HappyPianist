@@ -97,7 +97,8 @@ extension MusicXMLCoreMapping {
     static func editorialAnnotation(_ value: MusicXMLEditorial.Annotation) -> ScoreEditorial.Annotation {
         .init(text: value.text, style: style(value.style), isReference: value.reference == true,
             display: .init(parenthesized: value.parentheses, bracketed: value.bracket,
-                size: value.size.map(noteSize), hasSize: value.hasSize))
+                size: value.size.map(noteSize), hasSize: value.hasSize,
+                hasParenthesized: value.hasParentheses, hasBracketed: value.hasBracket))
     }
 
     static func editorial(_ value: MusicXMLEditorial) -> ScoreEditorial {

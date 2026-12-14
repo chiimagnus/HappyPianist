@@ -73,7 +73,7 @@ public struct MusicXMLDirectionLineContent: Equatable, Sendable {
     init?(element: MusicXMLWrittenElement) {
         guard let family = Family(rawValue: element.name) else { return nil }
         let role: Role?
-        switch (family, MusicXMLLexical.trim(element.attributes["type"])) {
+        switch (family, MusicXMLLexical.xmlToken(element.attributes["type"])) {
         case (.pedal, "start"), (.pedal, "sostenuto"), (.pedal, "resume"),
              (.octaveShift, "up"), (.octaveShift, "down"), (.bracket, "start"), (.dashes, "start"):
             role = .start
@@ -81,20 +81,19 @@ public struct MusicXMLDirectionLineContent: Equatable, Sendable {
         case (.pedal, "change"), (_, "continue"): role = .continuation
         default: role = nil
         }
-        let line: LineDeclaration? = element.attributes["line"].map {
+        let line: LineDeclaration? = MusicXMLLexical.xmlToken(element.attributes["line"]).map {
             switch $0 { case "yes": .yes; case "no": .no; default: .unsupported }
         }
-        var style = MusicXMLLineStyle(attributes: element.attributes)
-        style.lineType = element.attributes["line-type"].flatMap(MusicXMLLineType.init(rawValue:))
+        let style = MusicXMLLineStyle(attributes: element.attributes)
         self.init(family: family, role: role,
-            number: element.attributes["number"].map { Int(MusicXMLLexical.trim($0) ?? "") } ?? 1,
+            number: element.attributes["number"].map { Int(MusicXMLLexical.xmlToken($0) ?? "") } ?? 1,
             style: style,
-            pedalAction: element.attributes["type"].flatMap(PedalAction.init(rawValue:)),
-            octaveDirection: element.attributes["type"].flatMap(MusicXMLOctaveDirection.init(rawValue:)),
-            octaveSize: Int(element.attributes["size"] ?? "8"),
-            line: line, lineEnd: element.attributes["line-end"].flatMap(LineEnd.init(rawValue:)),
+            pedalAction: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(PedalAction.init(rawValue:)),
+            octaveDirection: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(MusicXMLOctaveDirection.init(rawValue:)),
+            octaveSize: Int(MusicXMLLexical.xmlToken(element.attributes["size"]) ?? "8"),
+            line: line, lineEnd: MusicXMLLexical.xmlToken(element.attributes["line-end"]).flatMap(LineEnd.init(rawValue:)),
             endLength: MusicXMLLexical.tenths(element.attributes["end-length"]),
-            isVisible: element.attributes["print-object"] != "no")
+            isVisible: MusicXMLLexical.yesNo(element.attributes["print-object"]) != false)
     }
 }
 
@@ -185,8 +184,8 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
         if element.name == "rehearsal", attributes["enclosure"] == nil { attributes["enclosure"] = "square" }
         if element.name == "octave-shift", attributes["halign"] == nil { attributes["halign"] = "left" }
         self.init(payload: Self.decode(element), line: .init(element: element),
-            style: .init(attributes: attributes), isVisible: element.attributes["print-object"] != "no",
-            placement: directionAttributes["placement"].flatMap(MusicXMLPlacement.init(rawValue:)),
+            style: .init(attributes: attributes), isVisible: MusicXMLLexical.yesNo(element.attributes["print-object"]) != false,
+            placement: MusicXMLLexical.xmlToken(directionAttributes["placement"]).flatMap(MusicXMLPlacement.init(rawValue:)),
             hasPlacement: directionAttributes["placement"] != nil)
     }
 
@@ -252,7 +251,7 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
     )
 
     private static func decode(_ element: MusicXMLWrittenElement) -> Payload {
-        let text = element.attributes["xml:space"] == "preserve" ? element.text
+        let text = MusicXMLLexical.xmlToken(element.attributes["xml:space"]) == "preserve" ? element.text
             : element.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch element.name {
         case "words", "rehearsal", "other-direction":
@@ -272,18 +271,22 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
             return .point(.init(kind: .dynamic, text: label, runs: runs))
         case "metronome": return metronome(element).map(Payload.point) ?? .unsupported(element.name)
         case "segno", "coda":
-            let name = element.attributes["smufl"] ?? element.name
+            let name = MusicXMLLexical.xmlToken(element.attributes["smufl"]) ?? element.name
             guard name.hasPrefix(element.name) else { return .unsupported(element.name) }
             return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)]))
         case "symbol":
-            guard !text.isEmpty else { return .unsupported(element.name) }
-            return .point(.init(kind: .symbol, text: text, runs: [.symbol(text)]))
+            guard let name = MusicXMLLexical.xmlToken(element.text), !name.isEmpty else { return .unsupported(element.name) }
+            return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)]))
         case "octave-shift":
-            return .octaveShift(direction: element.attributes["type"].flatMap(MusicXMLOctaveDirection.init(rawValue:)),
-                size: Int(element.attributes["size"] ?? "8"), continuation: element.attributes["type"] == "continue")
+            return .octaveShift(direction: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(MusicXMLOctaveDirection.init(rawValue:)),
+                size: Int(MusicXMLLexical.xmlToken(element.attributes["size"]) ?? "8"), continuation: MusicXMLLexical.xmlToken(element.attributes["type"]) == "continue")
         case "pedal":
-            return .pedal(action: element.attributes["type"].flatMap(MusicXMLDirectionLineContent.PedalAction.init(rawValue:)),
-                sign: element.attributes["sign"].map { $0 == "yes" }, abbreviated: element.attributes["abbreviated"] == "yes")
+            let sign = MusicXMLLexical.yesNo(element.attributes["sign"])
+            let abbreviated = MusicXMLLexical.yesNo(element.attributes["abbreviated"])
+            guard element.attributes["sign"] == nil || sign != nil,
+                  element.attributes["abbreviated"] == nil || abbreviated != nil else { return .unsupported(element.name) }
+            return .pedal(action: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(MusicXMLDirectionLineContent.PedalAction.init(rawValue:)),
+                sign: sign, abbreviated: abbreviated == true)
         default: return .unsupported(element.name)
         }
     }
@@ -294,7 +297,7 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
         for child in element.children {
             switch child.name {
             case "beat-unit":
-                guard let type = MusicXMLNoteType(rawValue: child.text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+                guard let type = MusicXMLNoteType(rawValue: child.text) else { return nil }
                 beats.append(.init(noteType: type))
             case "beat-unit-dot":
                 guard let last = beats.last else { return nil }
@@ -315,13 +318,14 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
             }
             return token + String(repeating: ".", count: beat.dotCount)
         }
-        let parentheses = element.attributes["parentheses"] == "yes"
-        var runs: [MusicXMLPointRun] = parentheses ? [.text("(")] : []
+        let parentheses = MusicXMLLexical.yesNo(element.attributes["parentheses"])
+        guard element.attributes["parentheses"] == nil || parentheses != nil else { return nil }
+        var runs: [MusicXMLPointRun] = parentheses == true ? [.text("(")] : []
         runs += [.beat(beats[0]), .text(" = ")]
         var text = label(beats[0]) + " = "
         if let perMinute { runs.append(.text(perMinute)); text += perMinute }
         else { runs.append(.beat(beats[1])); text += label(beats[1]) }
-        if parentheses { runs.append(.text(")")); text = "(" + text + ")" }
+        if parentheses == true { runs.append(.text(")")); text = "(" + text + ")" }
         return .init(kind: .tempo, text: text, runs: runs)
     }
 }

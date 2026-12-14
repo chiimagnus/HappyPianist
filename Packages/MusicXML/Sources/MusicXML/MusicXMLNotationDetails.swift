@@ -79,7 +79,7 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
     public let playbackMatchingNumber: String
     public let playbackPlacement: MusicXMLPlacement?
     public let playbackAccidentalAlter: Int?
-    public var playbackTremoloMarks: Int? { tremolo?.strokes }
+    public let playbackTremoloMarks: Int?
     var attributes: [String: String] { sourceAttributes.values }
     public var noteLineKind: MusicXMLNoteLineKind? { MusicXMLNoteLineKind(rawValue: rawElementToken) }
     public var diagnosticKindToken: String { kind == .other ? rawElementToken : kind.rawValue }
@@ -99,6 +99,7 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
         self.sourceID = sourceID; self.kind = kind; self.rawElementToken = rawElementToken ?? kind.rawValue
         self.role = role; self.numberLevel = numberLevel; self.textToken = text; self.line = line
         self.ornament = ornament; self.tremolo = tremolo; self.accidental = accidental
+        playbackTremoloMarks = tremolo?.strokes
         playbackRole = role ?? (kind == .tremolo ? tremolo?.role ?? .single : nil)
         self.playbackMatchingNumber = playbackMatchingNumber ?? numberLevel.value.map(String.init) ?? "1"
         playbackPlacement = line.style.placement == .above || line.style.placement == .below
@@ -130,19 +131,21 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
         let accidentalKind: MusicXMLAccidentalKind? = accidentalToken == "double-flat"
             ? .doubleFlat : accidentalToken.flatMap(MusicXMLAccidentalKind.init(rawValue:))
         playbackAccidentalAlter = kind == .accidentalMark ? Self.accidentalAlter(for: accidentalKind) : nil
-        role = typeToken.flatMap(MusicXMLNotationRole.init(rawValue:)); numberLevel = .init(numberToken)
+        role = MusicXMLLexical.xmlToken(typeToken).flatMap(MusicXMLNotationRole.init(rawValue:)); numberLevel = .init(numberToken)
+        let writtenPlacement = MusicXMLLexical.xmlToken(placementToken)
         if MusicXMLNoteLineKind(rawValue: rawElementToken) != nil {
-            placement = placementToken.map { MusicXMLPlacement(rawValue: $0) ?? .unsupported($0) }
-        } else { placement = placementToken.flatMap(MusicXMLPlacement.init(rawValue:)) }
+            placement = writtenPlacement.map { MusicXMLPlacement(rawValue: $0) ?? .unsupported($0) }
+        } else { placement = writtenPlacement.flatMap(MusicXMLPlacement.init(rawValue:)) }
         self.textToken = textToken
         var line = MusicXMLLineStyle(attributes: attributes); line.style.placement = placement
         self.line = line; self.isPrintObjectVisible = isPrintObjectVisible
         self.accidentalMarkAttachment = accidentalMarkAttachment; self.editorial = editorial
         self.sourceAttributes = .init(attributes)
         ornament = Self.decodeOrnament(rawElementToken, attributes: attributes)
+        playbackTremoloMarks = kind == .tremolo ? Self.playbackToken(textToken).flatMap(Int.init) : nil
         if kind == .tremolo {
-            let strokes = Self.playbackToken(textToken).flatMap(Int.init)
-            tremolo = .init(role: typeToken == nil ? .single : role, strokes: strokes, smuflName: attributes["smufl"])
+            let strokes = MusicXMLLexical.xmlToken(textToken).flatMap(Int.init)
+            tremolo = .init(role: typeToken == nil ? .single : role, strokes: strokes, smuflName: line.style.smuflName)
         } else { tremolo = nil }
         accidental = kind == .accidentalMark ? .init(token: textToken, attributes: attributes, isExplicit: true) : nil
         if kind == .breathMark || kind == .caesura {
@@ -155,9 +158,9 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
         writtenAccidentalMark = Self.decodeAccidentalMark(sourceID: sourceID, kind: kind,
             attachment: accidentalMarkAttachment, text: textToken, placement: placementToken,
             attributes: attributes, editorial: editorial, visible: isPrintObjectVisible)
-        noteLineSymbol = attributes["smufl"].flatMap(MusicXMLNoteLineSymbol.init(rawValue:))
+        noteLineSymbol = line.style.smuflName.flatMap(MusicXMLNoteLineSymbol.init(rawValue:))
         hasSupportedNoteLineAppearance = MusicXMLNoteLineKind(rawValue: rawElementToken) != nil
-            && (attributes["line-type"] == nil || attributes["line-type"].flatMap(MusicXMLLineType.init(rawValue:)) != nil)
+            && (attributes["line-type"] == nil || line.lineType != nil)
             && (attributes["smufl"] == nil || noteLineSymbol != nil)
     }
     private static func playbackToken(_ token: String?) -> String? {
@@ -176,11 +179,14 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
     private static func decodeAccidentalMark(sourceID: MusicXMLNotationID?, kind: MusicXMLPerformanceNotationKind,
         attachment: MusicXMLAccidentalMarkAttachment?, text: String?, placement: String?,
         attributes: [String:String], editorial: MusicXMLEditorial?, visible: Bool) -> MusicXMLWrittenAccidentalMark? {
+        let placement = MusicXMLLexical.xmlToken(placement)
+        let parentheses = MusicXMLLexical.yesNo(attributes["parentheses"])
+        let bracket = MusicXMLLexical.yesNo(attributes["bracket"])
         guard kind == .accidentalMark, let attachment, let text,
               placement == nil || placement == "above" || placement == "below",
-              [nil, "yes", "no"].contains(attributes["parentheses"]),
-              [nil, "yes", "no"].contains(attributes["bracket"]) else { return nil }
-        let size = attributes["size"].flatMap(MusicXMLNoteSize.init(rawValue:))
+              attributes["parentheses"] == nil || parentheses != nil,
+              attributes["bracket"] == nil || bracket != nil else { return nil }
+        let size = MusicXMLLexical.xmlToken(attributes["size"]).flatMap(MusicXMLNoteSize.init(rawValue:))
             ?? (attributes["size"] == nil ? editorial?.size : nil)
         guard attributes["size"] == nil || size != nil else { return nil }
         var style = MusicXMLStyle(attributes: attributes)
@@ -188,8 +194,8 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
         return .init(sourceID: sourceID, attachment: attachment,
             accidental: .init(token: text, attributes: attributes, isExplicit: true),
             size: size,
-            parenthesized: attributes["parentheses"].map { $0 == "yes" } ?? editorial?.parentheses ?? false,
-            bracketed: attributes["bracket"].map { $0 == "yes" } ?? editorial?.bracket ?? false,
+            parenthesized: parentheses ?? editorial?.parentheses ?? false,
+            bracketed: bracket ?? editorial?.bracket ?? false,
             style: style, isPrintObjectVisible: visible)
     }
     private static func decodeOrnament(_ name: String, attributes: [String:String]) -> MusicXMLOrnament? {
@@ -197,22 +203,22 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
         case "trill-mark": return .trill
         case "mordent", "inverted-mordent":
             guard attributes["long"] == nil || MusicXMLLexical.yesNo(attributes["long"]) != nil else { return nil }
-            let approach = attributes["approach"].flatMap(MusicXMLPlacement.init(rawValue:))
-            let departure = attributes["departure"].flatMap(MusicXMLPlacement.init(rawValue:))
+            let approach = MusicXMLLexical.xmlToken(attributes["approach"]).flatMap(MusicXMLPlacement.init(rawValue:))
+            let departure = MusicXMLLexical.xmlToken(attributes["departure"]).flatMap(MusicXMLPlacement.init(rawValue:))
             guard attributes["approach"] == nil || approach != nil,
                   attributes["departure"] == nil || departure != nil else { return nil }
-            return .mordent(isInverted: name == "inverted-mordent", isLong: attributes["long"] == "yes",
+            return .mordent(isInverted: name == "inverted-mordent", isLong: MusicXMLLexical.yesNo(attributes["long"]) == true,
                             approach: approach, departure: departure)
         case "turn", "inverted-turn", "delayed-turn", "delayed-inverted-turn":
             guard attributes["slash"] == nil || MusicXMLLexical.yesNo(attributes["slash"]) != nil else { return nil }
             return .turn(isInverted: name == "inverted-turn" || name == "delayed-inverted-turn",
-                         isSlashed: attributes["slash"] == "yes", isDelayed: name.hasPrefix("delayed-"))
+                         isSlashed: MusicXMLLexical.yesNo(attributes["slash"]) == true, isDelayed: name.hasPrefix("delayed-"))
         case "vertical-turn": return .verticalTurn(isInverted: false)
         case "inverted-vertical-turn": return .verticalTurn(isInverted: true)
         case "shake": return .shake
         case "haydn": return .haydn
         case "schleifer": return .schleifer
-        case "other-ornament": return attributes["smufl"].map { .other(smuflName: $0) }
+        case "other-ornament": return MusicXMLLexical.xmlToken(attributes["smufl"]).map { .other(smuflName: $0) }
         default: return nil
         }
     }
@@ -265,7 +271,7 @@ public struct MusicXMLArticulationAppearance: Equatable, Sendable {
         switch name {
         case "accent": return .accent
         case "strong-accent":
-            switch attributes["type"] ?? "up" { case "up": return .strongAccentUp; case "down": return .strongAccentDown; default: return nil }
+            switch MusicXMLLexical.xmlToken(attributes["type"]) ?? "up" { case "up": return .strongAccentUp; case "down": return .strongAccentDown; default: return nil }
         case "staccato": return .staccato
         case "tenuto": return .tenuto
         case "detached-legato": return .detachedLegato
@@ -279,12 +285,12 @@ public struct MusicXMLArticulationAppearance: Equatable, Sendable {
         case "doit": return .doit
         case "falloff": return .falloff
         case "breath-mark":
-            switch MusicXMLLexical.trim(text) ?? "" {
+            switch text ?? "" {
             case "", "comma": return .breathComma; case "tick": return .breathTick
             case "upbow": return .breathUpbow; case "salzedo": return .breathSalzedo; default: return nil
             }
         case "caesura":
-            switch MusicXMLLexical.trim(text) ?? "" {
+            switch text ?? "" {
             case "", "normal": return .caesuraNormal; case "thick": return .caesuraThick
             case "short": return .caesuraShort; case "curved": return .caesuraCurved
             case "single": return .caesuraSingle; default: return nil
@@ -315,10 +321,9 @@ public struct MusicXMLFermataAppearance: Equatable, Sendable {
         self.isPrintObjectVisible = isPrintObjectVisible; shapeToken = nil
     }
     init(shapeToken: String, attributes: [String:String] = [:], isPrintObjectVisible: Bool = true) {
-        let trimmed = shapeToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        shape = trimmed.isEmpty ? .normal : Shape(rawValue: trimmed)
-        if let type = attributes["type"] { orientation = Orientation(rawValue: type.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        else { orientation = attributes["placement"] == "below" ? .inverted : .upright }
+        shape = shapeToken.isEmpty ? .normal : Shape(rawValue: shapeToken)
+        if let type = MusicXMLLexical.xmlToken(attributes["type"]) { orientation = Orientation(rawValue: type) }
+        else { orientation = MusicXMLLexical.xmlToken(attributes["placement"]) == "below" ? .inverted : .upright }
         hasExplicitOrientation = attributes["type"] != nil
         style = .init(attributes: attributes); self.isPrintObjectVisible = isPrintObjectVisible
         self.shapeToken = shapeToken
@@ -329,8 +334,8 @@ public enum MusicXMLFingeringOption: Equatable, Hashable, Sendable {
     case unspecified, enabled, disabled
     case unsupported(sourceToken: String)
     public init(sourceToken: String?) {
-        let token = MusicXMLLexical.trim(sourceToken)?.lowercased() ?? ""
-        self = switch token { case "": .unspecified; case "yes": .enabled; case "no": .disabled; default: .unsupported(sourceToken: token) }
+        guard let token = MusicXMLLexical.xmlToken(sourceToken) else { self = .unspecified; return }
+        self = switch token { case "yes": .enabled; case "no": .disabled; default: .unsupported(sourceToken: token) }
     }
 }
 public enum MusicXMLFingeringHand: Equatable, Hashable, Sendable {
@@ -348,12 +353,11 @@ public struct MusicXMLFingeringAppearance: Equatable, Hashable, Sendable {
     public let style: MusicXMLStyle
     public let isPrintObjectVisible: Bool
 
-    /// The declared placement stays distinct for grouping; display follows the
-    /// existing case-insensitive fingering placement rule.
+    /// Only a supported written declaration supplies a display placement.
     public var resolvedPlacement: MusicXMLPlacement? {
-        switch style.placement?.rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "above": .above
-        case "below": .below
+        switch style.placement {
+        case .above: .above
+        case .below: .below
         default: nil
         }
     }
@@ -363,7 +367,7 @@ public struct MusicXMLFingeringAppearance: Equatable, Hashable, Sendable {
     }
     init(attributes: [String:String], isPrintObjectVisible: Bool) {
         var style = MusicXMLStyle(attributes: attributes)
-        style.placement = MusicXMLLexical.nonempty(attributes["placement"]).map {
+        style.placement = MusicXMLLexical.xmlToken(attributes["placement"]).map {
             MusicXMLPlacement(rawValue: $0) ?? .unsupported($0)
         }
         self.style = style; self.isPrintObjectVisible = isPrintObjectVisible

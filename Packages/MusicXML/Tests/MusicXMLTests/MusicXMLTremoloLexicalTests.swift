@@ -37,7 +37,8 @@ import Testing
 @Test func tremoloPlaybackKeepsFullIntegersAndTolerantRolesSeparateFromWrittenSupport() {
     let roles: [(String?, MusicXMLNotationRole?, MusicXMLNotationRole?)] = [
         (nil, .single, .single), ("single", .single, .single),
-        (" SINGLE ", nil, .single), ("START", nil, .start), (" stop ", nil, .stop),
+        (" SINGLE ", nil, .single), ("START", nil, .start), (" stop ", .stop, .stop),
+        ("\u{00A0}stop\u{00A0}", nil, .stop), // tremolo-type is xs:token; playback retains its legacy tolerance.
         ("", nil, .single), (" ", nil, .single), ("unknown", nil, nil),
         ("unmeasured", .unmeasured, .unmeasured)
     ]

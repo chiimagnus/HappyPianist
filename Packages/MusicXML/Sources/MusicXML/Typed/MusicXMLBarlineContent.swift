@@ -23,10 +23,10 @@ public struct MusicXMLEndingContent: Equatable, Sendable {
 
     init(element: MusicXMLWrittenElement) {
         let written = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.init(role: element.attributes["type"].flatMap(Role.init(rawValue:)),
+        self.init(role: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(Role.init(rawValue:)),
             numbers: Self.numbers(element.attributes["number"]),
-            label: written.isEmpty ? element.attributes["number"] ?? "" : written,
-            style: .init(attributes: element.attributes), isPrinted: element.attributes["print-object"] != "no",
+            label: written.isEmpty ? MusicXMLLexical.xmlToken(element.attributes["number"]) ?? "" : written,
+            style: .init(attributes: element.attributes), isPrinted: MusicXMLLexical.yesNo(element.attributes["print-object"]) != false,
             systemDisplay: element.attributes["system"].flatMap(MusicXMLSystemDisplay.init(rawValue:)),
             endLength: MusicXMLLexical.tenths(element.attributes["end-length"]),
             textX: MusicXMLLexical.tenths(element.attributes["text-x"]),
@@ -35,10 +35,10 @@ public struct MusicXMLEndingContent: Equatable, Sendable {
 
     private static func numbers(_ raw: String?) -> [String]? {
         guard let raw else { return nil }
-        let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = MusicXMLLexical.xmlToken(raw) ?? ""
         if token.isEmpty { return [] }
         let values = token.split(separator: ",", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { MusicXMLLexical.xmlToken(String($0)) ?? "" }
         guard values.allSatisfy({ value in
             guard let first = value.utf8.first, (49...57).contains(first) else { return false }
             return value.utf8.allSatisfy { (48...57).contains($0) }
@@ -61,13 +61,12 @@ public struct MusicXMLBarlineWavyLine: Equatable, Sendable {
     }
     init(element: MusicXMLWrittenElement) {
         var style = MusicXMLLineStyle(attributes: element.attributes)
-        style.lineType = element.attributes["line-type"].flatMap(MusicXMLLineType.init(rawValue:))
-        style.style.placement = element.attributes["placement"].map {
+        style.style.placement = MusicXMLLexical.xmlToken(element.attributes["placement"]).map {
             MusicXMLPlacement(rawValue: $0) ?? .unsupported($0)
         }
-        self.init(role: element.attributes["type"].flatMap(MusicXMLNotationRole.init(rawValue:)),
-            number: Int(element.attributes["number"] ?? "1").flatMap { (1...16).contains($0) ? $0 : nil },
-            style: style, isVisible: element.attributes["print-object"] != "no")
+        self.init(role: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(MusicXMLNotationRole.init(rawValue:)),
+            number: Int(MusicXMLLexical.xmlToken(element.attributes["number"]) ?? "1").flatMap { (1...16).contains($0) ? $0 : nil },
+            style: style, isVisible: MusicXMLLexical.yesNo(element.attributes["print-object"]) != false)
     }
 }
 
@@ -121,22 +120,22 @@ public struct MusicXMLBarlineContent: Equatable, Sendable {
     init(element: MusicXMLWrittenElement) {
         let writtenStyle = element.children.first { $0.name == "bar-style" }
         let repeatElement = element.children.first { $0.name == "repeat" }
-        let repeatDirection = repeatElement?.attributes["direction"].flatMap(RepeatDirection.init(rawValue:))
-        let style = writtenStyle.flatMap { MusicXMLLexical.trim($0.text).flatMap(Style.init(rawValue:)) }
+        let repeatDirection = MusicXMLLexical.xmlToken(repeatElement?.attributes["direction"]).flatMap(RepeatDirection.init(rawValue:))
+        let style = writtenStyle.flatMap { Style(rawValue: $0.text) }
             ?? (repeatDirection == .forward ? .heavyLight : repeatDirection == .backward ? .lightHeavy : .regular)
-        let wing = repeatDirection == nil ? nil : MusicXMLLexical.trim(repeatElement?.attributes["winged"])
-        self.init(location: Location(rawValue: element.attributes["location"] ?? "right") ?? .right,
+        let wing = repeatDirection == nil ? nil : MusicXMLLexical.xmlToken(repeatElement?.attributes["winged"])
+        self.init(location: Location(rawValue: MusicXMLLexical.xmlToken(element.attributes["location"]) ?? "right") ?? .right,
             style: style, hasExplicitStyle: writtenStyle != nil,
             color: MusicXMLLexical.color(writtenStyle?.attributes["color"]),
             repeatDirection: repeatDirection, repeatWing: wing.flatMap(RepeatWing.init(rawValue:)) ?? .none,
             elements: element.children.enumerated().map { index, child in
                 let content: Element.Content
                 switch child.name {
-                case "repeat": content = .repeatMark(child.attributes["direction"].flatMap(RepeatDirection.init(rawValue:)))
+                case "repeat": content = .repeatMark(MusicXMLLexical.xmlToken(child.attributes["direction"]).flatMap(RepeatDirection.init(rawValue:)))
                 case "ending": content = .ending(.init(element: child))
                 case "wavy-line": content = .wavyLine(.init(element: child))
                 case "segno", "coda":
-                    let name = child.attributes["smufl"] ?? child.name
+                    let name = MusicXMLLexical.xmlToken(child.attributes["smufl"]) ?? child.name
                     content = name.hasPrefix(child.name) ? .symbol(name, .init(attributes: child.attributes)) : .unsupported(child.name)
                 case "fermata": content = .fermata(.init(shapeToken: child.text, attributes: child.attributes))
                 default: content = .unsupported(child.name)

@@ -77,14 +77,19 @@ import Testing
         #expect(unsupported.actual.isEmpty && unsupported.label == nil)
     }
 
-    @Test func invalidShowNumberKeepsTheFrozenHiddenDisplayAndLabel() throws {
+    @Test func showNumberSchemaTokensKeepExplicitPresenceThroughActualDisplay() throws {
         let cases: [(String?, ScoreTupletDisplayMode)] = [
-            (nil, .actual), ("", .actual), (" ", .actual), (" actual ", .actual),
-            ("both", .both), ("none", .none), ("ACTUAL", .none),
+            (nil, .actual), ("", .none), (" ", .none), (" actual ", .actual),
+            ("both", .both), ("none", .none), ("\t\r\nboth\t\r\n", .both), (" none ", .none),
+            ("ACTUAL", .none), ("\u{00A0}actual\u{00A0}", .none), ("\u{3000}both\u{3000}", .none),
             ("unknown", .none), ("curved", .none), ("straight", .none),
         ]
         for (token, mode) in cases {
-            let attributes = token.map { "show-number=\"\($0)\"" } ?? ""
+            let attributes = token.map {
+                let raw = $0.replacingOccurrences(of: "\t", with: "&#x9;")
+                    .replacingOccurrences(of: "\r", with: "&#xD;").replacingOccurrences(of: "\n", with: "&#xA;")
+                return "show-number=\"\(raw)\""
+            } ?? ""
             let native = try parsedTuplet(attributes: attributes, showType: "none")
             let mapped = MusicXMLCoreMapping.tuplet(native)
             #expect(mapped.showNumber == mode)
@@ -93,9 +98,8 @@ import Testing
             #expect(result.normal.number == (mode == .both ? 2 : nil))
             #expect(result.actual.noteType == nil && result.normal.noteType == nil)
             #expect((result.label == nil) == (mode == .none))
-            let trimmed = token?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let expectedToken = trimmed.flatMap { $0.isEmpty ? nil : $0 }
-            #expect(native.showNumberToken == expectedToken)
+            // show-tuplet is xs:token; invalid declarations do not become an omitted default.
+            #expect(native.showNumberToken == token)
         }
         let explicit = MusicXMLTuplet(role: .start, showNumber: .both, showType: MusicXMLTupletDisplayMode.none)
         let displayed = GrandStaffTupletDisplay(tuplet: MusicXMLCoreMapping.tuplet(explicit), rhythm: rhythm)
@@ -122,6 +126,7 @@ import Testing
         </measure></part></score-partwise>
         """
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        #expect(score.source?.originalData == Data(xml.utf8) && score.notes.first?.sourceID?.partID == "P1")
         return try #require(score.notes.first?.tuplets.first)
     }
 }

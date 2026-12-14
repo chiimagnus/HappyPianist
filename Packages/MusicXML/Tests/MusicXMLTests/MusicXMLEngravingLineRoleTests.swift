@@ -29,8 +29,10 @@ struct MusicXMLEngravingLineRoleTests {
 
     @Test(arguments: [false, true])
     func unrecognizedLineRolesKeepTheirExactSourceNames(timewise: Bool) throws {
-        let unknown = ["lyric extension", "EXTEND", " extend ", "ledger", "future-line"]
-        let declarations = "<line-width type=\"extend\">1.5</line-width>"
+        let unknown = ["lyric extension", "EXTEND", "\u{00A0}extend\u{00A0}", "ledger", "future-line"]
+        // line-width-type is an open xs:token: legal XML padding aliases extend;
+        // NBSP and case differences remain distinct names.
+        let declarations = "<line-width type=\"extend\">9</line-width><line-width type=\" extend \">1.5</line-width>"
             + unknown.enumerated().map { index, token in
                 "<line-width type=\"\(token)\">\(index + 2).25</line-width>"
             }.joined()
@@ -42,7 +44,7 @@ struct MusicXMLEngravingLineRoleTests {
             #expect(widths[.other(token)] == Double(index + 2) + 0.25, Comment(rawValue: token))
         }
         let appearance = try #require(score.sourceDefaults?.children.first { $0.name == "appearance" })
-        #expect(appearance.children.compactMap { $0.attributes["type"] } == ["extend"] + unknown)
+        #expect(appearance.children.compactMap { $0.attributes["type"] } == ["extend", " extend "] + unknown)
     }
 
     @Test(arguments: [false, true])

@@ -24,11 +24,11 @@ import Testing
     }
 
     @Test func parsedNumbersKeepTheEstablishedMatchingLabels() throws {
-        let cases: [(String?, String, String?)] = [
-            (nil, "1", nil), ("", "1", nil), (" ", "1", nil), ("01", "01", "01"), ("1", "1", "1"),
-            (" 16 ", "16", "16"), ("0", "0", "0"), ("17", "17", "17"), ("group-A", "group-A", "group-A")
+        let cases: [(String?, String)] = [
+            (nil, "1"), ("", "1"), (" ", "1"), ("01", "01"), ("1", "1"),
+            (" 16 ", "16"), ("0", "0"), ("17", "17"), ("group-A", "group-A")
         ]
-        for (raw, expected, tupletSourceToken) in cases {
+        for (raw, expected) in cases {
             let score = try source(start: raw, stop: raw)
             let note = try #require(score.notes.first)
             #expect(note.ties.first?.matchingNumber == expected)
@@ -36,8 +36,8 @@ import Testing
             #expect(note.tuplets.first?.matchingNumber == expected)
             #expect(note.ties.first?.numberLevel.rawValue == raw)
             #expect(note.slurs.first?.numberLevel.rawValue == raw)
-            // The existing tuplet parser passes its trimmed nonempty token into the typed declaration.
-            #expect(note.tuplets.first?.numberLevel.rawValue == tupletSourceToken)
+            // Number-level collapses XML whitespace only for its value; all three declarations retain raw provenance.
+            #expect(note.tuplets.first?.numberLevel.rawValue == raw)
         }
     }
 

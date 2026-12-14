@@ -76,7 +76,8 @@ note = """
 2026-12-14：7,070 contextual 路径、类型/声明/枚举及全部 verification 原文保留；修复旧生成源遗漏的 796 条历史说明，JSON/TSV 一致且再生成无差异。\
 范围为 applicable 3812、metadata/layout 1542、conditional 694、non-target 776、format/performance 246；\
 family-routed 5851 仍非通过。原谱四谱表有许可原件及实际审图；原创多谱表、独立坐标 caps、技术/canonical、非法 accidental 诊断和有限谱表尺寸实际 Red \
-共 6 定义/23 实例/39 issues，未由本次范围审查修复。已有、候选、待合流及所有缺口归属见 plan-p1.md#remaining-semantics 和 \
+共 6 定义/23 实例/39 issues 原件保留；其中非法 accidental token+canonical 的 note/accidental-mark/notehead-text \
+边界由本轮词法57路径闭合，其他缺口未据此核销。已有、候选、待合流及所有缺口归属见 plan-p1.md#remaining-semantics 和 \
 research/p1-reference/coverage-baseline.md#current-scope-review；T1 与 P1 均未完成。\
 """
 
@@ -100,11 +101,13 @@ plan = "plan-p1.md#p1-t3"
 commit = ""
 note = """
 2026-12-14：第 83 批 scoop/plop/doit/falloff 已由 f5f3fd92 交付；原定向 9 定义/38 实例、11 PNG 及与 1173ec74 同版四包 \
-Debug/Release 各 852 定义证据保留，不覆盖后续组合。XML source13 候选完成独立双配置（XML244/Core63/Piano154/产品427，10 词法定义/28 \
-实例、每配置35 XML/PNG），55 文件及2 clef hunk 尚待正式合流，新增非法 accidental+canonical 诊断 Red 待原作者收口。Point \
-22+5文件本轮正式接入共同坐标修复；同版 Core Debug/Release 各491定义/1418实例、零skip/issue及 PianoNotation 两配置各159定义已通过；\
-音符附属力度、harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps 及其他适用边界仍进行。合法 other+canonical accidental 和既有 \
-other-ornament 已有支持，不重复实现；完整入口见 plan-p1.md#remaining-semantics。\
+Debug/Release 各 852 定义证据保留，不覆盖后续组合。XML词法57路径（含2个clef hunk）本轮交付，冻结fa4744d逐文件对应；非法 \
+accidental+canonical 的note/mark/notehead-text诊断已收口，合法命名字形与原文保留。Point/Met联合621输入的五包双配置10个全量阶段均exit0、\
+零skip/issue，Core各509定义/1479实例，13源/39 sweep/44 raw与32公开图通过；精确源、锁、\
+二进制及原始输出见词法回执与joint-capture-final-validation.json。Met捕获纠偏另属其交付，key-accidental与音符附属力度后续包不混入本轮57。\
+Point 22+5文件本轮正式接入共同坐标修复；同版 Core Debug/Release 各491定义/1418实例、零skip/issue及 PianoNotation \
+两配置各159定义已通过；音符附属力度、harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps 及其他适用边界仍进行。合法 other+canonical \
+accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 plan-p1.md#remaining-semantics。\
 """
 
 [[tasks]]
@@ -114,12 +117,13 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
 note = """
-2026-12-14：完整方向/结构/布局族仍进行中。Point 22+5 文件本轮正式接入共同单位与缩放修复；d747 冻结606输入的 Core Debug/Release \
-各491定义/1418实例、零skip/issue通过，13源/39 sweep/44 raw及32公开PNG在两配置与原迁移基准三方严格一致。Metronome typed/原生候选首轮五包 \
-Debug/Release 已结束，Core480 定义两配置 exit0；仅 PianoNotation 每配置9条Point旧oracle失败，已叠入整组Point五测试待复验；\
-maxima/long tie 弧线仍待修正/复核，未正式接入。旧 quarter+tied eighth=80 实际 quarterBPM40、正确120 的播放 Red 独立归 T4，\
-显示候选未修。继续音符附属力度、principal-voice/staff-divide、harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、eyeglasses、\
-canonical 和原谱音乐图示；DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 \
+2026-12-14：完整方向/结构/布局族仍进行中。XML词法57路径本轮交付，ID/IDREF、样式与书写叶节点的严格解码已贯通原始源身份；\
+联合10个全量阶段和13源产品链证据见plan-p1.md的XML lexical工作包，不能据此完成T4。Point 22+5 文件本轮正式接入共同单位与缩放修复；d747 冻结606输入的 \
+Core Debug/Release 各491定义/1418实例、零skip/issue通过，13源/39 sweep/44 raw及32公开PNG在两配置与原迁移基准三方严格一致。\
+Metronome typed/原生候选首轮五包 Debug/Release 已结束，Core480 定义两配置 exit0；仅 PianoNotation 每配置9条Point旧oracle失败，\
+已叠入整组Point五测试待复验；maxima/long tie 弧线仍待修正/复核，未正式接入。旧 quarter+tied eighth=80 实际 quarterBPM40、正确120 的播放 \
+Red 独立归 T4，显示候选未修。继续音符附属力度、principal-voice/staff-divide、harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、\
+eyeglasses、canonical 和原谱音乐图示；DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 \
 plan-p1.md#remaining-semantics，候选通过不计作全族交付。\
 """
 

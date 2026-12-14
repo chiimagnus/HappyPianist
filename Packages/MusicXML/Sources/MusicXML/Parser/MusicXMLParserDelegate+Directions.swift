@@ -46,7 +46,7 @@ extension MusicXMLParserDelegate {
             offsetTicks: state.currentDirectionWrittenOffsetTicks
         )
         for (ordinal, attributes) in state.pendingWedgeAttributes.enumerated() {
-            let rawType = attributes["type"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawType = MusicXMLLexical.xmlToken(attributes["type"])
             let kind: MusicXMLWedgeKind = switch rawType {
             case "crescendo": .crescendoStart
             case "diminuendo": .diminuendoStart
@@ -84,11 +84,11 @@ extension MusicXMLParserDelegate {
 
     func recordOctaveShiftEvent(attributes: [String: String]) {
         guard state.isInDirection,
-              let rawType = attributes["type"]?.lowercased(),
+              let rawType = MusicXMLLexical.xmlToken(attributes["type"])?.lowercased(),
               let kind = MusicXMLOctaveShiftKind(rawValue: rawType)
         else { return }
-        let size = max(1, Int(attributes["size"] ?? "8") ?? 8)
-        let numberToken = attributes["number"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let size = max(1, Int(MusicXMLLexical.xmlToken(attributes["size"]) ?? "8") ?? 8)
+        let numberToken = MusicXMLLexical.xmlToken(attributes["number"])
         state.octaveShiftEvents.append(
             MusicXMLOctaveShiftEvent(
                 sourceID: state.currentDirectionSourceID,

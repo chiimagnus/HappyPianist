@@ -3,7 +3,7 @@ import MusicXML
 
 extension MusicXMLCoreMapping {
     static func clef(_ value: MusicXMLClef) -> ScoreClef {
-        .init(signToken: value.signToken ?? value.sign?.rawValue, line: value.effectiveDisplayLine,
+        .init(signToken: value.sign?.rawValue, line: value.effectiveDisplayLine,
               octaveChange: value.octaveChange, numberToken: value.numberToken,
               style: style(value.style), isAdditional: value.isAdditional,
               isPrintObjectVisible: value.isPrintObjectVisible, isAfterBarline: value.isAfterBarline,

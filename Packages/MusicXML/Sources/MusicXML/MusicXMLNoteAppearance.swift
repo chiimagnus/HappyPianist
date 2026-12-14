@@ -37,6 +37,11 @@ public struct MusicXMLAccidental: Equatable, Sendable {
     public let cautionary: Bool?
     public let editorial: Bool?
     public let rawToken: String?
+    /// Whether a retained accidental-value is invalid. The schema's `other` value delegates glyph selection to smufl.
+    public var hasUnsupportedToken: Bool {
+        guard let rawToken else { return false }
+        return kind == nil && rawToken != "other"
+    }
     public init(kind: MusicXMLAccidentalKind?, smuflName: String? = nil, isExplicit: Bool = true,
                 style: MusicXMLStyle = .init(), parentheses: Bool = false, bracket: Bool = false,
                 cautionary: Bool? = nil, editorial: Bool? = nil) {
@@ -49,11 +54,11 @@ public struct MusicXMLAccidental: Equatable, Sendable {
         self.cautionary = cautionary; self.editorial = editorial; rawToken = nil
     }
     init(token: String?, attributes: [String: String], isExplicit: Bool? = nil) {
-        let trimmed = MusicXMLLexical.trim(token)
-        kind = trimmed == "double-flat" ? .doubleFlat : trimmed.flatMap(MusicXMLAccidentalKind.init(rawValue:))
+        kind = token.flatMap(MusicXMLAccidentalKind.init(rawValue:))
         self.isExplicit = isExplicit ?? (token != nil || !attributes.isEmpty)
         isSupportedToken = kind != nil; style = .init(attributes: attributes)
-        parentheses = attributes["parentheses"] == "yes"; bracket = attributes["bracket"] == "yes"
+        parentheses = MusicXMLLexical.yesNo(attributes["parentheses"]) == true
+        bracket = MusicXMLLexical.yesNo(attributes["bracket"]) == true
         cautionary = MusicXMLLexical.yesNo(attributes["cautionary"]); editorial = MusicXMLLexical.yesNo(attributes["editorial"])
         rawToken = token
     }
@@ -68,7 +73,7 @@ public struct MusicXMLRestDisplayPosition: Equatable, Sendable {
     public init(stepToken: String?, octaveToken: String?) {
         self.stepToken = stepToken; self.octaveToken = octaveToken
         step = stepToken.flatMap { ["C","D","E","F","G","A","B"].contains($0) ? $0 : nil }
-        octave = octaveToken.flatMap(Int.init).flatMap { (0...9).contains($0) ? $0 : nil }
+        octave = MusicXMLLexical.xmlToken(octaveToken).flatMap(Int.init).flatMap { (0...9).contains($0) ? $0 : nil }
     }
 }
 
@@ -239,19 +244,19 @@ public struct MusicXMLNoteAppearance: Equatable, Sendable {
          accidentalToken: String? = nil, hasAccidental: Bool = false) {
         self.init(note: .init(attributes: noteAttributes), dots: dotAttributes.map(MusicXMLStyle.init(attributes:)),
             stem: .init(attributes: stemAttributes), notehead: .init(attributes: noteheadAttributes),
-            noteheadShape: noteheadToken.map { MusicXMLNoteheadShape(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? .normal,
+            noteheadShape: noteheadToken.map { MusicXMLNoteheadShape(rawValue: $0) } ?? .normal,
             accidental: .init(token: accidentalToken, attributes: accidentalAttributes, isExplicit: hasAccidental),
             noteheadTextRuns: noteheadTextRuns, lyrics: lyrics, restDisplayPosition: restDisplayPosition,
-            noteTypeSize: noteTypeSizeToken.flatMap(MusicXMLNoteSize.init(rawValue:)),
+            noteTypeSize: MusicXMLLexical.xmlToken(noteTypeSizeToken).flatMap(MusicXMLNoteSize.init(rawValue:)),
             unsupportedNoteTypeSizeToken: noteTypeSizeToken,
             nonArpeggiates: nonArpeggiates, articulationAppearances: articulationAppearances,
             editorial: editorial, notationEditorial: notationEditorial,
             printDots: MusicXMLLexical.yesNo(noteAttributes["print-dot"]),
             printLyrics: MusicXMLLexical.yesNo(noteAttributes["print-lyric"]),
             printLedgerLines: MusicXMLLexical.yesNo(noteAttributes["print-leger"]),
-            reservesInvisibleSpacing: noteAttributes["print-spacing"] != "no",
+            reservesInvisibleSpacing: MusicXMLLexical.yesNo(noteAttributes["print-spacing"]) != false,
             filled: MusicXMLLexical.yesNo(noteheadAttributes["filled"]),
-            noteheadParenthesized: noteheadAttributes["parentheses"].map { $0 == "yes" } ?? editorial?.parentheses ?? false,
+            noteheadParenthesized: noteheadAttributes["parentheses"].map { MusicXMLLexical.yesNo($0) == true } ?? editorial?.parentheses ?? false,
             noteheadBracketed: editorial?.bracket == true)
     }
     public func isReferenceNotation(_ ordinal: Int?) -> Bool {

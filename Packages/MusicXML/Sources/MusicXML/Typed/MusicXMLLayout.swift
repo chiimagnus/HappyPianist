@@ -195,7 +195,7 @@ public struct MusicXMLMeasureLayout: Equatable, Sendable {
     }
     init(attributes: [String: String]) {
         self.init(width: MusicXMLLayoutDecoder.positive(MusicXMLLayoutDecoder.number(attributes["width"])),
-            label: attributes["text"], isImplicit: attributes["implicit"] == "yes")
+            label: MusicXMLLexical.xmlToken(attributes["text"]), isImplicit: MusicXMLLexical.yesNo(attributes["implicit"]) == true)
     }
 }
 
@@ -248,18 +248,18 @@ public struct MusicXMLPrintInstruction: Equatable, Sendable {
         let page = MusicXMLLayoutDecoder.child("page-layout", in: element)
         let measure = MusicXMLLayoutDecoder.child("measure-layout", in: element)
         let numbering = MusicXMLLayoutDecoder.child("measure-numbering", in: element).flatMap { item -> MusicXMLMeasureNumbering? in
-            guard let frequency = MusicXMLMeasureNumbering.Frequency(rawValue: item.text) else { return nil }
-            return .init(frequency: frequency, staffNumber: item.attributes["staff"].flatMap(Int.init) ?? 1,
+            guard let frequency = MusicXMLMeasureNumbering.Frequency(rawValue: MusicXMLLexical.xmlToken(item.text) ?? "") else { return nil }
+            return .init(frequency: frequency, staffNumber: MusicXMLLexical.xmlToken(item.attributes["staff"]).flatMap(Int.init) ?? 1,
                 style: .init(attributes: item.attributes),
                 systemDisplay: item.attributes["system"].flatMap(MusicXMLSystemDisplay.init(rawValue:)),
-                multipleRestAlways: item.attributes["multiple-rest-always"] == "yes",
-                multipleRestRange: item.attributes["multiple-rest-range"] == "yes")
+                multipleRestAlways: MusicXMLLexical.yesNo(item.attributes["multiple-rest-always"]) == true,
+                multipleRestRange: MusicXMLLexical.yesNo(item.attributes["multiple-rest-range"]) == true)
         }
         self.init(sourceMeasureID: sourceMeasureID, sourceOrdinal: sourceOrdinal,
             newPage: MusicXMLLexical.yesNo(element.attributes["new-page"]),
             newSystem: MusicXMLLexical.yesNo(element.attributes["new-system"]),
-            pageNumber: element.attributes["page-number"],
-            blankPages: element.attributes["blank-page"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil },
+            pageNumber: MusicXMLLexical.xmlToken(element.attributes["page-number"]),
+            blankPages: MusicXMLLexical.xmlToken(element.attributes["blank-page"]).flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil },
             page: page.map { MusicXMLLayoutDecoder.page($0) },
             system: MusicXMLLayoutDecoder.system(element.children, partID: sourceMeasureID.partID, legacySpacing: element.attributes["staff-spacing"]),
             hasMeasureLayout: measure != nil,
@@ -296,11 +296,11 @@ public struct MusicXMLMeasureStyle: Equatable, Sendable {
 
     init(element: MusicXMLWrittenElement) {
         let selection: StaffSelection = element.attributes["number"].map {
-            Int($0).map(StaffSelection.number) ?? .unsupported
+            MusicXMLLexical.xmlToken($0).flatMap(Int.init).map(StaffSelection.number) ?? .unsupported
         } ?? .declaredStaves
         let child = element.children.first
         let family = child.flatMap { Family(rawValue: $0.name) }
-        let isStop = child?.attributes["type"] == "stop"
+        let isStop = MusicXMLLexical.xmlToken(child?.attributes["type"]) == "stop"
         let kind = child.flatMap(Self.decodeKind)
         self.init(staffSelection: selection, family: family, isStop: isStop, kind: kind,
             excludedVoices: Set(child?.children.filter { $0.name == "except-voice" }.map(\.text) ?? []),
@@ -314,21 +314,21 @@ public struct MusicXMLMeasureStyle: Equatable, Sendable {
                 MusicXMLBeatUnit(noteType: $0, dotCount: element.children.filter { $0.name == "slash-dot" }.count)
             }
         if element.name == "multiple-rest" {
-            guard let count = Int(element.text), count > 0 else { return nil }
-            return .multipleRest(count: count, useSymbols: attributes["use-symbols"] == "yes")
+            guard let count = MusicXMLLexical.xmlToken(element.text).flatMap(Int.init), count > 0 else { return nil }
+            return .multipleRest(count: count, useSymbols: MusicXMLLexical.yesNo(attributes["use-symbols"]) == true)
         }
-        guard attributes["type"] == "start" else { return nil }
+        guard MusicXMLLexical.xmlToken(attributes["type"]) == "start" else { return nil }
         switch element.name {
         case "measure-repeat", "beat-repeat":
-            guard let slashes = Int(attributes["slashes"] ?? "1"), slashes > 0 else { return nil }
+            guard let slashes = Int(MusicXMLLexical.xmlToken(attributes["slashes"]) ?? "1"), slashes > 0 else { return nil }
             if element.name == "beat-repeat" {
-                return .beatRepeat(slashes: slashes, useDots: attributes["use-dots"] == "yes", rhythm: rhythm)
+                return .beatRepeat(slashes: slashes, useDots: MusicXMLLexical.yesNo(attributes["use-dots"]) == true, rhythm: rhythm)
             }
-            guard let count = Int(element.text), count > 0 else { return nil }
+            guard let count = MusicXMLLexical.xmlToken(element.text).flatMap(Int.init), count > 0 else { return nil }
             return .measureRepeat(count: count, slashes: slashes)
         case "slash":
-            return .slash(useStems: attributes["use-stems"] == "yes",
-                useDots: attributes["use-dots"] == "yes", rhythm: rhythm)
+            return .slash(useStems: MusicXMLLexical.yesNo(attributes["use-stems"]) == true,
+                useDots: MusicXMLLexical.yesNo(attributes["use-dots"]) == true, rhythm: rhythm)
         default: return nil
         }
     }
@@ -579,7 +579,7 @@ enum MusicXMLLayoutDecoder {
         var value = MusicXMLPageLayout(width: positive(number(child("page-width", in: element)?.text)),
             height: positive(number(child("page-height", in: element)?.text)))
         for item in element.children where item.name == "page-margins" {
-            guard let scope = MusicXMLPageLayout.MarginScope(rawValue: item.attributes["type"] ?? "both") else { continue }
+            guard let scope = MusicXMLPageLayout.MarginScope(rawValue: MusicXMLLexical.xmlToken(item.attributes["type"]) ?? "both") else { continue }
             value.margins[scope] = .init(left: number(child("left-margin", in: item)?.text),
                 right: number(child("right-margin", in: item)?.text), top: number(child("top-margin", in: item)?.text),
                 bottom: number(child("bottom-margin", in: item)?.text))
@@ -599,7 +599,7 @@ enum MusicXMLLayoutDecoder {
             if let dividers = child("system-dividers", in: element) {
                 func divider(_ name: String) -> MusicXMLSystemLayout.Divider? {
                     child(name, in: dividers).map {
-                        .init(isVisible: $0.attributes["print-object"] != "no", style: .init(attributes: $0.attributes))
+                        .init(isVisible: MusicXMLLexical.yesNo($0.attributes["print-object"]) != false, style: .init(attributes: $0.attributes))
                     }
                 }
                 value.leftDivider = divider("left-divider"); value.rightDivider = divider("right-divider")
@@ -607,7 +607,7 @@ enum MusicXMLLayoutDecoder {
         }
         if let spacing = nonnegative(number(legacySpacing)) { value.staffDistances.append(.init(partID: nil, staffNumber: 2, distance: spacing)) }
         for item in children where item.name == "staff-layout" {
-            let staff = item.attributes["number"].flatMap(Int.init) ?? 1
+            let staff = MusicXMLLexical.xmlToken(item.attributes["number"]).flatMap(Int.init) ?? 1
             if let distance = nonnegative(number(child("staff-distance", in: item)?.text)) {
                 value.staffDistances.append(.init(partID: partID, staffNumber: staff, distance: distance))
             }
@@ -621,12 +621,12 @@ enum MusicXMLLayoutDecoder {
         var distances: [MusicXMLEngravingDefaults.DistanceRole: Double] = [:]
         var glyphs: [MusicXMLEngravingDefaults.GlyphRole: String] = [:]
         for element in child("appearance", in: defaults)?.children ?? [] {
-            guard let kind = element.attributes["type"], !kind.isEmpty else { continue }
+            guard let kind = MusicXMLLexical.xmlToken(element.attributes["type"]), !kind.isEmpty else { continue }
             switch element.name {
             case "line-width": if let value = positive(number(element.text)) { widths[.init(kind)] = value }
             case "note-size": if let value = positive(number(element.text)) { sizes[.init(kind)] = value }
             case "distance": if let value = nonnegative(number(element.text)) { distances[.init(kind)] = value }
-            case "glyph": if !element.text.isEmpty { glyphs[.init(kind)] = element.text }
+            case "glyph": if let glyph = MusicXMLLexical.xmlToken(element.text), !glyph.isEmpty { glyphs[.init(kind)] = glyph }
             default: break
             }
         }
@@ -635,7 +635,7 @@ enum MusicXMLLayoutDecoder {
             musicFont: child("music-font", in: defaults).map { .init(attributes: $0.attributes) } ?? .init(),
             lyricStyles: defaults.children.compactMap { element in
                 guard ["lyric-font", "lyric-language"].contains(element.name) else { return nil }
-                return .init(verse: .init(number: element.attributes["number"], name: element.attributes["name"]),
+                return .init(verse: .init(number: MusicXMLLexical.xmlToken(element.attributes["number"]), name: MusicXMLLexical.xmlToken(element.attributes["name"])),
                     style: .init(attributes: element.attributes.filter { !["number", "name"].contains($0.key) }))
             })
     }
