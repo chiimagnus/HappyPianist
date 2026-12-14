@@ -4,9 +4,15 @@
 
 ## 方案
 
-2026-12-14 用户授权恢复专业记谱研发。第 83 批的[原始进度与 Red](research/p1-reference/PitchGestures-progress-evidence.json)为 2 个测试定义／8 参数实例、700 issues、exit 65；[第 82 批已验成果](research/p1-reference/EditorialSpans-final-evidence.json)不重复排队。第 83 批仅准备了参考、合法夹具和失败测试，尚未修改生产源码。
+2026-12-14，第 83 批 scoop/plop/doit/falloff 已由 `f5f3fd92f18b4e0aea0dc2aa323bec9dd0e41317` 交付。
+四种记号的类型化声明、源身份、形状／线型／长度、显隐、编辑性样式、全局坐标与真实滚动／纸面墨迹已贯通，书写记号不制造演奏事件。
+原始 2 定义／8 实例、700 issues 的 [macOS Red](research/p1-reference/PitchGestures-resume-red-macos-02.json) 保留；最终定向 9 定义／38 实例通过。
+包含本批与 [T6 macOS 基准](#p1-t6) 的冻结源码在 Debug／Release 各通过四包 852 定义（MusicCore 63、MusicXML 218、PianoNotation 154、HappyPianistCore 417），23 个本批提交文件与冻结 hash 一致。
+完整命令、8 份原始日志、11 张新版原生 PNG 和数值边界见 [最终回执](research/p1-reference/PitchGestures-final-macos-01.json) 与 [提交对应](research/p1-reference/PitchGestures-commit-receipt.json)。本轮未启动 App 或 Simulator。
 
-当前接手点：第 83 批原失败测试已按 SDK `sourceID` 映射迁接，macOS 独立 `NotationIntegrationTests` 真实复现 2 个定义／8 参数实例、700 issues、exit 1（[新 Red 回执](research/p1-reference/PitchGestures-resume-red-macos-02.json)）；未启动 App 或 Simulator。迁接测试原件保存在 `research/p1-reference/GrandStaffPitchGestureIntegrationTests-resume-red-macos-02.swift`，未将预期失败测试加入正式测试树。恢复该测试至 `Packages/HappyPianistCore/Tests/NotationIntegrationTests/` 后按同一输入完成 scoop/plop/doit/falloff 整族；不得恢复旧格式字段或放宽原断言。
+独立审查确认旧 Verovio 80/80 loaded 没有绘制这一族，不能计为可见样式支持；LilyPond 转换仅可对照基本 doit/falloff 方向，未完整保留 scoop/plop、线型或隐藏。
+四方向与属性契约依据 MusicXML 官方定义，实际呈现另由共享原生渲染、严格断言与独立审图验证；具体参考限制见上述回执。
+当前继续[已确认的剩余工作](#remaining-semantics)，不重复第 82–83 批；P1-T1/T3/T4/T6 与阶段 Gate 尚未完成。
 
 当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 
@@ -33,23 +39,37 @@
 
 | 任务 | 按语义族集中推进 |
 | --- | --- |
-| P1-T4 | 调号、拍号、谱号及其他有效书写属性（先收尾当前谱号）；力度、文字、速度与点方向；踏板、移八度及其他方向区间；反复、结尾、小节线、跳转与结构；系统、换行与适用书写布局声明 |
+| P1-T4 | 调号、拍号、谱号及其他有效书写属性；力度、文字、速度与点方向；踏板、移八度及其他方向区间；反复、结尾、小节线、跳转与结构；系统、换行与适用书写布局声明 |
 | P1-T3 | 音符、休止、节奏、符头与显式书写事实；临时记号及提示记号；奏法、技术与装饰音；连线、连音组、滑音、琶音等有配对或跨度的音符记号 |
 
 以上为现有任务内的工作分组；每个完整语义族可独立派发、验收和提交，不重复实现已验收的语义。P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依赖优先于表格顺序。
 
-### 当前并行起点
+<a id="remaining-semantics"></a>
+### 当前语义工作包
 
-| 工作包 | 实际入口与可并行边界 | 接入与核销 |
+以下七项是独立审查确认的接续入口，不代表其余 7,070 条上下文路径均已核销；路径数也不等于独立功能数。
+按共同模型和根因交付，P1-T1 的索引由指定责任者合并。详细源链和合法最小输入见[本轮语义审查](research/p1-reference/resume-p1-semantic-review-20261214.md)。
+
+| 工作包与父任务 | 当前断点与入口 | 实施及验收边界 |
 | --- | --- | --- |
-| P1-T3 · 第 83 批音高滑动记号 | `MusicXMLNotationDetails.swift` 的 `MusicXMLArticulationAppearance` / `MusicXMLWrittenArticulation`、`ScoreArticulationAppearance.swift`、`MusicXMLCoreMapping+Appearance.swift`、`ScoreNotationProjection.fallbacks`、`GrandStaffWrittenArticulations.swift`、`GrandStaffNotationLayoutService` 及原生绘制。按新接口迁接既有 Red；完整核对四种记号、形状／线型／长度、显隐、书写位置和编辑性样式，不制造实际音高滑动事件。 | 一个整族负责人交付源语义到滚动及纸面墨迹、演奏事件不变、独立参考、全受影响包回归；先于其他冲突修改接入共享入口。 |
-| P1-T4 · 谱号及书写属性 | 从既有第 68–71 批及后续限定证据核对仍未覆盖的谱号位置、主谱线、超域八度、属性恢复及复杂组合；`ScoreAttributeTimeline`、`GrandStaffClefInk` 与已有关联测试。 | 可独立补齐夹具、参考及不冲突的实现；与第 83 批共享的投影、度量、布局或 renderer 由同一集成者排序接入。 |
-| P1-T4 · 方向、结构及书写布局 | 核对已有 `MusicXMLParserDelegate+Directions.swift`、`MusicXMLStructureExpander`、`ScoreNotationProjection.attributeChanges`、实际方向／区间布局和原谱覆盖；从已验证规则索引筛选真正剩余缺口，按完整族分别派发。 | 先并行调查、准备独立参考和 Red；已确认不冲突的代码可并行，否则等待具体共享契约而非等待整个 T3 完成。 |
-| P1-T1 · 规则核销与专业参考 | 现有 `research/p1-reference/schema-contextual-uses.json`、`coverage-baseline.md`、各族已有 evidence；按不重叠的上下文路径分派适用性、规范依据、真实输入及参考渲染。 | 只提供可核对的缺口与测试；指定索引所有者合并记录，实际通过后回填，不以覆盖调查代替实现。 |
-| P1-T6 · 历史标准图差异 | [同环境重构前后像素对照](#p1-t6)已排除该夹具的架构重构视觉回归，但旧 golden 仍失败。 | 独立追溯原始视觉差异；先核对语义、几何和实际墨迹，再按根因修复或审查基准。可与 T1/T3/T4 并行调查，共享 renderer 与 golden 的修改串行接入。 |
-| P1 · 其他已知回归复核 | [架构 P5 审计](../architecture-refactoring/audit-p5.md)记录历史 Release 的 tie／glissando × partwise／timewise 严格 paper 失败与解析成本残差；以现行代码及后续复验为准。 | 独立复现当前 Debug／Release 和原生适用失败，区分环境、历史及新增问题，根因归所属任务；不把历史失败当作通过。缺失历史原件时以新实际回执验收。解析／渲染性能由 P1/P2 同输入复测，不重开架构重构。 |
+| XML lexical 归一化 · T1/T3/T4 | `MusicXMLLexical`、typed enum/yes-no 消费者及 timewise 转换。跨族合法 XML 空白、非法 NBSP、ID/IDREF 与遗留的属性二次空白改写仍有真实 Red；[词法原始证据](research/p1-lexical-20261214/)保存首轮 112 issues；扩展轮 376 issues 另含待核对的 CurvePairing/sourceID 预期，不能全计为词法缺陷。 | 统一 XML Schema 空白规则，保留原始 source attrs；自由文本与 token/数值的规则分开。当前已进入实现，按完整消费者复验，不能以第 83 批局部修复核销全族。 |
+| 非 pitch 点记号共享坐标 · T3/T4 | `GrandStaffNotationLayoutService` 的 mark 准备／定位 → `GrandStaffOrnamentInk` baseline → renderer `markPoint`／scoped layout。非 pitch 仍用 step/2、顶线 4 后乘 notationScale，未见上游单位转换。 | 源码已确认单位不一致，实际 Red 待跑。先以 staccato、turn、words，staff-size 75、notation 50/100/150、双 staff，检查实际红墨迹相对音符／谱顶线的全局位移，再统一修复共同根因。 |
+| 复杂节拍器／节奏等式 · T4 | `MusicXMLDirectionContent.metronome` 目前未承载 beat-unit-tied、metronome-note、relation、arrows。 | 以有效连结节拍、带 beam/tie 的节奏等式和 tuplet 贯通 SDK→中立→实际墨迹；显示等式不得补造 sound tempo。 |
+| 音符附属力度 · T3/T4 | `MusicXMLParserDelegate+Elements` 与 `+Directions.recordDirectionDynamicsMarkIfPresent` 的 dynamics 捕获仅在 direction 内开启，不能承载 `<notations><dynamics>`。 | 保留 note 所有者、混合力度、位置／字体／颜色、隐藏、编辑属性及重复身份；不把它伪装成按 tick 绑定的 direction 或增加控制器事件。 |
+| 通用声部／分谱指示 · T1/T4 | `MusicXMLDirectionContent.decode` 未支持 principal-voice、staff-divide。 | 钢琴谱的可见方括号与分谱箭头纳入显示；principal-voice 的 `symbol="none"` 纯分析内容分开，保留 start/stop、源顺序与 scope，不扩展管弦编配。 |
+| 和弦标记／数字低音 · T1/T4 | harmony、figured-bass 尚无完整 typed SDK→中立事实→布局／绘制链；editorial tracker 提及父名不构成支持。 | 保留 harmony 的 root/numeral/function、kind/bass/degree、层叠顺序与位置；figured-bass 保留上下 figure、延长线、duration 及后续首个 regular note 关联。只显示已有钢琴谱声明，不生成伴奏；吉他 frame 不自动纳入。 |
+| 明确 canonical SMuFL 扩展 · T3/T4 | `MusicXMLDirectionContent.decode`、articulation decode、other-notation 可见承载及 `GrandStaffPointInk.make` 的名称映射仍有断点。 | canonical 名与内部 enum case 分开，复用已有字体链及实际字形；补 other-direction/articulation/notation 的明确可见声明。other-ornament 已有支持，不整族重做；未知厂商文本不得任意猜图。 |
 
-上述不是固定代理名单；完成后从未核销规则中持续挑选不冲突的整族。T3/T4 的代码候选、T1 的规范与夹具及验证、独立审查可重叠推进；共同投影与最终画面在集成后的同一提交核验。
+特殊钢琴范围仍由 T1 按官方语义和实际输入裁定：eyeglasses、damp/damp-all，以及 harmonic、pluck、fingernails、tap、arrow 等 technical 不能仅凭 `conditional` 排除，也不能因 Schema 合法全部纳入。
+主声部／分谱提示、和弦标记与数字低音的可见钢琴注记已明确纳入；其余规则、真实曲目及复杂组合继续按已有证据核销。
+
+标准图已迁入独立 macOS 集成层；Host 中其余只验证共享引擎的断言仍须按职责迁移，保留原参数、夹具和真实像素。
+尤其 `notationPointFontSizesUseMeasuredInk` 等组合及 `NOTATION_SEMANTIC_RED=1` 入口，必须核对实际启用与执行，默认跳过不能计为 Green。
+研究探针与正式 Gate 的差别须有依据，真正依赖 AVP 宿主的条件仍交 R1。
+
+历史 F-91 纸面 ±1 RGB 已由 `6ba191b6` 的固定 2× opaque sRGB RGBX 路径修复；本轮完整回归与独立 paper 首次渲染复验继续通过，不再把它排为未修根因。
+当前 `openingPages` 的重复访问印刷、续系统重复谱调拍信息及留白仍归 [P2-T6](plan-p2.md#p2-t6)；第 83 批纸面墨迹通过不等于专业换行／分页完成。
+解析及渲染性能仍按同输入、同环境归所属阶段复测。各包可重叠研究、实现与审查，共享投影、布局及 renderer 由指定集成者排序接入。
 
 每族先筛选现有规则索引及已知缺口，结合规范、实际入口和已通过证据制定覆盖矩阵。
 将共享模型、解析分支、几何或绘制机制的规则集中处理；partwise/timewise、谱表/声部、源属性值、缺省、显隐、重复/恢复、跨界及异常条件按实际适用组合参数化验证。
@@ -113,13 +133,14 @@
 <a id="p1-t6"></a>
 ### P1-T6 定位并解决历史标准图渲染差异
 
-`grandStaffNotationStandardImageRendererMatchesVisualGolden()` 长期失败。2026-12-14 在同一 visionOS 27.2 模拟器环境中，重构前 `a23fd613` 与重构后 `679c9307` 的独立消费者均产生完全相同的 800 × 320 RGBA（1,024,000 字节），采样墨迹均为 1020；旧基准要求 1000。
-实际 SHA-256 为 `6dfb422082b06763d3eefe7b374683feac63efddef345b7c094af754736fe15b`，旧基准为 `e47738571dbc50f5b781273b91e4220c73fcf4046a7ae27144c2da76ecaf411e`。
-两次严格测试均失败；已排除该夹具的架构重构视觉回归，但尚不能判断历史变化来自正确的记谱改进、实际视觉缺陷或测试环境。见[架构复审结论](../architecture-refactoring/audit-p3.md)及[原始像素、源码与结果包](../architecture-refactoring/research/post-delivery-continuation-20261214/golden/)。
+**标准图调查及 macOS 严格基准已交付；父任务仍进行中。**`1173ec744b484054cf56dceb4ca93f3d8a2fd395` 建立经独立审查的 macOS 严格基准，保留旧 visionOS oracle 与原断言。
+同机、同字体、同 XML 的历史源码重放定位了谱首实际墨迹宽度引起的横移、小节线宽度变化及跨平台颜色差异；最初 `e477…` 的完整旧环境未复原，其唯一首失配根因及原平台复验仍归 R1，不能宣称旧 golden 已通过。
+调查原件与失败见 [根因与复验记录](research/p1-golden/verification.md)，长期运行契约与命令仅维护在[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)。
 
-- **位置**：`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift` 的 `visualNotationModel`、`visualSnapshot`、`normalizedSnapshot` 与上述严格测试；现有 `visual.golden.txt`（`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/`）。沿 `MusicXMLParser` → `ScoreNotationProjection` → `GrandStaffNotationPresentationViewModel` → `GrandStaffNotationRenderer` → SwiftUI `ImageRenderer` 核对源事实、几何、字体和像素归一化，不另建渲染器或测试框架。
-- **定位与处理**：追溯旧基准提交 `f1ee4451` 至重构前的相关变更；固定输入、字体、800 × 320 视口、scrollTick 960、谱线间距 14、displayScale 2 和 rasterizationScale 1，区分字体／SDK／系统栅格化差异与真实布局、字形或墨迹变化。尽可能定位首次变化的提交及具体符号／区域；无法还原旧环境时明确证据上限。使用实际图像差分、几何和规范／独立专业参考核对五线谱；若存在产品缺陷，从所属共享语义或绘制根因修复；若是测试环境不确定性，修复基准可重复性；若证实为正确且经过独立视觉审查的变化，才有依据更新旧基准。保留原 Red，不通过容差放宽、删除断言或直接替换哈希核销。
-- **验收**：将共享渲染的原严格断言迁入 macOS 集成测试，按同环境证据定位并修正根因或经独立审查确认基准契约，保持严格、可重复的断言；原 visionOS 专属基准的实际复验归 R1。检查同根因涉及的滚动谱、纸面及实际演出谱面，覆盖 macOS 的 Debug／Release 包测试及离屏实际画面、明暗主题、显示比例与视口、长曲和密集符号组合；历史 visionOS 严格 golden 原件及断言保留，移植共享渲染断言至独立集成层并明确各平台基准；源书写事实、实际演奏事件和高亮关联不退化。先专项 Red→Green，再运行受影响完整套件及本阶段门禁；visionOS 原平台专属结果交 R1 核验，不能假称其旧 golden 已通过；macOS 当前严格基准仍须独立证明。其他适用条件按既有验证约定单列。不得将这一个夹具的像素等价扩大为全部记谱质量已通过。
+- **正式入口**：`GrandStaffNotationVisualGoldenIntegrationTests`、共享 `standard-visual.musicxml` 和 `visual-macos.golden.txt`。原 800×320 参数保留；另验完整双谱表的三宽度、明暗、1×/2×及真实 paper，共 14 条固定基准；没有自动重录或按 OS 版本跳过。
+- **实际验收**：Debug／Release 各 3 次完整 suite（每次 3 定义／8 实例）与 3 次独立 paper 首次渲染。12 个进程全部 exit 0、无失败／跳过，共 54 实例、90 次固定比较和 180 次原生输出；每次同进程重绘逐字节一致。596 个冻结输入与两配置二进制身份保持稳定，见 [最终 live 回执](research/p1-golden/final-live-verification.json)。受影响四包完整 Debug／Release 与第 83 批一起复验。
+- **证据边界**：上述回执只完成历史差异的可证明归属与当前 macOS 标准夹具的严格、可重复基准。夹具原有 G5 的 breve 书写与一拍 duration 各自保留，不能称为通常计量一致的实谱。独立 Verovio 与实际审图只支持该夹具；长曲、密集组合和同根因的适用视觉入口仍待核销，不能用 14 条标准基准或全包通过代替。
+- **剩余验收（沿用原契约）**：将共享渲染的原严格断言迁入 macOS 集成测试，按同环境证据定位并修正根因或经独立审查确认基准契约，保持严格、可重复的断言；原 visionOS 专属基准的实际复验归 R1。检查同根因涉及的滚动谱、纸面及实际演出谱面，覆盖 macOS 的 Debug／Release 包测试及离屏实际画面、明暗主题、显示比例与视口、长曲和密集符号组合；历史 visionOS 严格 golden 原件及断言保留，移植共享渲染断言至独立集成层并明确各平台基准；源书写事实、实际演奏事件和高亮关联不退化。先专项 Red→Green，再运行受影响完整套件及本阶段门禁；visionOS 原平台专属结果交 R1 核验，不能假称其旧 golden 已通过；macOS 当前严格基准仍须独立证明。其他适用条件按既有验证约定单列。不得将这一个夹具的像素等价扩大为全部记谱质量已通过。
 
 ## 阶段验收
 
@@ -128,5 +149,5 @@
 - 以 P1-T1 的适用规则与真实样本为全集，按解析、投影、布局、渲染四层逐项核销；每个合法适用语义须有实际显示及与原谱对应的断言。新增合法项不再被静默丢弃。
 - 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
 - 按[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)运行所有受影响独立 package 及产品 package 的 macOS 完整测试，核对 MusicXMLTests、ScorePreparationTests、ScorePerformanceTests、PianoNotationTests、NotationIntegrationTests。现有 Host 中不依赖宿主的记谱断言按实际职责迁入上述测试层，保留夹具、参数、严格断言和实际像素；不复制实现或以纯几何替代绘制。真正依赖 AVP 宿主的断言留在原测试目标交 R1 集成验收，不把运行 App、`make test:simulator`、Roamer 或真机设为本阶段门禁。核对实际执行数、完整退出状态和未覆盖边界。
-- P1-T6 的历史标准图差异须完成根因定位、处理及严格回归验收，不因已证明重构前后等价而自动关闭。
+- P1-T6 的 macOS 标准夹具基准已交付，父任务继续核销长曲、密集组合与同根因适用入口。Host 共享断言迁移及其环境开关仍须完成；本批 852 定义通过不代替这些实际视觉条件。原 visionOS oracle 的补验归 R1。
 - 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/data-flow.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。
