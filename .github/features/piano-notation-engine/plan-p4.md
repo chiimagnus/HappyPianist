@@ -24,7 +24,7 @@ P3 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推
 ### P4-T1 扩展曲库导入事务与来源身份
 
 - **位置**：`HappyPianistAVP/Library/LibraryWindowView.swift`、`HappyPianistAVP/Library/SongLibraryView.swift`、`HappyPianistAVP/Library/SongLibraryViewModel.swift` 的 `didTapImportMusicXML` / `importMusicXML`；共享 Library 的 `SongLibraryImportTransactionService`、`SongLibraryImportTransactionModels.swift`、`SongLibraryModels.swift`、`SongLibraryIndexStore`、`SongFileStore`、`SongLibraryEntryResolver`、`SongLibraryBootstrapLoader`；`Info.plist` 仅在系统类型确有缺口时调整。
-- 使用一个原生曲谱导入入口，支持系统 MIDI UTType 及经 P3 证实的扩展名/真实文件格式；不只按扩展名信任内容。现有同卷暂存、冲突确认、原子提交、恢复及取消机制同时适用于 MusicXML/MXL/MIDI。格式、原始 fingerprint、谱面/演奏版本和经确认的推断配置归同一曲目；若必须更改索引和 journal schema，采用明确的一次性可恢复迁移，不能丢失待恢复事务、原曲目 ID、旧曲谱版本或内置资源。
+- 使用一个原生曲谱导入入口，支持系统 MIDI UTType 及经 P3 证实的扩展名/真实文件格式；不只按扩展名信任内容。现有同卷暂存、冲突确认、原子提交、恢复及取消机制同时适用于 MusicXML/MXL/MIDI。格式、原始 fingerprint、谱面/演奏版本和经确认的推断配置归同一曲目；P1-T4 接入的原谱音乐图示资源须沿同一授权副本与事务保留身份，缺失或损坏资源不得被当作完整谱面导入；若必须更改索引和 journal schema，采用明确的一次性可恢复迁移，不能丢失待恢复事务、原曲目 ID、旧曲谱版本或内置资源。
 - **验证**：扩展现有 `SongLibraryImportQueueTests`、`SongLibraryImportTransactionTests`、`SongLibraryTransactionRecoveryIntegrationTests`、`SongLibraryIndexStoreTests`、`SongLibraryEntryResolverTests`。混合批量、同名不同格式/内容、重复文件、取消、权限拒绝、目录/符号链接/超限/损坏、并发选曲、替换/删除、孤儿、丢失文件、每个 journal 阶段中断和恢复、旧索引迁移全部核对最终磁盘与索引；失败不安装半成品、不覆盖用户数据。
 
 <a id="p4-t2"></a>
@@ -47,7 +47,7 @@ P3 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推
 ### P4-T5 完成 MusicXML/MXL 写入及曲谱交换导出
 
 - **位置**：P0 独立 MusicXML package、MusicCore 的共同书写事实、P1 已完成的语义覆盖、P3 的书写谱面及来源映射；产品 `SongLibraryView` / `SongLibraryViewModel` 和实际原生 fileExporter。
-- MusicXML/MXL writer 负责格式序列化、文件结构及合法性，只接收 MusicXML 自有的类型化文档与可用源事实；上层先将 MusicCore 中立书写事实映射为该文档，writer 的公开接口与实现不依赖 MusicCore、渲染、实际演奏设备或曲库事务。保留完整适用语义、双 Staff 同 Part、来源/修订、必要属性及署名；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
+- MusicXML/MXL writer 负责格式序列化、文件结构及合法性，只接收 MusicXML 自有的类型化文档与可用源事实；上层先将 MusicCore 中立书写事实映射为该文档，writer 的公开接口与实现不依赖 MusicCore、渲染、实际演奏设备或曲库事务。保留完整适用语义、同 Part 多 Staff、原谱谱表数量与恢复、来源/修订、必要属性及署名；适用 image 资源与文档保持同一来源和交换身份；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
 - 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；使用系统文件导出与现有曲库边界，明确选区与反复书写范围，不修改原文件、曲库或播放状态。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或日志。
 - **验证**：独立 MusicXML 调用者仅用 SDK 自有类型化模型生成 XML/MXL，实际重新解析并与独立软件对照；上层另验 MusicCore→MusicXML 映射，两层都保留原来源与不可表示信息；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。真实文件写入、重读、失败与取消由独立测试核验，AVP 专属 fileExporter 的实际交互交 R1；不依赖 MusicCore、PianoNotation、MIDIIO 或产品准备模块完成文件编码。
 
