@@ -66,6 +66,11 @@ public struct ScoreDoubleTremoloPairing: Equatable, Sendable {
         let sortedSpans = sourceSpans
         spans = sortedSpans
         self.invalidEndpoints = invalidEndpoints
+        guard !sourceSpans.isEmpty else {
+            occurrences = []
+            unpairedChordOccurrences = []
+            return
+        }
         // Associate each repeat visit by the same written interval. A jump that
         // omits an endpoint must never attach it to a different source pair.
         let relevantChordIDs = Set(sortedSpans.flatMap { [$0.startChordID, $0.stopChordID] })

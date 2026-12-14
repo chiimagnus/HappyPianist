@@ -75,6 +75,11 @@ public struct ScoreCurvePairing: Equatable, Sendable {
                 performedOccurrences: [ScoreNotationProjection.PerformedOccurrence]) {
         self.spans = sourceSpans
         self.invalidEndpoints = invalidEndpoints
+        guard !sourceSpans.isEmpty else {
+            occurrences = []
+            unpairedVisits = []
+            return
+        }
 
         let relevant = Set(sourceSpans.flatMap { $0.endpoints.map(\.sourceNoteID) })
         var bySource: [ScoreSourceNoteID: [Int: Set<Visit>]] = [:]

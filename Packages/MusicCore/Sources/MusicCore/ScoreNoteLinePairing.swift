@@ -64,6 +64,12 @@ public struct ScoreNoteLinePairing: Equatable, Sendable {
         spans = sourceSpans
         self.invalidEndpoints = invalidEndpoints
         self.unresolvedBarlineContinuations = unresolvedBarlineContinuations
+        guard !sourceSpans.isEmpty else {
+            occurrences = []
+            unpairedVisits = []
+            unpairedBarlineVisits = performedBarlineContinuations
+            return
+        }
         let orderedSpans = sourceSpans
         func spanOrder(_ a: Span, _ b: Span) -> Bool {
             let lhs = a.endpoints[0], rhs = b.endpoints[0]
