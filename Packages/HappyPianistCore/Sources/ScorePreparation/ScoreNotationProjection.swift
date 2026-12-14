@@ -220,6 +220,9 @@ extension ScoreNotationProjection {
         var marks = try score.resolvedPointDirections(linePairing: directionLines).map {
             MusicXMLCoreMapping.pointMark($0, displayStaff: try projectedStaff($0.declaration.scope))
         }
+        marks.append(contentsOf: try score.resolvedHarmonicNotations().map {
+            MusicXMLCoreMapping.harmonicMark($0, displayStaff: try projectedStaff($0.scope))
+        })
         marks.append(contentsOf: try score.notes.flatMap { note in
             MusicXMLCoreMapping.noteDynamics(note, displayStaff: try staves.display(note.partID, note.staff ?? 1))
         })

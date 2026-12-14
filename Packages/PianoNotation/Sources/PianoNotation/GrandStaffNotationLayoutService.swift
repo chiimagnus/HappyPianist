@@ -37,7 +37,8 @@ struct GrandStaffNotationLayoutService {
         let endings: [GrandStaffEndingSegment]
         let doubleTremolos: [GrandStaffDoubleTremoloSegment]
         let lyrics: GrandStaffLyricLayout
-        let lyricExtentSteps: [(tick: Int, staffNumber: Int, step: Int)]
+        let figureExtensions: GrandStaffFiguredBassLayout
+        let contentExtentSteps: [(tick: Int, staffNumber: Int, step: Int)]
         fileprivate let measureStyleSymbols: [GrandStaffMeasureStyleLayout.Symbol]
         fileprivate let eventIDsByOccurrenceID: [String: [ScorePerformanceNoteEventID]]
         fileprivate let handsByEventID: [ScorePerformanceNoteEventID: ScoreHand]
@@ -53,7 +54,10 @@ struct GrandStaffNotationLayoutService {
             let lyricTicks = lyrics.connectors.filter {
                 $0.ticks.lowerBound < range.upperBound && $0.ticks.upperBound >= range.lowerBound
             }.flatMap { [$0.ticks.lowerBound, $0.ticks.upperBound] }
-            return Set(tremoloTicks + tupletTicks + lyricTicks)
+            let figureTicks = figureExtensions.segments.filter {
+                $0.ticks.lowerBound < range.upperBound && $0.ticks.upperBound >= range.lowerBound
+            }.flatMap { [$0.ticks.lowerBound, $0.ticks.upperBound] }
+            return Set(tremoloTicks + tupletTicks + lyricTicks + figureTicks)
         }
     }
 
@@ -442,21 +446,24 @@ struct GrandStaffNotationLayoutService {
     ) -> Prepared {
         let staffLayout = input.projection.staffLayout
         let measureSpans = input.measureSpans
+        let positionedMarks = resolveHarmonicVerticalPositions(rawMarks)
         let lyricAnchors: [GrandStaffLyricLayout.Anchor] = if occurrences.contains(where: { !$0.source.appearance.lyrics.isEmpty }) {
             GrandStaffLyricLayout.measure(notes: occurrences.map {
                 .init(id: $0.performedID, tick: $0.tick, staff: $0.staffNumber, voice: $0.voice, source: $0.source)
             }, items: chordBuild.items, chords: chordBuild.chords, beamedChordIDs: Set(chordBuild.beams.flatMap(\.chordIDs)),
-                rests: rests, marks: rawMarks, measures: measureSpans,
+                rests: rests, marks: positionedMarks, measures: measureSpans,
                 staffLayout: staffLayout, paper: input.usesWrittenPrintLayout, metrics: metrics)
         } else { [] }
-        let lyricExtents = GrandStaffLyricLayout.measuredExtentSteps(lyricAnchors, metrics: metrics)
+        let contentExtents = GrandStaffLyricLayout.measuredExtentSteps(lyricAnchors, metrics: metrics)
+            + harmonicExtentSteps(positionedMarks)
+            + GrandStaffFiguredBassLayout.measuredExtentSteps(marks: positionedMarks, staffLayout: staffLayout, metrics: metrics)
         let spanners = pairedTupletSegments(occurrences: occurrences) +
             curveSegments(pairing: input.projection.curvePairing, occurrences: occurrences)
         let staffExtents = preparedStaffExtents(occurrences: occurrences, measureStyles: measureStyles,
             rests: rests, items: chordBuild.items, chords: chordBuild.chords, spanners: spanners,
-            lyricExtents: lyricExtents, measuredAttributes: measuredAttributes, staffLayout: staffLayout)
-        let rawMarks = measureVerticalMarkBounds(rawMarks, input: input,
-            staffExtents: staffExtents, lyricExtents: lyricExtents)
+            contentExtents: contentExtents, measuredAttributes: measuredAttributes, staffLayout: staffLayout)
+        let rawMarks = measureVerticalMarkBounds(positionedMarks, input: input,
+            staffExtents: staffExtents, contentExtents: contentExtents)
         let naturalSpacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
                 items: chordBuild.items,
@@ -476,7 +483,10 @@ struct GrandStaffNotationLayoutService {
         let spacing = if input.usesWrittenPrintLayout {
             naturalSpacing.applyingWrittenMeasures(writtenMeasureSpacings(input))
         } else { naturalSpacing }
+        let resolvedMarks = resolveHarmonicMarks(rawMarks, spacing: spacing, items: bodyItems,
+            rests: rests, measureSpans: measureSpans)
         let lyrics = GrandStaffLyricLayout.prepare(lyricAnchors, spacing: spacing, metrics: metrics)
+        let figureExtensions = GrandStaffFiguredBassLayout.prepare(marks: resolvedMarks, spacing: spacing, metrics: metrics)
         // Derive an extent from the complete prepared score, not the scrolling window.
         let tremoloMetrics = metrics
         let tremoloHeadroom = chordBuild.chords.lazy.filter { !$0.singleTremolos.isEmpty || $0.doubleTremoloStrokes > 0 }.map { chord in
@@ -503,9 +513,9 @@ struct GrandStaffNotationLayoutService {
             beams: preparedBeamFans(chordBuild.beams, beamChords: beamChords, spacing: spacing),
             ledgerLines: chordBuild.ledgerLines,
             rests: rests,
-            marks: rawMarks,
+            marks: resolvedMarks,
             visibleAttributeChanges: measuredAttributes,
-            writtenPointMarks: rawMarks.filter { $0.hasWrittenPointGeometry(metrics: metrics) || $0.verticalMarkHorizontalBounds != nil },
+            writtenPointMarks: resolvedMarks.filter { $0.hasWrittenPointGeometry(metrics: metrics) || $0.verticalMarkHorizontalBounds != nil },
             barlinesByTick: barlinesByTick,
             spacing: spacing,
             spanners: spanners,
@@ -513,15 +523,15 @@ struct GrandStaffNotationLayoutService {
                 endpoints: input.projection.wedgeEndpoints, pairing: input.projection.wedgePairing, measures: measureSpans, spacing: spacing, staffLayout: staffLayout, metrics: metrics
             ),
             noteLines: GrandStaffNoteLineLayout.prepare(pairing: input.projection.noteLinePairing,
-                anchors: noteLineAnchors, items: bodyItems, marks: rawMarks, spacing: spacing,
+                anchors: noteLineAnchors, items: bodyItems, marks: resolvedMarks, spacing: spacing,
                 writtenBarlines: input.projection.writtenBarlines, staffLayout: staffLayout, metrics: metrics),
             directionLines: GrandStaffDirectionLineLayout.prepare(
-                pairing: input.projection.directionLinePairing, marks: rawMarks, spacing: spacing, staffLayout: staffLayout, metrics: metrics),
+                pairing: input.projection.directionLinePairing, marks: resolvedMarks, spacing: spacing, staffLayout: staffLayout, metrics: metrics),
             endings: GrandStaffEndingLayout.prepare(pairing: input.projection.endingPairing,
-                marks: rawMarks, spacing: spacing, metrics: metrics),
+                marks: resolvedMarks, spacing: spacing, metrics: metrics),
             doubleTremolos: GrandStaffDoubleTremoloLayout.prepare(occurrences: doubleTremoloVisits,
                 chords: chordBuild.chords, items: bodyItems, spacing: spacing, staffLayout: staffLayout, metrics: metrics),
-            lyrics: lyrics, lyricExtentSteps: lyricExtents,
+            lyrics: lyrics, figureExtensions: figureExtensions, contentExtentSteps: contentExtents,
             measureStyleSymbols: measureStyles.symbols,
             eventIDsByOccurrenceID: Dictionary(uniqueKeysWithValues: input.projection.performedOccurrences.map {
                 let id = $0.id.description
@@ -533,6 +543,66 @@ struct GrandStaffNotationLayoutService {
                 occurrence.performanceEventIDs.map { ($0, occurrence.handAssignment.hand) }
             }, uniquingKeysWith: { a, b in a == b ? a : .unknown })
         )
+    }
+
+    private func resolveHarmonicVerticalPositions(_ marks: [GrandStaffNotationMark]) -> [GrandStaffNotationMark] {
+        marks.compactMap { mark in
+            guard let ink = mark.pointInk, let geometry = ink.harmonicGeometry else { return mark }
+            let baseline = mark.pointBaselineFromStaffBottom(metrics: metrics)
+            guard let resolved = geometry.resolve(source: ink.source, metrics: metrics,
+                staffTopY: mark.dimensions.height + baseline, baseline: baseline) else { return nil }
+            return copy(mark: mark, xPosition: mark.xPosition, pointInk: resolved)
+        }
+    }
+
+    private func harmonicExtentSteps(_ marks: [GrandStaffNotationMark]) -> [(tick: Int, staffNumber: Int, step: Int)] {
+        marks.flatMap { mark in
+            guard let ink = mark.pointInk, ink.harmonicGeometry != nil else { return [(Int, Int, Int)]() }
+            let baseline = mark.pointBaselineFromStaffBottom(metrics: metrics)
+            return mark.dimensions.staffSteps(lower: ink.bounds.minY - baseline, upper: ink.bounds.maxY - baseline)
+                .map { (mark.tick, mark.staffNumber, $0) }
+        }
+    }
+
+    private func resolveHarmonicMarks(_ marks: [GrandStaffNotationMark],
+        spacing: GrandStaffHorizontalSpacingService.Layout, items: [GrandStaffNotationItem],
+        rests: [GrandStaffNotationRest], measureSpans: [ScoreMeasureSpan]) -> [GrandStaffNotationMark] {
+        func musical(_ tick: Int) -> Double {
+            spacing.rhythmicPositionsByTick[tick] ?? spacing.position(at: Double(tick))
+        }
+        return marks.compactMap { mark in
+            guard let ink = mark.pointInk, let geometry = ink.harmonicGeometry else { return mark }
+            let source = ink.source
+            let column: Double
+            if mark.writtenPosition?.defaultX != nil {
+                column = spacing.barlinePositionsByTick[source.horizontalOriginTick]
+                    ?? spacing.position(at: Double(source.horizontalOriginTick))
+            } else if let rest = rests.first(where: { $0.id == mark.attachedRestID && $0.tick == mark.tick }),
+                      rest.isMeasureRest, let measure = measureSpans.first(where: { $0.startTick <= rest.tick && rest.tick < $0.endTick }) {
+                column = ((spacing.barlinePositionsByTick[measure.startTick] ?? musical(measure.startTick))
+                    + (spacing.barlinePositionsByTick[measure.endTick] ?? musical(measure.endTick))) / 2
+            } else { column = musical(mark.tick) }
+            let x = column + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0)
+            let musicalTick = source.musicalOriginTick ?? mark.tick
+            var musicalX = musical(musicalTick)
+            var noteRightX = musicalX
+            if let item = items.first(where: { $0.id == mark.attachedItemID && $0.tick == musicalTick }) {
+                let bounds = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
+                let scale = item.glyphScale(metrics: metrics) * mark.dimensions.inkScale
+                noteRightX = musicalX + (item.noteheadXOffset * metrics.noteheadColumnWidth + bounds.maxX) * scale
+                musicalX += (item.noteheadXOffset * metrics.noteheadColumnWidth + bounds.minX) * scale
+            } else if let rest = rests.first(where: { $0.id == mark.attachedRestID && $0.tick == musicalTick }),
+                      let bounds = rest.glyphToken.flatMap(metrics.bounds) {
+                let scale = rest.glyphScale(metrics: metrics) * mark.dimensions.inkScale
+                noteRightX = musicalX + bounds.maxX * scale
+                musicalX += bounds.minX * scale
+            }
+            let baseline = mark.pointBaselineFromStaffBottom(metrics: metrics)
+            guard let resolved = geometry.resolve(source: source, metrics: metrics,
+                anchor: .init(originX: x, musicalX: musicalX, noteRightX: noteRightX),
+                staffTopY: mark.dimensions.height + baseline, baseline: baseline) else { return nil }
+            return copy(mark: mark, xPosition: mark.xPosition, pointInk: resolved)
+        }
     }
 
     private typealias ChordBuild = (
@@ -915,7 +985,7 @@ struct GrandStaffNotationLayoutService {
     private func preparedStaffExtents(
         occurrences: [LayoutOccurrence], measureStyles: GrandStaffMeasureStyleLayout.Prepared,
         rests: [GrandStaffNotationRest], items: [GrandStaffNotationItem], chords: [GrandStaffNotationChord],
-        spanners: [SpannerSegment], lyricExtents: [(tick: Int, staffNumber: Int, step: Int)],
+        spanners: [SpannerSegment], contentExtents: [(tick: Int, staffNumber: Int, step: Int)],
         measuredAttributes: [MeasuredAttributeChange], staffLayout: ScoreStaffLayout
     ) -> [(tick: Int, staffNumber: Int, step: Int)] {
         let tremoloMetrics = metrics
@@ -948,7 +1018,7 @@ struct GrandStaffNotationLayoutService {
                         return [ceil(-geometry.end.y * 2), floor(-geometry.end.y * 2)]
                             .compactMap { Int(exactly: $0) }.map { (rest.tick, rest.staffNumber, $0) }
                     }
-                } + explicitCurveExtents + tupletExtents + lyricExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
+                } + explicitCurveExtents + tupletExtents + contentExtents + measuredAttributes.flatMap { measured -> [(Int, Int, Int)] in
                     let runs = measured.keyLayout.inline + [measured.keyLayout.beforeBarline].compactMap { $0 }
                     let keySteps = runs.flatMap { $0.additionalInkStaffSteps(scale: 0.82) }
                     let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(
@@ -1237,6 +1307,8 @@ struct GrandStaffNotationLayoutService {
         let positionedMarks = prepared.marks.compactMap { mark -> GrandStaffNotationMark? in
             let xPosition: Double
             if let restID = mark.attachedRestID,
+               !(mark.pointInk?.harmonicGeometry != nil && (mark.writtenPosition?.defaultX != nil
+                    || prepared.rests.first(where: { $0.id == restID })?.tick != mark.tick)),
                mark.ornamentInk?.timing != .delayed || mark.writtenPosition?.defaultX != nil {
                 guard let restPosition = restPositionsByID[restID],
                       mark.hasWrittenPointGeometry(metrics: markMetrics) || visibleRestIDs.contains(restID) else { return nil }
@@ -1381,6 +1453,8 @@ struct GrandStaffNotationLayoutService {
                            ?? spacing.position(at: Double(tick)))
             },
             lyrics: prepared.lyrics.visible(spacing: spacing, scrollPosition: scrollPosition,
+                viewportWidth: safeViewportWidth, activeRange: activeTickRange),
+            figureExtensions: prepared.figureExtensions.visible(spacing: spacing, scrollPosition: scrollPosition,
                 viewportWidth: safeViewportWidth, activeRange: activeTickRange),
             offscreenItems: allPositionedItems.filter { geometryItemIDs.contains($0.id) && !visibleItemIDs.contains($0.id) },
             offscreenChords: allPositionedChords.filter { geometryChordIDs.contains($0.id) && !visibleChordIDs.contains($0.id) },
@@ -1826,6 +1900,8 @@ struct GrandStaffNotationLayoutService {
             case .tempo: .tempo
             case .text: .text
             case .rehearsal: .rehearsal
+            case .harmony: .harmony
+            case .figuredBass: .figuredBass
             case .symbol: .symbol
             case .pedalStart: .pedalStart
             case .pedalStop: .pedalStop
@@ -1868,6 +1944,7 @@ struct GrandStaffNotationLayoutService {
             }
             let barlineAttached = source.writtenPoint?.owner.isBarline == true
             let anchorsToNote = kind == .fermata && !barlineAttached
+            let anchorsToStaff = kind == .harmony || kind == .figuredBass
             let anchors = if let attachedItem {
                 matchingItems.filter { $0.staffNumber == staffNumber && $0.chordID == attachedItem.chordID }
             } else {
@@ -1883,10 +1960,10 @@ struct GrandStaffNotationLayoutService {
                 text: source.text,
                 placement: placement,
                 collisionLevel: 0,
-                minimumStaffStep: barlineAttached ? 0 : anchorsToNote ? (attachedRest?.staffStep ?? anchors.map(\.staffStep).min()) : nil,
-                maximumStaffStep: barlineAttached ? dimensions.centerStep * 2 : anchorsToNote ? (attachedRest?.staffStep ?? anchors.map(\.staffStep).max()) : nil,
-                minimumStaffNumber: anchorsToNote || barlineAttached ? staffNumber : nil,
-                maximumStaffNumber: anchorsToNote || barlineAttached ? staffNumber : nil,
+                minimumStaffStep: barlineAttached || anchorsToStaff ? 0 : anchorsToNote ? (attachedRest?.staffStep ?? anchors.map(\.staffStep).min()) : nil,
+                maximumStaffStep: barlineAttached || anchorsToStaff ? dimensions.centerStep * 2 : anchorsToNote ? (attachedRest?.staffStep ?? anchors.map(\.staffStep).max()) : nil,
+                minimumStaffNumber: anchorsToNote || barlineAttached || anchorsToStaff ? staffNumber : nil,
+                maximumStaffNumber: anchorsToNote || barlineAttached || anchorsToStaff ? staffNumber : nil,
                 fermataAppearance: source.fermataAppearance,
                 attachedRestID: attachedRest?.id,
                 attachedItemID: attachedItem?.id,
@@ -2043,7 +2120,9 @@ struct GrandStaffNotationLayoutService {
             // including chord displacement and cue-size scaling.
             let dim = mark.dimensions
             let referenceLeft: Double
-            if let item = mark.attachedItemID.flatMap({ itemByID[$0] }) {
+            if mark.pointInk?.harmonicGeometry != nil {
+                referenceLeft = 0
+            } else if let item = mark.attachedItemID.flatMap({ itemByID[$0] }) {
                 let bounds = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
                 referenceLeft = (item.noteheadXOffset * metrics.noteheadColumnWidth + bounds.minX)
                     * item.glyphScale(metrics: metrics) * dim.inkScale
@@ -2263,16 +2342,16 @@ struct GrandStaffNotationLayoutService {
     private func measureVerticalMarkBounds(
         _ marks: [GrandStaffNotationMark], input: Input,
         staffExtents: [(tick: Int, staffNumber: Int, step: Int)],
-        lyricExtents: [(tick: Int, staffNumber: Int, step: Int)]
+        contentExtents: [(tick: Int, staffNumber: Int, step: Int)]
     ) -> [GrandStaffNotationMark] {
         guard marks.contains(where: { $0.arpeggioInk != nil || $0.nonArpeggiateInk != nil }) else { return marks }
         let staffLayout = input.projection.staffLayout
         let states = GrandStaffStaffGeometry.allStates(staffLayout, range: nil)
         let bounds = GrandStaffNotationViewportLayoutService.StaffStepBounds.resolve(
             staffLayout: staffLayout, extents: staffExtents)
-        let lyricStaffNumbers = Set(lyricExtents.map(\.staffNumber))
+        let contentStaffNumbers = Set(contentExtents.map(\.staffNumber))
         var gaps = GrandStaffStaffGeometry.gaps(states: states, ranges: bounds.ranges,
-            lyricStaffNumbers: lyricStaffNumbers, writtenStaffDistances: [:])
+            contentStaffNumbers: contentStaffNumbers, writtenStaffDistances: [:])
         var writtenDistances: [Int: Double] = [:]
         var minimumGaps: [Int: Double] = [:]
         let sourceDistances = [input.projection.printLayout.system.staffDistances]
@@ -2288,7 +2367,7 @@ struct GrandStaffNotationLayoutService {
         // slice. Non-arpeggiate endpoints can invert: abs(bottom - top) is
         // convex, so its widest enclosure is at either gap-range endpoint.
         let paperGaps = GrandStaffStaffGeometry.gaps(states: states, ranges: bounds.ranges,
-            lyricStaffNumbers: lyricStaffNumbers, writtenStaffDistances: writtenDistances)
+            contentStaffNumbers: contentStaffNumbers, writtenStaffDistances: writtenDistances)
         gaps.merge(paperGaps, uniquingKeysWith: max)
         func makeFrame(_ tick: Int, gaps: [Int: Double]) -> GrandStaffStaffGeometry.Frame {
             .init(state: .init(staffLayout, at: tick), origin: 0,
@@ -2407,8 +2486,8 @@ struct GrandStaffNotationLayoutService {
         default: break
         }
         return switch kind {
-        case .tempo, .text, .rehearsal, .symbol, .ornament, .accidentalMark, .endingStart, .endingStop, .endingDiscontinue: .above
-        case .dynamic, .pedalStart, .pedalStop, .pedalChange, .pedalContinue: .below
+        case .tempo, .text, .rehearsal, .harmony, .symbol, .ornament, .accidentalMark, .endingStart, .endingStop, .endingDiscontinue: .above
+        case .dynamic, .figuredBass, .pedalStart, .pedalStop, .pedalChange, .pedalContinue: .below
         case .repeatForward, .repeatBackward, .arpeggio, .nonArpeggiate: .left
         case .fermata, .articulation, .pitchGesture, .fingering: voice.isMultiple(of: 2) ? .below : .above
         }
@@ -2724,7 +2803,8 @@ struct GrandStaffNotationLayoutService {
         )
     }
 
-    private func copy(mark: GrandStaffNotationMark, xPosition: Double) -> GrandStaffNotationMark {
+    private func copy(mark: GrandStaffNotationMark, xPosition: Double,
+                      pointInk: GrandStaffPointInk? = nil) -> GrandStaffNotationMark {
         GrandStaffNotationMark(
             id: mark.id,
             tick: mark.tick,
@@ -2745,7 +2825,7 @@ struct GrandStaffNotationLayoutService {
             rightOffsetStaffSpaces: mark.rightOffsetStaffSpaces,
             attachedItemID: mark.attachedItemID,
             pointReferenceLeft: mark.pointReferenceLeft, arpeggioInk: mark.arpeggioInk,
-            nonArpeggiateInk: mark.nonArpeggiateInk, pointInk: mark.pointInk, dimensions: mark.dimensions
+            nonArpeggiateInk: mark.nonArpeggiateInk, pointInk: pointInk ?? mark.pointInk, dimensions: mark.dimensions
         )
     }
 

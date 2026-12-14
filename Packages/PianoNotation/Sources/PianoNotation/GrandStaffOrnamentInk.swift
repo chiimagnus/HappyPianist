@@ -247,6 +247,7 @@ extension GrandStaffNotationMark {
 
     /// Single and compound ornament ink share the same near-edge clearance.
     func measuredInkBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double? {
+        if let baseline = pointInk?.harmonicBaseline { return baseline }
         guard let bounds = measuredInkBounds else { return nil }
         let gap = dimensions.globalInk(metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride)
         let automatic: Double

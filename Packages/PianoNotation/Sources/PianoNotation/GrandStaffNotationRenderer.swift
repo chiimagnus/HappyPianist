@@ -137,7 +137,18 @@ struct GrandStaffNotationRenderer {
         drawEndings(presentation.notationLayout.endings, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
         drawLyrics(presentation.notationLayout.lyrics, in: translatedContext, layout: layout)
+        drawFigureExtensions(presentation.notationLayout.figureExtensions, in: translatedContext, layout: layout)
         return CGPoint(x: 0, y: alignedToPixel(layout.canvasYOffset))
+    }
+
+    private func drawFigureExtensions(_ figures: GrandStaffFiguredBassLayout, in context: GraphicsContext,
+                                      layout: GrandStaffNotationViewportLayoutService.Layout) {
+        for line in figures.segments {
+            var path = Path()
+            path.move(to: layout.staffLinePoint(x: line.body.start.x, staffAnchor: line.body.start.staffAnchor, y: line.body.start.y))
+            path.addLine(to: layout.staffLinePoint(x: line.body.end.x, staffAnchor: line.body.end.staffAnchor, y: line.body.end.y))
+            context.stroke(path, with: .color(writtenColor(line.argb)), lineWidth: strokeWidth(line.width, layout: layout))
+        }
     }
 
     private func drawLyrics(_ lyrics: GrandStaffLyricLayout, in context: GraphicsContext,

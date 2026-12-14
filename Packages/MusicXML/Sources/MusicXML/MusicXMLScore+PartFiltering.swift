@@ -28,6 +28,7 @@ extension MusicXMLScore {
             octaveShiftEvents: octaveShiftEvents.filter { partIDs.contains($0.scope.partID) },
             wordsEvents: wordsEvents.filter { partIDs.contains($0.scope.partID) },
             writtenDirections: writtenDirections.filter { partIDs.contains($0.scope.partID) },
+            harmonicNotations: harmonicNotations.filter { partIDs.contains($0.sourceMeasureID.partID) },
             writtenBarlines: writtenBarlines.filter { partIDs.contains($0.sourceMeasureID.partID) },
             writtenAttributes: writtenAttributes.filter { partIDs.contains($0.sourceMeasureID.partID) },
             layoutDefaults: layoutDefaults,

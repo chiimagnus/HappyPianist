@@ -778,6 +778,7 @@ public struct MusicXMLStructureExpander {
             octaveShiftEvents: outputOctaveShiftEvents,
             wordsEvents: outputWordsEvents,
             writtenDirections: outputWrittenDirections,
+            harmonicNotations: original.harmonicNotations.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
             writtenBarlines: outputWrittenBarlines,
             writtenAttributes: original.writtenAttributes.filter { selectedPartIDs.contains($0.sourceMeasureID.partID) },
             layoutDefaults: original.layoutDefaults,

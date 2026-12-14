@@ -1,5 +1,20 @@
 import Foundation
 
+/// The shared XML extend type used by lyrics and figured bass.
+public enum MusicXMLTextExtension: Equatable, Sendable {
+    case start, continuation, stop, automatic
+
+    init?(typeToken: String?) {
+        switch MusicXMLLexical.xmlToken(typeToken) {
+        case nil: self = .automatic
+        case "start": self = .start
+        case "continue": self = .continuation
+        case "stop": self = .stop
+        default: return nil
+        }
+    }
+}
+
 /// Ordered text and accidental declarations used by noteheads and part labels.
 public struct MusicXMLNoteheadTextRun: Equatable, Sendable {
     public enum Kind: String, Sendable { case displayText = "display-text", accidentalText = "accidental-text" }
@@ -59,7 +74,7 @@ public struct MusicXMLWrittenLyric: Equatable, Sendable {
     }
 
     public enum Syllabic: String, Sendable { case single, begin, middle, end }
-    public enum Extension: Equatable, Sendable { case start, continuation, stop, automatic }
+    public typealias Extension = MusicXMLTextExtension
 
     public struct Component: Equatable, Sendable {
         public enum Kind: Equatable, Sendable {
@@ -80,15 +95,7 @@ public struct MusicXMLWrittenLyric: Equatable, Sendable {
             case "elision": kind = .elision
             case "syllabic": kind = .syllabic(Syllabic(rawValue: text))
             case "extend":
-                let role: Extension?
-                switch MusicXMLLexical.xmlToken(attributes["type"]) {
-                case nil: role = .automatic
-                case "start": role = .start
-                case "continue": role = .continuation
-                case "stop": role = .stop
-                default: role = nil
-                }
-                kind = .extend(role)
+                kind = .extend(Extension(typeToken: attributes["type"]))
             case "end-line": kind = .endLine
             case "end-paragraph": kind = .endParagraph
             default: kind = .unsupported(element)
