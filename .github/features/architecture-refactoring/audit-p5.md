@@ -4,6 +4,8 @@
 
 ## Gate
 
+**2026-12-14 交付后复审：No-Go（尚不能重新核销完整交付）。** 见本报告末尾的追加复审。以下 Go 保留原签署时点的结论，不代表当前独立复验已通过。
+
 **Go。P5-T1、P5-T2、P5-T3 已按既定范围完成，实现→验证→独立审查闭环成立，无未解决的新增阻塞。** 运行验收、五文档接续、必要证据归档和本轮 owned 清理均已有实际原件及独立核验；原严格 Red、未知 outer、有限接受和未验边界按下文保留，不表示所有严格套件零失败。
 
 签署时已直接读取 [Todo](todo.toml)：14／14任务均completed，T2绑定真实e01、T3绑定真实f7；[阶段工具原终态](research/p5-final-validation/p5-phase-complete-01.terminal.json)（SHA `b336c415…`）记录phase-complete p5及todo validate实际为0。生产源码重新逐文件核为source04，无差异。当前功能／接续提交HEAD为f7，index为空；工作树唯一差异是已核完成态Todo元数据，SHA `61d424bdb06f3c555a1534b33788b206603fbf1c416ba2450307fd059a812d16`。本Gate支持按既有授权正式落盘审计／验证结论并原子封存该完成态，不虚称这笔最后元数据已提交或当前工作树已clean。
@@ -92,3 +94,66 @@ R1 T22的pause manifest `01154d82…`及13件候选仍匹配，约束源码等�
 ## 交付封存边界
 
 T3五文档、F-01、原子提交f7及真实任务核销均已验；两条暂停Feature的状态／原件继续保持。必要证据与owned清理已闭合，当前没有产品验收待办。最后封存只涉及本报告、现行验证结论及已核完成态元数据；不得引入生产或暂停研究改动，不重绑已执行的43cef及更早回执。执行者完成最后本地元数据提交后，再读回准确成员、父链与clean状态；这不新增运行或审计矩阵。
+
+## 2026-12-14 交付后复审
+
+以下为基线 `b26ec7b8` 及修复提交 `4c6dd2ba` 的追加复审，不改写此前签署时的事实与 Go。旧 research 原件已按后续清理授权删除，不能将历史记录当成本次独立实测。当前 No-Go：纸面回归仍有实际 Red，历史全量证据及暂停现场完整恢复能力未重新核实，双端原生交付未重验。此次由单一审查者执行，不冒称独立多代理全量盲审。
+
+### 任务及提交核对范围
+
+TOML 的 14 个 completed 任务所绑定提交均为现行 HEAD 的祖先；原实施区间 `a23fd613..c347117b` 共 49 笔提交，已逐笔核对标识、路径范围和变更目的，重点追查现行真实入口和关键源码差分。该核对不是对所有历史改动逐行重新审查的声明，特别是 `e9f693cf`（407 文件）及 `c4de190c`（209 路径）的完整迁移等价矩阵仍须补验。
+
+| 任务 | 原绑定提交 | 本轮核对及未验边界 |
+| --- | --- | --- |
+| P1-T1 | `29df13b7` | 冻结报告与恢复映射原件已缺失；无法逐一复验全部历史冻结身份。 |
+| P1-T2 | `fc30597a` | 现行 SPM 依赖门禁及 59 项正反例通过；原冻结编译图原件未复验。 |
+| P2-T1 | `e9f693cf` | MusicXML 独立 target 与格式关联职责、MusicCore 中立模型分离已查；独立 MusicXML 216 项、MusicCore 62 项通过；原 43 条 oracle、248 条 guard 等价未重验。 |
+| P2-T2 | `04b5a4fd` | 中立计划及调度由现行准备和正式播放消费，旧练习导引入口未见回流；未重跑全部历史调度矩阵。 |
+| P2-T3 | `c4a41608` | 专业引擎实际由欣赏与 PerformanceExport 使用，旧离线事实改写路径已退役；本轮不核销完整求解及原生触键质量。 |
+| P2-T4 | `c4de190c` | 实际准备 target 与正式消费者已接通；新增 F-90 经 Red→Green 修复 `4c6dd2ba`，准备套件 154 项通过。 |
+| P3-T1 | `cdd1abdc` | 现行独立装配及舞台配置/资产 owner 已追查；双端真实画面和生命周期未重验。 |
+| P3-T2 | `a8ed6989` | 研究生成迁入 Host 测试、正式播放不直接承担研究生成；本轮不执行人物研发。 |
+| P3-T3 | `2e9ea217` | RecitalSession、舞台交接、窗口及实际消费者静态追查；原生关闭、返回及取消矩阵未重跑。 |
+| P4-T1 | `0416e314` | 音频 owner、取消/代次、停图及资源释放路径静态追查；真实设备及原生生命周期未重验。 |
+| P4-T3 | `3b5db899` | 双宿主目录归位、现行依赖门禁核对；未重新核验完整原生构建。 |
+| P5-T1 | `9ddf8771` | 已核逐帧无消费者统计移除及现行活跃 Swift 源中无旧 Practice import、导引、旧物理改写入口；旧名测试夹具仍有 manifest 消费，非盲删对象。 |
+| P5-T2 | `e01c262c` | 同输入核心回归有实际纸面 Red（F-91），旧 Release 及双端交付原件缺失；No-Go。 |
+| P5-T3 | `f7b5d15e` | 暂停候选 13/13 重新验 SHA，现行求解源码与原件相同、测试仅 import 迁移；旧完整恢复映射缺失（F-90）。 |
+
+### 当前实测
+
+原件位于 `research/post-delivery-review/`，均为本轮实际执行结果；未混用旧原件。
+
+- `make check:dependencies` exit 0，11 packages / 36 targets。依赖反例全量首轮在 300 秒超时前 32 项明确 ok，余 27 项分三组各 9 项 exit 0；按唯一名称核对 59/59，无遗漏，不伪称首轮全量命令 exit 0。
+- MusicXML 独立套件 216 项、MusicCore 独立套件 62 项均 exit 0。核心完整 Debug 执行 `swift test --package-path Packages/HappyPianistCore --scratch-path .build/architecture-post-audit/core -j 3`，154 项准备、7 项资产、39 项曲库均通过；202 项记谱集成套件有 1 issue，整体 exit 1。修复前同源反例 exit 1，修复后通过，合法专业规划测试亦通过。
+- 纸面专项两次独立复测均 exit 1，22 个参数实例各 2 issues：首次 tie/partwise、slur/partwise；第二次 slur/timewise、glissando/partwise，均在第 227 行的 `hiddenStyled.paper == hidden.paper`。全量 Red 为 tie/partwise。夹具直接构造书写投影及 `associatingPerformance` 后调用纸面渲染，不经过本轮 `project(performancePlan:)` 修改；未证明原版同运行条件的失败分类，亦未定位差异的像素/几何根因。原断言保持。
+- 用户要求清理后旧研究原件不再存在，故未重新核验全部旧冻结 oracle、原生真机、双端完整构建、Release 纸面严格断言及实际音频/舞台生命周期。原历史限制不能代替新结果。必要验收未完成，不能签新 Go。
+
+F-90 的失效恢复引用已修正；完整旧恢复映射及冻结环境尚未重建，保留 Open。F-91 保留 Open，不能通过更新 Golden、减小比较范围或增加重试核销。Todo 原交付事实保留，不把本轮尚未通过的复审写成重新 completed。
+
+## 发现项
+
+## 发现 F-91
+
+- 任务：`P5-T2`
+- 严重级别：`High`
+- 状态：`Open`
+- 位置：`Packages/HappyPianistCore/Tests/NotationIntegrationTests/GrandStaffEditorialSpanIntegrationTests.swift:227`
+- 摘要：`当前 Debug 全量回归的隐藏连线样式纸面一致性断言失败`
+- 风险：`当前 202 项 NotationIntegrationTests 运行记录出现 1 issue；可见数量与滚动墨迹相同不能替代纸面原始数据一致性。`
+- 预期修复：`针对隐藏连线纸面输出定位真实几何／像素／栅格化差异，保留原严格断言，不更新 Golden 或将未知差异直接视为可接受。`
+- 验证：`core-green.exit=1；editorialSpanHiddenAndCrossStaffInk(family: .tie,timewise: false) 的 hiddenStyled.paper == hidden.paper 失败。该夹具直接构造书写投影、调用 associatingPerformance 与纸面渲染，不调用本轮修改的 ScorePerformancePreparation.project。专项复测另记真实退出。`
+- 解决证据：`<commit diff note or test/build output>`
+
+
+## 发现 F-90
+
+- 任务：`P5-T3`
+- 严重级别：`Medium`
+- 状态：`Open`
+- 位置：`.github/features/r1-recital-performer/plan-p1.md:87`
+- 摘要：`历史研究临时原件清理后，暂停研发接续说明仍引用缺失的恢复映射`
+- 风险：`候选原件仍在，但全量冻结输入与过去执行原件无法由该链接重新定位；不能据历史完成态宣告全量可复现。`
+- 预期修复：`接续说明改为实际保留候选与现行源码位置，明确缺失的恢复映射与复验要求，不虚构旧回执或重做已暂停研发。`
+- 验证：`已实际重算 13/13 SHA-256；求解源逐字节相同，测试源仅 Practice import 改为 PianoPerformance；完整旧恢复映射缺失，尚无法复验原 1151/1157 输入。`
+- 解决证据：`<commit diff note or test/build output>`
