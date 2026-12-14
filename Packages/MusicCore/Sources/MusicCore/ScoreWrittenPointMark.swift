@@ -27,6 +27,7 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
         case rhythm(ScoreMetronomeRhythm)
         case metronomeArrow(isLeading: Bool)
         case symbol(String)
+        case image(ScoreWrittenImage)
         case harmonic(ScoreHarmonic)
         case technicalArrow(ScoreTechnicalArrow)
         case principalVoice(ScorePrincipalVoice)

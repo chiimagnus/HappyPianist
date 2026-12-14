@@ -85,7 +85,9 @@ research/p1-reference/coverage-baseline.md#current-scope-review；T1 与 P1 均�
 和弦标记／数字低音的 33 路径本轮接入；严格 typed／源关联、九组原始 Red、实际 Canvas／paper 与独立参考限制见 plan 对应行。基于 c769 的 641 输入，\
 本族及歌词适用专项双配置通过；既有 geometry 失败的基底／单因子证据单列，旧预期未改，其余适用规则与 T1 仍未核销。
 canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
-1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。\
+1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
+原谱image独立17路径本轮接入：资源身份、中立声明、真实重复关联和原生Canvas／paper闭合；实际失败、编辑括号／尺寸裁定、编码能力与16 Mi像素边界见plan对应行及images回执。\
+准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。\
 """
 
 [[tasks]]
@@ -143,19 +145,21 @@ research/p1-metronome-20261214/tempo-interpretation/verification.md。共享速�
 长段斜率与巨大起点局部时长均有真实 Red→Green；首个未来 tempo 回填 tick0 是已核对并保留的既有契约。基于7903a9f3的627输入，\
 Debug／Release各共享演奏72／232、Core11／36，48数值观察和168产品导出跨配置逐字相同；6个旧纯逻辑测试原体迁入共享入口并删除Host副本，证据见 \
 research/p1-metronome-20261214/tempo-clock/verification.md。本族不完成T4。principal-voice/staff-divide、\
-eyeglasses、harmonic/arrow 与 canonical 通路由本轮符号族接入；继续原谱音乐图示与 part-group 剩余显示；DirectionLine/Ending 独立 \
-caps 与 font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，候选通过不计作全族交付。 key-accidental \
-独立修复已接入：合法 canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。 音符附属力度独立13路径已接入；\
-dynamics／symbol／segno／coda原点由SDK typed事实承载，mixed offset与实际纸面列宽原件已闭合。最新组合全量／Reference留给集中合流，不完成T4。 \
-多谱表／附加 ossia 与谱表尺寸 85 路径本轮接入：实际 part/staff 路由、0／1／2／3／4 谱表及恢复、900%／65 线、跨谱连接／括号／纸面沿同一事实链。7cd898d8 \
-基底的最终 633 输入，选择性 19 定义／126 实例、0 skip／issue，162 PNG，14 条旧 golden 原 hash 均通过；完整证据见 \
-research/p1-staff-layout-20261214/verification.md。零时长来源顺序原件 2 issues、剩余 group 显示与组合、独立 \
+eyeglasses、harmonic/arrow 与 canonical 通路由本轮符号族接入；原谱音乐图示由独立17路径接入；继续 part-group 剩余显示；\
+DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，\
+候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。 \
+音符附属力度独立13路径已接入；dynamics／symbol／segno／coda原点由SDK typed事实承载，mixed offset与实际纸面列宽原件已闭合。\
+最新组合全量／Reference留给集中合流，不完成T4。 多谱表／附加 ossia 与谱表尺寸 85 路径本轮接入：实际 part/staff 路由、0／1／2／3／4 谱表及恢复、900%／65 \
+线、跨谱连接／括号／纸面沿同一事实链。7cd898d8 基底的最终 633 输入，选择性 19 定义／126 实例、0 skip／issue，162 PNG，14 条旧 golden 原 hash \
+均通过；完整证据见 research/p1-staff-layout-20261214/verification.md。零时长来源顺序原件 2 issues、剩余 group 显示与组合、独立 \
 caps／font-size=0 仍 pending；最新组合完整 Debug／Release、Reference 与阶段门禁待集中执行，P1／T4 继续进行。
 和弦标记／数字低音独立 33 路径本轮接入：SDK／中立 measure 声明／实际重复关联／原生墨迹闭合，duration 不推进主音乐游标，3／4 谱表延长线与共同范围沿 Point 实际锚点。\
 最终 641 输入的 SDK 双配置各 12／42 退出 0；Core 各 33／169、0 skip，本族 19／87 与歌词 10／78 全过，但均保留既有 geometry golden 1 \
 issue、退出 1，不能称整轮全绿。270 个产品 XML／PNG 跨配置逐字相同；完整原件、单因子归属与待合流边界见 plan 对应行。T4／P1 保持进行中。
 canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
-1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。\
+1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
+原谱image独立17路径本轮接入：资源身份、中立声明、真实重复关联和原生Canvas／paper闭合；实际失败、编辑括号／尺寸裁定、编码能力与16 Mi像素边界见plan对应行及images回执。\
+准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。\
 """
 
 [[tasks]]

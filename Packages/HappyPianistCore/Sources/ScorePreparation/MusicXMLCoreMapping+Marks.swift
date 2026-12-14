@@ -10,6 +10,7 @@ extension MusicXMLCoreMapping {
         case let .rhythm(value): .rhythm(metronomeRhythm(value))
         case let .metronomeArrow(isLeading): .metronomeArrow(isLeading: isLeading)
         case let .symbol(name): .symbol(name)
+        case let .image(value): .image(image(value))
         case let .harmonic(value): .harmonic(harmonic(value))
         case let .technicalArrow(value): .technicalArrow(technicalArrow(value))
         case let .principalVoice(value): .principalVoice(principalVoice(value))

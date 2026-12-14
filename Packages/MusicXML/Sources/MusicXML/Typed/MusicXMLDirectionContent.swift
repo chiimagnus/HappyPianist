@@ -17,6 +17,7 @@ public enum MusicXMLPointRun: Equatable, Sendable {
     case rhythm(MusicXMLMetronomeRhythm)
     case metronomeArrow(isLeading: Bool)
     case symbol(String)
+    case image(MusicXMLImage)
     case harmonic(MusicXMLHarmonic)
     case technicalArrow(MusicXMLTechnicalArrow)
     case principalVoice(MusicXMLPrincipalVoice)
@@ -170,8 +171,14 @@ extension MusicXMLScore {
             let key = MusicXMLPointEndpointKey(source: .init(direction: declaration.sourceID,
                 elementOrdinal: declaration.sourceElementOrdinal), tick: declaration.tick)
             let drawsLine = declaration.content.line?.line.map { $0 == .yes } ?? pedalLines.contains(key)
-            guard let point = declaration.content.resolvedPoint(pedalLine: drawsLine, octaveContinuation: octaves[key])
+            guard let declaredPoint = declaration.content.resolvedPoint(pedalLine: drawsLine, octaveContinuation: octaves[key])
             else { return nil }
+            let runs = declaredPoint.runs.map { run -> MusicXMLPointRun in
+                if case let .image(image) = run { return .image(image.resolving(source?.imageResources ?? [:])) }
+                return run
+            }
+            let point = MusicXMLPointContent(kind: declaredPoint.kind, text: declaredPoint.text,
+                runs: runs, horizontalOrigin: declaredPoint.horizontalOrigin)
             return .init(declaration: declaration, point: point,
                 placement: declaration.content.resolvedPlacement(octaveContinuation: octaves[key]))
         }.sorted {
@@ -216,7 +223,8 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
 
     init(element: MusicXMLWrittenElement, directionAttributes: [String: String],
          inheritedStyle: [String: String] = [:]) {
-        var attributes = inheritedStyle.merging(element.attributes) { _, explicit in explicit }
+        var attributes = element.name == "image" ? element.attributes
+            : inheritedStyle.merging(element.attributes) { _, explicit in explicit }
         if element.name == "rehearsal", attributes["enclosure"] == nil { attributes["enclosure"] = "square" }
         if element.name == "octave-shift", attributes["halign"] == nil { attributes["halign"] = "left" }
         self.init(payload: Self.decode(element), line: .init(element: element),
@@ -286,6 +294,8 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
         let text = MusicXMLLexical.xmlToken(element.attributes["xml:space"]) == "preserve" ? element.text
             : element.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch element.name {
+        case "image":
+            return .point(.init(kind: .symbol, text: nil, runs: [.image(.init(element: element))], horizontalOrigin: .musicalPosition))
         case "words", "rehearsal", "other-direction":
             if element.name == "other-direction", element.attributes["smufl"] != nil {
                 guard element.children.isEmpty,

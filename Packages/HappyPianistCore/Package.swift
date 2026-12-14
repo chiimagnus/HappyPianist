@@ -64,6 +64,7 @@ let package = Package(
                 .product(name: "MusicCore", package: "MusicCore"),
                 .product(name: "PianoNotation", package: "PianoNotation"),
                 .product(name: "MusicXML", package: "MusicXML"),
+                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
                 "ScorePreparation",
                 "HappyPianistTestFixtures",
             ]
