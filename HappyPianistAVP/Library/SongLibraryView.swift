@@ -24,7 +24,7 @@ struct SongLibraryView: View {
                 Button("曲谱", systemImage: "music.note.list") {
                     isSongPickerPresented = true
                 }
-                .disabled(entries.isEmpty)
+                .disabled(entries.isEmpty || viewModel.isDeletingEntry)
                 .accessibilityIdentifier("library.chooseSong")
                 .popover(isPresented: $isSongPickerPresented) {
                     VStack(spacing: 0) {
@@ -53,7 +53,7 @@ struct SongLibraryView: View {
                             Button("删除当前曲目", systemImage: "trash", role: .destructive) {
                                 pendingDeletion = selectedEntry
                             }
-                            .disabled(viewModel.importState.isActive)
+                            .disabled(!viewModel.canModifyLibrary)
                             .accessibilityIdentifier("library.delete")
                             .padding(12)
                         }
@@ -85,7 +85,7 @@ struct SongLibraryView: View {
                 }
 
                 Button("导入曲谱", systemImage: "plus", action: viewModel.didTapImportMusicXML)
-                    .disabled(viewModel.importState.isActive)
+                    .disabled(!viewModel.canModifyLibrary)
                     .accessibilityIdentifier("library.import")
 
             }
@@ -97,7 +97,7 @@ struct SongLibraryView: View {
                         viewModel.selectEntry(entries[selectedIndex - 1].id)
                     }
                     .labelStyle(.iconOnly)
-                    .disabled(selectedIndex == entries.startIndex)
+                    .disabled(viewModel.isDeletingEntry || selectedIndex == entries.startIndex)
                     .accessibilityIdentifier("library.previousSong")
                 }
 
@@ -109,16 +109,27 @@ struct SongLibraryView: View {
                         viewModel.selectEntry(entries[selectedIndex + 1].id)
                     }
                     .labelStyle(.iconOnly)
-                    .disabled(selectedIndex == entries.count - 1)
+                    .disabled(viewModel.isDeletingEntry || selectedIndex == entries.count - 1)
                     .accessibilityIdentifier("library.nextSong")
                 }
             }
             .padding(.horizontal, 24)
 
-            if entries.isEmpty {
-                Text("导入曲谱以开始欣赏")
-                    .foregroundStyle(.secondary)
+            switch viewModel.bootstrapState {
+            case .pending, .loading:
+                ProgressView("正在加载曲库…")
                     .padding(.bottom, 24)
+            case .failed:
+                Button("重新加载曲库", systemImage: "arrow.clockwise") {
+                    Task { await viewModel.loadLibrary() }
+                }
+                .padding(.bottom, 24)
+            case .ready:
+                if entries.isEmpty {
+                    Text("导入曲谱以开始欣赏")
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 24)
+                }
             }
         }
         .frame(
@@ -150,7 +161,7 @@ struct SongLibraryView: View {
                             .labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(viewModel.importState.isActive)
+                    .disabled(!viewModel.canModifyLibrary)
                     .accessibilityHint("欣赏当前选中的曲目")
                     .accessibilityIdentifier("library.recital")
 
