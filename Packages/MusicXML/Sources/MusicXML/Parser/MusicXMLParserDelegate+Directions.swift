@@ -275,8 +275,7 @@ extension MusicXMLParserDelegate {
                     source: tempoEvents[i].source,
                     staff: tempoEvents[i].staff,
                     placementToken: tempoEvents[i].placementToken,
-                    notationBeatUnitToken: tempoEvents[i].notationBeatUnitToken,
-                    notationBeatUnitDotCount: tempoEvents[i].notationBeatUnitDotCount,
+                    notationBeatUnits: tempoEvents[i].notationBeatUnits,
                     notationPerMinute: tempoEvents[i].notationPerMinute
                 )
             }
@@ -377,8 +376,7 @@ extension MusicXMLParserDelegate {
                     source: tempoEvents[i].source,
                     staff: tempoEvents[i].staff,
                     placementToken: tempoEvents[i].placementToken,
-                    notationBeatUnitToken: tempoEvents[i].notationBeatUnitToken,
-                    notationBeatUnitDotCount: tempoEvents[i].notationBeatUnitDotCount,
+                    notationBeatUnits: tempoEvents[i].notationBeatUnits,
                     notationPerMinute: tempoEvents[i].notationPerMinute
                 )
             }
@@ -431,8 +429,7 @@ extension MusicXMLParserDelegate {
     func recordTempoEvent(
         quarterBPM: Double,
         source: TempoSource,
-        notationBeatUnitToken: String? = nil,
-        notationBeatUnitDotCount: Int = 0,
+        notationBeatUnits: [MusicXMLBeatUnit] = [],
         notationPerMinute: Double? = nil
     ) {
         guard quarterBPM.isFinite, quarterBPM > 0 else { return }
@@ -446,8 +443,7 @@ extension MusicXMLParserDelegate {
             source: source,
             staff: state.currentDirectionStaff,
             placementToken: state.isInDirection ? state.currentDirectionPlacementToken : nil,
-            notationBeatUnitToken: notationBeatUnitToken,
-            notationBeatUnitDotCount: notationBeatUnitDotCount,
+            notationBeatUnits: notationBeatUnits,
             notationPerMinute: notationPerMinute
         )
         state.rawTempoEventsByPart[state.currentPartID, default: []].append(event)
@@ -489,39 +485,18 @@ extension MusicXMLParserDelegate {
     }
 
     func finalizeMetronomeTempoIfNeeded() {
-        guard let beatUnit = state.metronomeBeatUnit?.lowercased(),
-              let perMinute = state.metronomePerMinute,
-              perMinute.isFinite,
-              perMinute > 0
-        else {
-            return
-        }
-
-        let beatUnitInQuarters: Double? = switch beatUnit {
-        case "whole":
-            4
-        case "half":
-            2
-        case "quarter":
-            1
-        case "eighth":
-            0.5
-        default:
-            nil
-        }
-
-        guard let beatUnitInQuarters else {
-            return
-        }
-
-        let dottedMultiplier = (0 ..< state.metronomeBeatUnitDotCount).reduce(1.0) { multiplier, dotIndex in
-            multiplier + pow(0.5, Double(dotIndex + 1))
-        }
+        // The written subtree has just closed; use the same typed grammar as engraving.
+        guard state.isInDirection,
+              state.elementPath.suffix(3).elementsEqual(["direction", "direction-type", "metronome"]),
+              let element = state.pendingWrittenDirectionElements.last?.element,
+              element.name == "metronome",
+              let rate = MusicXMLMetronomeContent.rate(element),
+              let perMinute = MusicXMLLexical.trim(rate.perMinuteText).flatMap(Double.init),
+              perMinute.isFinite, perMinute > 0 else { return }
         recordTempoEvent(
-            quarterBPM: perMinute * beatUnitInQuarters * dottedMultiplier,
+            quarterBPM: perMinute * rate.quarterLength,
             source: .metronome,
-            notationBeatUnitToken: beatUnit,
-            notationBeatUnitDotCount: state.metronomeBeatUnitDotCount,
+            notationBeatUnits: rate.beatUnits,
             notationPerMinute: perMinute
         )
     }
@@ -544,24 +519,22 @@ extension MusicXMLParserDelegate {
                     quarterBPM: event.quarterBPM,
                     scope: .init(partID: event.partID, staff: event.staff, voice: nil),
                     placementToken: event.placementToken,
-                    notationBeatUnitToken: event.notationBeatUnitToken,
-                    notationBeatUnitDotCount: event.notationBeatUnitDotCount,
+                    notationBeatUnits: event.notationBeatUnits,
                     notationPerMinute: event.notationPerMinute))
                 if let existing = byTick[event.tick] {
                     let playbackEvent = event.source.rawValue >= existing.source.rawValue ? event : existing
-                    let notationEvent = event.notationBeatUnitToken != nil ? event : existing
+                    let notationEvent = !event.notationBeatUnits.isEmpty ? event : existing
                     byTick[event.tick] = RawTempoEvent(
                         sourceID: notationEvent.sourceID ?? playbackEvent.sourceID,
                         partID: playbackEvent.partID,
                         tick: playbackEvent.tick,
                         quarterBPM: playbackEvent.quarterBPM,
                         source: playbackEvent.source,
-                        staff: notationEvent.notationBeatUnitToken == nil ? playbackEvent.staff : notationEvent.staff,
-                        placementToken: notationEvent.notationBeatUnitToken == nil
+                        staff: notationEvent.notationBeatUnits.isEmpty ? playbackEvent.staff : notationEvent.staff,
+                        placementToken: notationEvent.notationBeatUnits.isEmpty
                             ? playbackEvent.placementToken
                             : notationEvent.placementToken,
-                        notationBeatUnitToken: notationEvent.notationBeatUnitToken,
-                        notationBeatUnitDotCount: notationEvent.notationBeatUnitDotCount,
+                        notationBeatUnits: notationEvent.notationBeatUnits,
                         notationPerMinute: notationEvent.notationPerMinute
                     )
                 } else {
@@ -576,8 +549,7 @@ extension MusicXMLParserDelegate {
                     quarterBPM: $0.quarterBPM,
                     scope: MusicXMLScope(partID: $0.partID, staff: $0.staff, voice: nil),
                     placementToken: $0.placementToken,
-                    notationBeatUnitToken: $0.notationBeatUnitToken,
-                    notationBeatUnitDotCount: $0.notationBeatUnitDotCount,
+                    notationBeatUnits: $0.notationBeatUnits,
                     notationPerMinute: $0.notationPerMinute,
                     source: $0.source, sourceDeclarations: declarationsByTick[$0.tick] ?? []
                 )

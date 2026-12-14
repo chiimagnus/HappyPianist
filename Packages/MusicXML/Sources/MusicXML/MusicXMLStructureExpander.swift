@@ -528,8 +528,7 @@ public struct MusicXMLStructureExpander {
                     quarterBPM: event.quarterBPM,
                     scope: shiftedScope(event.scope),
                     placementToken: event.placementToken,
-                    notationBeatUnitToken: event.notationBeatUnitToken,
-                    notationBeatUnitDotCount: event.notationBeatUnitDotCount,
+                    notationBeatUnits: event.notationBeatUnits,
                     notationPerMinute: event.notationPerMinute,
                     source: event.source, sourceDeclarations: event.sourceDeclarations
                 ))

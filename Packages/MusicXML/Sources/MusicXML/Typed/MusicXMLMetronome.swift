@@ -1,3 +1,5 @@
+import Foundation
+
 /// A written rhythm in a metronome mark. Its notes have no performed identity.
 /// The SDK resolves endpoints; engraving consumers receive complete associations.
 public struct MusicXMLMetronomeRhythm: Equatable, Sendable {
@@ -43,6 +45,22 @@ public struct MusicXMLMetronomeRhythm: Equatable, Sendable {
 /// MusicXML 4.0's two ordered metronome grammars. Unsupported source stays on
 /// MusicXMLWrittenDirection.sourceElement without an invented partial equation.
 enum MusicXMLMetronomeContent {
+    struct Rate {
+        let beatUnits: [MusicXMLBeatUnit]
+        let perMinuteText: String
+        var quarterLength: Double {
+            beatUnits.reduce(0) { total, unit in
+                let duration: Double = switch unit.noteType {
+                case .maxima: 32; case .long: 16; case .breve: 8
+                case .whole: 4; case .half: 2; case .quarter: 1; case .eighth: 0.5
+                case .sixteenth: 0.25; case .thirtySecond: 0.125; case .sixtyFourth: 0.0625
+                case .oneHundredTwentyEighth: 0.03125; case .twoHundredFiftySixth: 0.015625
+                case .fiveHundredTwelfth: 0.0078125; case .oneThousandTwentyFourth: 0.00390625
+                }
+                return total + duration * (2 - pow(0.5, Double(unit.dotCount)))
+            }
+        }
+    }
     private struct Cursor {
         let children: [MusicXMLWrittenElement]
         var index = 0
@@ -74,12 +92,19 @@ enum MusicXMLMetronomeContent {
     }
 
     static func decode(_ element: MusicXMLWrittenElement) -> MusicXMLPointContent? {
+        parsed(element)?.point
+    }
+    static func rate(_ element: MusicXMLWrittenElement) -> Rate? {
+        parsed(element)?.rate
+    }
+    private static func parsed(_ element: MusicXMLWrittenElement) -> (point: MusicXMLPointContent, rate: Rate?)? {
         guard hasOnlyXMLWhitespace(element.text) else { return nil }
         let parentheses = MusicXMLLexical.yesNo(MusicXMLLexical.xmlToken(element.attributes["parentheses"]))
         guard element.attributes["parentheses"] == nil || parentheses != nil else { return nil }
         var cursor = Cursor(children: element.children)
         var runs: [MusicXMLPointRun] = []
         var label = ""
+        var rateContent: Rate?
         func append(_ rhythm: MusicXMLMetronomeRhythm) {
             if rhythm.notes.count == 1 && rhythm.ties.isEmpty && rhythm.beams.isEmpty && rhythm.tuplets.isEmpty {
                 runs.append(.beat(rhythm.notes[0]))
@@ -95,6 +120,7 @@ enum MusicXMLMetronomeContent {
                 // xs:string preserves authored spacing and permits an empty value.
                 style.preservesWhitespace = true
                 runs.append(.text(rate.text, style: style)); label += rate.text
+                rateContent = .init(beatUnits: first.notes, perMinuteText: rate.text)
             } else {
                 guard let second = beatGroup(&cursor) else { return nil }
                 append(second)
@@ -117,7 +143,7 @@ enum MusicXMLMetronomeContent {
         if parentheses == true {
             runs.insert(.text("("), at: 0); runs.append(.text(")")); label = "(" + label + ")"
         }
-        return .init(kind: .tempo, text: label, runs: runs)
+        return (point: .init(kind: .tempo, text: label, runs: runs), rate: rateContent)
     }
 
     private static func unitLabel(_ unit: MusicXMLBeatUnit) -> String {
