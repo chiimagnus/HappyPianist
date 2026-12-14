@@ -66,7 +66,8 @@ enum MusicXMLDocumentReader {
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
                     qualifiedName: String?, attributes: [String:String]) {
-            guard !semantic.abortIfCancelled(parser) else { return }
+            // Known partwise events are checked by the semantic delegate.
+            if root != .partwise, semantic.abortIfCancelled(parser) { return }
             if let last = originalChildCounts.indices.last {
                 originalPath.append(originalChildCounts[last])
                 originalChildCounts[last] += 1
@@ -116,8 +117,8 @@ enum MusicXMLDocumentReader {
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
-            guard !semantic.abortIfCancelled(parser) else { return }
             if root == .partwise { semantic.parser(parser, foundCharacters: string); return }
+            guard !semantic.abortIfCancelled(parser) else { return }
             if headerDepth != nil { header.append(.text(string)) }
             else if partDepth != nil { part.append(.text(string)) }
         }
@@ -128,7 +129,7 @@ enum MusicXMLDocumentReader {
 
         func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?,
                     qualifiedName: String?) {
-            guard !semantic.abortIfCancelled(parser) else { return }
+            if root != .partwise, semantic.abortIfCancelled(parser) { return }
             defer {
                 originalChildCounts.removeLast()
                 if !originalPath.isEmpty { originalPath.removeLast() }
