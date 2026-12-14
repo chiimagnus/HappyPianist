@@ -46,7 +46,7 @@ extension MusicXMLParserDelegate {
         // existing performance declarations on this note.
         let ordinal: Int? = if case .note? = attachment {
             nil
-        } else if rawElementToken == "slide" {
+        } else if rawElementToken == "slide" || kind == .dynamics {
             nil
         } else {
             nextNoteNotationSourceOrdinal()
@@ -69,6 +69,31 @@ extension MusicXMLParserDelegate {
         )
         state.notePerformanceNotations.append(pending)
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
+    }
+
+    /// A note's dynamics subtree is written-only. Sharing the element buffer keeps
+    /// nested content out of the independent direction/playback capture.
+    func beginWrittenNoteDynamics(_ name: String, attributes: [String: String]) -> Bool {
+        guard state.isInNote,
+              state.writtenElementStack.first?.name == "dynamics"
+                || (name == "dynamics" && state.elementPath.dropLast().last == "notations") else { return false }
+        if state.writtenElementStack.isEmpty {
+            recordPerformanceNotation(elementName: name, attributes: attributes)
+        }
+        state.writtenElementStack.append(.init(name: name, attributes: attributes))
+        return true
+    }
+
+    func endWrittenNoteDynamics(_ name: String) -> Bool {
+        guard state.isInNote, state.writtenElementStack.first?.name == "dynamics",
+              state.writtenElementStack.last?.name == name,
+              let element = state.writtenElementStack.popLast() else { return false }
+        if let parent = state.writtenElementStack.indices.last {
+            state.writtenElementStack[parent].children.append(element)
+        } else if let index = state.currentPerformanceNotationIndexByElement.removeValue(forKey: "dynamics") {
+            state.notePerformanceNotations[index].dynamicsElement = element
+        }
+        return true
     }
 
     func recordTie(sourceElement: MusicXMLTieSourceElement, attributes: [String: String]) {
@@ -333,6 +358,7 @@ extension MusicXMLParserDelegate {
                 textToken: pending.textToken,
                 attributes: pending.attributes,
                 isPrintObjectVisible: pending.isPrintObjectVisible,
+                dynamicsElement: pending.dynamicsElement,
                 accidentalMarkAttachment: attachment, editorial: pending.editorial
             )
         }

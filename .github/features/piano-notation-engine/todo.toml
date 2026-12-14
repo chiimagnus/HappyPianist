@@ -106,10 +106,11 @@ Debug/Release 各 852 定义证据保留，不覆盖后续组合。XML词法57�
 accidental+canonical 的note/mark/notehead-text诊断已收口，合法命名字形与原文保留。Point/Met联合621输入的五包双配置10个全量阶段均exit0、\
 零skip/issue，Core各509定义/1479实例，13源/39 sweep/44 raw与32公开图通过；精确源、锁、\
 二进制及原始输出见词法回执与joint-capture-final-validation.json。Met捕获纠偏另属其交付，key-accidental 后续 3 路径已独立接入（证据见 plan \
-对应行）；音符附属力度仍为隔离候选，均不混入上述 57。Point 22+5文件本轮正式接入共同坐标修复；同版 Core Debug/Release 各491定义/1418实例、\
-零skip/issue及 PianoNotation 两配置各159定义已通过；音符附属力度、harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps \
-及其他适用边界仍进行。合法 other+canonical accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 \
-plan-p1.md#remaining-semantics。\
+对应行）；音符附属力度以独立 13 路径本轮接入，均不混入上述 57。Point 22+5文件本轮正式接入共同坐标修复；同版 Core Debug/Release 各491定义/1418实例、\
+零skip/issue及 PianoNotation 两配置各159定义已通过；harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps 及其他适用边界仍进行。\
+合法 other+canonical accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 plan-p1.md#remaining-semantics。 \
+音符附属力度 source03 的 SDK／Core 双配置专项均通过（Core 各17定义/62实例）；source01历史全量与最终专项分开归属，原件、闭包及实际输出见 plan 对应行，\
+T3仍未完成。\
 """
 
 [[tasks]]
@@ -125,10 +126,12 @@ Core Debug/Release 各491定义/1418实例、零skip/issue通过，13源/39 swee
 Metronome书写族12路径本轮接入，14时值/附点、8层beam/hooks、连线/嵌套tuplet、arrows及局部字体已贯通；\
 maxima/long弧线与tuplet避让已有原生Red→Green。联合621文件仅纠偏测试捕获helper，Debug/Release各两次完整族与两次定向共八轮，280/24导出跨配置、\
 重复和上下文逐字一致，原捕获失败保留；精确输入、实际二进制及新旧证据见 research/p1-metronome-20261214/joint-verification.md。旧 \
-quarter+tied eighth=80 实际 quarterBPM40、正确120 的播放 Red 仍归 T4 tempo解释族，书写交付不改播放解释。继续音符附属力度、\
-principal-voice/staff-divide、harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、eyeglasses、canonical 和原谱音乐图示；\
+quarter+tied eighth=80 实际 quarterBPM40、正确120 的播放 Red 仍归 T4 tempo解释族，书写交付不改播放解释。\
+继续principal-voice/staff-divide、harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、eyeglasses、canonical 和原谱音乐图示；\
 DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，\
-候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。\
+候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。 \
+音符附属力度独立13路径已接入；dynamics／symbol／segno／coda原点由SDK typed事实承载，mixed offset与实际纸面列宽原件已闭合。\
+最新组合全量／Reference留给集中合流，不完成T4。\
 """
 
 [[tasks]]

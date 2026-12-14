@@ -225,6 +225,10 @@ extension ScoreNotationProjection {
         var marks = score.resolvedPointDirections(linePairing: directionLines).map {
             MusicXMLCoreMapping.pointMark($0, displayStaff: projectedStaff($0.declaration.scope))
         }
+        marks.append(contentsOf: score.notes.flatMap { note in
+            MusicXMLCoreMapping.noteDynamics(note, displayStaff: displayStaff(
+                sourceStaff: note.staff ?? 1, partID: note.partID, grandStaffRoles: grandStaffRoles))
+        })
         marks.append(contentsOf: score.writtenFermataEvents.enumerated().map { index, event in
             let attachedNoteID = event.sourceNoteID.map {
                 ScoreNoteOccurrenceID(sourceID: MusicXMLCoreMapping.noteID($0), occurrenceIndex: event.performedOccurrenceIndex)
@@ -470,7 +474,7 @@ extension ScoreNotationProjection {
                         reason: .unsupportedAccidentalToken, placeholderPolicy: .omit))
                 }
                 guard notation.writtenOrnament == nil, !notation.isDoubleTremoloEndpoint, notation.noteLineKind == nil,
-                      !hasSupportedAccidental,
+                      !hasSupportedAccidental, notation.writtenDynamics == nil,
                       notation.writtenPauseAppearance?.writtenArticulation == nil,
                       note.isRest || notation.writtenSingleTremolo == nil else { continue }
                 result.append(.init(sourceID: source.sourceID, sourceNotationID: notation.sourceID, kind: .mark,

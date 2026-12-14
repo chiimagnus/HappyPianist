@@ -1221,10 +1221,11 @@ struct GrandStaffNotationLayoutService {
                 if mark.pointInk?.source.owner.isBarline == true {
                     position = spacing.barlinePositionsByTick[mark.tick]
                 } else if let source = mark.pointInk?.source, mark.writtenPosition?.defaultX != nil {
-                    if case .note = source.owner {
+                    switch source.horizontalOrigin {
+                    case .musicalPosition:
                         position = spacing.rhythmicPositionsByTick[source.horizontalOriginTick]
                             ?? spacing.position(at: Double(source.horizontalOriginTick))
-                    } else {
+                    case .measureBoundary:
                         position = spacing.barlinePositionsByTick[source.horizontalOriginTick]
                             ?? spacing.position(at: Double(source.horizontalOriginTick))
                     }
@@ -1839,7 +1840,7 @@ struct GrandStaffNotationLayoutService {
                 maximumStaffNumber: anchorsToNote || barlineAttached ? staffNumber : nil,
                 fermataAppearance: source.fermataAppearance,
                 attachedRestID: attachedRest?.id,
-                attachedItemID: anchorsToNote ? attachedItem?.id : nil,
+                attachedItemID: attachedItem?.id,
                 pointInk: pointInk, dimensions: dimensions
             )
         }
@@ -2501,7 +2502,8 @@ struct GrandStaffNotationLayoutService {
         }
         for mark in marks where isBarlineMark(mark.kind) == false {
             if mark.pointInk?.source.owner.isBarline == true { continue }
-            if mark.pointInk != nil && mark.writtenPosition?.defaultX != nil { continue }
+            if mark.pointInk?.source.horizontalOrigin == .measureBoundary,
+               mark.writtenPosition?.defaultX != nil { continue }
             let ownerDuration = if mark.ornamentInk?.timing == .delayed && mark.writtenPosition?.defaultX == nil {
                 items.first { $0.id == mark.attachedItemID }?.durationTicks
                     ?? rests.first { $0.id == mark.attachedRestID }?.durationTicks

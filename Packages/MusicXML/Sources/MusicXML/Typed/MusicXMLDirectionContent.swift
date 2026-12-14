@@ -25,11 +25,41 @@ public struct MusicXMLPointContent: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case text, rehearsal, dynamic, tempo, symbol, pedalStart, pedalStop, pedalChange
     }
+    public enum HorizontalOrigin: Equatable, Sendable {
+        case measureBoundary, musicalPosition
+    }
     public let kind: Kind
     public let text: String?
     public let runs: [MusicXMLPointRun]
-    public init(kind: Kind, text: String?, runs: [MusicXMLPointRun]) {
+    /// The element's reference for default-x, before applying relative offsets.
+    public let horizontalOrigin: HorizontalOrigin
+    public init(kind: Kind, text: String?, runs: [MusicXMLPointRun],
+                horizontalOrigin: HorizontalOrigin? = nil) {
         self.kind = kind; self.text = text; self.runs = runs
+        self.horizontalOrigin = horizontalOrigin ?? (kind == .dynamic ? .musicalPosition : .measureBoundary)
+    }
+}
+
+extension MusicXMLPointContent {
+    private static let dynamicTokens = Set(
+        "p pp ppp pppp ppppp pppppp f ff fff ffff fffff ffffff mp mf sf sfp sfpp fp rf rfz sfz sffz fz n pf sfzp".split(separator: " ").map(String.init)
+    )
+
+    /// Both MusicXML attachment sites share the same letters and other-text type.
+    static func dynamics(_ element: MusicXMLWrittenElement) -> Self {
+        var label = ""
+        let runs: [MusicXMLPointRun] = element.children.compactMap { child in
+            if dynamicTokens.contains(child.name) {
+                label += child.name
+                return .dynamic(child.name)
+            }
+            guard child.name == "other-dynamics" else { return nil }
+            label += child.text
+            if let name = MusicXMLLexical.xmlToken(child.attributes["smufl"]) { return .symbol(name) }
+            // other-text extends xs:string; surrounding spaces belong to the text.
+            return child.text.isEmpty ? nil : .text(child.text)
+        }
+        return .init(kind: .dynamic, text: label, runs: runs, horizontalOrigin: .musicalPosition)
     }
 }
 
@@ -248,10 +278,6 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
         "font-family font-size font-style font-weight color justify halign valign underline overline line-through rotation letter-spacing line-height enclosure xml:lang dir xml:space".split(separator: " ").map(String.init)
     )
 
-    private static let dynamicTokens = Set(
-        "p pp ppp pppp ppppp pppppp f ff fff ffff fffff ffffff mp mf sf sfp sfpp fp rf rfz sfz sffz fz n pf sfzp".split(separator: " ").map(String.init)
-    )
-
     private static func decode(_ element: MusicXMLWrittenElement) -> Payload {
         let text = MusicXMLLexical.xmlToken(element.attributes["xml:space"]) == "preserve" ? element.text
             : element.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -261,24 +287,16 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
             return .point(.init(kind: element.name == "rehearsal" ? .rehearsal : .text,
                 text: text, runs: [.text(text)]))
         case "dynamics":
-            let runs: [MusicXMLPointRun] = element.children.compactMap {
-                if dynamicTokens.contains($0.name) { return .dynamic($0.name) }
-                let value = $0.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                return $0.name == "other-dynamics" && !value.isEmpty ? .text(value) : nil
-            }
-            guard !runs.isEmpty else { return .unsupported(element.name) }
-            let label = runs.compactMap { run -> String? in
-                switch run { case let .dynamic(value), let .text(value, _): value; default: nil }
-            }.joined()
-            return .point(.init(kind: .dynamic, text: label, runs: runs))
+            let point = MusicXMLPointContent.dynamics(element)
+            return point.runs.isEmpty ? .unsupported(element.name) : .point(point)
         case "metronome": return MusicXMLMetronomeContent.decode(element).map(Payload.point) ?? .unsupported(element.name)
         case "segno", "coda":
             let name = MusicXMLLexical.xmlToken(element.attributes["smufl"]) ?? element.name
             guard name.hasPrefix(element.name) else { return .unsupported(element.name) }
-            return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)]))
+            return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)], horizontalOrigin: .musicalPosition))
         case "symbol":
             guard let name = MusicXMLLexical.xmlToken(element.text), !name.isEmpty else { return .unsupported(element.name) }
-            return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)]))
+            return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)], horizontalOrigin: .musicalPosition))
         case "octave-shift":
             return .octaveShift(direction: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(MusicXMLOctaveDirection.init(rawValue:)),
                 size: Int(MusicXMLLexical.xmlToken(element.attributes["size"]) ?? "8"), continuation: MusicXMLLexical.xmlToken(element.attributes["type"]) == "continue")
