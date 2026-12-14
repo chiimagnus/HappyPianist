@@ -214,6 +214,19 @@ F-90、F-92 修复后的独立公开消费者实际从仅有 MusicXML、ZIPFound
 
 ## 发现项与关闭条件
 
+## 发现 F-93
+
+- 任务：`P2-T4`
+- 严重级别：`High`
+- 状态：`Resolved`
+- 位置：`Packages/HappyPianistCore/Sources/Library/SongLibraryImportTransactionService.swift:286-318`
+- 摘要：`导入只校验复制前的源文件，实际暂存内容未校验`
+- 风险：`外部曲谱在复制期间发生变化时，可能暂存不符合原格式边界的文件并进入提交队列`
+- 预期修复：`保留源文件预检，将重复校验改为同卷暂存实际文件的权威校验，校验成功后才同步、指纹与登记`
+- 验证：`正常 MXL 与复制时内容变化的 MXL 确定性测试；真实暂存、索引和事务清理断言；Core Debug/Release 回归`
+- 解决证据：`90303f2b；真实暂存复制期间 MXL 变化的确定性 Red 1 issue、修复后两个参数实例 Green；macOS LibraryTests Debug/Release 各40定义通过；最终 AVP Host 曲库53项通过，另有1条已证为重构前存在的 golden 失败；真实文件选择器同名替换保持原曲目 ID、其他曲目、选择及列表位置，版本更新，SHA256 匹配，无残留事务。原件 research/post-delivery-continuation-20261214/。基线 Core 全量两配置各404定义通过，最终仅重跑受影响套件，不冒称405全量。`
+
+
 ## 发现 F-92
 
 - 任务：`P2-T4`

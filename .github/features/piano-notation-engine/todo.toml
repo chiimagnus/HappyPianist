@@ -1007,3 +1007,11 @@ note = """
 已先通过门禁再执行测试。GNU Make 3.81 使用共同无冒号内部目标。MusicXML→MusicCore 明示为待整改过渡边；ZIPFoundation 为审核外部边界，未新增运行时依赖。\
 证据 research/p1-dependencies/verification.md。\
 """
+
+[[tasks]]
+id = "P1-T6"
+title = "定位并解决历史标准图渲染差异"
+status = "pending"
+plan = "plan-p1.md#p1-t6"
+commit = ""
+note = ""
