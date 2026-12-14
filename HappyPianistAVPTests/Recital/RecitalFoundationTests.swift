@@ -85,7 +85,7 @@ struct RecitalFoundationTests {
             session.seek(to: seconds)
             try await waitForRecitalState { !session.isBusy }
             let previous = runtime!.metrics.frames
-            runtime!.requestFrame(deltaTime: 1 / 60)
+            runtime!.requestFrame()
             try await waitForRecitalState { runtime!.metrics.frames > previous }
             let sampled = runtime!.metrics.lastMusicSeconds
             let depth = try RecitalPianoMotion(performance: program.performance).keyDepths(at: sampled)[spec.midi - 21]
@@ -99,7 +99,7 @@ struct RecitalFoundationTests {
             session.seek(to: event.time + 0.0305)
             try await waitForRecitalState { !session.isBusy }
             let previous = runtime!.metrics.frames
-            runtime!.requestFrame(deltaTime: 1 / 60)
+            runtime!.requestFrame()
             try await waitForRecitalState { runtime!.metrics.frames > previous }
             #expect(abs(try #require(pedal).orientation.angle - stage.geometry.sustain.maxAngle * Float(event.value)) < 0.00001)
             #expect(abs(try #require(silentDamper).position.y - damperSpec.restPosition[1]
@@ -107,7 +107,7 @@ struct RecitalFoundationTests {
         }
         let frames = runtime!.metrics.frames
         await session.close()
-        runtime!.requestFrame(deltaTime: 1 / 60)
+        runtime!.requestFrame()
         await Task.yield()
         #expect(runtime!.metrics.frames == frames)
         runtime!.stop()
