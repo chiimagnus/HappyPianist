@@ -19,6 +19,8 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
         case text(String, style: ScoreWrittenStyle = .init())
         case dynamic(String)
         case beat(ScoreNoteType, dots: Int)
+        case rhythm(ScoreMetronomeRhythm)
+        case metronomeArrow(isLeading: Bool)
         case symbol(String)
         case octaveShift(size: Int, direction: OctaveDirection, continuation: Bool)
         case fermata

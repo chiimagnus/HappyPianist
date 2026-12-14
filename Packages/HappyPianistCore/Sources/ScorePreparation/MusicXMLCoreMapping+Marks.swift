@@ -7,6 +7,8 @@ extension MusicXMLCoreMapping {
         case let .text(text, appearance): .text(text, style: style(appearance))
         case let .dynamic(text): .dynamic(text)
         case let .beat(beat): .beat(noteType(beat.noteType), dots: beat.dotCount)
+        case let .rhythm(value): .rhythm(metronomeRhythm(value))
+        case let .metronomeArrow(isLeading): .metronomeArrow(isLeading: isLeading)
         case let .symbol(name): .symbol(name)
         case let .octaveShift(size, direction, continuation):
             .octaveShift(size: size, direction: direction == .up ? .up : .down, continuation: continuation)

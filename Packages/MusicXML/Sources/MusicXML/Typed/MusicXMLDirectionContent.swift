@@ -14,6 +14,8 @@ public enum MusicXMLPointRun: Equatable, Sendable {
     case text(String, style: MusicXMLStyle = .init())
     case dynamic(String)
     case beat(MusicXMLBeatUnit)
+    case rhythm(MusicXMLMetronomeRhythm)
+    case metronomeArrow(isLeading: Bool)
     case symbol(String)
     case octaveShift(size: Int, direction: MusicXMLOctaveDirection, continuation: Bool)
     case fermata
@@ -269,7 +271,7 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
                 switch run { case let .dynamic(value), let .text(value, _): value; default: nil }
             }.joined()
             return .point(.init(kind: .dynamic, text: label, runs: runs))
-        case "metronome": return metronome(element).map(Payload.point) ?? .unsupported(element.name)
+        case "metronome": return MusicXMLMetronomeContent.decode(element).map(Payload.point) ?? .unsupported(element.name)
         case "segno", "coda":
             let name = MusicXMLLexical.xmlToken(element.attributes["smufl"]) ?? element.name
             guard name.hasPrefix(element.name) else { return .unsupported(element.name) }
@@ -291,41 +293,4 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
         }
     }
 
-    private static func metronome(_ element: MusicXMLWrittenElement) -> MusicXMLPointContent? {
-        var beats: [MusicXMLBeatUnit] = []
-        var perMinute: String?
-        for child in element.children {
-            switch child.name {
-            case "beat-unit":
-                guard let type = MusicXMLNoteType(rawValue: child.text) else { return nil }
-                beats.append(.init(noteType: type))
-            case "beat-unit-dot":
-                guard let last = beats.last else { return nil }
-                beats[beats.count - 1] = .init(noteType: last.noteType, dotCount: last.dotCount + 1)
-            case "per-minute": perMinute = child.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            default: return nil
-            }
-        }
-        guard beats.count == 1 && perMinute?.isEmpty == false || beats.count == 2 && perMinute == nil else { return nil }
-        func label(_ beat: MusicXMLBeatUnit) -> String {
-            let token: String
-            switch beat.noteType {
-            case .whole: token = "𝅝"
-            case .half: token = "𝅗𝅥"
-            case .quarter: token = "♩"
-            case .eighth: token = "♪"
-            default: token = beat.noteType.rawValue
-            }
-            return token + String(repeating: ".", count: beat.dotCount)
-        }
-        let parentheses = MusicXMLLexical.yesNo(element.attributes["parentheses"])
-        guard element.attributes["parentheses"] == nil || parentheses != nil else { return nil }
-        var runs: [MusicXMLPointRun] = parentheses == true ? [.text("(")] : []
-        runs += [.beat(beats[0]), .text(" = ")]
-        var text = label(beats[0]) + " = "
-        if let perMinute { runs.append(.text(perMinute)); text += perMinute }
-        else { runs.append(.beat(beats[1])); text += label(beats[1]) }
-        if parentheses == true { runs.append(.text(")")); text = "(" + text + ")" }
-        return .init(kind: .tempo, text: text, runs: runs)
-    }
 }

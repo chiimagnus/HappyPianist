@@ -120,11 +120,13 @@ note = """
 2026-12-14：完整方向/结构/布局族仍进行中。XML词法57路径本轮交付，ID/IDREF、样式与书写叶节点的严格解码已贯通原始源身份；\
 联合10个全量阶段和13源产品链证据见plan-p1.md的XML lexical工作包，不能据此完成T4。Point 22+5 文件本轮正式接入共同单位与缩放修复；d747 冻结606输入的 \
 Core Debug/Release 各491定义/1418实例、零skip/issue通过，13源/39 sweep/44 raw及32公开PNG在两配置与原迁移基准三方严格一致。\
-Metronome typed/原生候选首轮五包 Debug/Release 已结束，Core480 定义两配置 exit0；仅 PianoNotation 每配置9条Point旧oracle失败，\
-已叠入整组Point五测试待复验；maxima/long tie 弧线仍待修正/复核，未正式接入。旧 quarter+tied eighth=80 实际 quarterBPM40、正确120 的播放 \
-Red 独立归 T4，显示候选未修。继续音符附属力度、principal-voice/staff-divide、harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、\
-eyeglasses、canonical 和原谱音乐图示；DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 \
-plan-p1.md#remaining-semantics，候选通过不计作全族交付。\
+Metronome书写族12路径本轮接入，14时值/附点、8层beam/hooks、连线/嵌套tuplet、arrows及局部字体已贯通；\
+maxima/long弧线与tuplet避让已有原生Red→Green。联合621文件仅纠偏测试捕获helper，Debug/Release各两次完整族与两次定向共八轮，280/24导出跨配置、\
+重复和上下文逐字一致，原捕获失败保留；精确输入、实际二进制及新旧证据见 research/p1-metronome-20261214/joint-verification.md。旧 \
+quarter+tied eighth=80 实际 quarterBPM40、正确120 的播放 Red 仍归 T4 tempo解释族，书写交付不改播放解释。继续音符附属力度、\
+principal-voice/staff-divide、harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、eyeglasses、canonical 和原谱音乐图示；\
+DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，\
+候选通过不计作全族交付。\
 """
 
 [[tasks]]
