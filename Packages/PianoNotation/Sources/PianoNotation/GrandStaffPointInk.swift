@@ -13,12 +13,19 @@ struct GrandStaffPointInk: Equatable {
         let argb: UInt32?
     }
     let coloredRuns: [ColoredRun]
+    var harmonicGeometry: GrandStaffHarmonicInk? = nil
+    var harmonicRows: [GrandStaffHarmonicInk.Row] = []
+    var harmonicBaseline: Double? = nil
+    var harmonicAnchor: GrandStaffHarmonicInk.Anchor? = nil
 
     static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
                      fermataAppearance: ScoreFermataAppearance? = nil,
                      metrics: GrandStaffEngravingMetrics = .init(),
                      dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Self? {
         guard dimensions.inkScale > 0 else { return nil }
+        if source.runs.contains(where: { if case .harmony = $0 { return true }; if case .figuredBass = $0 { return true }; return false }) {
+            return GrandStaffHarmonicInk.make(source: source, metrics: metrics, dimensions: dimensions)
+        }
         var attributes = source.style
         let enclosure = attributes.enclosure
         let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.rotation)
@@ -78,6 +85,7 @@ struct GrandStaffPointInk: Equatable {
                 guard let glyph = metrics.octaveGlyph(size: size, direction: direction, continuation: continuation) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
                     musicFont: true, referenceEmStaffSpaces: 2.88, metrics: metrics)
+            case .harmony, .figuredBass: return nil
             case .fermata:
                 guard let appearance = fermataAppearance,
                       let orientation = appearance.orientation,

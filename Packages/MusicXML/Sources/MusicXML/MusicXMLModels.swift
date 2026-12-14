@@ -25,6 +25,7 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var octaveShiftEvents: [MusicXMLOctaveShiftEvent]
     public var wordsEvents: [MusicXMLWordsEvent]
     public var writtenDirections: [MusicXMLWrittenDirection]
+    public var harmonicNotations: [MusicXMLHarmonicNotation]
     public var writtenBarlines: [MusicXMLWrittenBarline]
     public var writtenAttributes: [MusicXMLWrittenAttribute]
     public var layoutDefaults: MusicXMLLayoutDefaults
@@ -65,6 +66,7 @@ public struct MusicXMLScore: Equatable, Sendable {
         octaveShiftEvents: [MusicXMLOctaveShiftEvent] = [],
         wordsEvents: [MusicXMLWordsEvent] = [],
         writtenDirections: [MusicXMLWrittenDirection] = [],
+        harmonicNotations: [MusicXMLHarmonicNotation] = [],
         writtenBarlines: [MusicXMLWrittenBarline] = [],
         writtenAttributes: [MusicXMLWrittenAttribute] = [],
         layoutDefaults: MusicXMLLayoutDefaults = .init(),
@@ -104,6 +106,7 @@ public struct MusicXMLScore: Equatable, Sendable {
         self.octaveShiftEvents = octaveShiftEvents
         self.wordsEvents = wordsEvents
         self.writtenDirections = writtenDirections
+        self.harmonicNotations = harmonicNotations
         self.writtenBarlines = writtenBarlines
         self.writtenAttributes = writtenAttributes
         self.layoutDefaults = layoutDefaults

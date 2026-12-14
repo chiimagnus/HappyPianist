@@ -228,6 +228,8 @@ private func markKind(_ kind: GrandStaffNotationMark.Kind) -> String {
     case .tempo: "tempo"
     case .text: "text"
     case .rehearsal: "rehearsal"
+    case .harmony: "harmony"
+    case .figuredBass: "figuredBass"
     case .symbol: "symbol"
     case .pedalStart: "pedalStart"
     case .pedalStop: "pedalStop"

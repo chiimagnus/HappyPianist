@@ -191,7 +191,7 @@ struct GrandStaffNotationViewportLayoutService {
         staffRegions: [GrandStaffStaffGeometry.Region] = [],
         allStaffStates: [GrandStaffStaffGeometry.State] = [],
         writtenStaffDistances: [Int: Double] = [:],
-        lyricStaffNumbers: Set<Int> = [],
+        contentStaffNumbers: Set<Int> = [],
         engravingMetrics: GrandStaffEngravingMetrics = .init()
     ) -> Layout {
         let header = measuredHeader ?? Header(context: context, staffState: staffState, metrics: engravingMetrics)
@@ -238,7 +238,7 @@ struct GrandStaffNotationViewportLayoutService {
         let bottomPadding: CGFloat = max(1.8, bottomMarkLevel.map { 3.2 + CGFloat($0) * 1.35 } ?? 0)
         let minimumGap = CGFloat(GrandStaffStaffGeometry.minimumGap)
         let gapUnits = GrandStaffStaffGeometry.gaps(states: states, ranges: bounds.ranges,
-            lyricStaffNumbers: lyricStaffNumbers, writtenStaffDistances: writtenStaffDistances).mapValues { CGFloat($0) }
+            contentStaffNumbers: contentStaffNumbers, writtenStaffDistances: writtenStaffDistances).mapValues { CGFloat($0) }
         let topExtra = states.compactMap { state in
             occupied(state).first.map { above($0, in: state) }
         }.max() ?? 0

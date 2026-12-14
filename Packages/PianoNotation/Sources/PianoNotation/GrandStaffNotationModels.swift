@@ -118,6 +118,7 @@ struct GrandStaffNotationLayout: Equatable {
     var measureStyles: [GrandStaffMeasureStyleLayout.Placement] = []
     var staffRegions: [GrandStaffStaffGeometry.Region] = []
     var lyrics: GrandStaffLyricLayout = .empty
+    var figureExtensions: GrandStaffFiguredBassLayout = .empty
     // Offscreen source members remain geometry inputs for visible connections.
     // They are not included in the note/rest body drawing collections above.
     var offscreenItems: [GrandStaffNotationItem] = []
@@ -352,6 +353,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case tempo
         case text
         case rehearsal
+        case harmony
+        case figuredBass
         case symbol
         case pedalStart
         case pedalStop
@@ -455,7 +458,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case .fermata:
             if let fermataAppearance { fermataAppearance.glyphToken(placement: placement) }
             else { placement == .above ? .fermataAbove : .fermataBelow }
-        case .dynamic, .tempo, .text, .rehearsal, .symbol, .pedalContinue,
+        case .dynamic, .tempo, .text, .rehearsal, .harmony, .figuredBass, .symbol, .pedalContinue,
              .repeatForward, .repeatBackward,
              .endingStart, .endingStop, .endingDiscontinue:
             nil

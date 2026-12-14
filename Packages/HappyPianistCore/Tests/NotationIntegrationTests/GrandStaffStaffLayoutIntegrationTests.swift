@@ -274,7 +274,7 @@ func staffLayoutLyricHyphenBoundsUseTheLeadingFontAtBothSourceEndpoints(timewise
     let connector = try #require(natural.lyrics.connectors.first)
     guard case let .hyphens(path, _, _) = connector.kind else { Issue.record("Expected the source syllabic connector"); return }
     let expectedTop = 1.5 + 4 + path.boundingRect.maxY
-    let reservedStep = try #require(natural.lyricExtentSteps.filter { $0.staffNumber == 3 }.map(\.step).max())
+    let reservedStep = try #require(natural.contentExtentSteps.filter { $0.staffNumber == 3 }.map(\.step).max())
     let reservedTop = Double(reservedStep) * 0.75 / 2
     #expect(reservedTop >= expectedTop,
         "The trailing source endpoint must reserve the leading 120pt hyphen, not only its own 8pt text")

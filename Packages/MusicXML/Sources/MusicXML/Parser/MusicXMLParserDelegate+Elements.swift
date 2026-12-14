@@ -77,6 +77,7 @@ extension MusicXMLParserDelegate {
             state.currentDirectionSourceOrdinal = 0
             state.currentBarlineSourceOrdinal = 0
             state.currentWrittenAttributeOrdinal = 0
+            state.currentHarmonicOrdinal = 0
             state.attributeGroupOrdinal = 0
             state.currentDirectionSourceID = nil
             state.currentSoundSourceID = nil

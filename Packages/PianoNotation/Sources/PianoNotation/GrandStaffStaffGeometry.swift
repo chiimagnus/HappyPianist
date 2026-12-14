@@ -11,7 +11,7 @@ struct GrandStaffStaffGeometry: Equatable {
     /// One vertical spacing rule for preparation, scrolling and paper. Bounds
     /// from a complete score provide a conservative envelope for any slice.
     static func gaps(states: [State], ranges: [Int: ClosedRange<Int>],
-                     lyricStaffNumbers: Set<Int>, writtenStaffDistances: [Int: Double]) -> [Int: Double] {
+                     contentStaffNumbers: Set<Int>, writtenStaffDistances: [Int: Double]) -> [Int: Double] {
         var gaps: [Int: Double] = [:]
         func extent(_ number: Int, state: State, above: Bool) -> Double {
             let definition = state.definition(number), dim = Dimensions(definition)
@@ -27,7 +27,7 @@ struct GrandStaffStaffGeometry: Equatable {
             }
             for (previous, next) in zip(numbers, numbers.dropFirst()) {
                 let needed = extent(previous, state: state, above: false) + extent(next, state: state, above: true) + minimumClearance
-                let automatic = lyricStaffNumbers.contains(previous) || lyricStaffNumbers.contains(next)
+                let automatic = contentStaffNumbers.contains(previous) || contentStaffNumbers.contains(next)
                     ? max(minimumGap, needed) : min(maximumAutomaticGap, max(minimumGap, needed))
                 let gap = writtenStaffDistances[next].map { max(needed, $0) } ?? automatic
                 gaps[next] = max(gaps[next] ?? 0, gap)

@@ -81,6 +81,7 @@ public struct MusicXMLParser: Sendable {
             octaveShiftEvents: delegate.octaveShiftEvents,
             wordsEvents: delegate.wordsEvents,
             writtenDirections: delegate.writtenDirections,
+            harmonicNotations: delegate.state.harmonicNotations,
             writtenBarlines: delegate.writtenBarlines,
             writtenAttributes: delegate.writtenAttributes,
             layoutDefaults: .init(element: delegate.writtenDefaults),

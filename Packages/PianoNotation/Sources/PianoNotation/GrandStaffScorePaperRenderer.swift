@@ -457,7 +457,7 @@ public enum GrandStaffScorePaperRenderer {
             attributeChanges: layout.attributeChanges.filter { range.contains($0.tick) },
             context: layout.context, doubleTremolos: layout.doubleTremolos, noteLines: layout.noteLines,
             directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles,
-            staffRegions: layout.staffRegions, lyrics: layout.lyrics,
+            staffRegions: layout.staffRegions, lyrics: layout.lyrics, figureExtensions: layout.figureExtensions,
             offscreenItems: layout.offscreenItems, offscreenChords: layout.offscreenChords,
             offscreenRests: layout.offscreenRests)
         return GrandStaffNotationPresentation(notationLayout: bounded, viewportLayout: value.viewportLayout,

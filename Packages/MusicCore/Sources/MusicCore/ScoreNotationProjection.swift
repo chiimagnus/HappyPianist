@@ -157,6 +157,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case tempo
             case text
             case rehearsal
+            case harmony, figuredBass
             case symbol
             case pedalStart
             case pedalStop

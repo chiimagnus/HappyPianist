@@ -134,6 +134,9 @@ struct MusicXMLParserDelegateState {
     var octaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
     var wordsEvents: [MusicXMLWordsEvent] = []
     var writtenDirections: [MusicXMLWrittenDirection] = []
+    var harmonicNotations: [MusicXMLHarmonicNotation] = []
+    var currentHarmonicOrdinal = 0
+    var harmonicFigureEditorial: [MusicXMLEditorial?] = []
     var writtenBarlines: [MusicXMLWrittenBarline] = []
     var writtenAttributes: [MusicXMLWrittenAttribute] = []
     var writtenDefaults: MusicXMLWrittenElement?

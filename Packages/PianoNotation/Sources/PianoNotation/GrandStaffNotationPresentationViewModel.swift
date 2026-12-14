@@ -84,7 +84,7 @@ struct GrandStaffNotationPresentationViewModel {
             scrollTick: scrollTick
         )
 
-        let lyricStaffNumbers = Set(prepared.lyricExtentSteps.filter {
+        let contentStaffNumbers = Set(prepared.contentExtentSteps.filter {
             (overlay.activeTickRange?.contains($0.tick) ?? true) || relatedTicks.contains($0.tick)
         }.map(\.staffNumber))
         let viewportLayout = viewportLayoutService.makeLayout(
@@ -108,7 +108,7 @@ struct GrandStaffNotationPresentationViewModel {
             staffRegions: notationLayout.staffRegions,
             allStaffStates: notationLayout.staffRegions.isEmpty ? [] :
                 GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange),
-            writtenStaffDistances: writtenStaffDistances, lyricStaffNumbers: lyricStaffNumbers,
+            writtenStaffDistances: writtenStaffDistances, contentStaffNumbers: contentStaffNumbers,
             engravingMetrics: prepared.metrics
         )
 
