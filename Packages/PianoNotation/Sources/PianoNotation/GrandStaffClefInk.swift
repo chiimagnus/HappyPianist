@@ -55,6 +55,9 @@ struct GrandStaffClefInk: Equatable, Sendable {
             let baseline = dimensions.baseline(staffStep)
             verticalOffset = (written?.y(automatic: baseline, origin: dimensions.height) ?? baseline) - baseline
             argb = source.style.color
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent([scale, self.x, verticalOffset,
+                minX, maxX, baseline + verticalOffset + ink.bounds.minY * scale,
+                baseline + verticalOffset + ink.bounds.maxY * scale]) else { return nil }
         }
 
         var minX: Double { x + Double(ink.bounds.minX) * scale }

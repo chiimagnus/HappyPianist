@@ -44,8 +44,9 @@ extension ScoreArticulationAppearance {
         isBeamed: Bool,
         collisionLevel: Int,
         horizontalOffset: Double = 0,
-        metrics: GrandStaffEngravingMetrics
-    ) -> ClosedRange<Int> {
+        metrics: GrandStaffEngravingMetrics,
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
+    ) -> ClosedRange<Int>? {
         let noteRange = item.staffStep...item.staffStep
         guard let shape = writtenArticulation, !shape.isPause,
               let end = stemEndItem,
@@ -53,15 +54,21 @@ extension ScoreArticulationAppearance {
               let ink = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
         else { return noteRange }
         let placement = resolvedPlacement(voice: item.voice)
-        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial)
+        let scale = dimensions.globalInk(metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial))
         guard let clearance = metrics.stemTipClearance(
             inkMinX: ink.minX * scale + horizontalOffset,
             inkMaxX: ink.maxX * scale + horizontalOffset,
-            placement: placement, item: item, chord: chord, stemEndItem: end, isBeamed: isBeamed
+            placement: placement, item: item, chord: chord, stemEndItem: end, isBeamed: isBeamed, dimensions: dimensions
         ) else { return noteRange }
-        let markGap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride
-        let delta = Int((2 * max(0, clearance - markGap)).rounded(.up))
-        let anchor = end.staffStep + (placement == .above ? delta : -delta)
+        let markGap = dimensions.globalInk(metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride)
+        // A zero-height staff has no pitch-step displacement. Its marks clear
+        // stems through the global collision lane computed by positionMarks.
+        guard dimensions.staffScale > 0 else { return noteRange }
+        let excess = max(0, clearance - markGap)
+        guard let delta = dimensions.staffSteps(lower: excess, upper: excess).last else { return nil }
+        let (anchor, overflow) = placement == .above
+            ? end.staffStep.addingReportingOverflow(delta) : end.staffStep.subtractingReportingOverflow(delta)
+        guard !overflow else { return nil }
         return min(anchor, item.staffStep)...max(anchor, item.staffStep)
     }
 
@@ -91,13 +98,14 @@ extension ScoreArticulationAppearance {
                 minimumStaffStep: minimumStaffStep, maximumStaffStep: maximumStaffStep,
                 minimumStaffNumber: staffNumber, maximumStaffNumber: staffNumber,
                 attachedRestID: attachedRestID, articulationAppearance: self, rightOffsetStaffSpaces: offset,
-                attachedItemID: attachedRestID == nil ? occurrenceID : nil)
+                attachedItemID: attachedRestID == nil ? occurrenceID : nil, dimensions: dimensions)
         }
         guard let token = shape.glyphToken(placement: placement) else { return nil }
         let bounds = metrics.bounds(for: token, enclosures: GrandStaffGlyphEnclosure.editorial(editorial))
-        let scale = metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial)
+        let scale = dimensions.globalInk(metrics.ordinaryMarkScale * metrics.musicFontRatio(style.fontSize) * metrics.editorialScale(editorial))
+        guard dimensions.inkScale > 0, GrandStaffStaffGeometry.Dimensions.canRepresent([scale]) else { return nil }
         let offset = shape.isPause
-            ? rightInkExtent + 0.4 + (bounds?.width ?? 1) * scale / 2
+            ? dimensions.globalInk(rightInkExtent + 0.4) + (bounds?.width ?? 1) * scale / 2
             : nil
         return GrandStaffNotationMark(
             id: "\(occurrenceID):articulation:\(sourceID?.sourceOrdinal ?? index)",
@@ -106,7 +114,7 @@ extension ScoreArticulationAppearance {
             minimumStaffStep: minimumStaffStep, maximumStaffStep: maximumStaffStep,
             minimumStaffNumber: staffNumber, maximumStaffNumber: staffNumber,
             attachedRestID: attachedRestID, articulationAppearance: self, rightOffsetStaffSpaces: offset,
-            attachedItemID: attachedRestID == nil ? occurrenceID : nil
+            attachedItemID: attachedRestID == nil ? occurrenceID : nil, dimensions: dimensions
         )
     }
 }

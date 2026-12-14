@@ -155,31 +155,32 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
     func stemTipClearance(
         inkMinX: Double, inkMaxX: Double, placement: GrandStaffNotationPlacement,
         item: GrandStaffNotationItem, chord: GrandStaffNotationChord?,
-        stemEndItem: GrandStaffNotationItem?, isBeamed: Bool
+        stemEndItem: GrandStaffNotationItem?, isBeamed: Bool,
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
     ) -> Double? {
         guard let chord, let stem = chord.stem(on: placement), chord.noteType.grandStaffHasStem,
               let end = stemEndItem, end.staffNumber == item.staffNumber
         else { return nil }
-        let scale = chord.glyphScale(metrics: self)
+        let scale = dimensions.globalInk(chord.glyphScale(metrics: self))
         let stemX = stem.xOffset * noteheadColumnWidth * scale
-        let halfStroke = stemThickness / 2
+        let halfStroke = dimensions.globalInk(stemThickness / 2)
         let horizontal = stem.written?.horizontalBounds(automatic: stemX, halfStroke: halfStroke)
             ?? (stemX - halfStroke)...(stemX + halfStroke)
         guard inkMinX <= horizontal.upperBound, inkMaxX >= horizontal.lowerBound else { return nil }
         let primary = stem.direction == chord.stem.direction
         let length = (primary ? chord.tremoloStemLength(beamed: isBeamed, metrics: self) : defaultStemLength) * scale
         guard let written = stem.written, written.position != nil else {
-            return length + halfStroke + articulationStemClearance
+            return length + halfStroke + dimensions.globalInk(articulationStemClearance)
         }
         let sign = stem.direction == .up ? 1.0 : -1.0
-        let center = Double(end.staffStep) / 2
+        let center = dimensions.baseline(end.staffStep)
         let automatic = center + sign * length
         let tip = written.staffNumber == end.staffNumber || written.position?.defaultY == nil
-            ? written.tipY(automatic: automatic, noteCenter: center, staffTop: 4, direction: stem.direction)
+            ? written.tipY(automatic: automatic, noteCenter: center, staffTop: dimensions.height, direction: stem.direction)
             : automatic
         let writtenLength = (tip - center) * sign
-        let resolvedLength = isBeamed && primary ? max(2.6, writtenLength) : writtenLength
-        return resolvedLength + halfStroke + articulationStemClearance
+        let resolvedLength = isBeamed && primary ? max(dimensions.globalInk(2.6), writtenLength) : writtenLength
+        return resolvedLength + halfStroke + dimensions.globalInk(articulationStemClearance)
     }
 
     /// Defaults apply to the written element's role, never to an explicitly

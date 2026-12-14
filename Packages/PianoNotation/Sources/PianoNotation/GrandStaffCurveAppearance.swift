@@ -114,7 +114,10 @@ struct GrandStaffCurveGeometry {
     func wavePoints(spacing: CGFloat) -> [CGPoint] {
         func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
         let length = distance(start, control1) + distance(control1, control2) + distance(control2, end)
-        let count = max(8, min(8192, Int(ceil(length / (spacing * 0.08)))))
+        guard spacing.isFinite, spacing > 0, length.isFinite else { return [] }
+        // Bound the existing sampling budget before conversion to native Int.
+        // Finite authored endpoints can exceed Int even though a clipped path is usable.
+        let count = Int(max(8, min(8192, ceil(length / (spacing * 0.08)))))
         var result = [start]
         result.reserveCapacity(count + 1)
         var previous = start

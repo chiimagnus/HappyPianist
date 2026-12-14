@@ -117,6 +117,7 @@ struct GrandStaffDirectionLineLayout {
                 return .init(x: x, staffBlend: endpoint.displayStaff >= 2 ? 1 : 0, y: y)
             }
             var points = endpoints.map(anchor)
+            guard points.allSatisfy({ GrandStaffStaffGeometry.Dimensions.canRepresent([$0.x, $0.y]) }) else { continue }
             if let linkedWord,
                GrandStaffWrittenPosition(first.appearance.style)?.defaultX == nil {
                 let p = linkedWord.point
@@ -261,7 +262,7 @@ struct GrandStaffDirectionLineLayout {
         } else { position(mark.tick) }
         let point = Point(x: origin + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0),
             staffBlend: mark.staffNumber >= 2 ? 1 : 0,
-            y: 4 + mark.ordinaryBaselineFromStaffBottom(metrics: metrics))
+            y: mark.dimensions.height + mark.pointBaselineFromStaffBottom(metrics: metrics))
         return .init(sourceID: occurrence.sourceID, sourceElementOrdinal: ink.source.sourceElementOrdinal,
             tick: mark.tick, staffNumber: mark.staffNumber, isWord: mark.kind == .text || mark.kind == .rehearsal,
             point: point, bounds: ink.bounds)

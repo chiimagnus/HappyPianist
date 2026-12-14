@@ -25,7 +25,7 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
     ) -> [Self] {
         guard count > 0, let bounds = metrics.bounds(for: .augmentationDot) else { return [] }
         var additionalAdvance = 0.0
-        return (0 ..< count).map { index in
+        return (0 ..< count).compactMap { index -> Self? in
             let source = index < attributes.count ? attributes[index] : .init()
             let ratio = metrics.musicFontRatio(source.fontSize, inherited: inheritedMusicSize)
                 / (inheritedMusicSize ?? metrics.musicSizeRatio)
@@ -44,9 +44,14 @@ struct GrandStaffAugmentationDot: Equatable, Sendable {
                 default: break
                 }
             }
+            let x = dimensions.localX(position, automatic: automaticX, origin: referenceLeft)
+            let y = dimensions.localY(position, automaticStep: step)
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent([
+                x + bounds.minX * scale, x + bounds.maxX * scale,
+                y + bounds.minY * scale, y + bounds.maxY * scale].map(dimensions.globalInk)) else { return nil }
             return Self(
-                xOffsetStaffSpaces: dimensions.localX(position, automatic: automaticX, origin: referenceLeft),
-                staffStep: 2 * dimensions.localY(position, automaticStep: step),
+                xOffsetStaffSpaces: x,
+                staffStep: 2 * y,
                 scale: scale,
                 argb: source.color ?? inheritedARGB,
                 hasWrittenGeometry: position != nil || ratio != 1 || metrics.musicSizeRatio != 1
