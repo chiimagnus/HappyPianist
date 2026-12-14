@@ -7,6 +7,21 @@
 
 2026-12-14 交付后复审：独立核对 `b26ec7b8` 的 14 个 Todo 提交绑定、原实施区间 51 笔提交的目的与变更范围，并追查现行 P3/P4 入口与资源所有者。F-04 已清理并验证；窗口身份和取消／资源交接防护存在实际消费者及回归依据，予以保留。大型历史迁移尚未逐行复验，原始冻结与完整原生证据也未全部重新核验，不签新的阶段 Go。下列结论保留原阶段签署时点。
 
+### 2026-12-14 扩展复审（当前结论：No-Go）
+
+原交付后的进一步审查沿实际 Library 窗口、App owner、恢复/选择、导入队列、索引与谱文件的所有权追查，发现三个可确定复现的 High 问题 F-05/F-06/F-07。分别由 `b1821839`、`84aadf5e` 根因修复：启动恢复由稳定 owner 持有，同名文件的删除和导入互斥，取消先等待当前事务结算并完成索引刷新，再释放修改所有权。原 Red 与最新 Green 见下方发现项和[扩展复审证据](research/post-delivery-wide-audit-20261214/README.md)。不改变其他并行审查者的工作或 Todo 原交付事实。
+
+| 核验 | 实际结果与版本边界 |
+| --- | --- |
+| 独立包与工具 | `18402709` 六个包共 800 定义：798 通过、2 个权限相关 CoreMIDI skip；依赖正反例 59、stage/music installer 通过。旧 Core 402 定义，6 个严格像素 issues。并行审查 `6ba191b6` 后 Core Debug/Release 各 404 定义通过，证据及输入身份见 P5 复审；最终 `84aadf5e` 的 MusicXML 216、PianoNotation 148 两配置各实际通过。最终 Core 全量重复执行未结束，不记作通过。 |
+| 曲库根因 | 初始 Red 3 测试/7 断言；删除同名真实文件竞态 Red 4 issues；取消交错 Red 3 断言。三个阶段 18、44、46 项组合 Green 不累加为独立测试覆盖数；最终 46 项通过。 |
+| 双端最终构建 | `84aadf5e` 冻结 940 个 tracked blob、24 个 LFS 资产内容匹配，AVP Simulator 与 Mac Debug/Release 均成功；最终 Debug Host BFT 成功。 |
+| 完整基线 Host | Swift Testing 原日志 453 定义，445 pass、1 fail、7 skip。MCP 30 分钟上限杀死收尾进程，xcresult 未封口，不将原始日志冒充完整结果包。 |
+| 最终受影响 Host | `84aadf5e` 实际 xcresult 129 定义：128 pass、1 fail、0 skip；归档、音频、实际键位、空间、交接、尺寸、曲库及新增四个竞态相关用例通过。唯一失败为 `grandStaffNotationStandardImageRendererMatchesVisualGolden`，实际 SHA `6dfb4220…`、ink 1020，期望 `e4773857…`、ink 1000；在 `18402709`、修复中间版本及最终版一致。未定位视觉差异根因，不修改 golden。 |
+| 原生用户链 | `b1821839` 候选（含 `6ba191b6`）普通 XCUITest 已完成 11 项、0 失败（原始日志，整批主动终止）；Roamer 单项快速重进 1/1，另 7 个未编入该 Roamer 构建的选择器不计数。真实自然结束、重播、返库换曲、快速关闭、重进复位、光柱、键位提示、无归档静态预览均实际通过。最终 `84aadf5e` Release 实际启动、曲库与 Rain/钢琴舞台加载，AX 可读；无可执行 AX Press，原始截图读取连接错误，未核销 Release 演出操作或文件选择器真实导入/删除。 |
+
+**未核销：** 旧标准图 golden 根因及严格原生断言，最终完整 UI 套件、最终 Core 重复全量、真实文件选择器导入/删除、Mac 最终 Release 实际窗口/音路、物理 Vision Pro、CoreMIDI 虚拟端口权限、第二物理音频设备、全部极端组合及历史大型提交逐行核查。原断言和研究暂停状态保留，不发新的 Go。下列原阶段结论仅用于记录当时的交付事实。
+
 - **结果：Go，限 P3 架构阶段交付。** 钢琴组件、研究实现、共享欣赏会话及平台窗口的职责已实际分开；最终窗口身份、舞台交接和关闭恢复有真实用户可见结果。可交回执行流复核后进入 P4。
 - **依据：** 独立核对计划、解析后的 Todo、提交内容、CodeGraph 调用链、原始测试结果与最终安装产物；旧证据按源码和触发条件复用，窗口变化由最终 11 版的两条原 UI 用例、原生交互及 11c 补验核销。没有发现最终候选新增且尚未解决的阶段阻塞。
 - **结论边界：** 严格 Release 歌词断言仍有原始失败；Simulator Metal 限制、Mac 非 1 倍缩放复位、真机、第二音路及 R1 专业动作质量等边界继续保留。它们的已知事实、替代证据与后续条件见下文，不能据本结论宣称全部测试或全部渲染质量通过。
@@ -28,6 +43,45 @@ T3 的关键合同已沿实际入口核对：选择先生成请求 UUID，再清
 元数据提交 `ed9451ec2e259035d4d406c98b63c76b0f48c549` 仅改 `plan-p4.md` 与 `todo.toml`（39+/15−）；独立解析前后 TOML，只变更 P3-T1、P3-T3 对象，T2 和其他任务对象未变。T1/T2/T3 均有真实提交，P4/P5 仍 pending，`current_task_id` 为空；`phase-complete`、随后 Todo validate 均实际 exit 0。其作用是记录状态，验收依据仍是源码及下列实证。[状态复核](research/p3-session-boundary/system-reopen-02/audit-p3-final-state-read-01.log)、[元数据差异复核](research/p3-session-boundary/system-reopen-02/audit-p3-raw-counts-and-baseline-01.log)、[阶段完成原日志](research/p3-session-boundary/system-reopen-02/p3-phase-complete-11.log)
 
 ## 发现项
+
+## 发现 F-07
+
+- 任务：`P3-T3`
+- 严重级别：`High`
+- 状态：`Resolved`
+- 位置：`HappyPianistAVP/Library/SongLibraryViewModel.swift:215-375`
+- 摘要：`取消导入在索引刷新结束前释放修改权，且可与正在提交的事务交错`
+- 风险：`新导入先提交、旧回读后写回导致内存索引丢失；异步取消与同一事务提交可争用暂存和 journal`
+- 预期修复：`由现有队列所有者持有唯一进行中的操作任务；取消先认领取消态、使旧代次停止推进并等待现有事务结算，再统一清理和刷新，完成后才开放修改权`
+- 验证：`确定性暂停索引回读与导入提交，验证取消期间拒绝新修改、不并行取消、取消后新导入可正常提交及既有队列全量`
+- 解决证据：`84aadf5e；取消期间迟到索引回读 3 条 Red；统一队列 owner 后 46 项独立 macOS 组合测试通过，包含提交中取消和重复取消。research/post-delivery-wide-audit-20261214/logs/library-cancel-red.log、library-cancel-owner-final.log、library-cancel-sources.sha256；原生最终组合验收单列。`
+
+
+## 发现 F-06
+
+- 任务：`P3-T3`
+- 严重级别：`High`
+- 状态：`Resolved`
+- 位置：`HappyPianistAVP/Library/SongLibraryViewModel.swift:206-224,449-480`
+- 摘要：`删除旧曲谱与同名导入缺少共同修改所有者`
+- 风险：`旧删除在索引提交之后等待文件删除时，新导入可提交同名文件；迟到删除会删除新曲谱并留下损坏索引`
+- 预期修复：`稳定曲库 owner 在完整删除操作期间排斥新的导入和删除，并让用户操作与该状态一致`
+- 验证：`真实索引、真实导入事务、真实文件存储的确定性同名删除/导入交错 Red/Green；现有曲库和事务测试`
+- 解决证据：`b1821839；实际磁盘、真实索引及导入事务确定性交错：原实现错误删除同名新文件，修复后 44 项组合测试、v2 AVP Host 53 项曲库相关用例通过。research/post-delivery-wide-audit-20261214/logs/library-delete-red.log、library-transaction-green.log、library-candidate-v2-host.summary.json；未以底层测试代替真实文件选择器删除链。`
+
+
+## 发现 F-05
+
+- 任务：`P3-T3`
+- 严重级别：`High`
+- 状态：`Resolved`
+- 位置：`HappyPianistAVP/Library/SongLibraryViewModel.swift:60; HappyPianistAVP/Library/SongLibraryView.swift:186-194`
+- 摘要：`曲库跨窗口存活但每次出现仍重新初始化`
+- 风险：`快速返回会用磁盘旧选择覆盖尚未保存的用户选择；重复启动恢复可能争用活动导入；首次恢复失败被表现为空库且仍可导入`
+- 预期修复：`由稳定曲库 owner 只完成一次成功的启动恢复，并合并并发启动；显式报告真实恢复错误，失败可重试；未就绪不能导入`
+- 验证：`实际 Library 恢复服务和真实 ViewModel 的快速返库、并发加载、恢复失败再重试及导入门禁 Red/Green；完整曲库 Host 测试、双端构建与原生用户链`
+- 解决证据：`b1821839；真实 bootstrap loader / app-owned ViewModel 3 个 Red、7 条失败断言，修复后 18 项通过；v2 AVP Host 53 项曲库相关用例通过，快速重进原生 1/1 通过。research/post-delivery-wide-audit-20261214/logs/library-bootstrap-{red,green}.log、library-candidate-v2-host.summary.json、native-ui-primary.summary.json；全量及文件选择器原生缺口仍见阶段复审。`
+
 
 ## 发现 F-04
 
