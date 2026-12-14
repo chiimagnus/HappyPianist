@@ -4,15 +4,26 @@
 
 ## 方案
 
-当前仍按用户要求暂停。接手点为[第 83 批原始进度与 Red](research/p1-reference/PitchGestures-progress-evidence.json)：2 定义／8 参数实例、700 issues、exit 65；[第 82 批已验成果](research/p1-reference/EditorialSpans-final-evidence.json)保留，不重复排队。仅在架构重构全部验收且用户授权后，将归档 `research/p1-reference/GrandStaffPitchGestureIntegrationTests.swift` 迁接至当前 `Packages/HappyPianistCore/Tests/NotationIntegrationTests/` 与 `NotationIntegrationTests` 目标；只作目标、依赖和公共 API 的必要迁接，保留原输入及断言，先核原 Red 的版本／环境适用性，再恢复该语义族实现。现阶段不迁回或执行测试、不修改原证据及暂停状态。
+2026-12-14 用户授权恢复专业记谱研发。第 83 批的[原始进度与 Red](research/p1-reference/PitchGestures-progress-evidence.json)为 2 个测试定义／8 参数实例、700 issues、exit 65；[第 82 批已验成果](research/p1-reference/EditorialSpans-final-evidence.json)不重复排队。第 83 批仅准备了参考、合法夹具和失败测试，尚未修改生产源码。
 
-以下源码位置以 dc904b05 为基线锚点；执行时使用 P0 已迁移并核对的实际位置，不在旧目录重新实现。遵循 [P0 的单一职责与依赖边界](plan-p0.md#responsibility-boundaries)：MusicXML 负责类型化格式文档、格式语义、源关联与结构结果，MusicCore 持有中立书写事实及通用规则；上层只将已解析结果映射为中立模型并应用产品演奏策略，PianoNotation 消费这些中立结果形成几何和绘制；不得为补全符号而将 parser、Practice 或播放状态引入记谱 package。
+当前接手点：从 `research/p1-reference/GrandStaffPitchGestureIntegrationTests.swift` 迁接至 `Packages/HappyPianistCore/Tests/NotationIntegrationTests/`。已按新包与投影 API 迁接的[草稿及编译失败回执](research/p1-reference/PitchGestures-resume-migration-01.json)仍需修正测试的 mark 识别：中立 `ScoreArticulationAppearance` 已无 `rawElementToken`，按 SDK 类型化声明与现有 `sourceID` 映射核对原记号；不恢复旧格式字段，不放宽原输入和语义断言。本次编译失败不算功能 Red，草稿保留在 research，迁接成功后重建并确认实际 Red，再完成 scoop/plop/doit/falloff 整族。
 
-基线 dc904b05：`MusicXMLParser` → `MusicXMLScore` → `PracticePreparationService` → `ScorePerformancePlan` / `ScoreNotationProjection` → `GrandStaffNotationLayoutService` → `GrandStaffNotationRenderer`。正式引擎在 `Packages/HappyPianistCore/Sources/Notation/`，已有 Bravura、SMuFL 映射、十四种标准时值、独立书写/演奏身份、跨谱表和视觉 golden 测试。
-
-实际缺陷：内置 Gymnopédie n° 1 含 24 个 wedge 元素；`MusicXMLWedgeEvent` 已用于速度/力度解释中的力度曲线，但 `ScoreNotationProjection.marks` 没有 wedge，`recordWedgeEvent` 只保留开始和结束等部分属性。记谱仅投影 damper 踏板；八度移位等事实可保留但没有完整显示路径。既有 `unsupportedNotationKeepsStandardRhythmsWithoutChangingPerformanceFacts` 证明存在省略策略，而非完整记谱。
+当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 
 参考：[MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/)、[wedge](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/wedge/)、[SMuFL 1.3](https://www.w3.org/2019/03/smufl13/)、[MuseScore](https://github.com/musescore/MuseScore)、[LilyPond](https://lilypond.org/)、[Verovio](https://github.com/rism-digital/verovio)。外部引擎是独立对照而非绝对真值；规范、原谱与专家判断共同裁定。不开源的 Logic Pro 不作为源码依赖。
+
+<a id="parallel-execution"></a>
+## P1–P4 共用并行执行约定
+
+以独立可交付结果为工作包，按实际依赖动态调度，不按文件数量、属性数量或固定代理人数切割。
+主代理负责 Todo、范围、依赖、集成顺序和最终验收；独立子代理承担研究、实现、代码／文档修改、测试、交叉审查与获授权的原子 Git 提交。每包派发前明确父任务 ID、交付范围、基线提交、允许修改的文件／共享接口、前置条件、验收命令及证据；用中文交接。完成、失败或阻塞后立即回收结果，派发下一可执行包或补验／修复代理，不限首批人数，不因某一包等待而闲置其他独立任务。中途不随意改派目标；确需调整先完成可交接状态。只有内置子代理可用时才使用；不可用则如实说明并独立执行，不通过外部 Codex 会话替代。
+
+- **并行写入**：优先隔离代理工作区；同一共享文件、API、fixture、golden、索引、manifest、文档或状态表在同一集成轮次只有一个写入者。能独立修改的实现可并行；共享入口的候选在隔离环境准备并由指定集成者串行接入，不能隔离时仅一名写入者，其余做研究、夹具、测试或审查。每次接入前核对最新提交、冲突与依赖，接入后重建并复跑受影响组合；禁止覆盖其他代理改动或用旧构建证明新源码。分支、远端操作和 PR 仍遵守仓库授权，不直接推 main。
+- **持续执行**：用现有 `todo.toml` 记录父任务状态，当前会话 Todo List 追踪每个语义族工作包、负责者、依赖和实际回执；不另建永久看板，不把 `current_task_id` 当作唯一可并行任务。共享 Todo、7,070 上下文索引及阶段文档由指定责任者串行回写。完成独立改动即原子提交并同步所属文档；整族核销后才完成对应父任务，不以批次数或代理数量计完成度。
+- **资源与验证**：可并行的规范审查、独立参考渲染、纯逻辑测试与隔离构建充分并行；按实际 CPU、内存、磁盘和工具链承载量动态调整并发，不靠固定代理上限，也不以过度争用拖慢全部任务。每个执行者使用独立 SwiftPM scratch、DerivedData、日志和输出目录；共享模拟器／设备、原生 UI 及同环境性能测量串行或经核实使用独立设备。优先复用未变的依赖与同版有效证据，不复制整套缓存。长命令及时检查实际状态、退出回执和文件身份；续接不重复启动同一任务。
+- **质量闭环**：可复现缺陷先真实 Red，再实现、验证、独立审查、根因修复与再验证；逐项覆盖所有适用条件、异常、复杂曲目、边界和最大可行组合。独立审查者不得审计自己实施的改动；阶段 Gate 由未参与该阶段实现的代理从实际源码、提交与原始证据给出，No-Go 返回所属工作包修复。不可取得独立代理时如实标注，不能把自审或交叉审查写成独立盲审。既有失败不得通过删除测试、放宽断言或擅自改 golden 核销；确实不能执行的验收逐项记录影响及解阻条件。每包同一任务内清除已替代代码、资产、兼容层和重复机制；收尾仅归档必要版本身份、结果、失败与复现入口，删除可重建临时产物。
+
+按阶段依赖持续推进当前已授权范围，普通技术困难自行诊断，不等待用户逐项指示；只在缺必要授权、输入或硬件等真实阻塞时报告，并继续不受影响的工作。前阶段未通过审计不得进入后阶段正式实施；可并行准备不依赖前阶段实现结论的规范、参考样本及测试方案，不提前核销后续任务。具体依赖见各阶段方案。
 
 ## 按完整语义族交付与核销
 
@@ -25,8 +36,19 @@
 | P1-T4 | 调号、拍号、谱号及其他有效书写属性（先收尾当前谱号）；力度、文字、速度与点方向；踏板、移八度及其他方向区间；反复、结尾、小节线、跳转与结构；系统、换行与适用书写布局声明 |
 | P1-T3 | 音符、休止、节奏、符头与显式书写事实；临时记号及提示记号；奏法、技术与装饰音；连线、连音组、滑音、琶音等有配对或跨度的音符记号 |
 
-以上为现有任务内的工作分组，不新增任务 ID，也不重复实现已验收的语义。
-P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依赖优先于表格顺序。
+以上为现有任务内的工作分组；每个完整语义族可独立派发、验收和提交，不重复实现已验收的语义。P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依赖优先于表格顺序。
+
+### 当前并行起点
+
+| 工作包 | 实际入口与可并行边界 | 接入与核销 |
+| --- | --- | --- |
+| P1-T3 · 第 83 批音高滑动记号 | `MusicXMLNotationDetails.swift` 的 `MusicXMLArticulationAppearance` / `MusicXMLWrittenArticulation`、`ScoreArticulationAppearance.swift`、`MusicXMLCoreMapping+Appearance.swift`、`ScoreNotationProjection.fallbacks`、`GrandStaffWrittenArticulations.swift`、`GrandStaffNotationLayoutService` 及原生绘制。按新接口迁接既有 Red；完整核对四种记号、形状／线型／长度、显隐、书写位置和编辑性样式，不制造实际音高滑动事件。 | 一个整族负责人交付源语义到滚动及纸面墨迹、演奏事件不变、独立参考、全受影响包回归；先于其他冲突修改接入共享入口。 |
+| P1-T4 · 谱号及书写属性 | 从既有第 68–71 批及后续限定证据核对仍未覆盖的谱号位置、主谱线、超域八度、属性恢复及复杂组合；`ScoreAttributeTimeline`、`GrandStaffClefInk` 与已有关联测试。 | 可独立补齐夹具、参考及不冲突的实现；与第 83 批共享的投影、度量、布局或 renderer 由同一集成者排序接入。 |
+| P1-T4 · 方向、结构及书写布局 | 核对已有 `MusicXMLParserDelegate+Directions.swift`、`MusicXMLStructureExpander`、`ScoreNotationProjection.attributeChanges`、实际方向／区间布局和原谱覆盖；从已验证规则索引筛选真正剩余缺口，按完整族分别派发。 | 先并行调查、准备独立参考和 Red；已确认不冲突的代码可并行，否则等待具体共享契约而非等待整个 T3 完成。 |
+| P1-T1 · 规则核销与专业参考 | 现有 `research/p1-reference/schema-contextual-uses.json`、`coverage-baseline.md`、各族已有 evidence；按不重叠的上下文路径分派适用性、规范依据、真实输入及参考渲染。 | 只提供可核对的缺口与测试；指定索引所有者合并记录，实际通过后回填，不以覆盖调查代替实现。 |
+| P1 · 已知回归复核 | [架构 P5 审计](../architecture-refactoring/audit-p5.md)记录 Release 的 tie／glissando × partwise／timewise 四个严格 paper 失败、历史 Host visual golden 与解析成本残差。 | 独立复现当前 Debug／Release 和原生适用失败，区分环境、历史及新增问题，根因归所属任务；不把历史失败当作通过，不改原断言。历史附件已清理，缺失原件时只将已提交审计作为历史说明，以新实际回执验收。解析／渲染性能由 P1/P2 同输入复测，不重开架构重构。 |
+
+上述不是固定代理名单；完成后从未核销规则中持续挑选不冲突的整族。T3/T4 的代码候选、T1 的规范与夹具及验证、独立审查可重叠推进；共同投影与最终画面在集成后的同一提交核验。
 
 每族先筛选现有规则索引及已知缺口，结合规范、实际入口和已通过证据制定覆盖矩阵。
 将共享模型、解析分支、几何或绘制机制的规则集中处理；partwise/timewise、谱表/声部、源属性值、缺省、显隐、重复/恢复、跨界及异常条件按实际适用组合参数化验证。
@@ -68,7 +90,7 @@ P1-T1 贯穿各族建立证据，T2 的已通过成果继续复用；实际依�
 ### P1-T3 完整保留钢琴音符与奏法记号
 
 - **位置**：`ScorePerformanceNotation.swift`（MusicCore）、`MusicXMLPerformanceNotation.swift`、`MusicXMLParserDelegate+Notes.swift`、`MusicXMLParserDelegate+Elements.swift`、`ScoreNotationProjection.SourceNote` / `fallbacks`、`GrandStaffGlyphToken`、`GrandStaffNotationModels.swift`、布局与 renderer；既有 articulation/grace/tuplet/attribute tests。
-- 按 P1-T1 核销补齐合法钢琴音符与休止类型、不同符头、cue/grace、附点、特殊临时记号与提示升降号、显式 stem/beam（含跨谱表）、符杠钩/feathered、颤音、回音、倚音、波音、震音、非琶音、琶音、重音、指法及替换指法、延长记号样式等。类型化格式声明、附着与源关联由 SDK 提供，中立显示语义和样式按[现行边界](../../../docs/architecture.md#target-package-boundaries)映射，真实演奏解释分离；不把原 attributes 字典改名后继续在 Core/记谱中解析。具体是否已有支持以基线为准，避免重复重写。
+- 按 P1-T1 核销补齐合法钢琴音符与休止类型、不同符头、cue/grace、附点、特殊临时记号与提示升降号、显式 stem/beam（含跨谱表）、符杠钩/feathered、颤音、回音、倚音、波音、震音、非琶音、琶音、重音、音高滑动记号（scoop/plop/doit/falloff）、指法及替换指法、延长记号样式等。类型化格式声明、附着与源关联由 SDK 提供，中立显示语义和样式按[现行边界](../../../docs/architecture.md#target-package-boundaries)映射，真实演奏解释分离；不把原 attributes 字典改名后继续在 Core/记谱中解析。具体是否已有支持以基线为准，避免重复重写。
 - **验证**：十四种时值、复附点、嵌套连音组、符头/休止/升降号/装饰音组合和跨小节/谱表绑定；source→projection→glyph→像素对应。已有省略策略中的合法钢琴项变为正向断言；非法或明确非目标项给出可追踪原因，不用普通音符掩盖含义。微分音等无法用标准 88 键准确演奏的记谱仍保持源显示，不误称可精确播放。
 
 <a id="p1-t4"></a>

@@ -84,7 +84,7 @@ T21／T22 先以参考核对首段可见手型与自然动作；T4 用各类技�
 <a id="p1-t22"></a>
 ### P1-T22 · 原生实际触键与研究姿态发布
 
-暂停接续以[原冻结候选清单](research/2026-12-12/native-rain-generation/pair-reference-anchor/paused-candidate/pause-manifest.json)的 13 件原件及[架构恢复映射](../architecture-refactoring/research/p1-freeze/recovery-map.json)为准。原 1679 文件 Red、9 定义／12 实例中的 5 个行为失败及未执行 Green 均保留；不据架构验收核销动作质量。当前候选对应 `Packages/PianoPerformance/Sources/PianoPerformance/PianoHandSurfaceConstraints.swift` 和 `Packages/PianoPerformance/Tests/PianoPerformanceTests/PianoHandSurfacePairSupportTests.swift`，测试目标为 `PianoPerformanceTests`；生产原生捕获与舞台回放归 `Shared/Recital/Stage/`；研究生成与验证归 `HappyPianistAVPTests/Recital/` 的既有 Host 测试，不移入正式 target。
+暂停接续以[原冻结候选清单](research/2026-12-12/native-rain-generation/pair-reference-anchor/paused-candidate/pause-manifest.json)、[原 Red 归档](research/2026-12-12/native-rain-generation/pair-reference-anchor/red/archive-manifest.json)和[现行逐字节恢复映射](research/2026-12-12/native-rain-generation/pair-reference-anchor/recovery-map.json)为准。2026-12-14 复审重新验证候选 13/13、Red 归档 1679/1679 和原运行输入 1151/1157；其余六件为退役小城与旧 AI 陪练模型资产，无现行消费者，不恢复。求解源码与原件逐字节一致，测试源码仅迁移 import。原 9 定义／12 实例中的 5 个行为失败及未执行 Green 不改写；接续时用当前结构核实实际所需输入，不据架构验收核销动作质量。当前候选对应 `Packages/PianoPerformance/Sources/PianoPerformance/PianoHandSurfaceConstraints.swift` 和 `Packages/PianoPerformance/Tests/PianoPerformanceTests/PianoHandSurfacePairSupportTests.swift`，测试目标为 `PianoPerformanceTests`；生产原生捕获与舞台回放归 `Shared/Recital/Stage/`；研究生成与验证归 `HappyPianistAVPTests/Recital/` 的既有 Host 测试，不移入正式 target。
 
 架构重构全部验收且用户授权后，先核原清单、真实工作树与上述新 owner，按实际迁移差异接续候选并审查，不用旧整文件覆盖当前实现。核实授权的隔离构建容量和当前 27.2 设备，再以新 target 运行原 9 定义／12 实例 Green；实际通过后仅从原 Attempt79→Record80 单格回放验证改善，不重做已有 Red/性能实验、不先 fresh full。归档脚本的 CRH 绝对路径和旧 UDID 仅供追溯，须绑定当次真实输入、目标与设备后才执行。
 
