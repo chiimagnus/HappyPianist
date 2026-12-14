@@ -26,9 +26,15 @@ public struct MusicXMLNoteLinePairing: Equatable, Sendable {
     public let unresolvedBarlineContinuations: [MusicXMLBarlineLineContinuation]
 
     public init(notes: [MusicXMLNoteEvent], sourceBarlineContinuations: [MusicXMLBarlineLineContinuation] = []) {
+        self.init(notes: notes, sourceBarlineContinuations: sourceBarlineContinuations,
+            sources: MusicXMLSourceNotes.canonical(notes))
+    }
+
+    init(notes: [MusicXMLNoteEvent], sourceBarlineContinuations: [MusicXMLBarlineLineContinuation],
+         sources: [MusicXMLCanonicalNote]) {
         var endpoints: [Endpoint] = []
         var groups: [Key: [Int]] = [:]
-        for source in MusicXMLSourceNotes.canonical(notes) {
+        for source in sources {
             let note = notes[source.inputIndex]
             guard let noteID = note.sourceID else { continue }
             for notation in note.performanceNotations where notation.noteLineKind != nil {

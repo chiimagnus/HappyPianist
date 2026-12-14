@@ -44,6 +44,9 @@ The SDK owns written-source chord and beam association, tie/slur curves, note li
 
 The source association APIs include `MusicXMLChordAssociation`, `MusicXMLBeamAssociation`, `MusicXMLCurvePairing`, `MusicXMLNoteLinePairing`, `MusicXMLNonArpeggiatePairing` and `MusicXMLDoubleTremoloPairing`. `score.directionLineEndpoints` resolves directions to their actual containing visits. Typed tuplet and lyric declarations are available; relationships whose input is a renderer's final visible note set remain the renderer's responsibility.
 
+When a consumer needs all six source associations, `MusicXMLNoteAssociations` computes them from one shared canonical source traversal.
+The individual association APIs remain available for callers that need one result.
+
 ```swift
 let expander = MusicXMLStructureExpander()
 if let primaryPartID = score.partMetadata.first?.partID {

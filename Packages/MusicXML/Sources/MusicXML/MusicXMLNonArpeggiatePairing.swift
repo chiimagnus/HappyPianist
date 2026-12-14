@@ -16,10 +16,14 @@ public struct MusicXMLNonArpeggiatePairing: Equatable, Sendable {
     public let invalidEndpoints: [MusicXMLNonArpeggiate]
 
     public init(notes: [MusicXMLNoteEvent]) {
+        self.init(notes: notes, sources: MusicXMLSourceNotes.canonical(notes))
+    }
+
+    init(notes: [MusicXMLNoteEvent], sources: [MusicXMLCanonicalNote]) {
         var groups: [Key: [MusicXMLNonArpeggiate]] = [:]
         var invalid: [MusicXMLNonArpeggiate] = []
         var spans: [Span] = []
-        for source in MusicXMLSourceNotes.canonical(notes) {
+        for source in sources {
             let note = notes[source.inputIndex]
             guard let noteID = note.sourceID else { continue }
             for endpoint in note.appearance.nonArpeggiates {

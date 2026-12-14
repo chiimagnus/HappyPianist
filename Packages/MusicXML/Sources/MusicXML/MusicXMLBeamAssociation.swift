@@ -19,7 +19,10 @@ public struct MusicXMLBeamAssociation: Equatable, Sendable {
     }
     public let membersByNoteID: [MusicXMLNoteID:[Member]]
     public init(notes: [MusicXMLNoteEvent]) {
-        let sources = MusicXMLSourceNotes.canonical(notes)
+        self.init(notes: notes, sources: MusicXMLSourceNotes.canonical(notes))
+    }
+
+    init(notes: [MusicXMLNoteEvent], sources: [MusicXMLCanonicalNote]) {
         var result: [MusicXMLNoteID: [Member]] = [:]
         var activeGroups: [BeamTrackKey: BeamGroupID] = [:]
         var startIndex = 0

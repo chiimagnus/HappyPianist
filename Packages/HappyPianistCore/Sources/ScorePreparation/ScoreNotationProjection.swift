@@ -20,24 +20,24 @@ extension ScoreNotationProjection {
             Self.displayStaff(sourceStaff: staff, partID: part, grandStaffRoles: grandStaffRoles)
         }
 
-        let chordAssociation = MusicXMLChordAssociation(notes: sourceScore.notes)
+        let associations = MusicXMLNoteAssociations(notes: sourceScore.notes,
+            sourceBarlineContinuations: sourceScore.writtenBarlines.flatMap(\.lineContinuations))
+        let chordAssociation = associations.chords
         let canonicalSources = chordAssociation.sourceIndices.compactMap { index -> CanonicalSource? in
             let note = sourceScore.notes[index]
             guard let id = note.sourceID, let chordID = chordAssociation.chordIDs[id] else { return nil }
             return .init(sourceID: MusicXMLCoreMapping.noteID(id),
                          chordID: MusicXMLCoreMapping.noteID(chordID), noteIndex: index)
         }
-        let beamAssociation = MusicXMLBeamAssociation(notes: sourceScore.notes)
+        let beamAssociation = associations.beams
         let directionLines = MusicXMLDirectionLinePairing(
             source: sourceScore.directionLineEndpoints,
             performed: sourceScore.directionLineEndpoints,
             measures: sourceScore.measures
         )
-        let sourceBarlineContinuations = sourceScore.writtenBarlines.flatMap(\.lineContinuations)
-        let curves = MusicXMLCurvePairing(notes: sourceScore.notes)
-        let tremolos = MusicXMLDoubleTremoloPairing(notes: sourceScore.notes)
-        let noteLines = MusicXMLNoteLinePairing(notes: sourceScore.notes,
-                                               sourceBarlineContinuations: sourceBarlineContinuations)
+        let curves = associations.curves
+        let tremolos = associations.doubleTremolos
+        let noteLines = associations.noteLines
         let endings = MusicXMLEndingPairing(
             source: sourceScore.writtenBarlines.flatMap(\.endingEndpoints),
             performed: sourceScore.writtenBarlines.flatMap(\.endingEndpoints),
@@ -98,7 +98,7 @@ extension ScoreNotationProjection {
                 .init(source: MusicXMLCoreMapping.wedge($0), staff: projectedStaff($0.scope) ?? 1)
             },
             wedgePairing: MusicXMLCoreMapping.wedgePairing(.init(events: sourceScore.writtenWedgeEvents)),
-            nonArpeggiatePairing: MusicXMLCoreMapping.nonArpeggiatePairing(.init(notes: sourceScore.notes)),
+            nonArpeggiatePairing: MusicXMLCoreMapping.nonArpeggiatePairing(associations.nonArpeggiates),
             curveSpans: curves.spans.map(MusicXMLCoreMapping.curveSpan),
             invalidCurveEndpoints: curves.invalidEndpoints.map(MusicXMLCoreMapping.curveEndpoint),
             doubleTremoloSpans: tremolos.spans.map(MusicXMLCoreMapping.doubleTremoloSpan),
