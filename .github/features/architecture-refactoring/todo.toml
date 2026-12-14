@@ -263,7 +263,16 @@ title = "完成同输入全量回归与原生交付"
 status = "in_progress"
 plan = "plan-p5.md#p5-t2"
 commit = ""
-note = "source04 两项优化已提交，包与离线成本按现行合同有界核销；保留 Release 原 Red 与解析残差。Tools03／Host02／最终构建及原生链待验，详见 research/p5-final-validation/verification-01.md。"
+note = """
+source04 两项优化分别以 ca85794ca9bea24e55ce39775b2c138795d73080、cfbc104060c33064a7da53a0913f233665c2e8ff \
+原子提交；最终验证保持同一生产字节。
+当前 Debug 验证集合 1,201 定义／3,168 实例由新跑与同源复用并列组成；保留 PN／MIDIFile 外层未知、Release 严格 4 例原 Red、解析与峰值残差。
+Tools03 六阶段、五曲 15 JSON／既有 MIDI 消费闭环、Host02 五入口与冻结研究非空绑定、最终三构建及实际产物已完成；Host 原 Golden 失败、7 skips、\
+QoS／Graphics 警告与 lighting raw false 均按有限证据保留。
+最终 Mac／AVP Release 默认 Satie 非零播放、暂停、正常结束及 CAF 自然释放通过；Roamer 原单方法 1／1，真实用户态恢复 24 门全真。完整原件及未验边界统一见 \
+research/p5-final-validation/verification-01.md。
+本项必要验收已完成，实际提交后由工具写回 completed；P5-T3 与最终独立阶段 Gate 尚待完成。R1 T22、La candeur 新准备／求解及 notation83 继续暂停。\
+"""
 
 [[tasks]]
 id = "P5-T3"
