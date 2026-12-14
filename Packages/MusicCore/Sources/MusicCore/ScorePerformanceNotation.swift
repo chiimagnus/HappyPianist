@@ -12,6 +12,7 @@ public enum ScorePerformanceNotationKind: String, CaseIterable, Codable, Equatab
     case accidentalMark = "accidental-mark"
     case breathMark = "breath-mark"
     case caesura
+    case dynamics
     case other
 }
 
@@ -48,6 +49,7 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
     public let writtenTremoloStrokeCount: Int?
     public let writtenAccidentalMark: ScoreWrittenAccidentalMark?
     public let writtenPauseAppearance: ScoreArticulationAppearance?
+    public let writtenDynamics: [ScoreWrittenPointMark.Run]?
 
     public init(sourceID: ScoreNotationSourceID?, kind: ScorePerformanceNotationKind,
                 diagnosticKindToken: String? = nil, text: String? = nil,
@@ -59,7 +61,8 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
                 writtenSingleTremolo: ScoreSingleTremolo? = nil,
                 isDoubleTremoloEndpoint: Bool = false, writtenTremoloStrokeCount: Int? = nil,
                 writtenAccidentalMark: ScoreWrittenAccidentalMark? = nil,
-                writtenPauseAppearance: ScoreArticulationAppearance? = nil) {
+                writtenPauseAppearance: ScoreArticulationAppearance? = nil,
+                writtenDynamics: [ScoreWrittenPointMark.Run]? = nil) {
         self.sourceID = sourceID
         self.kind = kind
         self.diagnosticKindToken = diagnosticKindToken ?? kind.rawValue
@@ -75,5 +78,6 @@ public struct ScorePerformanceNotation: Equatable, Sendable {
         self.writtenTremoloStrokeCount = writtenTremoloStrokeCount
         self.writtenAccidentalMark = writtenAccidentalMark
         self.writtenPauseAppearance = writtenPauseAppearance
+        self.writtenDynamics = writtenDynamics
     }
 }

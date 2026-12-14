@@ -34,6 +34,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         // The raw attribute subtree has its own element scope. Its nested
         // pitch, voice and slash tokens must not mutate note or direction state.
         let parent = state.elementPath.dropLast().last
+        if beginWrittenNoteDynamics(elementName, attributes: attributeDict) { return }
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true
             || (Self.writtenAttributeNames.contains(elementName) && parent == "attributes")
             || (elementName == "print" && parent == "measure")
@@ -81,6 +82,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             state.currentElement = ""
             state.elementText = ""
         }
+        if endWrittenNoteDynamics(elementName) { return }
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true {
             // Retain the source tree. Each typed consumer applies its declared XSD whitespace rule.
             guard let element = state.writtenElementStack.popLast() else { return }
