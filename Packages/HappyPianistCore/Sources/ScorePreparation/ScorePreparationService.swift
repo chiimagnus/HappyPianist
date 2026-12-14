@@ -49,16 +49,10 @@ public protocol ScorePreparationServiceProtocol: Sendable {
 }
 
 public actor ScorePreparationService: ScorePreparationServiceProtocol {
-    private let parser: MusicXMLParserProtocol
-    private let structureExpander: MusicXMLStructureExpander
+    private let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
+    private let structureExpander = MusicXMLStructureExpander()
 
-    public init(
-        parser: MusicXMLParserProtocol? = nil,
-        structureExpander: MusicXMLStructureExpander = MusicXMLStructureExpander()
-    ) {
-        self.parser = parser ?? MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
-        self.structureExpander = structureExpander
-    }
+    public init() {}
 
     public func preparePerformanceSource(
         songID: UUID,
@@ -128,7 +122,7 @@ public actor ScorePreparationService: ScorePreparationServiceProtocol {
         options: ScorePreparationOptions
     ) throws -> ScorePreparationInput {
         try Task.checkCancellation()
-        let identity = try Self.sourceIdentity(songID: songID, score: rawScore)
+        let identity = try Self.preparationIdentity(songID: songID, score: rawScore)
         try Self.validateWrittenRhythm(in: rawScore)
         let (selectedInstrument, structuralPartID) = try Self.selectInstrument(in: rawScore, written: false)
         let sourceScore = rawScore.filtering(toPartIDs: Set(selectedInstrument.memberPartIDs))
@@ -174,7 +168,7 @@ public actor ScorePreparationService: ScorePreparationServiceProtocol {
     /// Written selection accepts legitimate rests, cues and pitches without performance eligibility.
     public func prepareWritten(songID: UUID, parsedScore rawScore: MusicXMLScore) throws -> PreparedWrittenScore {
         try Task.checkCancellation()
-        let identity = try Self.sourceIdentity(songID: songID, score: rawScore)
+        let identity = try Self.preparationIdentity(songID: songID, score: rawScore)
         let (instrument, structuralPartID) = try Self.selectInstrument(in: rawScore, written: true)
         let sourceScore = rawScore.filtering(toPartIDs: Set(instrument.memberPartIDs))
         let projection: ScoreNotationProjection
@@ -194,10 +188,14 @@ public actor ScorePreparationService: ScorePreparationServiceProtocol {
             measureSpans: measures)
     }
 
-    private static func sourceIdentity(songID: UUID, score: MusicXMLScore) throws -> ScorePreparationIdentity {
+    private static func preparationIdentity(songID: UUID, score: MusicXMLScore) throws -> ScorePreparationIdentity {
         guard let source = score.source else {
             throw ScorePreparationError.unexpected(stage: "musicXMLSourceIdentity",
                 reason: "A parsed MusicXML source is required for preparation.")
+        }
+        guard score.ticksPerQuarter == ScoreTimebase.ticksPerQuarter else {
+            throw ScorePreparationError.unexpected(stage: "musicXMLTimebase",
+                reason: "Expected \(ScoreTimebase.ticksPerQuarter) ticks per quarter, got \(score.ticksPerQuarter).")
         }
         let revision = SHA256.hash(data: source.originalData).map(Self.hexByte).joined()
         return .init(songID: songID, scoreRevision: revision)

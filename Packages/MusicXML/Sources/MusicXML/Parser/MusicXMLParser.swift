@@ -8,12 +8,7 @@ public enum MusicXMLParserError: Error, Equatable, Sendable {
     case invalidTicksPerQuarter(Int)
 }
 
-public protocol MusicXMLParserProtocol: Sendable {
-    func parse(data: Data) throws -> MusicXMLScore
-    func parse(fileURL: URL) throws -> MusicXMLScore
-}
-
-public struct MusicXMLParser: MusicXMLParserProtocol {
+public struct MusicXMLParser: Sendable {
     public let ticksPerQuarter: Int
     private let isCancelled: @Sendable () -> Bool
     private let safetyValidator: MusicXMLImportSafetyValidator

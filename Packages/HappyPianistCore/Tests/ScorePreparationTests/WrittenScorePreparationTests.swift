@@ -117,6 +117,32 @@ struct WrittenScorePreparationTests {
         #expect(performed.notationProjection.sourceNotes == written.notationProjection.sourceNotes)
     }
 
+    @Test(arguments: [480, 960])
+    func preparationDoesNotMisinterpretIndependentSDKTimebase(resolution: Int) async throws {
+        let note = "<pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>"
+        let bytes = Data(writtenScore(note: note).utf8)
+        let source = try MusicXMLParser(ticksPerQuarter: resolution).parse(data: bytes)
+        #expect(source.notes.first?.durationTicks == resolution)
+        let service = ScorePreparationService()
+        let songID = UUID()
+        let error = ScorePreparationError.unexpected(stage: "musicXMLTimebase",
+            reason: "Expected \(ScoreTimebase.ticksPerQuarter) ticks per quarter, got \(resolution).")
+        await #expect(throws: error) {
+            _ = try await service.prepareWritten(songID: songID, parsedScore: source)
+        }
+        for options in [ScorePreparationOptions.written, .r1ReferencePlayback] {
+            await #expect(throws: error) {
+                _ = try await service.preparePerformanceSource(songID: songID, parsedScore: source, options: options)
+            }
+        }
+        let canonical = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: bytes)
+        let input = try await service.preparePerformanceSource(songID: songID, parsedScore: canonical, options: .written)
+        let facts = try input.preparePerformance(handAssignments: [:])
+        #expect(facts.performancePlan.resolution.ticksPerQuarter == ScoreTimebase.ticksPerQuarter)
+        let event = try #require(facts.performancePlan.noteEvents.first)
+        #expect(event.writtenOffTick - event.writtenOnTick == ScoreTimebase.ticksPerQuarter)
+    }
+
     @Test
     func projectionRejectsPerformanceFromAnotherSource() async throws {
         let service = ScorePreparationService()
