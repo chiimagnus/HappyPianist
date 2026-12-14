@@ -40,13 +40,16 @@ struct ScoreWrittenStyleValueSemanticsTests {
 
     @Test func defaultValuesAndDeclaredNilKeepTheirSemantics() {
         let empty = ScoreWrittenStyle()
+        let explicitDefaults = ScoreWrittenStyle(position: .init(), declaredFields: [])
+        #expect(explicitDefaults == empty)
+        #expect(empty.declaredFields.isEmpty && explicitDefaults.declaredFields.isEmpty)
         var materialized = empty
         materialized.color = nil
         materialized.position.relativeX = nil
         materialized.declaredFields = []
         #expect(materialized == empty)
         #expect(materialized.hashValue == empty.hashValue)
-        #expect(Set([empty, materialized]).count == 1)
+        #expect(Set([empty, explicitDefaults, materialized]).count == 1)
         for field in Self.allFields {
             let reset = ScoreWrittenStyle(declaredFields: [field])
             #expect(reset != empty)

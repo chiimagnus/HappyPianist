@@ -42,10 +42,12 @@ struct MusicXMLStyleValueSemanticsTests {
 
     @Test func defaultValuesAndDeclaredNilKeepTheirSemantics() {
         let empty = MusicXMLStyle()
+        #expect(empty.declaredFields.isEmpty)
         var materialized = empty
         materialized.color = nil
         materialized.position.relativeX = nil
         materialized.declaredFields = []
+        #expect(materialized.declaredFields.isEmpty)
         #expect(materialized == empty)
         #expect(materialized.hashValue == empty.hashValue)
         #expect(Set([empty, materialized]).count == 1)
@@ -55,6 +57,7 @@ struct MusicXMLStyleValueSemanticsTests {
             #expect(reset.declaredFields == [field])
             var cleared = reset
             cleared.declaredFields = []
+            #expect(cleared.declaredFields.isEmpty)
             #expect(cleared == empty)
             #expect(cleared.hashValue == empty.hashValue)
             #expect(reset.declaredFields == [field])

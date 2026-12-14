@@ -372,6 +372,10 @@ public struct ScoreWrittenStyle: Equatable, Hashable, Sendable {
         set { ensureValue(); storage[0].smuflName = newValue }
     }
 
+    public init() {
+        storage = []
+    }
+
     public init(position: ScoreWrittenPosition = .init(), color: UInt32? = nil,
                 placement: ScorePlacement? = nil, fontFamilies: [String]? = nil,
                 fontSize: ScoreFontSize? = nil, fontStyle: ScoreFontStyle? = nil,
