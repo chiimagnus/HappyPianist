@@ -292,12 +292,11 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         }
         for mark in marks {
             let dim = dimensions(mark.staffNumber, mark.tick)
-            let scale = mark.pitchGestureInk == nil ? dim.inkScale : 1
-            let y = -mark.pointBaselineFromStaffBottom(metrics: metrics) * scale
+            let y = -mark.pointBaselineFromStaffBottom(metrics: metrics)
             let bounds = mark.pointInkBounds(metrics: metrics)
             include(staff: mark.staffNumber, height: dim.height,
-                low: y + (bounds?.minY ?? -0.6) * scale,
-                high: y + (bounds?.maxY ?? 0.6) * scale)
+                low: y + (bounds?.minY ?? -dim.globalInk(0.6)),
+                high: y + (bounds?.maxY ?? dim.globalInk(0.6)))
         }
         let lanes = Dictionary(grouping: anchors.indices.filter { anchors[$0].visible }, by: { anchors[$0].lane })
         let ordered = lanes.keys.sorted { a, b in

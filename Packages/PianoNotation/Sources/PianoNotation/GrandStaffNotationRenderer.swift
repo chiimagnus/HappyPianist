@@ -675,7 +675,6 @@ struct GrandStaffNotationRenderer {
     ) {
         for mark in marks {
             guard layout.prints(atTick: mark.tick, staffNumber: mark.staffNumber) else { continue }
-            let layout = layout.scoped(atTick: mark.tick, staffNumber: mark.staffNumber)
             if let ink = mark.pointInk {
                 let point = markPoint(mark, layout: layout)
                 let unit = layout.lineSpacing
@@ -704,6 +703,7 @@ struct GrandStaffNotationRenderer {
             case .repeatForward, .repeatBackward, .endingStart, .endingStop, .endingDiscontinue:
                 continue
             case .nonArpeggiate:
+                let layout = layout.scoped(atTick: mark.tick, staffNumber: mark.staffNumber)
                 guard let ink = mark.nonArpeggiateInk else { continue }
                 let geometry = ink.geometry(staffBottomDistance:
                     Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing),
@@ -726,6 +726,7 @@ struct GrandStaffNotationRenderer {
                                  with: .color(writtenColor(ink.argb).opacity(0.65)))
                 }
             case let .arpeggio(token):
+                let layout = layout.scoped(atTick: mark.tick, staffNumber: mark.staffNumber)
                 guard let ink = mark.arpeggioInk else { continue }
                 let geometry = ink.geometry(staffBottomDistance:
                     Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing))
@@ -751,7 +752,7 @@ struct GrandStaffNotationRenderer {
                     .keyboardPedalUp,
                     baselineAt: point,
                     centeredOnAdvance: false,
-                    scale: 0.75 * engravingMetrics.musicSizeRatio,
+                    scale: mark.dimensions.globalInk(0.75 * engravingMetrics.musicSizeRatio),
                     color: .primary,
                     opacity: 0.65,
                     in: context,
@@ -759,9 +760,9 @@ struct GrandStaffNotationRenderer {
                 )
                 drawGlyph(
                     .keyboardPedalPed,
-                    baselineAt: CGPoint(x: point.x + layout.lineSpacing * 1.6 * engravingMetrics.musicSizeRatio, y: point.y),
+                    baselineAt: CGPoint(x: point.x + layout.globalUnit * mark.dimensions.globalInk(1.6 * engravingMetrics.musicSizeRatio), y: point.y),
                     centeredOnAdvance: false,
-                    scale: 0.75 * engravingMetrics.musicSizeRatio,
+                    scale: mark.dimensions.globalInk(0.75 * engravingMetrics.musicSizeRatio),
                     color: .primary,
                     opacity: 0.65,
                     in: context,
@@ -778,10 +779,8 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        if let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) {
-            let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
-            let point = CGPoint(x: layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: engravingMetrics)),
-                y: staffBottom + baseline * layout.lineSpacing)
+        if mark.measuredInkBaselineFromStaffBottom(metrics: engravingMetrics) != nil {
+            let point = markPoint(mark, layout: layout)
             if case let .ornament(ornament) = mark.kind {
                 drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
                     if !ornament.enclosure.isEmpty {
@@ -837,7 +836,7 @@ struct GrandStaffNotationRenderer {
                     baselineAt: point,
                     centeredOnAdvance: mark.kind != .pedalStart && mark.kind != .pedalStop,
                     scale: mark.kind == .pedalStart || mark.kind == .pedalStop
-                        ? 0.75 * engravingMetrics.musicSizeRatio : mark.ordinaryPointScale(metrics: engravingMetrics),
+                        ? mark.dimensions.globalInk(0.75 * engravingMetrics.musicSizeRatio) : mark.ordinaryPointScale(metrics: engravingMetrics),
                     color: color,
                     opacity: opacity,
                     in: layer,
@@ -847,7 +846,7 @@ struct GrandStaffNotationRenderer {
             return
         }
         guard let text = mark.text, text.isEmpty == false else { return }
-        let size = layout.lineSpacing * (mark.kind == .dynamic ? 1.15 : 0.92)
+        let size = layout.globalUnit * mark.dimensions.globalInk(mark.kind == .dynamic ? 1.15 : 0.92)
         var rendered = Text(text).font(.system(size: size))
         if mark.kind == .dynamic {
             rendered = rendered.italic().bold()
@@ -881,10 +880,11 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> CGPoint {
         let offset = mark.writtenXOffset == nil ? (mark.rightOffsetStaffSpaces ?? 0) : 0
-        let left = mark.placement == .left ? -1.0 : 0
-        let unit = mark.pitchGestureInk == nil ? layout.lineSpacing : layout.globalUnit
+        let left = mark.placement == .left ? -mark.dimensions.inkScale : 0
+        let unit = layout.globalUnit
         let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: engravingMetrics)) + (offset + left) * unit
-        let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
+        let staffBottom = layout.staffGeometry?.frame(atTick: mark.tick).staff(mark.staffNumber).bottom
+            ?? (mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY)
         return CGPoint(x: x, y: staffBottom
             + mark.pointBaselineFromStaffBottom(metrics: engravingMetrics) * unit)
     }
@@ -1180,6 +1180,9 @@ struct GrandStaffNotationRenderer {
             startControl: startOccurrenceID == nil ? nil : appearance.start,
             endControl: endOccurrenceID == nil ? nil : appearance.end,
             isAbove: appearance.curveIsAbove(voice: voice), height: height * appearance.editorialScale, spacing: layout.lineSpacing)
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent(
+            [curve.start, curve.end, curve.control1, curve.control2, curve.quadraticControl]
+                .flatMap { [Double($0.x / layout.globalUnit), Double($0.y / layout.globalUnit)] }) else { return }
         for (point, enclosure, continuation) in [(start, appearance.leadingEnclosure, leadingContinuation),
             (end, appearance.trailingEnclosure, trailingContinuation)] where !continuation && !enclosure.isEmpty {
             let unit = layout.lineSpacing
@@ -1397,6 +1400,10 @@ struct GrandStaffNotationRenderer {
                                         y: layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)),
                         staffTopY: layout.yPosition(staffStep: layout.staffTopStep(rest.staffNumber), staffNumber: rest.staffNumber),
                         lineSpacing: layout.lineSpacing, metrics: engravingMetrics)
+                    guard GrandStaffStaffGeometry.Dimensions.canRepresent(
+                        [geometry.start, geometry.end].flatMap {
+                            [Double($0.x / layout.globalUnit), Double($0.y / layout.globalUnit)]
+                        }) else { continue }
                     var path = Path()
                     path.move(to: geometry.start)
                     path.addLine(to: geometry.end)
@@ -2147,6 +2154,9 @@ struct GrandStaffNotationRenderer {
         color: Color, opacity: Double, in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> CGFloat {
+        guard scale > 0, GrandStaffStaffGeometry.Dimensions.canRepresent([
+            Double(point.x / layout.globalUnit), Double(point.y / layout.globalUnit),
+            Double(layout.smuflFontSize * scale / layout.globalUnit)]) else { return point.x }
         let text = Text(glyph)
             .font(.custom(engravingMetrics.musicFontResolution.postScriptName, fixedSize: layout.smuflFontSize * scale))
             .foregroundStyle(color.opacity(opacity))

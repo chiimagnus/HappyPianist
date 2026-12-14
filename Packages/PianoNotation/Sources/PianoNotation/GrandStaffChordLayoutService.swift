@@ -296,10 +296,12 @@ struct GrandStaffChordLayoutService {
         noteCentersByID: [String: CGPoint]
     ) -> StemGeometry? {
         guard let startCenter = noteCentersByID[stem.startItemID],
-              let endCenter = noteCentersByID[stem.endItemID]
+              let endCenter = noteCentersByID[stem.endItemID], lineSpacing.isFinite, lineSpacing > 0
         else { return nil }
         let x = chordX + stem.xOffset * noteheadWidth
         let automaticY = endCenter.y + (stem.direction == .up ? -stemLength : stemLength)
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([Double(x / lineSpacing),
+            Double(startCenter.y / lineSpacing), Double(automaticY / lineSpacing)]) else { return nil }
         guard let written = stem.written, written.position != nil else {
             return StemGeometry(start: CGPoint(x: x, y: startCenter.y), end: CGPoint(x: x, y: automaticY))
         }
@@ -307,6 +309,9 @@ struct GrandStaffChordLayoutService {
         let endY = -written.tipY(automatic: -automaticY / lineSpacing,
             noteCenter: -endCenter.y / lineSpacing, staffTop: -staffTopY(written.staffNumber) / lineSpacing,
             direction: stem.direction) * lineSpacing
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([Double(endX / lineSpacing),
+            Double(endY / lineSpacing), Double((endX - x) / lineSpacing),
+            Double((endY - startCenter.y) / lineSpacing)]) else { return nil }
         return StemGeometry(start: CGPoint(x: x, y: startCenter.y), end: CGPoint(x: endX, y: endY))
     }
 
@@ -368,6 +373,9 @@ struct GrandStaffChordLayoutService {
                     let centerX = dimensions.localX(style.position, automatic: automaticX, origin: placement.rect.minX)
                     let layout = GrandStaffAccidentalLayout(x: centerX, y: centerY, scale: scale,
                         glyphBounds: bounds, hasWrittenGeometry: hasWrittenGeometry)
+                    guard GrandStaffStaffGeometry.Dimensions.canRepresent([
+                        layout.bounds.minX, layout.bounds.maxX, layout.bounds.minY, layout.bounds.maxY,
+                        layout.bounds.width, layout.bounds.height].map(dimensions.globalInk)) else { break }
                     let rect = Rect(minX: layout.bounds.minX, minY: layout.bounds.minY,
                         maxX: layout.bounds.maxX, maxY: layout.bounds.maxY)
                     if fixedX || !placedMarks.contains(where: { $0.intersects(rect) }) {

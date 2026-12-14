@@ -66,7 +66,18 @@ struct GrandStaffStaffGeometry: Equatable {
             return localInk(position?.y(automatic: automatic, origin: height) ?? automatic)
         }
 
+        /// Global endpoints and their complete ranges must fit native raster
+        /// coordinates before constructing paths or converting staff steps.
+        /// This is representability, not a promise to allocate an arbitrary bitmap.
+        static func canRepresent(_ coordinates: [Double]) -> Bool {
+            coordinates.allSatisfy { value in
+                value.isFinite && Int(exactly: ceil(abs(value) * 2
+                    * GrandStaffNotationViewportLayoutService.maximumLineSpacing)) != nil
+            }
+        }
+
         func staffSteps(lower: Double, upper: Double) -> [Int] {
+            guard Self.canRepresent([lower, upper, upper - lower]) else { return [] }
             // A zero-height staff has no distinct pitch-line geometry. Its
             // ink still uses the independent notation size and global unit.
             let stepScale = staffScale > 0 ? staffScale : 1

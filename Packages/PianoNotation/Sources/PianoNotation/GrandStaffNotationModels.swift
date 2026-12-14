@@ -390,6 +390,9 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let arpeggioInk: GrandStaffArpeggioInk?
     let nonArpeggiateInk: GrandStaffNonArpeggiateInk?
     let pointInk: GrandStaffPointInk?
+    /// Point offsets, baselines and measured ink use score-global staff spaces.
+    /// Physical pitch geometry and ink size remain independently authored.
+    let dimensions: GrandStaffStaffGeometry.Dimensions
 
     init(
         id: String,
@@ -413,7 +416,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         pointReferenceLeft: Double = 0,
         arpeggioInk: GrandStaffArpeggioInk? = nil,
         nonArpeggiateInk: GrandStaffNonArpeggiateInk? = nil,
-        pointInk: GrandStaffPointInk? = nil
+        pointInk: GrandStaffPointInk? = nil,
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
     ) {
         self.id = id
         self.tick = tick
@@ -437,6 +441,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.arpeggioInk = arpeggioInk
         self.nonArpeggiateInk = nonArpeggiateInk
         self.pointInk = pointInk
+        self.dimensions = dimensions
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -514,8 +519,9 @@ public struct GrandStaffNotationContext: Equatable {
         let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef, dimensions: dimensions, metrics: metrics)
         guard !run.glyphs.isEmpty else { return nil }
         let position = GrandStaffWrittenPosition(key.style)
-        return run.placed(at: position?.x(automatic: 0, origin: 0) ?? 0,
+        let placed = run.placed(at: position?.x(automatic: 0, origin: 0) ?? 0,
             verticalOffset: run.verticalOffset(for: position))
+        return placed.hasRepresentableGeometry(scale: 1) ? placed : nil
     }
 
     /// Projects the prepared score's current attributes for both practice and recital.

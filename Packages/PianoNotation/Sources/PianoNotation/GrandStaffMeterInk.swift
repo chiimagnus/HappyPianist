@@ -42,8 +42,11 @@ struct GrandStaffMeterInk {
         let written = GrandStaffWrittenPosition(attributes)
         let x = written?.x(automatic: automaticX, origin: 0) ?? automaticX
         let y = written?.y(automatic: 0, origin: dimensions.height / 2) ?? 0
-        var transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
-            tx: x - anchorX * scale, ty: y - anchorY * scale)
+        let tx = x - anchorX * scale, ty = y - anchorY * scale
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([scale, tx, ty,
+            tx + box.minX * scale, tx + box.maxX * scale,
+            ty + box.minY * scale, ty + box.maxY * scale]) else { return nil }
+        var transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty)
         guard let placed = path.copy(using: &transform) else { return nil }
         let bounds = placed.boundingBoxOfPath
         guard [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].allSatisfy(\.isFinite) else { return nil }

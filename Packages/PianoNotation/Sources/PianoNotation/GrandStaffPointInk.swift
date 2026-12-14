@@ -16,7 +16,9 @@ struct GrandStaffPointInk: Equatable {
 
     static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
                      fermataAppearance: ScoreFermataAppearance? = nil,
-                     metrics: GrandStaffEngravingMetrics = .init()) -> Self? {
+                     metrics: GrandStaffEngravingMetrics = .init(),
+                     dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Self? {
+        guard dimensions.inkScale > 0 else { return nil }
         var attributes = source.style
         let enclosure = attributes.enclosure
         let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.rotation)
@@ -104,7 +106,7 @@ struct GrandStaffPointInk: Equatable {
             path.addPath(editorialInk.cgPath)
             components.append((editorialInk.cgPath, defaultARGB))
         }
-        let editorialScale = metrics.editorialScale(source.editorial)
+        let editorialScale = dimensions.globalInk(metrics.editorialScale(source.editorial))
         let box = path.boundingBoxOfPath
         let defaultLeading = kind == .text || kind == .tempo || kind == .rehearsal || pedal
         let x: Double = switch horizontal {
