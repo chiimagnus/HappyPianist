@@ -377,7 +377,11 @@ P1-T1/T3/T4仍未完成，P1未过阶段门禁。
 rawElementToken 失败，未执行断言，外层脚本 status 只读导致 Swift 独立退出码未写出。回执 \
 research/p1-reference/PitchGestures-resume-migration-01.json；草稿已移回 research，无生产源码改动。下一包先按 \
 sourceID／类型化语义修正测试迁接、真实复现 Red，再完成 scoop/plop/doit/falloff 整族。并行规则见 plan-p1.md#parallel-execution。P1 \
-尚未过 Gate；R1 仍暂停。\
+尚未过 Gate；R1 仍暂停。
+2026-12-14 用户确定本 Feature 在 macOS 独立闭环验收，不启动 App 或 Simulator；现有 Mac 欣赏入口仅在必要时核验共享交互，AVP 专属产品验收归 R1。\
+第83批按 SDK sourceID 迁接完成，真实 macOS SwiftPM Debug 构建后 2 定义／8 参数、700 issues、exit 1，与历史功能 Red 一致；生产代码未修改，\
+迁接测试与回执见 research/p1-reference/PitchGestures-resume-red-macos-02.json，已移回 research 保存，下一步整族实现后 \
+Green。P1-T3 仍 in_progress。\
 """
 
 [[tasks]]
