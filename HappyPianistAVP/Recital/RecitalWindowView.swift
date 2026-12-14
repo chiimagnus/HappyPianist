@@ -113,7 +113,7 @@ struct RecitalWindowView: View {
                 .controlSize(.extraLarge)
                 .accessibilityIdentifier("recital.close")
             }
-            if let error = session.errorMessage ?? session.spatialError {
+            if let error = session.spatialError ?? session.errorMessage, session.requiresReloadAfterError {
                 HStack {
                     Text(error)
                         .font(.subheadline)
@@ -128,6 +128,11 @@ struct RecitalWindowView: View {
                     .frame(minHeight: 60)
                     .accessibilityIdentifier("recital.loading")
             } else if let program = session.program {
+                if let issue = session.errorMessage {
+                    Text(issue)
+                        .font(.subheadline)
+                        .accessibilityIdentifier("recital.error")
+                }
                 HStack(spacing: 6) {
                     Button {
                         session.togglePlayback()

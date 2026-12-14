@@ -64,6 +64,12 @@ final class RecitalSession {
 
     var canPlay: Bool { program != nil && !isBusy }
 
+    // A stopped output graph can resume the prepared performance. Only errors
+    // that invalidate the prepared program or its presentation require reloading.
+    var requiresReloadAfterError: Bool {
+        spatialError != nil || (errorMessage != nil && program == nil)
+    }
+
     /// Presentations share one stage whose loading task belongs to the session.
     func acquireStage(owner: UUID) async throws -> RecitalSpatialRuntime {
         if stageOwner != owner {
