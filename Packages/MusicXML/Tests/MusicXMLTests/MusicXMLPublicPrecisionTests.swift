@@ -66,6 +66,51 @@ func publicExactSourceQuantitiesSurvivePrefixTimewiseAndStructuralVisits(timewis
     #expect(repeated.score.notes.map(\.performance) == [note.performance, note.performance])
 }
 
+@Test(arguments: [false, true])
+func publicSourceReferencesRemainStableAcrossLaterElements(timewise: Bool) throws {
+    let first = """
+    <attributes><divisions>2</divisions><staves>2</staves></attributes>
+    <note attack="1" release="-1"><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+    <direction><direction-type><words><![CDATA[Later <words>]]></words></direction-type></direction>
+    <barline><bar-style>light-heavy</bar-style></barline>
+    """
+    let last = "<foreign><nested/></foreign><note><rest/><duration>2</duration><type>quarter</type></note>"
+    let header = "<part-list><score-part id=\"FL\"><part-name>Flute</part-name></score-part></part-list>"
+    let body = timewise
+        ? "<measure number=\"1\"><part id=\"FL\">\(first)</part></measure><measure number=\"2\"><part id=\"FL\">\(last)</part></measure>"
+        : "<part id=\"FL\"><measure number=\"1\">\(first)</measure><measure number=\"2\">\(last)</measure></part>"
+    let root = timewise ? "score-timewise" : "score-partwise"
+    let score = try MusicXMLParser(ticksPerQuarter: 3840).parse(data: Data("<\(root)>\(header)\(body)</\(root)>".utf8))
+    let firstNote = MusicXMLSourceReference(originalElementPath: [1, 0, 1], partwiseElementPath: [1, 0, 1])
+    let lastNote = MusicXMLSourceReference(
+        originalElementPath: timewise ? [2, 0, 1] : [1, 1, 1], partwiseElementPath: [1, 1, 1])
+    let divisions = MusicXMLSourceReference(originalElementPath: [1, 0, 0, 0], partwiseElementPath: [1, 0, 0, 0])
+    let firstDuration = MusicXMLSourceReference(originalElementPath: [1, 0, 1, 1], partwiseElementPath: [1, 0, 1, 1])
+    let lastDuration = MusicXMLSourceReference(
+        originalElementPath: timewise ? [2, 0, 1, 1] : [1, 1, 1, 1], partwiseElementPath: [1, 1, 1, 1])
+
+    #expect(score.notes.map(\.sourceReference) == [firstNote, lastNote])
+    #expect(score.notes.first?.performance.attack?.quantity.sourceReference == firstNote)
+    #expect(score.notes.first?.performance.release?.quantity.sourceReference == firstNote)
+    #expect(score.notes.map { $0.writtenRhythm?.duration.sourceReference } == [firstDuration, lastDuration])
+    #expect(score.notes.allSatisfy { $0.writtenRhythm?.duration.divisions.sourceReference == divisions })
+    #expect(score.timeDeclarations.map(\.sourceReference) == [divisions, firstDuration, lastDuration])
+    #expect(score.measures.map(\.sourceReference) == [
+        MusicXMLSourceReference(originalElementPath: timewise ? [1] : [1, 0], partwiseElementPath: [1, 0]),
+        MusicXMLSourceReference(originalElementPath: timewise ? [2] : [1, 1], partwiseElementPath: [1, 1])
+    ])
+    #expect(score.writtenAttributes.map(\.sourceReference) == [
+        MusicXMLSourceReference(originalElementPath: [1, 0, 0, 1], partwiseElementPath: [1, 0, 0, 1])
+    ])
+    #expect(score.writtenDirections.map(\.sourceReference) == [
+        MusicXMLSourceReference(originalElementPath: [1, 0, 2, 0, 0], partwiseElementPath: [1, 0, 2, 0, 0])
+    ])
+    #expect(score.wordsEvents.first?.text == "Later <words>")
+    #expect(score.writtenBarlines.map(\.sourceReference) == [
+        MusicXMLSourceReference(originalElementPath: [1, 0, 3], partwiseElementPath: [1, 0, 3])
+    ])
+}
+
 @Test func publicGraceDurationPresenceIsIndependentOfQuantizedDuration() throws {
     let cases: [(String?, Int?, Bool, Bool)] = [(nil, nil, false, false), ("", nil, true, false),
         ("bad", nil, true, false), ("1", 1, true, true), ("0", 0, true, true), ("-1", -1, true, false)]
