@@ -78,7 +78,8 @@ note = """
 family-routed 5851 仍非通过。原谱四谱表有许可原件及实际审图；原创多谱表、独立坐标 caps、技术/canonical、非法 accidental 诊断和有限谱表尺寸实际 Red \
 共 6 定义/23 实例/39 issues 原件保留；其中非法 accidental token+canonical 的 note/accidental-mark/notehead-text \
 边界由本轮词法57路径闭合，其他缺口未据此核销。已有、候选、待合流及所有缺口归属见 plan-p1.md#remaining-semantics 和 \
-research/p1-reference/coverage-baseline.md#current-scope-review；T1 与 P1 均未完成。\
+research/p1-reference/coverage-baseline.md#current-scope-review；T1 与 P1 均未完成。 key-accidental \
+非法声明状态的独立 3 路径已接入，原件 Red→Green 与适用边界见 plan 的对应行；不核销其他缺口。\
 """
 
 [[tasks]]
@@ -104,10 +105,11 @@ note = """
 Debug/Release 各 852 定义证据保留，不覆盖后续组合。XML词法57路径（含2个clef hunk）本轮交付，冻结fa4744d逐文件对应；非法 \
 accidental+canonical 的note/mark/notehead-text诊断已收口，合法命名字形与原文保留。Point/Met联合621输入的五包双配置10个全量阶段均exit0、\
 零skip/issue，Core各509定义/1479实例，13源/39 sweep/44 raw与32公开图通过；精确源、锁、\
-二进制及原始输出见词法回执与joint-capture-final-validation.json。Met捕获纠偏另属其交付，key-accidental与音符附属力度后续包不混入本轮57。\
-Point 22+5文件本轮正式接入共同坐标修复；同版 Core Debug/Release 各491定义/1418实例、零skip/issue及 PianoNotation \
-两配置各159定义已通过；音符附属力度、harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps 及其他适用边界仍进行。合法 other+canonical \
-accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 plan-p1.md#remaining-semantics。\
+二进制及原始输出见词法回执与joint-capture-final-validation.json。Met捕获纠偏另属其交付，key-accidental 后续 3 路径已独立接入（证据见 plan \
+对应行）；音符附属力度仍为隔离候选，均不混入上述 57。Point 22+5文件本轮正式接入共同坐标修复；同版 Core Debug/Release 各491定义/1418实例、\
+零skip/issue及 PianoNotation 两配置各159定义已通过；音符附属力度、harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps \
+及其他适用边界仍进行。合法 other+canonical accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 \
+plan-p1.md#remaining-semantics。\
 """
 
 [[tasks]]
@@ -126,7 +128,7 @@ maxima/long弧线与tuplet避让已有原生Red→Green。联合621文件仅纠�
 quarter+tied eighth=80 实际 quarterBPM40、正确120 的播放 Red 仍归 T4 tempo解释族，书写交付不改播放解释。继续音符附属力度、\
 principal-voice/staff-divide、harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、eyeglasses、canonical 和原谱音乐图示；\
 DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，\
-候选通过不计作全族交付。\
+候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。\
 """
 
 [[tasks]]

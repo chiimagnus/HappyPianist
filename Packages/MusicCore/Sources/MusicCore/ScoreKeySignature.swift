@@ -18,14 +18,19 @@ public struct ScoreKeyAlteration: Equatable, Sendable {
     public let accidentalToken: String?
     public let smuflName: String?
     public let accidental: ScoreExplicitAccidental
+    /// An unsupported source declaration can coexist with an explicitly usable glyph.
+    /// Source adapters supply this fact; opaque provenance is not interpreted here.
+    public let hasUnsupportedAccidentalDeclaration: Bool
 
     public init(step: String, alter: Double, accidentalToken: String? = nil, smuflName: String? = nil,
-                accidental: ScoreExplicitAccidental = .absent) {
+                accidental: ScoreExplicitAccidental = .absent,
+                hasUnsupportedAccidentalDeclaration: Bool = false) {
         self.step = step
         self.alter = alter
         self.accidentalToken = accidentalToken
         self.smuflName = smuflName
         self.accidental = accidental
+        self.hasUnsupportedAccidentalDeclaration = hasUnsupportedAccidentalDeclaration
     }
 }
 

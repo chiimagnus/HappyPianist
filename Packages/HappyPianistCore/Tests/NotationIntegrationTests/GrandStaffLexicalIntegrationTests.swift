@@ -689,3 +689,108 @@ private func lexicalAccidentalCanonicalGlyphDoesNotEraseInvalidSourceToken(timew
         try value.save("canonical-accidental-\(site)-\(timewise ? "timewise" : "partwise")-\(token)")
     }
 }
+
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+private func lexicalKeyAccidentalRetainsInvalidDeclarationAcrossAttributes(
+    timewise: Bool, laterChange: Bool
+) async throws {
+    func document(_ token: String, hiddenTarget: Bool = false) -> String {
+        func key(_ step: String, token: String, hidden: Bool = false) -> String {
+            "<key color=\"#FF0000\" print-object=\"\(hidden ? "no" : "yes")\"><key-step>\(step)</key-step>"
+                + "<key-alter>1</key-alter><key-accidental smufl=\"accidentalSharp\">\(token)</key-accidental></key>"
+        }
+        let target = key("F", token: token, hidden: hiddenTarget)
+        let first = LexicalNotationFixture.attributes(beats: 1).replacingOccurrences(
+            of: "<time>", with: (laterChange ? "<key><fifths>0</fifths></key>" : target) + "<time>")
+        let notes = LexicalNotationFixture.note("G", staff: 1)
+            + "<backup><duration>4</duration></backup>" + LexicalNotationFixture.note("G", staff: 2)
+        let measures = [
+            first + notes,
+            (laterChange ? "<attributes>\(target)</attributes>" : "") + notes,
+            notes,
+            "<attributes>\(key("C", token: "sharp"))</attributes>" + notes
+        ]
+        return LexicalNotationFixture.document(measures, timewise: timewise)
+    }
+    let canonical = try await LexicalNotationSnapshot(document("sharp"))
+    let hidden = try await LexicalNotationSnapshot(document("sharp", hiddenTarget: true))
+    #expect(canonical.raster.red > hidden.raster.red)
+    #expect(canonical.raster.hash != hidden.raster.hash && canonical.paper != hidden.paper)
+    let canonicalSDK = try #require(canonical.source.keySignatureEvents.flatMap(\.signature.alterations).first { $0.step == "F" })
+    let canonicalCore = MusicXMLCoreMapping.keyAlteration(canonicalSDK)
+    #expect(!canonicalCore.hasUnsupportedAccidentalDeclaration)
+    let named = try #require(ScoreNamedAccidentalGlyph(name: "accidentalSharp"))
+    let targetTick = laterChange ? ScoreTimebase.ticksPerQuarter : 0
+    let recoveryTick = 3 * ScoreTimebase.ticksPerQuarter
+
+    for token in ["sharp", "other", "not-an-accidental"] {
+        let value = token == "sharp" ? canonical : try await LexicalNotationSnapshot(document(token))
+        let sdk = try #require(value.source.keySignatureEvents.flatMap(\.signature.alterations).first { $0.step == "F" })
+        #expect(sdk.accidentalToken == token && sdk.accidental.rawToken == token)
+        #expect(sdk.accidental.kind == (token == "sharp" ? .sharp : nil))
+        #expect(sdk.accidental.hasUnsupportedToken == (token == "not-an-accidental"))
+        #expect(sdk.accidental.style.sourceAttributes.sourceValue(for: "smufl") == "accidentalSharp")
+        let mapped = MusicXMLCoreMapping.keyAlteration(sdk)
+        #expect(mapped.accidentalToken == token && mapped.smuflName == "accidentalSharp")
+        #expect(mapped.accidental == .symbol(.named(named)))
+        #expect(mapped.hasUnsupportedAccidentalDeclaration == (token == "not-an-accidental"))
+
+        let timeline = MusicXMLCoreMapping.attributeTimeline(value.performed)
+        for staff in [1, 2] {
+            let atTarget = try #require(timeline.keySignature(atTick: targetTick, staffNumber: staff)?.signature.alterations.first)
+            let inherited = try #require(timeline.keySignature(atTick: 2 * ScoreTimebase.ticksPerQuarter, staffNumber: staff)?.signature.alterations.first)
+            let recovered = try #require(timeline.keySignature(atTick: recoveryTick, staffNumber: staff)?.signature.alterations.first)
+            #expect(atTarget == mapped && inherited == mapped)
+            #expect(recovered.step == "C" && recovered.accidentalToken == "sharp")
+            #expect(!recovered.hasUnsupportedAccidentalDeclaration)
+            #expect(recovered.accidental == .symbol(.named(named)))
+            let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: targetTick)
+            #expect(context.keySignatures[staff]?.alterations.first == mapped)
+            let recoveryContext = GrandStaffNotationContext(attributeTimeline: timeline, atTick: recoveryTick)
+            #expect(recoveryContext.keySignatures[staff]?.alterations.first == recovered)
+        }
+        if laterChange {
+            let changes = value.projection.attributeChanges.filter { $0.tick == targetTick }
+            #expect(changes.count == 2)
+            #expect(changes.allSatisfy { $0.keySignature?.alterations.first == mapped })
+        }
+        let targetNotes = value.projection.sourceNotes.filter {
+            let measure = $0.id.sourceMeasureIndex
+            return measure >= (laterChange ? 2 : 1) && measure <= 3
+        }
+        #expect(targetNotes.count == (laterChange ? 4 : 6))
+        #expect(targetNotes.allSatisfy { $0.keySignature?.alterations.first == mapped })
+        #expect(value.projection.fallbacks.isEmpty)
+        #expect(value.raster.red == canonical.raster.red && value.raster.hash == canonical.raster.hash)
+        #expect(value.paper == canonical.paper)
+        #expect(value.projection.sourceNotes.map(\.id) == canonical.projection.sourceNotes.map(\.id))
+        #expect(value.plan.noteEvents.map(\.id) == canonical.plan.noteEvents.map(\.id))
+        #expect(value.plan.noteEvents.map(\.midiNote) == canonical.plan.noteEvents.map(\.midiNote))
+        #expect(value.plan.noteEvents.map(\.performedOnTick) == canonical.plan.noteEvents.map(\.performedOnTick))
+        #expect(value.plan.noteEvents.map(\.performedOffTick) == canonical.plan.noteEvents.map(\.performedOffTick))
+        #expect(value.plan.tempoEvents == canonical.plan.tempoEvents && value.plan.controllerEvents == canonical.plan.controllerEvents)
+        value.checkPerformance(canonical)
+        try value.save("key-accidental-\(laterChange ? "change" : "header")-\(timewise ? "timewise" : "partwise")-\(token)")
+    }
+    hidden.checkPerformance(canonical)
+    try hidden.save("key-accidental-\(laterChange ? "change" : "header")-\(timewise ? "timewise" : "partwise")-hidden")
+}
+
+
+@Test
+private func lexicalKeyAccidentalDeclarationStateDoesNotParseOpaqueProvenance() throws {
+    let named = try #require(ScoreNamedAccidentalGlyph(name: "accidentalSharp"))
+    let symbol = ScoreExplicitAccidental.symbol(.named(named))
+    let opaque = ScoreKeyAlteration(step: "F", alter: 1, accidentalToken: "not-an-accidental",
+        smuflName: "accidentalSharp", accidental: symbol)
+    let invalid = ScoreKeyAlteration(step: "F", alter: 1, accidentalToken: "not-an-accidental",
+        smuflName: "accidentalSharp", accidental: symbol, hasUnsupportedAccidentalDeclaration: true)
+    #expect(!opaque.hasUnsupportedAccidentalDeclaration)
+    #expect(invalid.hasUnsupportedAccidentalDeclaration && invalid != opaque)
+    #expect(opaque.accidental == symbol && invalid.accidental == symbol)
+    #expect(ScoreKeySignature(alterations: [invalid]).alteration(forStep: "F") == 1)
+    let absent = ScoreKeyAlteration(step: "F", alter: 1)
+    #expect(absent.accidental == .absent && !absent.hasUnsupportedAccidentalDeclaration)
+}
