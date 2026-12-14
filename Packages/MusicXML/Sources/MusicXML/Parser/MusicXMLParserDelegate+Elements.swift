@@ -168,13 +168,6 @@ extension MusicXMLParserDelegate {
             }
         case "barline":
             state.isInBarline = true
-        case "metronome":
-            if state.isInDirection {
-                state.isInDirectionTypeMetronome = true
-                state.metronomeBeatUnit = nil
-                state.metronomeBeatUnitDotCount = 0
-                state.metronomePerMinute = nil
-            }
         case "sound":
             state.isInSound = true
             state.currentSoundSourceID = state.currentDirectionSourceID ?? nextDirectionSourceID()
@@ -583,15 +576,8 @@ extension MusicXMLParserDelegate {
                 )
             }
             state.isInClef = false
-        case "beat-unit" where state.isInDirectionTypeMetronome:
-            state.metronomeBeatUnit = text
-        case "beat-unit-dot" where state.isInDirectionTypeMetronome:
-            state.metronomeBeatUnitDotCount += 1
-        case "per-minute" where state.isInDirectionTypeMetronome:
-            state.metronomePerMinute = Double(text)
         case "metronome":
             finalizeMetronomeTempoIfNeeded()
-            state.isInDirectionTypeMetronome = false
         case "dynamics":
             state.isInDirectionTypeDynamics = false
         case "words" where state.isInDirection:
@@ -743,8 +729,7 @@ extension MusicXMLParserDelegate {
                             source: tempoEvents[i].source,
                             staff: staff,
                             placementToken: tempoEvents[i].placementToken,
-                            notationBeatUnitToken: tempoEvents[i].notationBeatUnitToken,
-                            notationBeatUnitDotCount: tempoEvents[i].notationBeatUnitDotCount,
+                            notationBeatUnits: tempoEvents[i].notationBeatUnits,
                             notationPerMinute: tempoEvents[i].notationPerMinute
                         )
                     }
