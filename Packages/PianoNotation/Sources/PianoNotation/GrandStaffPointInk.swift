@@ -64,6 +64,12 @@ struct GrandStaffPointInk: Equatable {
                     String(repeating: GrandStaffGlyphToken.metAugmentationDot.glyph, count: dots)
                 shaped = GrandStaffWrittenTextInk.measure(glyphs, attributes: attributes,
                     musicFont: true, referenceEmStaffSpaces: 2.0, metrics: metrics)
+            case let .rhythm(value):
+                guard let ink = GrandStaffMetronomeInk.rhythm(value, attributes: attributes, metrics: metrics) else { return nil }
+                shaped = ink
+            case let .metronomeArrow(isLeading):
+                guard let ink = GrandStaffMetronomeInk.arrow(isLeading: isLeading, attributes: attributes, metrics: metrics) else { return nil }
+                shaped = ink
             case let .symbol(name):
                 guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
