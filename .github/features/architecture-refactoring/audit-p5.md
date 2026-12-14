@@ -129,7 +129,7 @@ TOML 的 14 个 completed 任务所绑定提交均为现行 HEAD 的祖先；原
 - 纸面专项两次独立复测均 exit 1，22 个参数实例各 2 issues：首次 tie/partwise、slur/partwise；第二次 slur/timewise、glissando/partwise，均在第 227 行的 `hiddenStyled.paper == hidden.paper`。全量 Red 为 tie/partwise。夹具直接构造书写投影及 `associatingPerformance` 后调用纸面渲染，不经过本轮 `project(performancePlan:)` 修改；未证明原版同运行条件的失败分类，亦未定位差异的像素/几何根因。原断言保持。
 - 用户要求清理后旧研究原件不再存在，故未重新核验全部旧冻结 oracle、原生真机、双端完整构建、Release 纸面严格断言及实际音频/舞台生命周期。原历史限制不能代替新结果。必要验收未完成，不能签新 Go。
 
-F-90 的失效恢复引用已修正；完整旧恢复映射及冻结环境尚未重建，保留 Open。F-91 保留 Open，不能通过更新 Golden、减小比较范围或增加重试核销。Todo 原交付事实保留，不把本轮尚未通过的复审写成重新 completed。
+初次复审的 F-90 恢复映射缺口已在续审重新按原清单核销，见下方 Resolved 证据。F-91 仍按实际严格渲染回归结果核销，不通过更新 Golden、减小比较范围或增加重试取绿。Todo 原交付事实保留。
 
 ## 发现项
 
@@ -150,10 +150,10 @@ F-90 的失效恢复引用已修正；完整旧恢复映射及冻结环境尚未
 
 - 任务：`P5-T3`
 - 严重级别：`Medium`
-- 状态：`Open`
+- 状态：`Resolved`
 - 位置：`.github/features/r1-recital-performer/plan-p1.md:87`
 - 摘要：`历史研究临时原件清理后，暂停研发接续说明仍引用缺失的恢复映射`
 - 风险：`候选原件仍在，但全量冻结输入与过去执行原件无法由该链接重新定位；不能据历史完成态宣告全量可复现。`
 - 预期修复：`接续说明改为实际保留候选与现行源码位置，明确缺失的恢复映射与复验要求，不虚构旧回执或重做已暂停研发。`
 - 验证：`已实际重算 13/13 SHA-256；求解源逐字节相同，测试源仅 Practice import 改为 PianoPerformance；完整旧恢复映射缺失，尚无法复验原 1151/1157 输入。`
-- 解决证据：`<commit diff note or test/build output>`
+- 解决证据：`现行 R1 原 Red 归档 1679/1679、候选 13/13、原运行输入 1151/1157 已重新逐 SHA/大小核对。恢复映射位于 r1-recital-performer/research/2026-12-12/native-rain-generation/pair-reference-anchor/recovery-map.json，SHA ded8875c10f587cbc23a0a7bf32a9a7ff88efb8a872f746e86b269e3e7d61ae2；262 个当前路径再绑定可验证 Git blob。余六项为退役小城及旧 AI 陪练模型资产，正式源、测试与构建清单无消费者，不恢复。原 Red/未执行 Green 不改变，当前 R1 接续及 P1 恢复说明已改为实际存在入口。完整证据 research/post-delivery-review/r1-recovery-verify-final.log。`
