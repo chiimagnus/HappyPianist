@@ -76,7 +76,8 @@ extension MusicXMLCoreMapping {
     }
     static func keyAlteration(_ value: MusicXMLKeyAlteration) -> ScoreKeyAlteration {
         .init(step: value.step, alter: value.alter, accidentalToken: value.accidentalToken,
-            smuflName: value.smuflName, accidental: explicitAccidental(value.accidental))
+            smuflName: value.smuflName, accidental: explicitAccidental(value.accidental),
+            hasUnsupportedAccidentalDeclaration: value.accidental.hasUnsupportedToken)
     }
     static func keySignature(_ value: MusicXMLKeySignature) -> ScoreKeySignature {
         switch value.content {
