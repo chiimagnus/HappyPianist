@@ -46,7 +46,8 @@
 | P1-T4 · 谱号及书写属性 | 从既有第 68–71 批及后续限定证据核对仍未覆盖的谱号位置、主谱线、超域八度、属性恢复及复杂组合；`ScoreAttributeTimeline`、`GrandStaffClefInk` 与已有关联测试。 | 可独立补齐夹具、参考及不冲突的实现；与第 83 批共享的投影、度量、布局或 renderer 由同一集成者排序接入。 |
 | P1-T4 · 方向、结构及书写布局 | 核对已有 `MusicXMLParserDelegate+Directions.swift`、`MusicXMLStructureExpander`、`ScoreNotationProjection.attributeChanges`、实际方向／区间布局和原谱覆盖；从已验证规则索引筛选真正剩余缺口，按完整族分别派发。 | 先并行调查、准备独立参考和 Red；已确认不冲突的代码可并行，否则等待具体共享契约而非等待整个 T3 完成。 |
 | P1-T1 · 规则核销与专业参考 | 现有 `research/p1-reference/schema-contextual-uses.json`、`coverage-baseline.md`、各族已有 evidence；按不重叠的上下文路径分派适用性、规范依据、真实输入及参考渲染。 | 只提供可核对的缺口与测试；指定索引所有者合并记录，实际通过后回填，不以覆盖调查代替实现。 |
-| P1 · 已知回归复核 | [架构 P5 审计](../architecture-refactoring/audit-p5.md)记录 Release 的 tie／glissando × partwise／timewise 四个严格 paper 失败、历史 Host visual golden 与解析成本残差。 | 独立复现当前 Debug／Release 和原生适用失败，区分环境、历史及新增问题，根因归所属任务；不把历史失败当作通过，不改原断言。历史附件已清理，缺失原件时只将已提交审计作为历史说明，以新实际回执验收。解析／渲染性能由 P1/P2 同输入复测，不重开架构重构。 |
+| P1-T6 · 历史标准图差异 | [同环境重构前后像素对照](#p1-t6)已排除该夹具的架构重构视觉回归，但旧 golden 仍失败。 | 独立追溯原始视觉差异；先核对语义、几何和实际墨迹，再按根因修复或审查基准。可与 T1/T3/T4 并行调查，共享 renderer 与 golden 的修改串行接入。 |
+| P1 · 其他已知回归复核 | [架构 P5 审计](../architecture-refactoring/audit-p5.md)记录历史 Release 的 tie／glissando × partwise／timewise 严格 paper 失败与解析成本残差；以现行代码及后续复验为准。 | 独立复现当前 Debug／Release 和原生适用失败，区分环境、历史及新增问题，根因归所属任务；不把历史失败当作通过。缺失历史原件时以新实际回执验收。解析／渲染性能由 P1/P2 同输入复测，不重开架构重构。 |
 
 上述不是固定代理名单；完成后从未核销规则中持续挑选不冲突的整族。T3/T4 的代码候选、T1 的规范与夹具及验证、独立审查可重叠推进；共同投影与最终画面在集成后的同一提交核验。
 
@@ -109,6 +110,17 @@
 - **接入**：使用已有 `make check:dependencies`；现有 `make test:simulator` / `make test:device` 在构建测试前复用同一检查，独立 package 的阶段验收也运行该入口。违规输出包/target、具体边或完整循环路径并返回非零；manifest 解析失败或无法解析本地依赖不得静默通过。不要求启动模拟器、不新增运行时依赖、测试框架或平行规则文件；在 `docs/testing.md` 记录实际入口，不未经授权修改 GitHub Actions。
 - **验证**：真实当前图通过；在隔离临时夹具中分别引入自环、双向及多级循环、无环但越层的边、传递反向耦合、未声明 import/重新导出、测试依赖进入生产及错误 product/path，均须准确失败；合法共享依赖、同一依赖身份被多入口使用、仅测试依赖、条件 import 与新增合规 target 不误报。覆盖 manifest 解析错误、缺失文件、重复身份及路径差异，确认单独命令与实际测试入口的退出状态一致。不得修改正在开发的真实 manifests 构造失败夹具。以后阶段修改依赖或新增包时运行同一检查，并在阶段审计核销。
 
+<a id="p1-t6"></a>
+### P1-T6 定位并解决历史标准图渲染差异
+
+`grandStaffNotationStandardImageRendererMatchesVisualGolden()` 长期失败。2026-12-14 在同一 visionOS 27.2 模拟器环境中，重构前 `a23fd613` 与重构后 `679c9307` 的独立消费者均产生完全相同的 800 × 320 RGBA（1,024,000 字节），采样墨迹均为 1020；旧基准要求 1000。
+实际 SHA-256 为 `6dfb422082b06763d3eefe7b374683feac63efddef345b7c094af754736fe15b`，旧基准为 `e47738571dbc50f5b781273b91e4220c73fcf4046a7ae27144c2da76ecaf411e`。
+两次严格测试均失败；已排除该夹具的架构重构视觉回归，但尚不能判断历史变化来自正确的记谱改进、实际视觉缺陷或测试环境。见[架构复审结论](../architecture-refactoring/audit-p3.md)及[原始像素、源码与结果包](../architecture-refactoring/research/post-delivery-continuation-20261214/golden/)。
+
+- **位置**：`HappyPianistAVPTests/Notation/GrandStaffNotationVisualTests.swift` 的 `visualNotationModel`、`visualSnapshot`、`normalizedSnapshot` 与上述严格测试；现有 `visual.golden.txt`（`HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/`）。沿 `MusicXMLParser` → `ScoreNotationProjection` → `GrandStaffNotationPresentationViewModel` → `GrandStaffNotationRenderer` → SwiftUI `ImageRenderer` 核对源事实、几何、字体和像素归一化，不另建渲染器或测试框架。
+- **定位与处理**：追溯旧基准提交 `f1ee4451` 至重构前的相关变更；固定输入、字体、800 × 320 视口、scrollTick 960、谱线间距 14、displayScale 2 和 rasterizationScale 1，区分字体／SDK／系统栅格化差异与真实布局、字形或墨迹变化。尽可能定位首次变化的提交及具体符号／区域；无法还原旧环境时明确证据上限。使用实际图像差分、几何和规范／独立专业参考核对五线谱；若存在产品缺陷，从所属共享语义或绘制根因修复；若是测试环境不确定性，修复基准可重复性；若证实为正确且经过独立视觉审查的变化，才有依据更新旧基准。保留原 Red，不通过容差放宽、删除断言或直接替换哈希核销。
+- **验收**：原严格测试可重复通过，或经独立审查证明并修正其基准契约后保持严格、可重复的断言。检查同根因涉及的滚动谱、纸面及实际演出谱面，覆盖适用的 Debug／Release、macOS 包测试与 visionOS 27.2 Host／原生画面、明暗主题、显示比例与视口、长曲和密集符号组合；源书写事实、实际演奏事件和高亮关联不退化。先专项 Red→Green，再运行受影响完整套件及本阶段门禁；无法执行的真机或其他适用条件按既有验证约定单列。不得将这一个夹具的像素等价扩大为全部记谱质量已通过。
+
 ## 阶段验收
 
 - P1-T5 复用既有依赖边界检查及正反例验收；P2–P4 的依赖变更继续通过同一门禁，不另排重复实现。
@@ -116,4 +128,5 @@
 - 以 P1-T1 的适用规则与真实样本为全集，按解析、投影、布局、渲染四层逐项核销；每个合法适用语义须有实际显示及与原谱对应的断言。新增合法项不再被静默丢弃。
 - 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
 - 测试按 [docs/testing.md](../../../docs/testing.md) 的实际 package 与 App Host 入口执行；核对 MusicXMLTests、ScorePreparationTests、ScorePerformanceTests、PianoNotationTests、NotationIntegrationTests 及现有 MusicXML/Notation/Recital/Playback 测试。运行所有受影响独立 package、产品 package 的完整测试和 `make test:simulator SIMULATOR_ID=<核实的UDID>`，核对非零实际执行数与退出状态；必要实际画面通过 Roamer。独立 package 的 macOS 测试按其 manifest 和当前工具链执行，不能代替 visionOS 27.2 Host 与原生交互验收。
+- P1-T6 的历史标准图差异须完成根因定位、处理及严格回归验收，不因已证明重构前后等价而自动关闭。
 - 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/data-flow.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。
