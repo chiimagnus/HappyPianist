@@ -232,9 +232,10 @@ public enum SongLibraryImportState: Equatable, Sendable {
     }
 }
 
-public struct SongLibraryBlockedImport: Equatable, Sendable {
+public struct SongLibraryBlockedImport: LocalizedError, Equatable, Sendable {
     public let operationID: UUID?
     public let message: String
+    public var errorDescription: String? { message }
 
     public init(operationID: UUID?, message: String) {
         self.operationID = operationID

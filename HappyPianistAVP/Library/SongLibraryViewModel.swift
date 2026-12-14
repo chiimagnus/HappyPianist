@@ -11,6 +11,9 @@ final class SongLibraryViewModel {
     private let bootstrapLoader: any SongLibraryBootstrapLoading
     private var bundledEntries: [SongLibraryEntry]
     private let selectionPersistenceDelay: Duration
+    @ObservationIgnored private var bootstrapTask: Task<Void, Never>?
+    enum BootstrapState { case pending, loading, ready, failed }
+    private(set) var bootstrapState = BootstrapState.pending
     @ObservationIgnored private var selectionPersistenceDebounceTask: Task<Void, Never>?
     @ObservationIgnored private var selectionPersistenceWorker: Task<Void, Never>?
     @ObservationIgnored private var selectionPersistenceRevision = 0
@@ -28,6 +31,11 @@ final class SongLibraryViewModel {
     var errorMessage: String?
     var isMusicXMLImporterPresented = false
     private(set) var importState: SongLibraryImportState = .idle
+    private(set) var isDeletingEntry = false
+
+    var canModifyLibrary: Bool {
+        bootstrapState == .ready && !importState.isActive && !isDeletingEntry
+    }
     private(set) var selectedEntryID: UUID?
 
     init(
@@ -47,6 +55,7 @@ final class SongLibraryViewModel {
         bundledEntries = initialSnapshot?.bundledEntries ?? []
         if initialSnapshot != nil {
             installBootstrapSelection()
+            bootstrapState = .ready
         }
     }
 
@@ -57,11 +66,32 @@ final class SongLibraryViewModel {
         }
     }
 
+    /// The app graph outlives each Library window. Recovery and initial selection
+    /// belong to that graph, not to an individual window's appearance task.
     func loadLibrary() async {
-        guard let snapshot = await bootstrapLoader.load() else { return }
-        index = snapshot.index
-        bundledEntries = snapshot.bundledEntries
-        installBootstrapSelection()
+        guard bootstrapState != .ready else { return }
+        if let bootstrapTask {
+            await bootstrapTask.value
+            return
+        }
+        bootstrapState = .loading
+        errorMessage = nil
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer { bootstrapTask = nil }
+            do {
+                let snapshot = try await bootstrapLoader.load()
+                index = snapshot.index
+                bundledEntries = snapshot.bundledEntries
+                installBootstrapSelection()
+                bootstrapState = .ready
+            } catch {
+                bootstrapState = .failed
+                errorMessage = "无法加载曲库：\(error.localizedDescription)"
+            }
+        }
+        bootstrapTask = task
+        await task.value
     }
 
     func flushPendingSelectionPersistence() async {
@@ -184,12 +214,12 @@ final class SongLibraryViewModel {
     }
 
     func didTapImportMusicXML() {
-        guard importState.isActive == false else { return }
+        guard canModifyLibrary else { return }
         isMusicXMLImporterPresented = true
     }
 
     func importMusicXML(from selectedURLs: [URL]) async {
-        guard selectedURLs.isEmpty == false, importState.isActive == false else { return }
+        guard canModifyLibrary, !selectedURLs.isEmpty else { return }
         importQueueGeneration += 1
         let generation = importQueueGeneration
         importState = .staging(count: selectedURLs.count)
@@ -413,14 +443,16 @@ final class SongLibraryViewModel {
     }
 
     func selectEntry(_ entryID: UUID) {
-        guard entries.contains(where: { $0.id == entryID }), selectedEntryID != entryID else { return }
+        guard !isDeletingEntry, entries.contains(where: { $0.id == entryID }), selectedEntryID != entryID else { return }
         selectedEntryID = entryID
         requestSelectionPersistence(entryID)
     }
 
     func deleteEntry(entryID: UUID) async {
-        guard importState.isActive == false else {
-            errorMessage = "曲谱导入完成或取消后才能删除曲目。"
+        guard canModifyLibrary else {
+            if importState.isActive {
+                errorMessage = "曲谱导入完成或取消后才能删除曲目。"
+            }
             return
         }
         if bundledEntries.contains(where: { $0.id == entryID }) {
@@ -431,6 +463,12 @@ final class SongLibraryViewModel {
             return
         }
 
+        // Hold ownership through both index mutation and file removal, not just
+        // the first store call. A same-name import must not replace a file we
+        // still intend to remove.
+        isDeletingEntry = true
+        defer { isDeletingEntry = false }
+        await flushPendingSelectionPersistence()
         do {
             let fallbackID = entries.last(where: { $0.id != entryID })?.id
             let mutation = try await indexStore.removeUserEntry(
