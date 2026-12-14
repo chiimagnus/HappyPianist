@@ -268,7 +268,7 @@ public struct MusicXMLStyle: Equatable, Hashable, Sendable {
 
     /// A declared nil resets inheritance. Non-nil programmatic values declare themselves.
     public var declaredFields: Set<Field> {
-        get { value.declaredFields }
+        get { storage.isEmpty ? [] : storage[0].declaredFields }
         set { ensureValue(); storage[0].declaredFields = newValue }
     }
     public var position: MusicXMLPosition {
