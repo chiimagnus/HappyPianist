@@ -134,8 +134,10 @@ public struct ScoreTempoMap: Sendable {
             guard endTick > startTick else { continue }
 
             if let activeRamp = Self.activeRamp(atTick: startTick, ramps: validatedRamps) {
-                let startBPM = Self.interpolateBPM(ramp: activeRamp, tick: startTick)
-                let endBPM = Self.interpolateBPM(ramp: activeRamp, tick: endTick)
+                let startBPM = Self.interpolateBPM(startTick: activeRamp.tick, endTick: activeRamp.endTick!,
+                    startQuarterBPM: activeRamp.quarterBPM, endQuarterBPM: activeRamp.endQuarterBPM!, tick: startTick)
+                let endBPM = Self.interpolateBPM(startTick: activeRamp.tick, endTick: activeRamp.endTick!,
+                    startQuarterBPM: activeRamp.quarterBPM, endQuarterBPM: activeRamp.endQuarterBPM!, tick: endTick)
                 built.append(
                     Segment(
                         startTick: startTick,
@@ -200,7 +202,8 @@ public struct ScoreTempoMap: Sendable {
             startTick: segment.startTick,
             endTick: endTick,
             startQuarterBPM: segment.startQuarterBPM,
-            endQuarterBPM: segment.endQuarterBPM
+            endQuarterBPM: Self.interpolateBPM(startTick: segment.startTick, endTick: segment.endTick,
+                startQuarterBPM: segment.startQuarterBPM, endQuarterBPM: segment.endQuarterBPM, tick: endTick)
         )
     }
 
@@ -208,21 +211,28 @@ public struct ScoreTempoMap: Sendable {
         let clampedTick = max(0, tick)
         guard let index = segmentIndex(atOrBeforeTick: clampedTick) else { return 120 }
         let segment = segments[index]
-        guard segment.endTick != Int.max, segment.endTick > segment.startTick else {
-            return segment.startQuarterBPM
-        }
-        let boundedTick = min(clampedTick, segment.endTick)
-        let fraction = Double(boundedTick - segment.startTick)
-            / Double(segment.endTick - segment.startTick)
-        return segment.startQuarterBPM
-            + (segment.endQuarterBPM - segment.startQuarterBPM) * fraction
+        return Self.interpolateBPM(startTick: segment.startTick, endTick: segment.endTick,
+            startQuarterBPM: segment.startQuarterBPM, endQuarterBPM: segment.endQuarterBPM, tick: clampedTick)
     }
 
     public func durationSeconds(fromTick: Int, toTick: Int) -> TimeInterval {
         let start = max(0, fromTick)
         let end = max(0, toTick)
-        guard end > start else { return 0 }
-        return max(0, timeSeconds(atTick: end) - timeSeconds(atTick: start))
+        guard end > start, let index = segmentIndex(atOrBeforeTick: start) else { return 0 }
+        var seconds: TimeInterval = 0
+        for segment in segments[index...] {
+            if segment.startTick >= end { break }
+            let sliceStart = max(start, segment.startTick)
+            let sliceEnd = min(end, segment.endTick)
+            seconds += Self.secondsForLinearTempoSegment(
+                startTick: sliceStart, endTick: sliceEnd,
+                startQuarterBPM: Self.interpolateBPM(startTick: segment.startTick, endTick: segment.endTick,
+                    startQuarterBPM: segment.startQuarterBPM, endQuarterBPM: segment.endQuarterBPM, tick: sliceStart),
+                endQuarterBPM: Self.interpolateBPM(startTick: segment.startTick, endTick: segment.endTick,
+                    startQuarterBPM: segment.startQuarterBPM, endQuarterBPM: segment.endQuarterBPM, tick: sliceEnd)
+            )
+        }
+        return seconds
     }
 
     private func segmentIndex(atOrBeforeTick tick: Int) -> Int? {
@@ -256,22 +266,18 @@ public struct ScoreTempoMap: Sendable {
         let deltaTicks = end - start
         guard deltaTicks > 0 else { return 0 }
 
-        let bpm0 = max(0.000_1, startQuarterBPM)
-        let bpm1 = max(0.000_1, endQuarterBPM)
+        let durationScale = Double(deltaTicks) * (60.0 / Double(ScoreTimebase.ticksPerQuarter))
+        let highBPM = max(startQuarterBPM, endQuarterBPM)
+        let lowBPM = min(startQuarterBPM, endQuarterBPM)
+        let difference = highBPM - lowBPM
+        guard difference > 0 else { return durationScale / highBPM }
 
-        let coeff = 60.0 / Double(ScoreTimebase.ticksPerQuarter)
-        let slopePerTick = (bpm1 - bpm0) / Double(max(1, endTick - startTick))
-
-        if abs(slopePerTick) < 1e-12 {
-            return coeff * (Double(deltaTicks) / bpm0)
-        }
-
-        let a = bpm0 - slopePerTick * Double(startTick)
-        let t0 = Double(start)
-        let t1 = Double(end)
-        let denom0 = max(0.000_1, a + slopePerTick * t0)
-        let denom1 = max(0.000_1, a + slopePerTick * t1)
-        return coeff * (log(denom1 / denom0) / slopePerTick)
+        // Integrate using the logarithmic mean of positive endpoint tempos.
+        // log1p preserves nearly equal endpoints; separate logs avoid ratio overflow.
+        let relativeDifference = difference / lowBPM
+        let logRatio = relativeDifference.isFinite
+            ? log1p(relativeDifference) : log(highBPM) - log(lowBPM)
+        return (durationScale / highBPM) * (logRatio / (difference / highBPM))
     }
 
     private static func makeBreakpoints(bpmByTick: [Int: Double], ramps: [ScorePerformanceTempoEvent]) -> [Int] {
@@ -294,12 +300,19 @@ public struct ScoreTempoMap: Sendable {
             }
     }
 
-    private static func interpolateBPM(ramp: ScorePerformanceTempoEvent, tick: Int) -> Double {
-        let start = Double(ramp.tick)
-        let end = Double(ramp.endTick!)
-        let t = min(max(Double(tick), start), end)
-        let fraction = (t - start) / max(1.0, end - start)
-        return ramp.quarterBPM + (ramp.endQuarterBPM! - ramp.quarterBPM) * fraction
+    private static func interpolateBPM(startTick: Int, endTick: Int,
+                                       startQuarterBPM: Double, endQuarterBPM: Double, tick: Int) -> Double {
+        guard endTick > startTick, startQuarterBPM != endQuarterBPM else { return startQuarterBPM }
+        let boundedTick = min(max(tick, startTick), endTick)
+        let elapsed = boundedTick - startTick
+        let remaining = endTick - boundedTick
+        let duration = Double(endTick - startTick)
+        // Local integer distances retain short intervals at large tick origins.
+        // Evaluate from the nearer endpoint to avoid subtracting almost equal large BPMs.
+        if elapsed <= remaining {
+            return startQuarterBPM + (endQuarterBPM - startQuarterBPM) * (Double(elapsed) / duration)
+        }
+        return endQuarterBPM + (startQuarterBPM - endQuarterBPM) * (Double(remaining) / duration)
     }
 
     private static func prefersTempoEvent(_ candidate: ScorePerformanceTempoEvent, over existing: ScorePerformanceTempoEvent) -> Bool {

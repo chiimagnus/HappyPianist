@@ -10,13 +10,13 @@ private let preparedTiedTempo = "<beat-unit>quarter</beat-unit><beat-unit-tied><
 
 private func tempoPreparationXML(
     _ content: String, timewise: Bool, hidden: Bool = false, soundTempo: String? = nil,
-    middleDirection: String = ""
+    middleDirection: String = "", initialDirection: String = ""
 ) -> Data {
     let header = "<part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list>"
     let sound = soundTempo.map { " tempo=\"\($0)\"" } ?? ""
     let body = """
     <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
-    <direction placement="above"><direction-type><metronome print-object="\(hidden ? "no" : "yes")">\(content)</metronome></direction-type><staff>1</staff><sound damper-pedal="yes"\(sound)/></direction>
+    <direction placement="above"><direction-type><metronome print-object="\(hidden ? "no" : "yes")">\(content)</metronome></direction-type><staff>1</staff><sound damper-pedal="yes"\(sound)/></direction>\(initialDirection)
     <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note>
     <note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>eighth</type></note>
     <sound damper-pedal="no"/>\(middleDirection)
@@ -161,4 +161,82 @@ private func metronomeTempoPreparationEveryUnitUsesQuarterBasedSeconds(example: 
         #expect(onsets.count == 4)
         #expect(abs(try #require(onsets.last) - 120 / example.1) < 1e-9)
     }
+}
+
+private func preparedClockClose(_ actual: Double, _ expected: Double) -> Bool {
+    guard actual.isFinite else { return false }
+    if expected == 0 { return actual == 0 }
+    return actual > 0 && abs(actual - expected) <= max(abs(expected) * 1e-12, expected.ulp * 8)
+}
+
+@Test(arguments: [false, true], [1e-5, 1e-200])
+private func tempoClockPreparationKeepsVerySlowRatesThroughRepeatedSchedule(timewise: Bool, bpm: Double) async throws {
+    let content = "<beat-unit>quarter</beat-unit><per-minute>\(bpm)</per-minute>"
+    let prepared = try await prepareMetronomeTempo(tempoPreparationXML(content, timewise: timewise),
+        order: .performed, named: "clock-slow-\(timewise)-\(bpm)")
+    let plan = prepared.performancePlan
+    #expect(plan.tempoEvents.map(\.quarterBPM) == [bpm, bpm])
+    #expect(plan.noteEvents.count == 8 && plan.controllerEvents.count == 4)
+    let map = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+    let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: map, handSelection: .both)
+    let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: map.timeSeconds(atTick:), startTick: 0)
+    let channel = schedule.channelEvents(tickToSeconds: map.timeSeconds(atTick:))
+    let onsets = channel.compactMap { event -> Double? in
+        if case .noteOn = event.kind { event.timeSeconds } else { nil }
+    }
+    let quarterSeconds = 60 / bpm
+    let expected = [0.0, 0.5, 1, 2, 4, 4.5, 5, 6].map { $0 * quarterSeconds }
+    #expect(onsets.count == expected.count)
+    for (actual, wanted) in zip(onsets, expected) { #expect(preparedClockClose(actual, wanted)) }
+    #expect(preparedClockClose(map.timeSeconds(atTick: 8 * ScoreTimebase.ticksPerQuarter), 8 * quarterSeconds))
+    #expect(channel.filter { if case .noteOff = $0.kind { true } else { false } }.count == 8)
+    #expect(channel.filter { if case .controlChange = $0.kind { true } else { false } }.count == 4)
+}
+
+@Test(arguments: [false, true], [false, true])
+private func tempoClockPreparationUsesActualWordsRampForScheduleAndResume(timewise: Bool, accelerando: Bool) async throws {
+    let q = ScoreTimebase.ticksPerQuarter
+    let first = accelerando ? 60 : 120
+    let last = accelerando ? 120 : 60
+    let word = accelerando ? "accelerando" : "ritardando"
+    let words = "<direction><direction-type><words>\(word)</words></direction-type><staff>1</staff></direction>"
+    let change = """
+    <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>\(last)</per-minute></metronome></direction-type><offset sound="yes">4</offset><staff>1</staff></direction>
+    """
+    let prepared = try await prepareMetronomeTempo(tempoPreparationXML(
+        "<beat-unit>quarter</beat-unit><per-minute>\(first)</per-minute>", timewise: timewise,
+        middleDirection: change, initialDirection: words), order: .written,
+        named: "clock-words-ramp-\(timewise)-\(accelerando)")
+    let plan = prepared.performancePlan
+    let ramp = try #require(plan.tempoEvents.first { $0.endTick != nil })
+    #expect(plan.tempoEvents.filter { $0.endTick != nil }.count == 1)
+    #expect(ramp.sourceDirectionID != nil && ramp.tick == 0 && ramp.endTick == 2 * q)
+    #expect(ramp.quarterBPM == Double(first) && ramp.endQuarterBPM == Double(last))
+    #expect(plan.noteEvents.map(\.writtenOnTick) == [0, q / 2, q, 2 * q])
+    #expect(plan.noteEvents.map(\.performedOnTick) == [0, q / 2, q, 2 * q])
+    #expect(plan.controllerEvents.count == 2)
+    let map = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+    let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: map, handSelection: .both)
+    let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: map.timeSeconds(atTick:), startTick: 0)
+    let expected: [Double] = accelerando
+        ? [0, 2 * log(1.25), 2 * log(1.5), 2 * log(2)]
+        : [0, -2 * log(0.875), -2 * log(0.75), -2 * log(0.5)]
+    let channel = schedule.channelEvents(tickToSeconds: map.timeSeconds(atTick:))
+    let onsets = channel.compactMap { event -> Double? in
+        if case .noteOn = event.kind { event.timeSeconds } else { nil }
+    }
+    #expect(onsets.count == expected.count)
+    for (actual, wanted) in zip(onsets, expected) { #expect(preparedClockClose(actual, wanted)) }
+    #expect(preparedClockClose(map.timeSeconds(atTick: 4 * q), 2 * log(2) + 120 / Double(last)))
+    #expect(channel.filter { if case .noteOff = $0.kind { true } else { false } }.count == 4)
+    #expect(channel.filter { if case .controlChange = $0.kind { true } else { false } }.count == 2)
+
+    let resumed = ScorePerformanceTimeline.build(plan: plan, tempoMap: map, handSelection: .both, transportStartTick: q)
+    let resumedSchedule = ScorePerformanceTimeSchedule(timeline: resumed, tickToSeconds: map.timeSeconds(atTick:), startTick: q)
+    let cutTick = q + q / 2
+    let expectedCut = accelerando ? 2 * log(1.75 / 1.5) : -2 * log(0.625 / 0.75)
+    #expect(preparedClockClose(resumedSchedule.timeSeconds(atTick: cutTick, tickToSeconds: map.timeSeconds(atTick:)), expectedCut))
+    let cut = resumedSchedule.channelEvents(tickToSeconds: map.timeSeconds(atTick:), endTick: cutTick)
+    let release = try #require(cut.last { $0.kind == .noteOff(midi: 64) })
+    #expect(preparedClockClose(release.timeSeconds, expectedCut))
 }
