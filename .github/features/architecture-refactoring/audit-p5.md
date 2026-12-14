@@ -4,7 +4,7 @@
 
 ## Gate
 
-**2026-12-14 交付后复审：No-Go（尚不能重新核销完整交付）。** 见本报告末尾的追加复审。以下 Go 保留原签署时点的结论，不代表当前独立复验已通过。
+**2026-12-14 交付后续审：核心两配置全绿，F-90/F-91 已核销；完整交付复验仍未结束。** 见末尾初审及续审证据。以下 Go 保留原签署时点的结论，不替代现行双端原生及历史迁移矩阵复验。
 
 **Go。P5-T1、P5-T2、P5-T3 已按既定范围完成，实现→验证→独立审查闭环成立，无未解决的新增阻塞。** 运行验收、五文档接续、必要证据归档和本轮 owned 清理均已有实际原件及独立核验；原严格 Red、未知 outer、有限接受和未验边界按下文保留，不表示所有严格套件零失败。
 
@@ -97,7 +97,7 @@ T3五文档、F-01、原子提交f7及真实任务核销均已验；两条暂停
 
 ## 2026-12-14 交付后复审
 
-以下为基线 `b26ec7b8` 及修复提交 `4c6dd2ba` 的追加复审，不改写此前签署时的事实与 Go。旧 research 原件已按后续清理授权删除，不能将历史记录当成本次独立实测。当前 No-Go：纸面回归仍有实际 Red，历史全量证据及暂停现场完整恢复能力未重新核实，双端原生交付未重验。此次由单一审查者执行，不冒称独立多代理全量盲审。
+以下为基线 `b26ec7b8` 及修复提交 `4c6dd2ba` 的追加复审，不改写此前签署时的事实与 Go。旧 research 原件已按后续清理授权删除，不能将历史记录当成本次独立实测。初次复审 No-Go：纸面回归仍有实际 Red，历史全量证据及暂停现场完整恢复能力未重新核实，双端原生交付未重验。此次由单一审查者执行，不冒称独立多代理全量盲审。
 
 ### 任务及提交核对范围
 
@@ -129,7 +129,12 @@ TOML 的 14 个 completed 任务所绑定提交均为现行 HEAD 的祖先；原
 - 纸面专项两次独立复测均 exit 1，22 个参数实例各 2 issues：首次 tie/partwise、slur/partwise；第二次 slur/timewise、glissando/partwise，均在第 227 行的 `hiddenStyled.paper == hidden.paper`。全量 Red 为 tie/partwise。夹具直接构造书写投影及 `associatingPerformance` 后调用纸面渲染，不经过本轮 `project(performancePlan:)` 修改；未证明原版同运行条件的失败分类，亦未定位差异的像素/几何根因。原断言保持。
 - 用户要求清理后旧研究原件不再存在，故未重新核验全部旧冻结 oracle、原生真机、双端完整构建、Release 纸面严格断言及实际音频/舞台生命周期。原历史限制不能代替新结果。必要验收未完成，不能签新 Go。
 
-初次复审的 F-90 恢复映射缺口已在续审重新按原清单核销，见下方 Resolved 证据。F-91 仍按实际严格渲染回归结果核销，不通过更新 Golden、减小比较范围或增加重试取绿。Todo 原交付事实保留。
+### 续审实测
+
+- P5 F-90：恢复映射、原 Red 1679/1679、候选 13/13 与运行输入 1151/1157 已重新核实；六项退役资产不恢复（`c7f4ab15`）。
+- P2 F-92：独立 SDK 时基进入固定时基准备层的缺口经 Red→Green 修复，移除无消费者的解析协议及注入（`d648aa2a`）。
+- P5 F-91：同输入直接复现 279 个有效 RGB 字节差异；统一原生位图输出，恢复完整严格像素断言。完整 Core Debug/Release 各 404 定义通过；两配置各三次独立新进程四专项均通过。独立 MC 62、XML 216、PN 148、SP 64、PP 282、MIDIFile 5、MIDIIO 23 定义通过（各自运行时源身份）。原件均在 `research/post-delivery-review/`。
+- 以上核销本审已定位的缺陷，不冒称已逐行重审全部历史差分，也不覆盖并行代理正在修改的曲库/宿主版本。双端最终合并态与完整历史等价矩阵仍需实测。Todo 原交付事实保留。
 
 ## 发现项
 
@@ -137,13 +142,13 @@ TOML 的 14 个 completed 任务所绑定提交均为现行 HEAD 的祖先；原
 
 - 任务：`P5-T2`
 - 严重级别：`High`
-- 状态：`Open`
+- 状态：`Resolved`
 - 位置：`Packages/HappyPianistCore/Tests/NotationIntegrationTests/GrandStaffEditorialSpanIntegrationTests.swift:227`
 - 摘要：`当前 Debug 全量回归的隐藏连线样式纸面一致性断言失败`
 - 风险：`当前 202 项 NotationIntegrationTests 运行记录出现 1 issue；可见数量与滚动墨迹相同不能替代纸面原始数据一致性。`
 - 预期修复：`针对隐藏连线纸面输出定位真实几何／像素／栅格化差异，保留原严格断言，不更新 Golden 或将未知差异直接视为可接受。`
 - 验证：`core-green.exit=1；editorialSpanHiddenAndCrossStaffInk(family: .tie,timewise: false) 的 hiddenStyled.paper == hidden.paper 失败。该夹具直接构造书写投影、调用 associatingPerformance 与纸面渲染，不调用本轮修改的 ScorePerformancePreparation.project。专项复测另记真实退出。`
-- 解决证据：`<commit diff note or test/build output>`
+- 解决证据：`同一 XML 冷进程对照实际 Red：279 个 RGB 字节各差 1、第四字节 0 差异，滚动墨迹哈希相同。改为 ImageRenderer.render 直接绘入固定 2x opaque sRGB 8-bit RGBX CGContext；同输入重复及隐藏 tie/slur/glissando 原始 buffer 精确一致，生产纸面 TextureResource 仍消费同一 renderer。删除显示文字与小节编号临时 ±1 RGB 容差，恢复完整 data/format/ICC 精确相等。原 22 参数实例断言保持。Debug、Release 完整核心各 404 定义 exit 0（155 preparation/7 assets/203 notation/39 library）；两配置独立 --no-parallel 新进程各 3 次四专项定义均 exit 0。原件 research/post-delivery-review/paper-control-red.log、paper-direct-bitmap-candidate.log、continue-core-{debug,release}.{log,exit}、paper-cold-{debug,release}-{1,2,3}.{log,exit}。未改旧 Golden、不以重试取绿、未声称旧前后全部历史像素等价。`
 
 
 ## 发现 F-90

@@ -769,26 +769,6 @@ private struct BoundaryPaperBuffer: Equatable {
     let data: Data
 }
 
-// Only the two new paper presence checks use this metric. Three cold renders
-// of identical XML differ by one 8-bit RGB level with identical stored paths.
-// Every pixel is checked; format, ICC and the fourth byte remain exact.
-private func boundaryPaperMatches(_ actual: [BoundaryPaperBuffer], _ control: [BoundaryPaperBuffer]) -> Bool {
-    guard actual.count == control.count else { return false }
-    for (a, b) in zip(actual, control) {
-        guard a.format == b.format, a.colorSpaceICC == b.colorSpaceICC,
-              a.data.count == b.data.count else { return false }
-        if a.data == b.data { continue }
-        for (offset, pair) in zip(a.data, b.data).enumerated() {
-            if offset % 4 == 3 {
-                if pair.0 != pair.1 { return false }
-            } else if abs(Int(pair.0) - Int(pair.1)) > 1 {
-                return false
-            }
-        }
-    }
-    return true
-}
-
 private func boundaryPaperDifference(_ actual: [BoundaryPaperBuffer], _ control: [BoundaryPaperBuffer]) -> String {
     guard actual.count == control.count else { return "page counts \(actual.count) / \(control.count)" }
     for (index, pair) in zip(actual, control).enumerated() where pair.0 != pair.1 {
@@ -1048,11 +1028,7 @@ struct GrandStaffAlignmentPresenceIntegrationTests {
             if entry == "display-text" {
                 let actualBuffers = try await boundaryPaperBuffers(actual)
                 let controlBuffers = try await boundaryPaperBuffers(control)
-                let samePaper = boundaryPaperMatches(actualBuffers, controlBuffers)
-                if actualBuffers != controlBuffers {
-                    print("P2_PAPER_STRICT_DIFFERENCE \(entry) halign=\(String(describing: token)): \(boundaryPaperDifference(actualBuffers, controlBuffers))")
-                }
-                #expect(samePaper, "\(entry) halign=\(String(describing: token)): \(boundaryPaperDifference(actualBuffers, controlBuffers))")
+                #expect(actualBuffers == controlBuffers, "\(entry) halign=\(String(describing: token)): \(boundaryPaperDifference(actualBuffers, controlBuffers))")
             } else {
                 #expect(try actual.ink().hash == control.ink().hash)
             }
@@ -1094,11 +1070,7 @@ struct GrandStaffAlignmentPresenceIntegrationTests {
             #expect(actual.plan.noteEvents == control.plan.noteEvents)
             let actualBuffers = try await boundaryPaperBuffers(actual)
             let controlBuffers = try await boundaryPaperBuffers(control)
-            let samePaper = boundaryPaperMatches(actualBuffers, controlBuffers)
-            if actualBuffers != controlBuffers {
-                print("P2_PAPER_STRICT_DIFFERENCE measure numbering \(attribute)=\(String(describing: token)): \(boundaryPaperDifference(actualBuffers, controlBuffers))")
-            }
-            #expect(samePaper, "measure numbering \(attribute)=\(String(describing: token)): \(boundaryPaperDifference(actualBuffers, controlBuffers))")
+            #expect(actualBuffers == controlBuffers, "measure numbering \(attribute)=\(String(describing: token)): \(boundaryPaperDifference(actualBuffers, controlBuffers))")
         }
     }
 
