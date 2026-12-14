@@ -48,6 +48,19 @@ public extension ScorePreparationInput {
 public extension ScorePerformancePreparation {
     /// Call after optional professional planning so projection and tail failures retain their original priority.
     func project(performancePlan: ScorePerformancePlan) throws -> PreparedScorePerformance {
+        // Professional planning may change the plan identity and physical result,
+        // but must not replace the musical facts associated with this source.
+        let source = self.performancePlan
+        guard performancePlan.sourceScoreIdentity == source.sourceScoreIdentity,
+              performancePlan.order == source.order,
+              performancePlan.resolution == source.resolution,
+              performancePlan.noteEvents == source.noteEvents,
+              performancePlan.tempoEvents == source.tempoEvents,
+              performancePlan.controllerEvents == source.controllerEvents,
+              performancePlan.annotations == source.annotations,
+              performancePlan.approximations == source.approximations else {
+            throw ScorePreparationError.unexpected(stage: "notationProjection", reason: "Performance plan changes prepared musical facts")
+        }
         let written: ScoreNotationProjection
         let performed: ScoreNotationProjection
         do {

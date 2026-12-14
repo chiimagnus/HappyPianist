@@ -23,10 +23,12 @@ struct MacRecitalView: View {
                 RecitalCamera(root: stage.root, angle: angle, noteBeamsEnabled: session.noteBeamsEnabled)
                     .ignoresSafeArea()
             }
-            if let error = session.errorMessage ?? session.spatialError {
+            if let error = session.spatialError ?? session.errorMessage {
                 VStack(spacing: 12) {
                     Text(error).multilineTextAlignment(.center)
-                    Button("重试") { retry += 1 }
+                    if session.requiresReloadAfterError {
+                        Button("重试") { retry += 1 }
+                    }
                 }
                 .padding(24)
                 .background(.regularMaterial, in: .rect(cornerRadius: 18))

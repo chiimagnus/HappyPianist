@@ -16,8 +16,7 @@
 从当前 Git HEAD、两个 Feature 的 Todo 与实际回执开始；确认未修改的工作树、活动构建/测试、可用隔离构建位置、27.2 SDK、设备与真实资源，不占用其它工作。
 核对 [R1 暂停候选](../r1-recital-performer/research/2026-12-12/native-rain-generation/pair-reference-anchor/paused-candidate/manifest.json) 和记谱第 83 批 [回执](../piano-notation-engine/research/p1-reference/PitchGestures-progress-evidence.json) 的输入、文件、SHA、失败和下一步；不运行其未获授权的研发实验、不覆盖或删除历史原件。
 重构中修改到候选对应源码时记录旧→新符号/target/路径、验证脚本及测试入口，保留原始 diff 与 frozen-source 身份；在 P5 验证候选能在新布局下重新定位，必要时另存未执行的等价迁移 diff，不预先合入未验算法。第 83 批同理，不能把其原 Red 并入正式回归。
-原 T22 外盘临时冻结目录现已不可用；恢复以原始 manifest、Feature 内归档及 [本轮逐 SHA 恢复映射](research/p1-freeze/recovery-map.json) 为准，不能沿用失效绝对路径直接运行旧脚本。
-已匹配的 1151 份历史输入保持可追溯；其余 6 份为已退役人物与 AI 模型资产，不在当前消费者中恢复，也不将原 1157 份输入宣称全部复原。具体缺口、当前依赖核对及接续约束见 [冻结报告](research/p1-freeze/verification.md)。
+原 T22 外盘临时冻结目录已不可用；恢复以 [R1 现行接续入口](../r1-recital-performer/plan-p1.md#p1-t22) 中的冻结清单、实际归档及逐 SHA 恢复映射为准，不能沿用失效绝对路径直接运行旧脚本。2026-12-14 复审已重新核对原运行输入与归档，不恢复退役资产，不将历史 Red 宣称为当前 Green。
 
 复用记谱 P0 的五曲、40 组冻结指纹、萨蒂 24 区间及 P1 第 82 批完整源/语义/墨迹证据；基线若因之后真实功能提交变化，以当前真实版本重新记录差异，不能覆写历史 golden。复用 R1 当前完整归档、455 音萨蒂、四首公开基准与合法 Debug 私谱（仅本机）；冻结逻辑音符、书写 occurrence、物理击键 owner、时序/力度/踏板、指法与规划失败状态、序列 MIDI、派生归档身份、显示与动作采样。量测已有失败及无动作静态回放、Hand-thesia Debug 研究播放和独立求解单元，不要求 T22 短段成功。
 

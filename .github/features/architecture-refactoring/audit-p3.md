@@ -5,6 +5,8 @@
 
 ## 结论
 
+2026-12-14 交付后复审：独立核对 `b26ec7b8` 的 14 个 Todo 提交绑定、原实施区间 51 笔提交的目的与变更范围，并追查现行 P3/P4 入口与资源所有者。F-04 已清理并验证；窗口身份和取消／资源交接防护存在实际消费者及回归依据，予以保留。大型历史迁移尚未逐行复验，原始冻结与完整原生证据也未全部重新核验，不签新的阶段 Go。下列结论保留原阶段签署时点。
+
 - **结果：Go，限 P3 架构阶段交付。** 钢琴组件、研究实现、共享欣赏会话及平台窗口的职责已实际分开；最终窗口身份、舞台交接和关闭恢复有真实用户可见结果。可交回执行流复核后进入 P4。
 - **依据：** 独立核对计划、解析后的 Todo、提交内容、CodeGraph 调用链、原始测试结果与最终安装产物；旧证据按源码和触发条件复用，窗口变化由最终 11 版的两条原 UI 用例、原生交互及 11c 补验核销。没有发现最终候选新增且尚未解决的阶段阻塞。
 - **结论边界：** 严格 Release 歌词断言仍有原始失败；Simulator Metal 限制、Mac 非 1 倍缩放复位、真机、第二音路及 R1 专业动作质量等边界继续保留。它们的已知事实、替代证据与后续条件见下文，不能据本结论宣称全部测试或全部渲染质量通过。
@@ -26,6 +28,19 @@ T3 的关键合同已沿实际入口核对：选择先生成请求 UUID，再清
 元数据提交 `ed9451ec2e259035d4d406c98b63c76b0f48c549` 仅改 `plan-p4.md` 与 `todo.toml`（39+/15−）；独立解析前后 TOML，只变更 P3-T1、P3-T3 对象，T2 和其他任务对象未变。T1/T2/T3 均有真实提交，P4/P5 仍 pending，`current_task_id` 为空；`phase-complete`、随后 Todo validate 均实际 exit 0。其作用是记录状态，验收依据仍是源码及下列实证。[状态复核](research/p3-session-boundary/system-reopen-02/audit-p3-final-state-read-01.log)、[元数据差异复核](research/p3-session-boundary/system-reopen-02/audit-p3-raw-counts-and-baseline-01.log)、[阶段完成原日志](research/p3-session-boundary/system-reopen-02/p3-phase-complete-11.log)
 
 ## 发现项
+
+## 发现 F-04
+
+- 任务：`P3-T3`
+- 严重级别：`Low`
+- 状态：`Resolved`
+- 位置：`Shared/Recital/RecitalSession.swift:36`
+- 摘要：`SpatialState.closing 从未被赋值或读取`
+- 风险：`保留不可达状态误导双端关闭状态机`
+- 预期修复：`删除 closing case；沿用同步 endPresentation 和真实异步清理`
+- 验证：`全仓 Swift 引用核查；两端增量编译与既有窗口/资源关闭回归`
+- 解决证据：`4ffe4827；全仓 Swift 无 closing 引用，删除后两端 Debug 增量构建（含 AVP Host 测试目标）exit 0；此前同路径的关闭、替换、归档与音频回归 45 定义/117 实例均通过；无可达状态变更。research/post-delivery-p4-recovery/cleanup-avp.exit、cleanup-mac.exit、cleanup-sources.sha256。`
+
 
 最终基线没有新建 Open 的 High/Medium finding。执行过程中出现过的真实 Red 已保留，以下仅汇总其最终处置，不改写旧回执：
 

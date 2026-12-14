@@ -5,6 +5,8 @@
 
 ## 结论
 
+**2026-12-14 交付后复审：No-Go。** 以 `b26ec7b8` 为原交付基线，独立追查 P4-T1 的停图恢复至双端真实视图，发现 F-02。修复 `9cfdfc17` 已通过双端 Debug 构建、依赖门禁（11 package／36 target）、visionOS 27.2 两个定向 Host 测试及完整归档／音频两套件（45 定义／117 实例，零失败、零跳过）。首次选择器误匹配零测试不计为通过。原生真实路由变化后的控件交互和最终 Release／硬件条件尚未重新核销，F-02 保留 Open；已注入真实通知处理路径但不是实际设备断开。原件见 [本轮回执](research/post-delivery-p4-recovery/recital-regression-summary.json)、[定向回执](research/post-delivery-p4-recovery/recovery-summary.json)。测试记录有 QoS 反转告警，未证明用户性能退化或已经修复。以下 Go 只保留原历史阶段结论。
+
 **Go（保留下述已明确的能力边界）。** P4-T1 音频所有权修复和 P4-T3 宿主功能归位均已完成；
 实际根因验证、双端构建、受影响 Host、原生操作及用户状态／资源恢复已按适用身份独立核销。
 F-01 已关闭，没有未解决的阶段阻塞项。
@@ -96,7 +98,20 @@ Tools 当前路径消费者未留下十份旧路径；测试文档保留的旧 S
 
 ## 发现项
 
-截至本版，没有尚未修复的已证源码阻塞。
+## 发现 F-02
+
+- 任务：`P4-T1`
+- 严重级别：`High`
+- 状态：`Open`
+- 位置：`HappyPianistAVP/Recital/RecitalWindowView.swift:116-145; Shared/Recital/RecitalSession.swift:409-413`
+- 摘要：`音频中断后的可恢复提示遮蔽 AVP 播放控件，只能重载`
+- 风险：`音频 actor 保留非零呈现位置，但用户无法直接续播；重试重新加载曲目并将位置归零，违反 P4-T1 显式恢复判据。Mac 同时提供会丢失当前位置的重试入口。`
+- 预期修复：`复用会话现有 program、spatialError 与 errorMessage 区分需重载错误与可恢复播放提示；保持当前演出和播放控件，不新增播放状态或时钟。`
+- 验证：`真实会话播放后注入现有路由通知，验证非零位置、同 program 身份、恢复提示不需重载、显式播放推进；保留归档错误重试覆盖，双端编译及原生 UI 补验。`
+- 解决证据：`9cfdfc17`；[源码与测试差分](research/post-delivery-p4-recovery/candidate.diff)、[源 SHA](research/post-delivery-p4-recovery/sources.sha256)、[实际回归](research/post-delivery-p4-recovery/recital-regression-summary.json)。代码修复与 Host／构建验证通过，原生路由通知及界面操作补验未完成，不提前关闭。
+
+
+原阶段审查时，没有尚未修复的已证源码阻塞。
 F-01 原为必要验收缺口；现已依据实际 AVP 操作、四次场景交接及最终恢复关闭，不将其改写为已发现并修复的产品错误。
 
 ## 发现 F-01

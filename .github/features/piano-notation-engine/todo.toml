@@ -194,7 +194,9 @@ PianoNotation127、Core688、隔离Host6均通过，依赖门禁exit0；618份�
 research/p1-reference/EditorialFamily-final-evidence.json。
 第82批 41e95ff5：补18条现有路径、8条新增限定证据；7070上下文路径总数不变，累计 partwise 811、timewise 408，均为限定证据而非完整支持。512/512 XSD、\
 256/256 参考渲染，原生证据与未覆盖条件见 research/p1-reference/EditorialSpans-final-evidence.json 及 P1-T3。\
-第83批160/160 XSD、80/80参考渲染仅属准备证据，未增加规则核销。按用户要求暂停，续做位置见 P1-T3。\
+第83批160/160 XSD、80/80参考渲染仅属准备证据，未增加规则核销。按用户要求暂停，续做位置见 P1-T3。
+2026-12-14 用户恢复专业记谱并要求多代理动态并行。按 plan-p1.md 的并行起点，分派不重叠上下文规则、参考及夹具；单一责任者合并索引，真实通过后核销。第83批既有160 \
+XSD／80参考不计功能完成；不重做已验收语义。\
 """
 
 [[tasks]]
@@ -370,7 +372,12 @@ research/p1-reference/EditorialFamily-final-evidence.json。
 research/p1-reference/GrandStaffPitchGestureIntegrationTests.swift，原始日志、退出码、源哈希、生成器及参考回执均已归档；入口 \
 research/p1-reference/PitchGestures-progress-evidence.json。仅在用户明确恢复后复核当前版本，恢复该测试至 \
 Packages/HappyPianistCore/Tests/NotationIntegrationTests/，确认Red仍适用，再实现完整语义族及全部规定回归；不得重做第82批或覆盖并行改动。\
-P1-T1/T3/T4仍未完成，P1未过阶段门禁。\
+P1-T1/T3/T4仍未完成，P1未过阶段门禁。
+2026-12-14 用户授权恢复并更新并行计划。第83批原始失败测试保持原件；新接口迁接草稿的 macOS 构建因 ScoreArticulationAppearance 无 \
+rawElementToken 失败，未执行断言，外层脚本 status 只读导致 Swift 独立退出码未写出。回执 \
+research/p1-reference/PitchGestures-resume-migration-01.json；草稿已移回 research，无生产源码改动。下一包先按 \
+sourceID／类型化语义修正测试迁接、真实复现 Red，再完成 scoop/plop/doit/falloff 整族。并行规则见 plan-p1.md#parallel-execution。P1 \
+尚未过 Gate；R1 仍暂停。\
 """
 
 [[tasks]]
@@ -832,7 +839,9 @@ MusicTypography-final-evidence.json；7,070索引已回写。当前实际接手�
 覆盖父级上下文并区分布局与元数据。不提前核销 P1。
 第81–82批编辑性书写与跨度样式已分别提交 9eee706d、41e95ff5，完整实测及限制见 P1-T3 和 \
 research/p1-reference/EditorialFamily-final-evidence.json、EditorialSpans-final-evidence.json。\
-未接入的参考布局与出版脚注仍待核销；按用户要求暂停，不继续方向／布局相关实现。\
+未接入的参考布局与出版脚注仍待核销；按用户要求暂停，不继续方向／布局相关实现。
+2026-12-14 恢复本 Feature；可与 P1-T3 并行准备并实现独立谱号、书写属性及方向／结构语义族。共同投影、布局、renderer 由指定所有者排序接入；先核实实际剩余缺口，\
+不恢复已完成的工作。尚未派发子代理或完成新语义。\
 """
 
 [[tasks]]

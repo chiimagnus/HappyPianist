@@ -91,6 +91,9 @@ private struct EditorialSpanSnapshot {
     let presentation: GrandStaffNotationPresentation
     let raster: NotationRasterInk
     let paper: Data
+    let paperWidth: Int
+    let paperHeight: Int
+    let paperRowBytes: Int
 
     init(family: EditorialSpanFamily, style: EditorialSpanStyle, timewise: Bool, reference: Bool,
          endStyle: EditorialSpanStyle? = nil, hidden: Bool = false, crossStaff: Bool = false) async throws {
@@ -111,6 +114,9 @@ private struct EditorialSpanSnapshot {
             composer: "", size: .init(width: 1000, height: 1300), maximumPages: 1)
         let image = try #require(pages.first)
         paper = try #require(image.dataProvider?.data) as Data
+        paperWidth = image.width
+        paperHeight = image.height
+        paperRowBytes = image.bytesPerRow
     }
 
     // Assert the actual prepared geometry and enclosing paths, not merely
@@ -212,6 +218,25 @@ private func editorialSpanStylesReachNativeInk(family: EditorialSpanFamily, time
     }
 }
 
+
+@MainActor
+@Test
+private func identicalHiddenSpanPaperRendersMatchExactly() async throws {
+    for family in [EditorialSpanFamily.tie, .slur, .glissando] {
+        let first = try await EditorialSpanSnapshot(family: family, style: .ordinary,
+            timewise: false, reference: false, hidden: true)
+        #expect(first.paperWidth == 2_000 && first.paperHeight == 2_600)
+        #expect(first.paperRowBytes == 8_000)
+        for style in [EditorialSpanStyle.ordinary, .both, .ordinary] {
+            let next = try await EditorialSpanSnapshot(family: family, style: style,
+                timewise: false, reference: false, hidden: true)
+            #expect(first.raster.hash == next.raster.hash)
+            #expect(first.paperWidth == next.paperWidth && first.paperHeight == next.paperHeight)
+            #expect(first.paperRowBytes == next.paperRowBytes)
+            #expect(first.paper == next.paper)
+        }
+    }
+}
 
 @MainActor
 @Test(arguments: EditorialSpanFamily.allCases, [false, true])

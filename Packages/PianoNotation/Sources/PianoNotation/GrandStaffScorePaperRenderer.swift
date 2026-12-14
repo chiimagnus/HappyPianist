@@ -263,18 +263,35 @@ public enum GrandStaffScorePaperRenderer {
     }
 
     private static func rasterize(size: CGSize, draw: @escaping (GraphicsContext, CGSize) -> Void) throws -> CGImage {
+        let scale: CGFloat = 2
         let page = Canvas { context, size in draw(context, size) }
             .frame(width: size.width, height: size.height)
             .background(Color.white)
             .foregroundStyle(Color.black)
             .environment(\.colorScheme, .light)
             .environment(\.dynamicTypeSize, .large)
-            .environment(\.displayScale, 2)
+            .environment(\.displayScale, scale)
         let renderer = ImageRenderer(content: page)
         renderer.proposedSize = ProposedViewSize(width: size.width, height: size.height)
-        renderer.scale = 2
         renderer.isOpaque = true
-        guard let image = renderer.cgImage else { throw Failure.rasterization }
+        var image: CGImage?
+        // Render the paper directly into its final opaque SDR texture format.
+        // The platform-selected ImageRenderer.cgImage backing surface can round
+        // otherwise identical native ink differently between draws.
+        renderer.render(rasterizationScale: scale) { renderedSize, render in
+            let width = Int(ceil(renderedSize.width * scale))
+            let height = Int(ceil(renderedSize.height * scale))
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return }
+            bitmap.scaleBy(x: scale, y: scale)
+            bitmap.setFillColor(CGColor(gray: 1, alpha: 1))
+            bitmap.fill(CGRect(origin: .zero, size: CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)))
+            render(bitmap)
+            image = bitmap.makeImage()
+        }
+        guard let image else { throw Failure.rasterization }
         return image
     }
 
