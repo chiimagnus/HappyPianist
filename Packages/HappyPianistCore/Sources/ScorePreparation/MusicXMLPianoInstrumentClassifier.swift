@@ -179,10 +179,9 @@ public struct MusicXMLPianoInstrumentClassifier {
 
     private func initialClefRole(partID: String, in score: MusicXMLScore) -> KeyboardRole? {
         let sign = score.clefEvents
-            .filter { $0.scope.partID == partID }
+            .filter { $0.scope.partID == partID && $0.playbackSignToken != nil }
             .min { $0.tick < $1.tick }?
-            .signToken?
-            .uppercased()
+            .playbackSignToken
         return switch sign {
         case "G": .upper
         case "F": .lower

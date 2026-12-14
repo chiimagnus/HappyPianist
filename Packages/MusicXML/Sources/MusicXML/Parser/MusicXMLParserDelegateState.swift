@@ -293,7 +293,6 @@ struct MusicXMLParserDelegateState {
     var noteSourceReference: MusicXMLSourceReference?
     var noteIsGrace = false
     var noteIsCue = false
-    var noteType: String?
     var noteTypeToken: String?
     var noteTypeSizeToken: String?
     var noteDotAttributes: [[String: String]] = []

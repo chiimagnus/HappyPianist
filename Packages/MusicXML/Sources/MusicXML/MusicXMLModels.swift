@@ -200,14 +200,12 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
     /// Placement and local glyph orientation are separate written facts.
     public var resolvedPlacement: MusicXMLPlacement? {
         if let appearance, let orientation = appearance.orientation {
-            if !appearance.hasExplicitOrientation, sourceNoteID == nil, placementToken == "below" {
+            if !appearance.hasExplicitOrientation, sourceNoteID == nil, MusicXMLLexical.xmlToken(placementToken) == "below" {
                 return .below
             }
             return orientation == .upright ? .above : .below
         }
-        return placementToken.flatMap {
-            MusicXMLPlacement(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-        }
+        return MusicXMLLexical.xmlToken(placementToken).flatMap(MusicXMLPlacement.init(rawValue:))
     }
 
     public init(

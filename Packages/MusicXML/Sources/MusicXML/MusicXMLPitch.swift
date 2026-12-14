@@ -8,6 +8,8 @@ public struct MusicXMLPitch: Equatable, Sendable {
 
     public let step: String
     public var typedStep: Step? { Step(rawValue: step) }
+    /// Historical playback accepts surrounding whitespace; written spelling remains exact.
+    public var playbackStep: Step? { MusicXMLLexical.trim(step).flatMap(Step.init(rawValue:)) }
     public let octave: Int
     public let alter: Double
     public let alterToken: String?

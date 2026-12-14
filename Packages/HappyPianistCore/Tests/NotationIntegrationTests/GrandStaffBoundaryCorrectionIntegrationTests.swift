@@ -472,12 +472,21 @@ private func boundaryNoteLineDocument(start: String, end: String, boundary: Stri
 func p2BoundaryNoteLineUnknownPlacementKeepsExactIdentityAndInheritance() throws {
     try PianoNotationFont.register()
     var hashes: [String] = []
-    let placements: [(String?, ScorePlacement?)] = [
-        (nil, nil), ("first", .unsupported("first")), ("second", .unsupported("second")), ("", nil)
+    let placements: [(String?, ScorePlacement?, Bool)] = [
+        (nil, nil, true), ("first", .unsupported("first"), true),
+        ("second", .unsupported("second"), false), ("", .unsupported(""), false),
+        (" \t\r\n ", .unsupported(""), false), (" \t\r\nfirst\t\r\n ", .unsupported("first"), true),
+        ("\u{00A0}first\u{00A0}", .unsupported("\u{00A0}first\u{00A0}"), false),
+        ("FIRST", .unsupported("FIRST"), false)
     ]
-    for (token, expectedPlacement) in placements {
-        let end = token.map { "placement=\"\($0)\"" } ?? ""
-        let actual = try BoundarySnapshot(boundaryNoteLineDocument(start: "placement=\"first\"", end: end))
+    for (token, expectedPlacement, sharesStartAnchor) in placements {
+        let end = token.map {
+            let raw = $0.replacingOccurrences(of: "\t", with: "&#x9;")
+                .replacingOccurrences(of: "\r", with: "&#xD;").replacingOccurrences(of: "\n", with: "&#xA;")
+            return "placement=\"\(raw)\""
+        } ?? ""
+        let document = boundaryNoteLineDocument(start: "placement=\"first\"", end: end)
+        let actual = try BoundarySnapshot(document)
         let span = try #require(actual.projection.noteLinePairing.spans.first)
         #expect(actual.projection.noteLinePairing.spans.count == 1 && span.endpoints.count == 2)
         let nativeStart = try #require(actual.source.notes[0].performanceNotations.first)
@@ -491,11 +500,15 @@ func p2BoundaryNoteLineUnknownPlacementKeepsExactIdentityAndInheritance() throws
         let line = try #require(actual.prepared.noteLines.first)
         #expect(actual.prepared.noteLines.count == 1 && line.wave != nil)
         #expect(line.start.x < line.end.x)
-        #expect((line.start.y == line.end.y) == (token == nil || token == "first" || token == ""))
+        #expect((line.start.y == line.end.y) == sharesStartAnchor)
+        #expect(actual.source.source?.originalData == Data(document.utf8))
+        #expect(actual.source.notes.compactMap(\.sourceID?.sourceOrdinal) == [0, 1, 2])
+        #expect(actual.plan.noteEvents.map(\.midiNote) == [60, 64, 81])
         hashes.append(try actual.ink().hash)
     }
-    #expect(hashes[0] == hashes[1])
-    #expect(hashes[0] != hashes[2] && hashes[0] == hashes[3])
+    #expect(hashes[0] == hashes[1] && hashes[0] == hashes[5])
+    #expect(hashes[0] != hashes[2] && hashes[0] != hashes[3] && hashes[3] == hashes[4])
+    #expect(hashes[0] != hashes[6] && hashes[0] != hashes[7])
 
     for atBarline in [false, true] {
         let actual = try BoundarySnapshot(boundaryNoteLineDocument(
@@ -815,13 +828,13 @@ struct GrandStaffAlignmentPresenceIntegrationTests {
     func p2BoundaryLineTypeContextReachesActualLinesAndStaffInk(_ context: String) throws {
         try PianoNotationFont.register()
         let q = ScoreTimebase.ticksPerQuarter
-        let cases: [(String?, ScoreWrittenLineType?, ScoreWrittenLineType?)] = [
-            (nil, nil, nil), ("", nil, nil),
-            ("solid", .solid, .solid), ("dashed", .dashed, .dashed),
-            ("dotted", .dotted, .dotted), ("wavy", .wavy, .wavy),
-            (" solid ", nil, .solid), (" dashed ", nil, .dashed),
-            (" dotted ", nil, .dotted), (" wavy ", nil, .wavy),
-            ("DASHED", nil, nil), ("unknown", nil, nil)
+        // Every existing consumer shares the line-type xs:token decoder.
+        let cases: [(String?, ScoreWrittenLineType?)] = [
+            (nil, nil), ("", nil),
+            ("solid", .solid), ("dashed", .dashed), ("dotted", .dotted), ("wavy", .wavy),
+            (" solid ", .solid), (" dashed ", .dashed), (" dotted ", .dotted), (" wavy ", .wavy),
+            (" \t\r\ndashed\t\r\n ", .dashed), ("\u{00A0}dashed\u{00A0}", nil),
+            ("\u{3000}dashed\u{3000}", nil), ("DASHED", nil), ("unknown", nil)
         ]
         let attributes = "<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>"
         func note(_ notation: String = "") -> String {
@@ -829,7 +842,11 @@ struct GrandStaffAlignmentPresenceIntegrationTests {
             return "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff>\(written)</note>"
         }
         func lineAttributes(_ token: String?) -> String {
-            (token.map { "line-type=\"\($0)\" " } ?? "") + "dash-length=\"6.25\" space-length=\"4.75\""
+            (token.map {
+                let raw = $0.replacingOccurrences(of: "\t", with: "&#x9;")
+                    .replacingOccurrences(of: "\r", with: "&#xD;").replacingOccurrences(of: "\n", with: "&#xA;")
+                return "line-type=\"\(raw)\" "
+            } ?? "") + "dash-length=\"6.25\" space-length=\"4.75\""
         }
         func xml(_ token: String?) -> String {
             let local = lineAttributes(token)
@@ -867,8 +884,7 @@ struct GrandStaffAlignmentPresenceIntegrationTests {
                 ])
             }
         }
-        for (token, strict, trimmed) in cases {
-            let expected = context == "wedge" || context == "curve" ? trimmed : strict
+        for (token, expected) in cases {
             let effective: ScoreWrittenLineType
             switch context {
             case "barline": effective = expected ?? (token == nil ? .solid : .wavy)
@@ -944,6 +960,8 @@ struct GrandStaffAlignmentPresenceIntegrationTests {
             #expect(mapped.lineType == expected)
             #expect(mapped.declaredFields.contains(.lineType) == (token != nil))
             #expect(mapped.dashLength == 6.25 && mapped.spaceLength == 4.75)
+            #expect(actual.source.source?.originalData == Data(xml(token).utf8))
+            #expect(actual.source.notes.map(\.sourceID) == control.source.notes.map(\.sourceID))
             #expect(actual.plan.noteEvents == control.plan.noteEvents)
             #expect(try actual.ink().hash == control.ink().hash)
         }

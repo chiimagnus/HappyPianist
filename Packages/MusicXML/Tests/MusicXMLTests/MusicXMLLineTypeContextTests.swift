@@ -4,7 +4,7 @@ import Testing
 
 struct MusicXMLLineTypeContextTests {
     @Test(arguments: [false, true])
-    func directionLineTypesKeepStrictSpellingAndExplicitContinuationPresence(timewise: Bool) throws {
+    func directionLineTypesUseSchemaTokensAndExplicitContinuationPresence(timewise: Bool) throws {
         for family in ["bracket", "dashes", "pedal", "octave-shift"] {
             for item in lineTypeCases {
                 let start = family == "octave-shift" ? "down" : "start"
@@ -18,7 +18,7 @@ struct MusicXMLLineTypeContextTests {
                 try #require(endpoints.count == 3)
                 #expect(endpoints.map(\.role) == [.start, .continuation, .stop])
                 #expect(endpoints[0].content.style.lineType == .solid)
-                checkLineTypeStyle(endpoints[1].content.style, token: item.token, expected: item.strict)
+                checkLineTypeStyle(endpoints[1].content.style, token: item.token, expected: item.expected)
                 #expect(endpoints[2].content.style.lineType == nil)
                 #expect(!endpoints[2].content.style.declaredFields.contains(.lineType))
                 let pairing = MusicXMLDirectionLinePairing(
@@ -32,7 +32,7 @@ struct MusicXMLLineTypeContextTests {
     }
 
     @Test(arguments: [false, true])
-    func staffLineTypesKeepStrictSpellingAcrossSourceStateChanges(timewise: Bool) throws {
+    func staffLineTypesUseSchemaTokensAcrossSourceStateChanges(timewise: Bool) throws {
         for item in lineTypeCases {
             let first = lineTypeAttributes("solid")
             let next = lineTypeAttributes(item.token)
@@ -54,7 +54,7 @@ struct MusicXMLLineTypeContextTests {
             let secondLine = try #require(timeline.definition(
                 measure: score.measures[1].sourceMeasureID, offset: 0, staff: 1).lineStyles[1])
             #expect(firstLine.appearance.lineType == .solid)
-            checkLineTypeStyle(secondLine.appearance, token: item.token, expected: item.strict)
+            checkLineTypeStyle(secondLine.appearance, token: item.token, expected: item.expected)
             #expect(secondLine.isVisible)
             let declarations = score.writtenAttributes.compactMap { declaration -> MusicXMLStaffDetails? in
                 if case let .staffDetails(details) = declaration.content { return details }
@@ -66,7 +66,7 @@ struct MusicXMLLineTypeContextTests {
     }
 
     @Test(arguments: [false, true])
-    func barlineContinuationKeepsStrictLineTypeWithoutInvalidatingItsSourceAssociation(timewise: Bool) throws {
+    func barlineContinuationKeepsTypedLineTypeAndSourceAssociation(timewise: Bool) throws {
         for item in lineTypeCases {
             let score = try parseLineTypeContext([
                 "<attributes><divisions>1</divisions></attributes>"
@@ -78,7 +78,7 @@ struct MusicXMLLineTypeContextTests {
             let boundaries = score.writtenBarlines.flatMap(\.lineContinuations)
             let boundary = try #require(boundaries.first)
             #expect(boundaries.count == 1 && boundary.isValid)
-            checkLineTypeStyle(boundary.content.style, token: item.token, expected: item.strict)
+            checkLineTypeStyle(boundary.content.style, token: item.token, expected: item.expected)
             let pairing = MusicXMLNoteLinePairing(notes: score.notes, sourceBarlineContinuations: boundaries)
             #expect(pairing.invalidEndpoints.isEmpty && pairing.unresolvedBarlineContinuations.isEmpty)
             let span = try #require(pairing.spans.first)
@@ -90,7 +90,7 @@ struct MusicXMLLineTypeContextTests {
     }
 
     @Test(arguments: [false, true])
-    func wedgeAndCurveLineTypesRetainTheirExistingWhitespaceTolerance(timewise: Bool) throws {
+    func wedgeAndCurveLineTypesUseTheSameSchemaTokens(timewise: Bool) throws {
         for item in lineTypeCases {
             let attrs = lineTypeAttributes(item.token)
             let score = try parseLineTypeContext([
@@ -105,16 +105,16 @@ struct MusicXMLLineTypeContextTests {
             let tie = try #require(note.ties.first { $0.sourceElement == .notation })
             let slur = try #require(note.slurs.first)
             #expect(score.wedgeEvents.count == 2 && wedge.kind == .crescendoStart)
-            checkLineTypeStyle(wedge.appearance.line, token: item.token, expected: item.trimmed)
-            checkLineTypeStyle(tie.appearance.line, token: item.token, expected: item.trimmed)
-            checkLineTypeStyle(slur.appearance.line, token: item.token, expected: item.trimmed)
+            checkLineTypeStyle(wedge.appearance.line, token: item.token, expected: item.expected)
+            checkLineTypeStyle(tie.appearance.line, token: item.token, expected: item.expected)
+            checkLineTypeStyle(slur.appearance.line, token: item.token, expected: item.expected)
             #expect(tie.sourceAttributes.sourceValue(for: "line-type") == item.token)
             #expect(slur.sourceAttributes.sourceValue(for: "line-type") == item.token)
         }
     }
 
     @Test(arguments: [false, true])
-    func noteAttachedLinesKeepTheirSeparateStrictAppearanceGate(timewise: Bool) throws {
+    func noteAttachedLinesGateOnTheNormalizedSchemaValue(timewise: Bool) throws {
         for kind in ["glissando", "slide", "wavy-line"] {
             for item in lineTypeCases {
                 let element = "<\(kind) type=\"start\" number=\"1\" \(lineTypeAttributes(item.token))/>"
@@ -124,23 +124,23 @@ struct MusicXMLLineTypeContextTests {
                 ], timewise: timewise)
                 let value = try #require(score.notes.first?.performanceNotations.first)
                 #expect(value.noteLineKind?.rawValue == kind)
-                #expect(value.hasSupportedNoteLineAppearance == (item.token == nil || item.strict != nil))
+                #expect(value.hasSupportedNoteLineAppearance == (item.token == nil || item.expected != nil))
                 #expect(value.sourceAttributes.sourceValue(for: "line-type") == item.token)
-                // The independent strict gate rejects unsupported written appearance;
-                // it does not change the shared typed style's existing normalization.
-                checkLineTypeStyle(value.line, token: item.token, expected: item.trimmed)
+                // line-type derives from xs:token in every context. The gate rejects an
+                // explicit invalid value after XML whitespace collapse, while retaining its source.
+                checkLineTypeStyle(value.line, token: item.token, expected: item.expected)
             }
         }
     }
 }
 
-private let lineTypeCases: [(token: String?, strict: MusicXMLLineType?, trimmed: MusicXMLLineType?)] = [
-    (nil, nil, nil), ("", nil, nil),
-    ("solid", .solid, .solid), ("dashed", .dashed, .dashed),
-    ("dotted", .dotted, .dotted), ("wavy", .wavy, .wavy),
-    (" solid ", nil, .solid), (" dashed ", nil, .dashed),
-    (" dotted ", nil, .dotted), (" wavy ", nil, .wavy),
-    ("DASHED", nil, nil), ("unknown", nil, nil)
+private let lineTypeCases: [(token: String?, expected: MusicXMLLineType?)] = [
+    (nil, nil), ("", nil),
+    ("solid", .solid), ("dashed", .dashed), ("dotted", .dotted), ("wavy", .wavy),
+    (" solid ", .solid), (" dashed ", .dashed), (" dotted ", .dotted), (" wavy ", .wavy),
+    (" \t\r\ndashed\n\r\t ", .dashed),
+    ("\u{00A0}dashed\u{00A0}", nil), ("\u{3000}wavy\u{3000}", nil),
+    ("DASHED", nil), ("unknown", nil)
 ]
 
 private func checkLineTypeStyle(_ style: MusicXMLLineStyle, token: String?, expected: MusicXMLLineType?) {
@@ -155,7 +155,12 @@ private func checkLineTypeStyle(_ style: MusicXMLLineStyle, token: String?, expe
 }
 
 private func lineTypeAttributes(_ token: String?) -> String {
-    let line = token.map { "line-type=\"\($0)\" " } ?? ""
+    let line = token.map { raw in
+        let encoded = raw.replacingOccurrences(of: "\t", with: "&#x9;")
+            .replacingOccurrences(of: "\r", with: "&#xD;")
+            .replacingOccurrences(of: "\n", with: "&#xA;")
+        return "line-type=\"\(encoded)\" "
+    } ?? ""
     return line + "dash-length=\"6.25\" space-length=\"4.75\" default-x=\"1.25\" color=\"#80112233\""
 }
 

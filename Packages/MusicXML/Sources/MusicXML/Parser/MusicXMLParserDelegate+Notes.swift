@@ -58,9 +58,9 @@ extension MusicXMLParserDelegate {
             sourceOrdinal: ordinal,
             kind: kind,
             rawElementToken: rawElementToken,
-            typeToken: normalizedNotationToken(attributes["type"]),
-            numberToken: normalizedNotationToken(attributes["number"]),
-            placementToken: normalizedNotationToken(attributes["placement"]),
+            typeToken: attributes["type"],
+            numberToken: attributes["number"],
+            placementToken: attributes["placement"],
             textToken: nil,
             attributes: attributes,
             isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible,
@@ -94,13 +94,13 @@ extension MusicXMLParserDelegate {
         guard state.isInNote else { return }
         state.noteTuplets.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
-            typeToken: normalizedNotationToken(attributes["type"]),
-            numberToken: normalizedNotationToken(attributes["number"]),
-            bracketToken: normalizedNotationToken(attributes["bracket"]),
-            placementToken: normalizedNotationToken(attributes["placement"]),
-            showNumberToken: normalizedNotationToken(attributes["show-number"]),
-            showTypeToken: normalizedNotationToken(attributes["show-type"]),
-            lineShapeToken: normalizedNotationToken(attributes["line-shape"]),
+            typeToken: attributes["type"],
+            numberToken: attributes["number"],
+            bracketToken: attributes["bracket"],
+            placementToken: attributes["placement"],
+            showNumberToken: attributes["show-number"],
+            showTypeToken: attributes["show-type"],
+            lineShapeToken: attributes["line-shape"],
             isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
         ))
     }
@@ -187,8 +187,7 @@ extension MusicXMLParserDelegate {
         else {
             return
         }
-        let normalizedText = normalizedNotationToken(text)
-        state.notePerformanceNotations[index].textToken = normalizedText
+        state.notePerformanceNotations[index].textToken = text
     }
 
     func shouldRecordUnsupportedOrnament(elementName: String) -> Bool {
@@ -204,8 +203,8 @@ extension MusicXMLParserDelegate {
 
     func finalizeNote() {
         let noteType: MusicXMLNoteType?
-        if let typeToken = state.noteType {
-            guard let parsedType = MusicXMLNoteType(rawValue: typeToken.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        if let typeToken = state.noteTypeToken {
+            guard let parsedType = MusicXMLNoteType(rawValue: typeToken) else {
                 recordWrittenRhythmError(.unsupportedType)
                 return
             }

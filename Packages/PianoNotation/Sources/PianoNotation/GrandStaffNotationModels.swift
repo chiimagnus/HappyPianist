@@ -506,7 +506,8 @@ public struct GrandStaffNotationContext: Equatable {
     func headerClef(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
                     metrics: GrandStaffEngravingMetrics = .init()) -> GrandStaffClefInk.Placement? {
         let clef = (staffNumber >= 2 ? bassClef : trebleClef)
-            ?? .init(signToken: nil, line: nil, octaveChange: nil, numberToken: nil)
+            ?? .init(signToken: staffNumber >= 2 ? "F" : "G", line: staffNumber >= 2 ? 4 : 2,
+                     octaveChange: nil, numberToken: nil)
         return .init(clef, x: 0.6, headerStaff: staffNumber, dimensions: dimensions, metrics: metrics)
     }
 

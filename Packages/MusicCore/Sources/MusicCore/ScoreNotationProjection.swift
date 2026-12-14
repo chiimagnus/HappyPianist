@@ -3,6 +3,7 @@ import Foundation
 public struct ScoreNotationProjection: Equatable, Sendable {
     public struct Fallback: Equatable, Sendable {
         public enum Kind: String, Equatable, Hashable, Sendable {
+            case pitch
             case accidental
             case notehead
             case rest
@@ -13,6 +14,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         }
 
         public enum Reason: String, Equatable, Hashable, Sendable {
+            case unsupportedPitchStep
             case microtonalAccidental
             case unsupportedAccidentalValue
             case unsupportedAccidentalToken

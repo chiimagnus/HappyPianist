@@ -7,7 +7,7 @@ public struct MusicXMLNumberLevel: Equatable, Hashable, Sendable {
     public var isPresent: Bool { value != nil || rawValue != nil }
     public var isValid: Bool { value.map { (1...16).contains($0) } ?? !isPresent }
     public init(value: Int?, rawValue: String? = nil) { self.value = value; self.rawValue = rawValue }
-    init(_ token: String?) { self.init(value: MusicXMLLexical.trim(token).flatMap(Int.init), rawValue: token) }
+    init(_ token: String?) { self.init(value: MusicXMLLexical.xmlToken(token).flatMap(Int.init), rawValue: token) }
     public func effective(default defaultValue: Int?) -> Int? { isPresent ? value : defaultValue }
 }
 public enum MusicXMLCurveRole: String, Equatable, Sendable {
@@ -50,7 +50,7 @@ public struct MusicXMLTie: Equatable, Sendable {
         typeToken = MusicXMLLexical.nonempty(attributes["type"])
         numberToken = MusicXMLLexical.nonempty(attributes["number"])
         placementToken = MusicXMLLexical.nonempty(attributes["placement"])
-        role = MusicXMLLexical.trim(attributes["type"]).flatMap(MusicXMLCurveRole.init(rawValue:))
+        role = MusicXMLLexical.xmlToken(attributes["type"]).flatMap(MusicXMLCurveRole.init(rawValue:))
         numberLevel = .init(attributes["number"]); timeOnly = attributes["time-only"]
         appearance = .init(attributes: attributes)
         self.isPrintObjectVisible = sourceElement == .notation && isPrintObjectVisible
@@ -83,7 +83,7 @@ public struct MusicXMLSlur: Equatable, Sendable {
         self.sourceID = sourceID; typeToken = MusicXMLLexical.nonempty(attributes["type"])
         numberToken = MusicXMLLexical.nonempty(attributes["number"])
         placementToken = MusicXMLLexical.nonempty(attributes["placement"])
-        role = MusicXMLLexical.trim(attributes["type"]).flatMap(MusicXMLCurveRole.init(rawValue:))
+        role = MusicXMLLexical.xmlToken(attributes["type"]).flatMap(MusicXMLCurveRole.init(rawValue:))
         numberLevel = .init(attributes["number"]); appearance = .init(attributes: attributes)
         self.isPrintObjectVisible = isPrintObjectVisible; sourceAttributes = .init(attributes)
     }
@@ -101,9 +101,9 @@ public struct MusicXMLArpeggiate: Equatable, Sendable {
     public let sourceAttributes: MusicXMLOpaqueAttributes
     var attributes: [String: String] { sourceAttributes.values }
     public var normalizedNumberToken: String {
-        let token = numberToken ?? "1"; return Int(token).map(String.init) ?? token
+        let token = MusicXMLLexical.xmlToken(numberToken) ?? "1"; return Int(token).map(String.init) ?? token
     }
-    public var directionToken: String? { direction?.rawValue ?? MusicXMLLexical.nonempty(attributes["direction"]) }
+    public var directionToken: String? { direction?.rawValue ?? MusicXMLLexical.xmlToken(attributes["direction"]) }
     public var hasSupportedDirection: Bool { directionToken == nil || direction != nil }
     public init(sourceID: MusicXMLNotationID? = nil, numberToken: String? = nil,
                 direction: MusicXMLArpeggiateDirection? = nil, style: MusicXMLStyle = .init(),
@@ -112,9 +112,8 @@ public struct MusicXMLArpeggiate: Equatable, Sendable {
         self.style = style; self.isPrintObjectVisible = isPrintObjectVisible; sourceAttributes = .init()
     }
     init(sourceID: MusicXMLNotationID? = nil, attributes: [String: String], isPrintObjectVisible: Bool = true) {
-        self.sourceID = sourceID; numberToken = MusicXMLLexical.nonempty(attributes["number"])
-        direction = MusicXMLLexical.nonempty(attributes["direction"]).map { $0.lowercased() }
-            .flatMap(MusicXMLArpeggiateDirection.init(rawValue:))
+        self.sourceID = sourceID; numberToken = attributes["number"]
+        direction = MusicXMLLexical.xmlToken(attributes["direction"]).flatMap(MusicXMLArpeggiateDirection.init(rawValue:))
         style = .init(attributes: attributes); self.isPrintObjectVisible = isPrintObjectVisible
         sourceAttributes = .init(attributes)
     }
@@ -135,7 +134,7 @@ public struct MusicXMLNonArpeggiate: Equatable, Sendable {
         self.style = style; self.isPrintObjectVisible = isPrintObjectVisible; sourceAttributes = .init()
     }
     init(sourceID: MusicXMLNotationID, attributes: [String: String], isPrintObjectVisible: Bool) {
-        self.sourceID = sourceID; end = attributes["type"].flatMap(End.init(rawValue:))
+        self.sourceID = sourceID; end = MusicXMLLexical.xmlToken(attributes["type"]).flatMap(End.init(rawValue:))
         numberLevel = .init(attributes["number"]); style = .init(attributes: attributes)
         self.isPrintObjectVisible = isPrintObjectVisible; sourceAttributes = .init(attributes)
     }
@@ -151,11 +150,11 @@ public struct MusicXMLTupletPortion: Equatable, Sendable {
     public var noteType: MusicXMLNoteType? { didSet { hasType = noteType != nil } }
     public var hasNumber: Bool
     public var hasType: Bool
-    /// Original normalized source text, preserved when the typed value is edited.
+    /// Original source text, preserved when the typed value is edited.
     public internal(set) var numberToken: String? {
-        didSet { number = numberToken.flatMap(Int.init).flatMap { $0 >= 0 ? $0 : nil }; hasNumber = numberToken != nil }
+        didSet { number = MusicXMLLexical.xmlToken(numberToken).flatMap(Int.init).flatMap { $0 >= 0 ? $0 : nil }; hasNumber = numberToken != nil }
     }
-    /// Original normalized source text, preserved when the typed value is edited.
+    /// Original source text, preserved when the typed value is edited.
     public internal(set) var typeToken: String? {
         didSet { noteType = typeToken.flatMap(MusicXMLNoteType.init(rawValue:)); hasType = typeToken != nil }
     }
@@ -248,21 +247,22 @@ public struct MusicXMLTuplet: Equatable, Sendable {
         self.bracketToken = bracketToken; self.placementToken = placementToken
         self.showNumberToken = showNumberToken; self.showTypeToken = showTypeToken; self.lineShapeToken = lineShapeToken
         self.actual = actual; self.normal = normal; self.isPrintObjectVisible = isPrintObjectVisible
-        role = typeToken.flatMap(MusicXMLTupletRole.init(rawValue:)); numberLevel = .init(numberToken)
-        bracket = MusicXMLLexical.yesNo(bracketToken); placement = placementToken.flatMap(MusicXMLPlacement.init(rawValue:))
-        showNumber = showNumberToken.flatMap(MusicXMLTupletDisplayMode.init(rawValue:))
-        showType = showTypeToken.flatMap(MusicXMLTupletDisplayMode.init(rawValue:))
-        lineShape = lineShapeToken.flatMap(MusicXMLTupletLineShape.init(rawValue:))
+        role = MusicXMLLexical.xmlToken(typeToken).flatMap(MusicXMLTupletRole.init(rawValue:)); numberLevel = .init(numberToken)
+        bracket = MusicXMLLexical.yesNo(bracketToken)
+        placement = MusicXMLLexical.xmlToken(placementToken).flatMap(MusicXMLPlacement.init(rawValue:))
+        showNumber = MusicXMLLexical.xmlToken(showNumberToken).flatMap(MusicXMLTupletDisplayMode.init(rawValue:))
+        showType = MusicXMLLexical.xmlToken(showTypeToken).flatMap(MusicXMLTupletDisplayMode.init(rawValue:))
+        lineShape = MusicXMLLexical.xmlToken(lineShapeToken).flatMap(MusicXMLTupletLineShape.init(rawValue:))
     }
 }
 public enum MusicXMLStem: Equatable, Sendable {
     case unspecified, up, down, none, double
     case unsupported(sourceToken: String)
     public init(sourceToken: String?) {
-        let token = MusicXMLLexical.trim(sourceToken)?.lowercased() ?? ""
-        self = switch token {
-        case "": .unspecified; case "up": .up; case "down": .down
-        case "none": .none; case "double": .double; default: .unsupported(sourceToken: token)
+        guard let sourceToken else { self = .unspecified; return }
+        self = switch sourceToken {
+        case "up": .up; case "down": .down
+        case "none": .none; case "double": .double; default: .unsupported(sourceToken: sourceToken)
         }
     }
 }
@@ -270,11 +270,10 @@ public enum MusicXMLBeamValue: Equatable, Sendable {
     case begin, `continue`, end, forwardHook, backwardHook
     case unsupported(sourceToken: String)
     public init(sourceToken: String) {
-        let token = sourceToken.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        self = switch token {
+        self = switch sourceToken {
         case "begin": .begin; case "continue": .`continue`; case "end": .end
         case "forward hook": .forwardHook; case "backward hook": .backwardHook
-        default: .unsupported(sourceToken: token)
+        default: .unsupported(sourceToken: sourceToken)
         }
     }
 }
@@ -286,12 +285,12 @@ public struct MusicXMLBeam: Equatable, Sendable {
     public let fanToken: String?
     public let colorToken: String?
     public let idToken: String?
-    public var level: Int? { numberToken == nil ? 1 : numberToken.flatMap(Int.init) }
+    public var level: Int? { numberToken == nil ? 1 : MusicXMLLexical.xmlToken(numberToken).flatMap(Int.init) }
     public var repeater: Bool? { MusicXMLLexical.yesNo(repeaterToken) }
-    public var fan: MusicXMLBeamFan? { fanToken.flatMap(MusicXMLBeamFan.init(rawValue:)) }
+    public var fan: MusicXMLBeamFan? { MusicXMLLexical.xmlToken(fanToken).flatMap(MusicXMLBeamFan.init(rawValue:)) }
     public var hasUnsupportedFan: Bool {
-        guard let token = fanToken else { return false }
-        return fan == nil || (token != "none" && value != .begin && value != .continue)
+        guard let fan else { return fanToken != nil }
+        return fan != .none && value != .begin && value != .continue
     }
     public var color: UInt32? { MusicXMLLexical.color(colorToken) }
     public init(numberToken: String?, value: MusicXMLBeamValue, repeaterToken: String?, fanToken: String?,

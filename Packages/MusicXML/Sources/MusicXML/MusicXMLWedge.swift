@@ -24,7 +24,7 @@ public struct MusicXMLWedgeAppearance: Equatable, Sendable {
             ("relative-y", relativeYToken), ("color", colorToken), ("id", sourceElementID)
         ].compactMap { key, value in value.map { (key, $0) } })
         line = .init(attributes: source); spread = MusicXMLLexical.tenths(spreadToken)
-        niente = MusicXMLLexical.yesNo(MusicXMLLexical.trim(nienteToken)); self.sourceElementID = sourceElementID
+        niente = MusicXMLLexical.yesNo(nienteToken); self.sourceElementID = sourceElementID
     }
     public var placement: MusicXMLPlacement? { line.style.placement }
 }
@@ -68,7 +68,7 @@ public struct MusicXMLWedgeEvent: Equatable, Sendable {
     }
     public var normalizedNumberToken: String {
         guard let numberToken else { return "1" }
-        let token = numberToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = MusicXMLLexical.xmlToken(numberToken) ?? ""
         return Int(token).map(String.init) ?? token
     }
     public var numberLevel: MusicXMLNumberLevel { .init(numberToken) }
