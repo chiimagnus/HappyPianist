@@ -223,6 +223,7 @@ public enum SongLibraryImportProcessResult: Equatable, Sendable {
 public enum SongLibraryImportState: Equatable, Sendable {
     case idle
     case staging(count: Int)
+    case cancelling
     case processing(operationID: UUID, index: Int, count: Int)
     case awaitingConfirmation(SongLibraryPendingImport, index: Int, count: Int)
     case itemFailure(SongLibraryImportItemFailure, index: Int, count: Int)
