@@ -208,6 +208,10 @@ volume0与离线PCM不证明主观听评、另一物理音路或人物动作；�
 Roamer getPose同步XPC阻塞、系统vhmdd crash、一次advertised reboot、未终态旧receipt、问号guard前置失败及后续实际成功分别保留，未把工具故障虚构成产品回归或成功。
 原生验收解决了P1预留的迁移门；不回改P1当时Deferred与失败历史。
 
+## 2026-12-14 交付后消费者复验
+
+F-90、F-92 修复后的独立公开消费者实际从仅有 MusicXML、ZIPFoundation 与四份未改公开测试文件的隔离 package 构建运行，32 定义 exit 0；未借用 HappyPianistCore、MusicCore 或专业求解器。MusicXML 完整 216 定义、Core 两配置准备各 155 定义通过。真实 PerformanceExport Release 构建 exit 0；`test_recital_plan.py` 42 项（含继承的基础合同）、基础 `test_contracts.py` 28 项单独重跑、stage selection 7 项分别 exit 0。五曲通过同一实际原生 exporter 重建，1951 逻辑／1951 物理音符，15 JSON 中 11 份逐字节相同、4 份仅 `source.handAllocation.plannerSourceSHA256` 不同；所有原 Resources/Music 文件 SHA 与路径集合保持不变。未将旧指纹写回新输出，也未用新证据冒称原已删除的 43 oracle／248 guard 逐项原始回执已恢复。原件在 `research/post-delivery-review/`，见 `continue-public-consumer`、`continue-export-build`、`continue-test_*`、`continue-corpus`、`corpus-comparison.json` 和各自 `.exit`。
+
 ## 发现项与关闭条件
 
 ## 发现 F-92

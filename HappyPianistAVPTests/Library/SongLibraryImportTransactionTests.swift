@@ -1318,3 +1318,73 @@ private func fingerprint(_ data: Data) throws -> TransactionFileFingerprint {
     }.joined()
     return try TransactionFileFingerprint(byteCount: Int64(data.count), sha256: digest)
 }
+
+@MainActor
+@Test
+func deletionOwnsTheFilenameUntilItsFileRemovalCompletes() async throws {
+    let fixture = try ImportTransactionFixture()
+    defer { fixture.remove() }
+    let name = "same.musicxml"
+    let original = makeImportEntry(fileName: name)
+    let target = try fixture.paths.scoreFileURL(safeFileName: name)
+    let oldBytes = Data("<score-partwise version=\"4.0\"><part-list/><part id=\"P1\"/></score-partwise>".utf8)
+    try fixture.writeFile(oldBytes, to: target)
+    _ = try await fixture.indexStore.appendUserEntry(original)
+    let index = try await fixture.indexStore.setLastSelectedEntryID(original.id)
+    let newXML = "<score-partwise version=\"4.0\"><work><work-title>Replacement</work-title></work><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure></part></score-partwise>"
+    let source = try fixture.makeSource(name: name, contents: newXML)
+    let (entered, signal) = AsyncStream<Void>.makeStream()
+    let fileStore = GatedDeletionFileStore(store: SongFileStore(paths: SongLibraryPaths(fileManager: ImportTransactionDocumentsFileManager(documentsURL: fixture.documentsURL))), entered: { signal.yield() })
+    let model = SongLibraryViewModelTestHarness.make(index: index, indexStore: fixture.indexStore, importTransactionService: fixture.service, fileStore: fileStore)
+    let deletion = Task { await model.deleteEntry(entryID: original.id) }
+    var iterator = entered.makeAsyncIterator()
+    _ = await iterator.next()
+    // Actual index deletion completed, but the old same-name file is still present.
+    #expect(try await fixture.indexStore.load().entries.isEmpty)
+    #expect(try Data(contentsOf: target) == oldBytes)
+    model.didTapImportMusicXML()
+    #expect(!model.isMusicXMLImporterPresented)
+    model.isMusicXMLImporterPresented = false
+    await model.importMusicXML(from: [source])
+    if case let .awaitingConfirmation(pending, _, _) = model.importState {
+        await model.confirmPendingImport(operationID: pending.id)
+    }
+    #expect(try await fixture.indexStore.load().entries.isEmpty)
+    await fileStore.finish()
+    await deletion.value
+    let afterDeletion = try await fixture.indexStore.load()
+    #expect(afterDeletion.entries.isEmpty || FileManager.default.fileExists(atPath: target.path))
+    #expect(afterDeletion.entries.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: target.path))
+    // Once the previous owner finishes, importing the exact same filename is legal.
+    await model.importMusicXML(from: [source])
+    if case let .awaitingConfirmation(pending, _, _) = model.importState {
+        await model.confirmPendingImport(operationID: pending.id)
+    }
+    #expect(model.importState == .idle)
+    let final = try await fixture.indexStore.load()
+    #expect(final.entries.count == 1)
+    #expect(try Data(contentsOf: target) == Data(newXML.utf8))
+}
+
+private actor GatedDeletionFileStore: SongFileStoreProtocol {
+    let store: SongFileStore
+    let entered: @Sendable () -> Void
+    private var continuation: CheckedContinuation<Void, Never>?
+    init(store: SongFileStore, entered: @escaping @Sendable () -> Void) {
+        self.store = store
+        self.entered = entered
+    }
+    func scoreFileURL(fileName: String) async throws -> URL { try await store.scoreFileURL(fileName: fileName) }
+    func deleteScoreFile(named fileName: String) async throws {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            entered()
+        }
+        try await store.deleteScoreFile(named: fileName)
+    }
+    func finish() {
+        continuation?.resume()
+        continuation = nil
+    }
+}

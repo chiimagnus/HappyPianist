@@ -11,7 +11,7 @@ public struct SongLibraryBootstrapSnapshot: Equatable, Sendable {
 }
 
 public protocol SongLibraryBootstrapLoading: Actor {
-    func load() async -> SongLibraryBootstrapSnapshot?
+    func load() async throws -> SongLibraryBootstrapSnapshot
 }
 
 public actor LiveSongLibraryBootstrapLoader: SongLibraryBootstrapLoading {
@@ -29,16 +29,13 @@ public actor LiveSongLibraryBootstrapLoader: SongLibraryBootstrapLoading {
         self.bundledProvider = bundledProvider
     }
 
-    public func load() async -> SongLibraryBootstrapSnapshot? {
-        let recoveryResult = await transactionRecovery.recoverPendingTransactions()
-        guard case .recovered = recoveryResult else { return nil }
-        do {
-            return try await SongLibraryBootstrapSnapshot(
-                index: indexStore.load(),
-                bundledEntries: bundledProvider.bundledEntries()
-            )
-        } catch {
-            return nil
+    public func load() async throws -> SongLibraryBootstrapSnapshot {
+        if case let .blocked(blocked) = await transactionRecovery.recoverPendingTransactions() {
+            throw blocked
         }
+        return try await SongLibraryBootstrapSnapshot(
+            index: indexStore.load(),
+            bundledEntries: bundledProvider.bundledEntries()
+        )
     }
 }

@@ -223,6 +223,7 @@ public enum SongLibraryImportProcessResult: Equatable, Sendable {
 public enum SongLibraryImportState: Equatable, Sendable {
     case idle
     case staging(count: Int)
+    case cancelling
     case processing(operationID: UUID, index: Int, count: Int)
     case awaitingConfirmation(SongLibraryPendingImport, index: Int, count: Int)
     case itemFailure(SongLibraryImportItemFailure, index: Int, count: Int)
@@ -232,9 +233,10 @@ public enum SongLibraryImportState: Equatable, Sendable {
     }
 }
 
-public struct SongLibraryBlockedImport: Equatable, Sendable {
+public struct SongLibraryBlockedImport: LocalizedError, Equatable, Sendable {
     public let operationID: UUID?
     public let message: String
+    public var errorDescription: String? { message }
 
     public init(operationID: UUID?, message: String) {
         self.operationID = operationID
