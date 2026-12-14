@@ -14,7 +14,8 @@ struct LibraryWindowRootView: View {
         SongLibraryView(
             graph: graph,
             onStartRecital: {
-                guard let entry = songLibraryViewModel.entries.first(where: {
+                guard songLibraryViewModel.canModifyLibrary,
+                      let entry = songLibraryViewModel.entries.first(where: {
                     $0.id == songLibraryViewModel.selectedEntryID
                 }) else { return }
                 graph.requestLibrarySong(songID: entry.id, title: SongLibraryTrackPresentation(entry: entry).title) { presentationID in

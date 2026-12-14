@@ -285,14 +285,17 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
 
         let stageResult: Result<Void, Error>
         do {
-            try validateImportSource(at: sourceURL)
-
             let partialURL = try paths.transactionPartialStageFileURL(operationID: operationID)
             try fileManager.copyItem(at: sourceURL, to: partialURL)
-            if Task.isCancelled {
-                throw CancellationError()
-            }
-            let handle = try FileHandle(forWritingTo: partialURL)
+            try Task.checkCancellation()
+            let stagedURL = try paths.transactionStageFileURL(
+                operationID: operationID,
+                safeFileName: safeFileName
+            )
+            try fileManager.moveItem(at: partialURL, to: stagedURL)
+            // The provider's preflight is not a guarantee about the copied bytes.
+            try validateImportSource(at: stagedURL)
+            let handle = try FileHandle(forWritingTo: stagedURL)
             do {
                 try handle.synchronize()
                 try handle.close()
@@ -300,15 +303,10 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 try? handle.close()
                 throw error
             }
-            let observed = try observedFile(at: partialURL)
+            let observed = try observedFile(at: stagedURL)
             guard let fingerprint = observed.fingerprint else {
                 throw SongLibraryStageError.unsupportedSource
             }
-            let stagedURL = try paths.transactionStageFileURL(
-                operationID: operationID,
-                safeFileName: safeFileName
-            )
-            try fileManager.moveItem(at: partialURL, to: stagedURL)
             let stagedJournal = try SongLibraryImportJournal(
                 operationID: operationID,
                 kind: .unclassified,

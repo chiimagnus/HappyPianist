@@ -11,7 +11,8 @@ enum SongLibraryViewModelTestHarness {
         fileStore: (any SongFileStoreProtocol)? = nil,
         bundledEntries: [SongLibraryEntry] = [],
         bootstrapLoader: (any SongLibraryBootstrapLoading)? = nil,
-        deferInitialLoad: Bool = false
+        deferInitialLoad: Bool = false,
+        selectionPersistenceDelay: Duration = .zero
     ) -> SongLibraryViewModel {
         let resolvedIndex = index ?? .empty
         let resolvedIndexStore = indexStore ?? InMemorySongLibraryIndexStore(index: resolvedIndex)
@@ -27,7 +28,7 @@ enum SongLibraryViewModelTestHarness {
             initialSnapshot: deferInitialLoad
                 ? nil
                 : SongLibraryBootstrapSnapshot(index: resolvedIndex, bundledEntries: bundledEntries),
-            selectionPersistenceDelay: .zero
+            selectionPersistenceDelay: selectionPersistenceDelay
         )
     }
 }
@@ -39,7 +40,7 @@ private actor FixedSongLibraryBootstrapLoader: SongLibraryBootstrapLoading {
         self.snapshot = snapshot
     }
 
-    func load() -> SongLibraryBootstrapSnapshot? {
+    func load() -> SongLibraryBootstrapSnapshot {
         snapshot
     }
 }
