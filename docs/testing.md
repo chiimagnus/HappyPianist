@@ -32,6 +32,17 @@
 - Debug/Release 的语义、几何、实际像素、完整曲谱、导出文件、取消/恢复与性能按对应阶段核销，参考成熟制谱输出并进行专业视觉审查。macOS 离屏结果不证明 visionOS 帧率、空间交互或显示一致性；这些专属条件交 R1 补验。
 - 仅当共享测试不能验证且现有 [macOS App](configuration.md#mac-recital) 已提供真实选曲、乐谱、导航、无障碍或播放等入口时，使用该 App 核验，优先隔离测试数据。当前 Mac 欣赏入口没有 AVP 曲库导入/修订 UI；真实文件事务和编码输出在隔离测试中执行，AVP 独有文件选择、导出、导航与空间交互归 R1。不得为测试新增 Mac 产品入口、专用 App 或 GUI 框架。未覆盖的 macOS 产品条件及专业引擎条件仍如实记录；独立引擎阶段不以 AVP Host、Roamer 或真机为门禁。
 
+`GrandStaffNotationVisualGoldenIntegrationTests` 在 macOS 专属测试中保留标准视口的原始 `800×320`、谱距 `14`、滚动 tick `960`、显示倍率 `2` 和栅格倍率 `1`；另验 `640/800/1200` 点宽、明暗主题、`1×/2×` 的完整双谱表及真实纸面输出，共 14 份像素基准。原生 Canvas 直接渲染到不透明 sRGB 位图，逐字节 SHA-256、采样墨迹和同进程重绘必须完全一致；纸面仍调用实际 `GrandStaffScorePaperRenderer`。`standard-visual.musicxml` 与 AVP 原测试共享，独立 Verovio 制谱与人工审图核对音符、休止、谱号、调拍号及高亮身份。此夹具回归不代替复杂曲目覆盖或 P2 排版质量验收。
+
+从仓库根目录运行以下两条命令。独立构建目录可按实际工作区替换；重复冷进程时沿用对应配置并加 `--skip-build`，记录源码及二进制身份、实际执行实例和退出状态。纸面首次渲染另以 `--skip-build --filter writtenPaperKeepsStrictMacOSPixels` 单独启动测试进程，每次仍比较两份完整输出。
+
+```sh
+swift test --package-path Packages/HappyPianistCore --scratch-path /Volumes/CRH/HappyPianist-NotationBuilds/p1-golden-macos-20261214/live --jobs 2 --filter GrandStaffNotationVisualGoldenIntegrationTests
+swift test --package-path Packages/HappyPianistCore --scratch-path /Volumes/CRH/HappyPianist-NotationBuilds/p1-golden-macos-20261214/live --configuration release --jobs 2 --filter GrandStaffNotationVisualGoldenIntegrationTests
+```
+
+`visual-macos.golden.txt` 固定当前 macOS 27.3／Xcode 27.2／Bravura 的严格结果；不自动重录、不按 OS 版本跳过失败、不放宽差异阈值。原 visionOS `visual.golden.txt` 及标准图断言仍保留，历史失败交 R1 原平台补验。相同字体和曲谱的历史源码重放、真实几何变化、跨平台语义颜色差异及独立审图依据见[本地标准图调查与复验](../.github/features/piano-notation-engine/research/p1-golden/verification.md)。当前 macOS 通过只证明该环境的共享引擎结果，不声称复原旧 visionOS 首次出图环境。
+
 ## 运行入口
 
 | 范围 | 命令 |
