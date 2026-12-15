@@ -1069,10 +1069,10 @@ enum RecitalNativeMotionGeneration {
         let kinematics: PianoHandKinematics
         let materials: [PianoHandKinematics.MaterialPoint]
         let pads: [RecitalNativeHandRig.FingerPad]
-        let triangles: [SIMD3<Int>]
-        let parts: [PianoHandSurfaceConstraints.Part]
+        private let contactTopology: PianoHandSurfaceConstraints.Topology
+        var triangles: [SIMD3<Int>] { contactTopology.triangles }
+        var parts: [PianoHandSurfaceConstraints.Part] { contactTopology.parts }
         let partOffsets: [Int]
-        let materialVertexIDs: [Int]
         let materialParts: [MaterialPart]
         let regions: [Region]
 
@@ -1104,8 +1104,8 @@ enum RecitalNativeMotionGeneration {
                 scopes.append(.init(id: part.id, triangles: start..<faces.count))
                 offset += part.positions.count
             }
-            triangles = faces; parts = scopes; partOffsets = offsets
-            materialVertexIDs = rig.skin.materialVertexIDs.flatMap { $0 }
+            partOffsets = offsets
+            let materialVertexIDs = rig.skin.materialVertexIDs.flatMap { $0 }
             materialParts = originalParts
             regions = pads.map { pad in
                 .init(hand: pad.hand.rawValue, finger: pad.finger,
@@ -1114,6 +1114,8 @@ enum RecitalNativeMotionGeneration {
                         modelID: $0.sourcePart.modelID, partID: $0.sourcePart.partID, sourceIndex: $0.sourceIndex) })
             }
             guard materials.count == materialVertexIDs.count else { throw Failure.input("Material mapping") }
+            contactTopology = try .init(pointIndices: Array(materials.indices), triangles: faces,
+                                        materialVertexIDs: materialVertexIDs, parts: scopes)
             restingKeys = try keyboard.keys.map { try RecitalPianoContactSurface.reviewKey($0, depth: 0) }
         }
 
@@ -1898,8 +1900,7 @@ enum RecitalNativeMotionGeneration {
 
         private func constraints(keys: [ReviewKey],
                                  vertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws -> PianoHandSurfaceConstraints {
-            try .init(pointIndices: Array(materials.indices), triangles: triangles,
-                materialVertexIDs: materialVertexIDs, parts: parts, keys: keys.map(\.body), nativeVertices: vertices)
+            try .init(topology: contactTopology, keys: keys.map(\.body), nativeVertices: vertices)
         }
 
         private func measure(native: RecitalSkinSurface.Pose, core: [SIMD3<Double>],

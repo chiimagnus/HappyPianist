@@ -85,6 +85,37 @@ private typealias Constraint = PianoHandSurfaceConstraints
             scaleX(1, shifts: [0, 1e-12, 2e-12, 3e-12]), expectedInvalid: 0)
     }
 
+    @Test func sharedTopologyPreparesOnlyTheBindingNotItsPosedResult() throws {
+        let points = Array(0..<6)
+        let faces: [SIMD3<Int>] = [[0, 1, 2], [3, 4, 5]]
+        let part = Constraint.Part(id: "two-fingers", triangles: 0..<2)
+        let prepared = try Constraint.Topology(
+            pointIndices: points, triangles: faces, materialVertexIDs: points, parts: [part])
+        let fixed: [SIMD3<Float>] = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
+        let apart: [SIMD3<Float>] = [[0.2, 0.2, 1], [0.5, 0.2, 1], [0.2, 0.2, 2]]
+        let crossing: [SIMD3<Float>] = [[0.2, 0.2, -1], [0.5, 0.2, 1], [0.2, 0.2, 2]]
+        let degenerate = Array(repeating: SIMD3<Float>.zero, count: 3)
+        for (second, clear) in [(apart, true), (crossing, false), (degenerate, false), (apart, true)] {
+            let vertices = fixed + second
+            let reused = try Constraint(topology: prepared, keys: []) { _ in vertices }
+            let original = try Constraint(pointIndices: points, triangles: faces, materialVertexIDs: points,
+                                          parts: [part], keys: []) { _ in vertices }
+            let expected = try original.review(values: []).trace
+            #expect(expected.clear == clear)
+            #expect(try reused.review(values: []).trace == expected)
+            #expect(try reused.retaining(.init()).review(values: []).trace == expected)
+        }
+        let key = try Constraint.Key(surfaceIndex: 0, contactToKey: matrix_identity_double4x4,
+                                     originalLocalTriangles: Self.keyMesh)
+        #expect(throws: Constraint.Failure.invalidTopology) {
+            try Constraint(topology: prepared, keys: [key, key]) { _ in fixed + apart }
+        }
+        #expect(throws: Constraint.Failure.invalidTopology) {
+            try Constraint.Topology(pointIndices: points + [0], triangles: faces,
+                                    materialVertexIDs: points + [6], parts: [part])
+        }
+    }
+
     @Test func separatedFacesDoNotConsumeThePerPartBudget() throws {
         let review = try PianoSurfaceContactReview(keyTriangles: Self.keyMesh)
         let outside = T([1, 0, 0], [1, 0, 0.002], [1, 0.002, 0])
