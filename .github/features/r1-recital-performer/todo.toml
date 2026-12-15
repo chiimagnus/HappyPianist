@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T22"
+current_task_id = "P1-T24"
 
 [[tasks]]
 id = "P1-T21"
@@ -41,10 +41,12 @@ RecitalSkinSurfaceTests；再核对自然关节域和真实动作，不将工程
 [[tasks]]
 id = "P1-T22"
 title = "原生实际触键与研究姿态发布"
-status = "in_progress"
+status = "pending"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
+2026-12-16 用户改变技术路线：旧逐步求解不再默认接续；先由 T24 多曲目同条件研究、性能与人体工学基线选型，再实施 T22。以下为旧暂停记录，仅作历史反例与复用证据，不是当前执行指令。
+
 当前先暂停 R1，待 architecture-refactoring 全部验收及用户授权后接续；由新计划 P5-T3 核对暂停候选与迁移后的源码、测试和脚本对应关系。以下冻结 Red、候选和未验 \
 Green 保留，未核销任何新动作。
 
@@ -780,3 +782,11 @@ CGImage 内存纹理与 RealityKit 薄纸；删除预制 PDF/PNG、重复 MXL、
 构建通过，萨蒂真实舞台双页显示已观察；新增 Swift 专项及其它曲目未运行，专业分页、近距离可读性和翻页仍待记谱引擎阶段验收。回执见 \
 research/2026-12-11/native-score-paper/。\
 """
+
+[[tasks]]
+id = "P1-T24"
+title = "多曲目算法重选与生成性能基线"
+status = "in_progress"
+plan = "plan-p1.md#p1-t24"
+commit = ""
+note = "已根据用户要求修订计划、核对旧求解成本与历史参考项目、确认视频目录及现行规划缺陷；尚未执行新候选实测或确认新算法。下一步进行独立研究和同条件多曲目对照。"
