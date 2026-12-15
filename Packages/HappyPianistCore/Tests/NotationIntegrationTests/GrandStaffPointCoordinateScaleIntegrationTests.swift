@@ -334,14 +334,17 @@ private struct PointCoordinateSnapshot {
         darkBackground = dark
         func bounds(red: Bool) -> CGRect? {
             var minX = renderedImage.width, minY = renderedImage.height, maxX = -1, maxY = -1
-            for offset in stride(from: 0, to: pixels.count, by: 4) {
+            var offset = 0
+            while offset < pixels.count {
                 let r = Int(pixels[offset]), g = Int(pixels[offset + 1]), b = Int(pixels[offset + 2])
                 // The blue owner and neutral fixture background have R == G.
                 // R - G also detects red glyph coverage composited over that blue ink.
-                guard red ? r > g + 20 : b > r + 20 && b > g + 20 else { continue }
-                let x = offset / 4 % renderedImage.width, y = offset / 4 / renderedImage.width
-                minX = min(minX, x); minY = min(minY, y)
-                maxX = max(maxX, x); maxY = max(maxY, y)
+                if red ? r > g + 20 : b > r + 20 && b > g + 20 {
+                    let x = offset / 4 % renderedImage.width, y = offset / 4 / renderedImage.width
+                    minX = min(minX, x); minY = min(minY, y)
+                    maxX = max(maxX, x); maxY = max(maxY, y)
+                }
+                offset += 4
             }
             return maxX >= minX ? .init(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1) : nil
         }
