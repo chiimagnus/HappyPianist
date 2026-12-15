@@ -22,7 +22,8 @@ make run:simulator SIMULATOR_ID='<27.2 Simulator UDID>'
 ```
 
 从 visionOS 27.2 分组选择现有 Apple Vision Pro 设备的 UDID，替换上述占位符。
-Makefile 默认按可用设备顺序选择，不能保证选中目标 runtime；模拟器构建、运行、测试及日志命令须显式传入已核对的 SIMULATOR_ID。
+Makefile 默认按可用设备顺序选择，不能保证选中目标 runtime；
+模拟器构建、运行、测试及日志命令须显式传入已核对的 SIMULATOR_ID。
 缺少目标设备时报告，不为本项目安装或启动旧系统。
 使用 `make help` 查看构建、运行、日志及配置覆盖选项；
 真机须已配对并具备相应签名与权限，使用 `make run:device DEVICE_ID=<udid>`。
@@ -48,25 +49,32 @@ Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。本机有同�
 
 ## 资源与权限
 
-- `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，来源说明和元数据使用普通 Git。
-  `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
+- `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，
+  来源说明和元数据使用普通 Git。
+  `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。
+  Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
   授权未核实的本地研究曲谱只允许 Debug 装配，不进入 Release；具体曲目以乐曲资源清单为准。
   原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
 - 部分本地研究素材不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
-- `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部建模素材)使用。修改绑定时同步更新生成源、两份资产与测试参考姿态。
-- `Packages/PianoNotation` 独立拥有 Bravura 1.392 与 OFL 许可证，按进程注册包内字体；App 不再声明 `UIAppFonts` 或保留重复字体。
+- `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部建模素材)使用。
+  修改绑定时同步更新生成源、两份资产与测试参考姿态。
+- `Packages/PianoNotation` 独立拥有 Bravura 1.392 与 OFL 许可证，按进程注册包内字体；
+  App 不再声明 `UIAppFonts` 或保留重复字体。
 - MusicXML 和 MXL 的 imported type 由 App 的 Info.plist 声明，文件导入仍执行实际内容校验。
 
 ## R1 欣赏资源
 
 ### 选择研发舞台
 
-当前唯一人物为 Rain。Vision Pro 默认构建与 Mac Release 使用 `Tools/Build/stage-rain-v4.json`，曲库预览、欣赏及离线导出共用该配置与归档加载者。
+当前唯一人物为 Rain。Vision Pro 默认构建与 Mac Release 使用 `Tools/Build/stage-rain-v4.json`，
+曲库预览、欣赏及离线导出共用该配置与归档加载者。
 Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。
 正式舞台仍为静态人物；有同版音乐时可回放琴键与踏板。
 
-Rain 的 Debug 研究配置为 `Tools/Build/stage-rain-research.json`，引用同版实际原生捕获与独立源对照产生的绑定；制作及复现见[研究绑定](../Tools/Performer/README.md#rain-研究绑定)。该配置不包含已验收的完整动作。调整物理标定或可信合同继续复用现有构建配置与安装工具。
+Rain 的 Debug 研究配置为 `Tools/Build/stage-rain-research.json`，引用同版实际原生捕获与独立源对照产生的绑定；
+制作及复现见[研究绑定](../Tools/Performer/README.md#rain-研究绑定)。该配置不包含已验收的完整动作。
+调整物理标定或可信合同继续复用现有构建配置与安装工具。
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录；每个 `file` 相对此根解析，禁止绝对路径、越级与符号链接逃逸，并核对 SHA-256。
 Xcode 脚本沙箱使用配置旁的 `.inputs.xcfilelist` 声明真实输入；修改引用后刷新清单：
 
@@ -88,24 +96,36 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 
 身体尺度、坐姿与触键几何已烘焙在对应资产和标定中，不能用展示比例修改人物而保留旧接触轨迹。
 替换任一物理输入后，`physicalIdentity` 改变；研究动作和配置化完整动作须重新产生对应身份。
-正式空间描述携带 `stagePhysicalIdentity`，只有含动作时要求它与当前物理输入一致；无动作的完整音乐仍可使用静态人物和真实琴键／踏板回放。
+正式空间描述携带 `stagePhysicalIdentity`，只有含动作时要求它与当前物理输入一致；
+无动作的完整音乐仍可使用静态人物和真实琴键／踏板回放。
 完整空间动作必须重新建立同版角色的独立可信绑定；不得仅修改动作哈希。静态配置直接由构建安装器装配。
 音乐导出使用同样的配置选择入口，见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
 
 ### 研究动作版本
 
-舞台配置只负责人物、钢琴及物理标定。动作版本归属于具体曲目，注册及选择方法见[乐曲资源](../Resources/Music/README.md#研究动作版本)。Debug 只打包匹配当前物理配置的候选；Release 不携带研究动作。
+舞台配置只负责人物、钢琴及物理标定。动作版本归属于具体曲目，
+注册及选择方法见[乐曲资源](../Resources/Music/README.md#研究动作版本)。
+Debug 只打包匹配当前物理配置的候选；Release 不携带研究动作。
 
 ### 音乐与空间归档
 
-原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。公开与 Debug 多曲目清单、完整计数及尚未通过原生规划的曲目限制统一见[乐曲资源](../Resources/Music/README.md)。仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的 `SeedScores/R1Reference/`，优先于 Debug 构建的本地研究曲目，不覆盖用户已保存的选曲。
-曲库仅读取 MusicXML，欣赏按同版演奏计划与统一音源生成临时音频，不分发 WAV。曲谱与计划的实际版本、计数、哈希及授权由归档和乐曲资源说明维护。
-以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱、琴键提示和音符光柱。
+原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。
+公开与 Debug 多曲目清单、完整计数及尚未通过原生规划的曲目限制统一见[乐曲资源](../Resources/Music/README.md)。
+仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的
+`SeedScores/R1Reference/`，优先于 Debug 构建的本地研究曲目，不覆盖用户已保存的选曲。
+曲库仅读取 MusicXML，欣赏按同版演奏计划与统一音源生成临时音频，不分发 WAV。
+曲谱与计划的实际版本、计数、哈希及授权由归档和乐曲资源说明维护。
+以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；
+有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱、琴键提示和音符光柱。
 
-谱架按 `musicDesk` 标定生成同版 MusicXML 的原生谱纸及内存纹理，不打包静态 PDF/PNG；曲库预览不显示谱纸，目前最多呈现开篇两页。完整分页归记谱引擎后续阶段。
+谱架按 `musicDesk` 标定生成同版 MusicXML 的原生谱纸及内存纹理，不打包静态 PDF/PNG；曲库预览不显示谱纸，
+目前最多呈现开篇两页。完整分页归记谱引擎后续阶段。
 
-每首曲目的计划和演奏数据保存在 Resources/Music 对应目录；Xcode 直接从这些目录和共享钢琴几何装配运行资源，生成包内 catalog 与 manifest。曲目发现及资源清单刷新见[乐曲资源](../Resources/Music/README.md)。包内目录为版本 1，每首曲目的 manifest 为版本 3。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
-manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段见 [RecitalArchive.swift](../Shared/Recital/RecitalArchive.swift)。
+每首曲目的计划和演奏数据保存在 Resources/Music 对应目录；Xcode 直接从这些目录和共享钢琴几何装配运行资源，
+生成包内 catalog 与 manifest。曲目发现及资源清单刷新见[乐曲资源](../Resources/Music/README.md)。
+包内目录为版本 1，每首曲目的 manifest 为版本 3。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
+manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。
+精确字段见 [RecitalArchive.swift](../Shared/Recital/RecitalArchive.swift)。
 
 | 资源 | 契约 |
 | --- | --- |
@@ -121,31 +141,42 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 运行中若音频中断或输出设备变化，会暂停并提示恢复；不同真实音频 route 仍需逐项验证。
 
 空间坐标为米、Y 向上、+Z 朝演奏者；键盘几何 SHA 必须等于该 performance 的手别分配输入身份。
-空间描述为 schema 3，记录骨骼父子关系、源 primitive 的索引、对应原生 modelID 与 partID、顶点／三角形数、实际形态通道及适用的左右手语义。
+空间描述为 schema 3，记录骨骼父子关系、源 primitive 的索引、对应原生 modelID 与 partID、顶点／三角形数、
+实际形态通道及适用的左右手语义。
 空间描述与几何各限 1 MiB，所选舞台的人物和钢琴 USDZ 各限 256 MiB；完整动作 JSON 上限 64 MiB。
 原生空间归档不引用建筑、房间或捕获环境光；人物与钢琴使用同一舞台的必要照明。
 正式动作使用文档版本 6、`complete-local-trs/v1`，包含全部关节局部 TRS 与逐 primitive 形态权重；
-正式与研究动作均须声明 `anatomical-parent-offset/slerp-local-rotation/linear-morph`：局部旋转使用 SLERP、实际形态权重线性插值，许可的解剖父级补偿平移由固定静止偏移和当时父姿态计算；其余平移及全部 scale 固定。原始端点先严格校验，旧插值标签拒绝；不要求固定骨数、角色专有骨名或形态通道。Debug 的 `research-local-trs/v1` 独立保存研究来源与有效时间范围，正式构造器继续拒绝这类候选。
+正式与研究动作均须声明 `anatomical-parent-offset/slerp-local-rotation/linear-morph`：局部旋转使用
+SLERP、实际形态权重线性插值，许可的解剖父级补偿平移由固定静止偏移和当时父姿态计算；其余平移及全部 scale 固定。
+原始端点先严格校验，旧插值标签拒绝；不要求固定骨数、角色专有骨名或形态通道。
+Debug 的 `research-local-trs/v1` 独立保存研究来源与有效时间范围，正式构造器继续拒绝这类候选。
 绑定人物、rig、钢琴及实际 performance／geometry 文件 SHA，帧须覆盖 0 至同一演奏终点，并完整记录四个机械事件边界的接触。
 正式构造器拒绝缺失覆盖、未解决的质量问题和来源不一致；失败窗口夹具不能充当完整动作。
 经过完整验证的人物原生导入布局由受控舞台配置引用的独立原生导入合同固定，随当前选择安装到 `R1Stage.bundle/Contracts/`。
 `RecitalNativeImportContract` 保存实际导入的模型、网格部件、拓扑计数、材质索引及数量、骨架和形态组，
 并绑定人物、rig、钢琴与几何身份；合同 JSON 上限 1 MiB，其 SHA 来自 App 独立受控配置，
 不能由曲目归档自行声明信任。缺失、重复、损坏、所选资产或标定错配均拒绝。
-每次准备发布者时，通过公开 API 检查实际模型／部件身份、材质数、全部关节路径与静止矩阵、形态组／名称／默认权重，并在同一次 `MeshResource.contents` 捕获中核对全部部件几何、原序蒙皮槽和 inverse bind 哈希。模型相对资产根的变换也须匹配。映射及姿态约束只准备一次，逐帧发布不重新读取网格。
+每次准备发布者时，通过公开 API 检查实际模型／部件身份、材质数、全部关节路径与静止矩阵、形态组／名称／默认权重，
+并在同一次 `MeshResource.contents` 捕获中核对全部部件几何、原序蒙皮槽和 inverse bind 哈希。
+模型相对资产根的变换也须匹配。映射及姿态约束只准备一次，逐帧发布不重新读取网格。
 更换资产、转换器或验证 SDK 时，须重新完成实际完整导入、几何和 GPU 审查，再核对或更新合同与固定 SHA。
-正式舞台仍为 `staticPreview`。原生固定通道、解剖补偿及完整动作的验收判据见[原生绑定与入场](testing.md#原生绑定与入场)；研究操作见 [Rain 运行手册](../Tools/Testing/rain-research.md)。
+正式舞台仍为 `staticPreview`。原生固定通道、解剖补偿及完整动作的验收判据见[原生绑定与入场](testing.md#原生绑定与入场)；
+研究操作见 [Rain 运行手册](../Tools/Testing/rain-research.md)。
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
-资产制作与验证见 [钢琴资产](../Resources/Piano/README.md)、[人物资产](../Tools/Performer/README.md)；音乐重建见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
+资产制作与验证见 [钢琴资产](../Resources/Piano/README.md)、[人物资产](../Tools/Performer/README.md)；
+音乐重建见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
 
 ## 钢琴音源
 
-唯一音源为 FreePats 2016-08-04 YDP Grand Piano（Yamaha Disklavier Pro 录音，CC BY 3.0），存于 [Resources/Audio](../Resources/Audio/)，通过 Git LFS 跟踪。
+唯一音源为 FreePats 2016-08-04 YDP Grand Piano（Yamaha Disklavier Pro 录音，CC BY 3.0），
+存于 [Resources/Audio](../Resources/Audio/)，通过 Git LFS 跟踪。
 克隆后执行 `git lfs install` 与 `git lfs pull` 获取实际 SF2；Xcode 直接打包 Audio 文件夹，不下载或解压额外音源。
 署名与许可随 App 分发；实际音源身份由资源文件与 Git LFS 管理。
-双端离线合成共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器（1 ms 前瞻、约 1 dB 输出余量），生成临时 48 kHz 立体声 CAF。用户通过系统音量控制播放；运行时资源所有权见[架构](architecture.md#现有用户流程)。
+双端离线合成共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器
+（1 ms 前瞻、约 1 dB 输出余量），生成临时 48 kHz 立体声 CAF。用户通过系统音量控制播放；
+运行时资源所有权见[架构](architecture.md#现有用户流程)。
 YDP 不具有完整 Salamander 的独立琴弦共鸣、松键与踏板噪声采样；标准延音踏板及动态表现仍须实际验证。
 
 ## 常见问题

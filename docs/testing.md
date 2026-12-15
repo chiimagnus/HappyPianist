@@ -18,13 +18,15 @@
 | 离线工具及资产 | [演奏导出](../Tools/PerformanceExport/README.md) · [钢琴](../Resources/Piano/README.md) · [人物](../Tools/Performer/README.md) |
 
 SwiftPM 与 App Host 使用 Swift Testing；独立 UI target 使用 XCTest/XCUIAutomation。
-共享核心不自动执行其依赖包的独立测试。visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与已核对的 27.2 Simulator。
+共享核心不自动执行其依赖包的独立测试。
+visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与已核对的 27.2 Simulator。
 按实际改动选最低可证明最终结果的层级，权限、窗口、设备及真实空间行为才使用原生 UI 或真机。
 
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
 核对真实测试定义、参数实例、跳过、失败、退出状态及 xcresult；零执行不算通过。
 复用已构建二进制前核对源码、配置、实际产物身份。各并行任务独占可写构建、结果与夹具目录。
-Makefile、scheme 和测试脚本是命令及超时配置的真源；不以延长超时掩盖卡死。外层命令预算覆盖测试及收尾，轮询不缩短任务寿命。
+Makefile、scheme 和测试脚本是命令及超时配置的真源；不以延长超时掩盖卡死。
+外层命令预算覆盖测试及收尾，轮询不缩短任务寿命。
 
 ## 选择性测试与集中回归
 
@@ -57,16 +59,19 @@ swift test --package-path Packages/HappyPianistCore --filter '<suite 或测试�
 - 独立目录以普通 import 调用公开 API；不携带 App、无关包、旧缓存或额外解析器补齐能力。静态谱面不链接演奏求解器。
 - 格式语义、通用音乐规则、产品映射、原生资源分别由实际所有者验收。保留原输入、来源身份、错误优先级、完整结果和断言。
 - 依赖 checker 检查 manifest、target、import 和实际 Xcode 引用；验证合法边界与拒绝反例。它不替代真实功能测试。
-- 行为变化须有明确决策及精确对照；性能比较使用同输入、环境、完整工作量及实际结果，不把部分解析或独立内核计时当作端到端耗时。
+- 行为变化须有明确决策及精确对照；性能比较使用同输入、环境、完整工作量及实际结果，
+  不把部分解析或独立内核计时当作端到端耗时。
 
-依赖检查不构建 App、不启动 Simulator；需同级 Roamer 源码。修改依赖边界时同步更新实际检查器及隔离正反例。具体迁移范围见[架构 Feature](../.github/features/architecture-refactoring/idea.md)。
+依赖检查不构建 App、不启动 Simulator；需同级 Roamer 源码。修改依赖边界时同步更新实际检查器及隔离正反例。
+具体迁移范围见[架构 Feature](../.github/features/architecture-refactoring/idea.md)。
 
 <a id="notation-engine-acceptance"></a>
 ## 专业钢琴记谱引擎验收
 
 独立 MusicXML、MusicCore、ScorePerformance、PianoNotation 与共享产品准备／集成测试在 macOS 验收。
 PianoNotation 只消费中立书写事实；真实跨包测试验证从源谱、准备与演奏关联到 Canvas／纸面输出。
-不为独立记谱阶段启动 Simulator 或新增专用 App。只有共享测试无法验证、且现有 Mac App 已提供对应入口时，才补充实际 Mac 操作。
+不为独立记谱阶段启动 Simulator 或新增专用 App。只有共享测试无法验证、且现有 Mac App 已提供对应入口时，
+才补充实际 Mac 操作。
 AVP 专属 UI、原平台 golden、真实空间显示及设备条件归 R1。
 
 ### 并行与证据输出
@@ -81,7 +86,8 @@ python3 Tools/Testing/test-notation-shards.py \
 ```
 
 以上路径由调用者指定，输出目录必须不存在；具体参数见脚本 `--help`。
-脚本隔离 `NOTATION_TEST_TEMP_DIRECTORY`、`TMPDIR` 及每组证据路径，核对二进制身份、实际选择与退出状态；通过 `--evidence` 启用额外证据，不继承共享可写输出。
+脚本隔离 `NOTATION_TEST_TEMP_DIRECTORY`、`TMPDIR` 及每组证据路径，核对二进制身份、实际选择与退出状态；
+通过 `--evidence` 启用额外证据，不继承共享可写输出。
 独立进程不能代替同进程顺序、首次冷绘制或完整阶段验收。
 
 日常回归不生成无消费者的 PNG／JSON；正式取证启用相应证据环境变量。
@@ -90,7 +96,8 @@ python3 Tools/Testing/test-notation-shards.py \
 
 ### 专业记谱对照
 
-依据 [P1 语义范围与验收](../.github/features/piano-notation-engine/plan-p1.md#remaining-semantics) 和各阶段计划核销规范、真实输入、源属性、实际几何、墨迹及演奏不变性。
+依据 [P1 语义范围与验收](../.github/features/piano-notation-engine/plan-p1.md#remaining-semantics)
+和各阶段计划核销规范、真实输入、源属性、实际几何、墨迹及演奏不变性。
 成熟制谱引擎仅作独立对照；专业可读性仍需人工审图，几何测试不证明出版级排版。
 
 | 环境变量 | 专项 |
@@ -104,7 +111,8 @@ python3 Tools/Testing/test-notation-shards.py \
 阶段 Gate 开启全部适用条件，固定合法输入及环境，对受影响的独立包与共享核心执行 Debug 和 Release 完整测试。
 缺失的私有曲目不补造、不提交；不能将未启用专项计作通过。
 参考曲目公开夹具见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。
-原 visionOS 标准图及 Host `notationRealScoreBaseline()` 的真实 MIDI 序列参考（Xcode 测试进程 `NOTATION_BASELINE_PROBE=1`）归 R1，保留原有判据。
+原 visionOS 标准图及 Host `notationRealScoreBaseline()` 的真实 MIDI 序列参考（Xcode 测试进程
+`NOTATION_BASELINE_PROBE=1`）归 R1，保留原有判据。
 
 ### 纸面栅格的迁移对照
 
@@ -129,7 +137,8 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
 
 沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
 核对入口、选择、播放／暂停／seek／重播、谱面与琴键、窗口进出、恢复及资源释放；
-不能用虚构演出状态、固定坐标或底层断言代替真实导航。无归档夹具按实际 SHA 与 catalog 核对，直接选择其稳定身份，不遍历用户曲库。
+不能用虚构演出状态、固定坐标或底层断言代替真实导航。无归档夹具按实际 SHA 与 catalog 核对，
+直接选择其稳定身份，不遍历用户曲库。
 
 ### 用户曲库导入与删除
 
@@ -153,7 +162,8 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
 
 ### Roamer 取景与录制
 
-Vision Pro Simulator 的交互操作统一使用 Roamer。使用已启动的专用 27.2 设备，准备同级 `../Roamer` 源码、对应 CLI／SDK、Python 3；录制验证还需 ffmpeg／ffprobe。
+Vision Pro Simulator 的交互操作统一使用 Roamer。使用已启动的专用 27.2 设备，准备同级 `../Roamer`
+源码、对应 CLI／SDK、Python 3；录制验证还需 ffmpeg／ffprobe。
 
 ```sh
 bash Tools/Testing/test-roamer.sh "$UDID" viewpoints
@@ -163,15 +173,18 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 ```
 
 `UDID` 为已核对的专用设备。启动器负责同源构建、宿主管理、测试与附件导出。
-固定 Roamer 版本使用 `ROAMER_TEST_REVISION`；结果见 `.build/TestResults/roamer.*/` 的 `run.exit`、xcresult、原始附件、取证和构建身份。
+固定 Roamer 版本使用 `ROAMER_TEST_REVISION`；结果见 `.build/TestResults/roamer.*/` 的 `run.exit`、
+xcresult、原始附件、取证和构建身份。
 普通 UI 测试和正式 App 不依赖 Roamer。
 
 ### 取景与证据
 
-参考位姿由 [RecitalUITests.swift](../HappyPianistAVPUITests/RecitalUITests.swift) 维护；实际设备、窗口或尺寸改变后重新校准。
+参考位姿由 [RecitalUITests.swift](../HappyPianistAVPUITests/RecitalUITests.swift) 维护；
+实际设备、窗口或尺寸改变后重新校准。
 只移动观察者，逐项确认全景、手键、俯视和脚踏板是否真实可见；先播放再固定录制位姿，结束后交还相机。
 验证实际进度拖动、Scene、播放与暂停、相机恢复；定位失败保留原图和 ROI，不猜点。
-录制用 [verify-roamer-recordings.py](../Tools/Testing/verify-roamer-recordings.py) 核对真实源 CAF、PCM、音视频身份及同乐段对齐。
+录制用 [verify-roamer-recordings.py](../Tools/Testing/verify-roamer-recordings.py) 核对真实源 CAF、
+PCM、音视频身份及同乐段对齐。
 缺失或损坏的结果包如实记录，以实际日志区分已执行和未到达条件。
 
 <a id="r1-quality"></a>
@@ -183,23 +196,35 @@ bash Tools/Testing/test-roamer.sh "$UDID" notation
 | 动作 | 同版人物与钢琴、实际指腹触键、完整碰撞检查、自然关节域及连续动作 |
 | 空间 | Vision Pro 整曲音画、舒适度、真实尺度、持续至少 60 FPS 及资源释放 |
 
-CG-001 要求合法多 exporter corpus、真机输出及钢琴家盲评；缺失语料、硬件或参与者授权时保持未验，不以合成夹具替代。程序参考演奏不等于专家标注，研究候选不等于正式演出。
+CG-001 要求合法多 exporter corpus、真机输出及钢琴家盲评；缺失语料、硬件或参与者授权时保持未验，不以合成夹具替代。
+程序参考演奏不等于专家标注，研究候选不等于正式演出。
 
 ### 指法与机械事件
 
-联合双手规划覆盖八度、轮指、跨指、和弦、持音中另指触键、大跳、黑白键及速度边界。200 mm 工程跨度与 20 mm 中性指偏移不是人体极限；工程速度门按最高 1.25× 复核腕部 2.5 m/s、6 rad/s 及手指 12 rad/s。以真实连续可达性反馈指法，区分预算耗尽、离散冲突与实际不可达。
+联合双手规划覆盖八度、轮指、跨指、和弦、持音中另指触键、大跳、黑白键及速度边界。
+200 mm 工程跨度与 20 mm 中性指偏移不是人体极限；工程速度门按最高 1.25× 复核腕部 2.5 m/s、6 rad/s 及手指 12 rad/s。
+以真实连续可达性反馈指法，区分预算耗尽、离散冲突与实际不可达。
 
-[同一物理计划](architecture.md#r1-欣赏归档与播放)保留触键开始、击弦、开始松键、完全松键四个机械边界及其它持音指。键深按实际正时长经过 0→1→0，完全松键保留零键深见证与下一次触键身份；不倒放姿态、不截短仍在延续的持有者。释奏调整只通过明确演奏版或配置，保留原始时值及 MusicXML release 偏移（含零）。腕部可在持键期间协调移动，验证实际轨迹的连续边界、峰值速度及真实插值路径。
+[同一物理计划](architecture.md#r1-欣赏归档与播放)保留触键开始、击弦、开始松键、完全松键四个机械边界及其它持音指。
+键深按实际正时长经过 0→1→0，完全松键保留零键深见证与下一次触键身份；不倒放姿态、不截短仍在延续的持有者。
+释奏调整只通过明确演奏版或配置，保留原始时值及 MusicXML release 偏移（含零）。
+腕部可在持键期间协调移动，验证实际轨迹的连续边界、峰值速度及真实插值路径。
 
 ### 原生绑定与入场
 
-以真实原生模型建立关节轴、材料区域、蒙皮及形态映射。Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移，按 SLERP 后父姿态及静止偏移重建；根与其它局部平移、全部 scale 固定。2 µm 是 Float 转换误差门，不是触键或穿透容差。
+以真实原生模型建立关节轴、材料区域、蒙皮及形态映射。
+Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移，按 SLERP 后父姿态及静止偏移重建；
+根与其它局部平移、全部 scale 固定。
+2 µm 是 Float 转换误差门，不是触键或穿透容差。
 
-入场分别核对实际原生输出和序列化重建的完整表面、Core／Float 差异与最低高度。全手最低高度、准备目标残差及求解终止原因只是诊断，不是有限键体几何门；任一完整几何门失败不得进入触键搜索，准备步不计演出帧。固定通道通过不证明动态形变、自然域或 GPU 结果。
+入场分别核对实际原生输出和序列化重建的完整表面、Core／Float 差异与最低高度。
+全手最低高度、准备目标残差及求解终止原因只是诊断，不是有限键体几何门；任一完整几何门失败不得进入触键搜索，
+准备步不计演出帧。固定通道通过不证明动态形变、自然域或 GPU 结果。
 
 ### 真实皮肤接触与手部素材
 
-以同版实际变形后的指腹和有限键帽为准，不以骨点替代。十指区域由未形变绑定、掌侧几何及静态材料邻接确定，保留原部件／面／顶点身份，不因求解失败换验收区域。
+以同版实际变形后的指腹和有限键帽为准，不以骨点替代。十指区域由未形变绑定、掌侧几何及静态材料邻接确定，
+保留原部件／面／顶点身份，不因求解失败换验收区域。
 
 | 项目 | 判据 |
 | --- | --- |
@@ -209,16 +234,25 @@ CG-001 要求合法多 exporter corpus、真机输出及钢琴家盲评；缺失
 | 自碰 | 同手及双手完整材料面；仅豁免真实共享焊缝，区分严格交叉、共面正面积重叠及边界接触 |
 | 连续与自然度 | 实际解码路径的持键、松键、邻键、闲置手指、踏板、鞋底、关节域、形变与速度；原始边长、绝对伸长、折面及画面共同判断 |
 
-使用精确比较或保守外舍入的完整面界；退化、接缝歧义、预算耗尽与未证情况保留未决。显示舍入不决定通过。单帧 clear 不证明实体包含、手—身体、帧间或 GPU 安全。权重或标定变化须重验原面，先校准黑键偏心、白键后颈和真实键体。
+使用精确比较或保守外舍入的完整面界；退化、接缝歧义、预算耗尽与未证情况保留未决。显示舍入不决定通过。
+单帧 clear 不证明实体包含、手—身体、帧间或 GPU 安全。权重或标定变化须重验原面，先校准黑键偏心、白键后颈和真实键体。
 
-数值搜索的物理下降与软偏好分离，保留原面及真实结构依赖；不得新增已满足的非线性安全违例或让偏好增加已取得的逐行正残差。无法认证支持时保持未知，行去重仅限完全相同的系数与上下界。回溯、修正、缩放和凸组合须重新核对关节／CMC 域、材料位移与原物理行；不扩大 2 mm 步长、16 次共享评估及二阶修正预算。任何接受状态均通过同一完整 Float 表面及键体审核。QP 成功、局部加速及数值候选资格不等于演奏验收。
+数值搜索的物理下降与软偏好分离，保留原面及真实结构依赖；不得新增已满足的非线性安全违例或让偏好增加已取得的逐行正残差。
+无法认证支持时保持未知，行去重仅限完全相同的系数与上下界。
+回溯、修正、缩放和凸组合须重新核对关节／CMC 域、材料位移与原物理行；
+不扩大 2 mm 步长、16 次共享评估及二阶修正预算。
+任何接受状态均通过同一完整 Float 表面及键体审核。QP 成功、局部加速及数值候选资格不等于演奏验收。
 
 ### 测试入口
 
-`swift test --package-path Packages/PianoPerformance --filter PianoHandFullModelIntegrationTests` 验证原面归属、独立块及全局拒绝；需要试探记录时将 `HAPPY_PIANIST_FULL_MODEL_TRACE_DIR` 指向本轮独占目录。
-`RecitalPianoContactSurfaceTests`、`RecitalNativeHandRigTests`、`RecitalSkinSurfaceTests`、`RecitalNativeImportContractTests` 验证实际原生资产、完整网格、绑定及异常输入。
-键面验证覆盖全部 88 键的零、半、满键深及非法几何；原生姿态核对固定通道、解剖补偿、实际蒙皮及坏端点拒绝。可将 `HAPPYPIANIST_NATIVE_PAD_OUTPUT` 指向新 JSON 路径取固定材料区域证据。
-`Rain` 的专项生成与检查点复验见[研究运行手册](../Tools/Testing/rain-research.md)，暂停及恢复范围由 [R1 计划](../.github/features/r1-recital-performer/plan-p1.md#p1-t22)管理。
+`swift test --package-path Packages/PianoPerformance --filter PianoHandFullModelIntegrationTests`
+验证原面归属、独立块及全局拒绝；需要试探记录时将 `HAPPY_PIANIST_FULL_MODEL_TRACE_DIR` 指向本轮独占目录。
+`RecitalPianoContactSurfaceTests`、`RecitalNativeHandRigTests`、`RecitalSkinSurfaceTests`、
+`RecitalNativeImportContractTests` 验证实际原生资产、完整网格、绑定及异常输入。
+键面验证覆盖全部 88 键的零、半、满键深及非法几何；原生姿态核对固定通道、解剖补偿、实际蒙皮及坏端点拒绝。
+可将 `HAPPYPIANIST_NATIVE_PAD_OUTPUT` 指向新 JSON 路径取固定材料区域证据。
+`Rain` 的专项生成与检查点复验见[研究运行手册](../Tools/Testing/rain-research.md)，暂停及恢复范围由
+[R1 计划](../.github/features/r1-recital-performer/plan-p1.md#p1-t22)管理。
 
 ### 离线指腹测量
 
@@ -238,12 +272,18 @@ CG-001 要求合法多 exporter corpus、真机输出及钢琴家盲评；缺失
 实际曲库 → 欣赏 Volume → 同版曲目与舞台 → 播放及返回。
 分别验收：
 
-- 音乐与时钟：实际音源、非零 seek、暂停／恢复、自然结束、重播、尾音、路由变化及无残留发声；真实 HAL 改变、系统失活及路由恢复不能以模拟通知替代；记录原设备值并在成功或失败后恢复。破音须区分源 PCM 削波与实时 I/O 超载，保留实际时间对齐音频和告警。
+- 音乐与时钟：实际音源、非零 seek、暂停／恢复、自然结束、重播、尾音、路由变化及无残留发声；
+  真实 HAL 改变、系统失活及路由恢复不能以模拟通知替代；记录原设备值并在成功或失败后恢复。
+  破音须区分源 PCM 削波与实时 I/O 超载，保留实际时间对齐音频和告警。
 - 舞台与窗口：相同实体交接、换曲清理、真实尺寸与位置、系统吸附、控件可见、旧异步回调隔离及关闭后释放。
-- 资产与动作：88 键、制音器和踏板、同版绑定、真实几何、研究区间、错配拒绝及非空候选回放；候选回放核对 `RECITAL_HANDOFF_CANDIDATES`／`RECITAL_HANDOFF_BOUND`；触点另核 `RECITAL_TOUCH_BOUND` 的非空帧及标记。空循环、静态预览与音乐通过不等于人物演出通过。
-- 正式质量：完整双手、持键与松键、连续动作、声音和真实空间体验，按 [R1 计划](../.github/features/r1-recital-performer/plan-p1.md) 及[上述质量门](#r1-quality)验收。
+- 资产与动作：88 键、制音器和踏板、同版绑定、真实几何、研究区间、错配拒绝及非空候选回放；
+  候选回放核对 `RECITAL_HANDOFF_CANDIDATES`／`RECITAL_HANDOFF_BOUND`；触点另核 `RECITAL_TOUCH_BOUND` 的非空帧及标记。
+  空循环、静态预览与音乐通过不等于人物演出通过。
+- 正式质量：完整双手、持键与松键、连续动作、声音和真实空间体验，
+  按 [R1 计划](../.github/features/r1-recital-performer/plan-p1.md) 及[上述质量门](#r1-quality)验收。
 
-独立钢琴消费者验证实际模型、几何及机构，不链接 Recital、产品包或 App。先按 [Mac 构建入口](configuration.md#mac-recital) 生成实际资源：
+独立钢琴消费者验证实际模型、几何及机构，不链接 Recital、产品包或 App。
+先按 [Mac 构建入口](configuration.md#mac-recital) 生成实际资源：
 
 ```sh
 stage="$PWD/.build/mac-recital-lab/Build/Products/Debug/HappyPianistMac.app/Contents/Resources/R1Stage.bundle"
@@ -255,7 +295,8 @@ xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos27.2 \
 .build/piano-stage/consumer "$stage/Models/Piano/piano.usdz" "$stage/Piano/piano-geometry.json"
 ```
 
-资产装配另由 `Tools/Build/test-install-recital-stage.py` 检查；Blender 资产检查使用 `Tools/Performer/tests/test_piano_asset.py` 与 `--python-exit-code 1`。
+资产装配另由 `Tools/Build/test-install-recital-stage.py` 检查；
+Blender 资产检查使用 `Tools/Performer/tests/test_piano_asset.py` 与 `--python-exit-code 1`。
 
 ## 原生性能采样
 
@@ -277,4 +318,5 @@ Simulator 仅证明同环境表现，真机帧时间、延迟、功耗和舒适�
 
 每次记录源码／二进制／依赖、OS／设备、输入身份、命令与退出、执行范围、失败、未测及补验条件。
 产品阶段与任务状态归 Feature；历史数字、实验日志、失败原件及复现结果归对应 `research/` 和 Git，不写进长期指南。
-当前记谱任务见 [P1](../.github/features/piano-notation-engine/plan-p1.md)，R1 见[交付计划](../.github/features/r1-recital-performer/plan-p1.md)。
+当前记谱任务见 [P1](../.github/features/piano-notation-engine/plan-p1.md)，
+R1 见[交付计划](../.github/features/r1-recital-performer/plan-p1.md)。
