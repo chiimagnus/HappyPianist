@@ -25,24 +25,24 @@ struct GrandStaffNameDisplayInk: Equatable {
             var attributes = run.isAccidental ? metrics.wordAttributes(run.style) : run.style
             if automaticBaseline { attributes.verticalAlignment = .baseline }
             let referenceEm: Double
-            let normalization: Double
+            let shapingMetrics: GrandStaffEngravingMetrics
             if run.isAccidental {
                 // Accidental text belongs to the label's text size. Numeric
                 // point sizes keep the same absolute music-font calibration.
                 if case .points = attributes.fontSize {
-                    referenceEm = 4; normalization = 1
+                    referenceEm = 4; shapingMetrics = metrics
                 } else {
                     referenceEm = 0.85
-                    normalization = metrics.musicFontRatio(attributes.fontSize) /
-                        metrics.wordFontRatio(attributes.fontSize, referenceEmStaffSpaces: referenceEm)
+                    shapingMetrics = metrics.withMusicSizeRatio(
+                        metrics.wordFontRatio(attributes.fontSize, referenceEmStaffSpaces: referenceEm))
                 }
-            } else { referenceEm = 0.85; normalization = 1 }
-            let ratio = run.isAccidental ? metrics.musicFontRatio(attributes.fontSize) / normalization
+            } else { referenceEm = 0.85; shapingMetrics = metrics }
+            let ratio = run.isAccidental ? shapingMetrics.musicFontRatio(attributes.fontSize)
                 : metrics.wordFontRatio(metrics.wordAttributes(attributes).fontSize, referenceEmStaffSpaces: referenceEm)
             guard GrandStaffStaffGeometry.Dimensions.canRepresent([referenceEm * ratio]) else { return nil }
             return (GrandStaffWrittenTextInk.measure(text, attributes: attributes,
-                musicFont: run.isAccidental, referenceEmStaffSpaces: referenceEm, metrics: metrics,
-                normalizedBy: normalization), run.style, automaticBaseline)
+                musicFont: run.isAccidental, referenceEmStaffSpaces: referenceEm, metrics: shapingMetrics),
+                run.style, automaticBaseline)
         }
         guard shaped.contains(where: { !$0.ink.path.isEmpty }) else { return nil }
         let baselineBounds = shaped.filter { $0.automaticBaseline && !$0.ink.path.isEmpty }

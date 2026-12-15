@@ -81,10 +81,16 @@ private struct StaffRaster {
     var cyanPixels: [(Int, Int)] { pixels { r, g, b in min(g, b) - r > 20 } }
     private func pixels(_ predicate: (Int, Int, Int) -> Bool) -> [(Int, Int)] {
         var result: [(Int, Int)] = []
-        for y in 0..<height { for x in 0..<width {
-            let i = (y * width + x) * 4
-            if predicate(Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2])) { result.append((x, y)) }
-        } }
+        var y = 0, i = 0
+        while y < height {
+            var x = 0
+            while x < width {
+                if predicate(Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2])) { result.append((x, y)) }
+                x += 1
+                i += 4
+            }
+            y += 1
+        }
         return result
     }
     func redLineCenters(at x: Int) -> [Double] {

@@ -132,22 +132,17 @@ struct GrandStaffDirectionLineLayout {
                 points[0] = .init(x: max(points[0].x, p.x + bounds.maxX + 0.25),
                     staffAnchor: points[0].staffAnchor, y: points[0].y)
             }
-            // A fixed page X must not reverse a rolling line.
-            if zip(points, points.dropFirst()).contains(where: { $0.0.x > $0.1.x }) {
-                points = zip(endpoints, points).map {
-                    .init(x: position($0.0), staffAnchor: $0.1.staffAnchor, y: $0.1.y)
-                }
-            }
-
-            func bracketCap(_ endpoint: Endpoint, point: Point, start: Bool, color: UInt32?) -> Decoration? {
-                let length = (GrandStaffLineStyle.staffSpaces(endpoint.endLength, within: 0...64) ?? 0.8)
+            func bracketCap(_ endpoint: Endpoint, point: Point, start: Bool, direction: Double, color: UInt32?) -> Decoration? {
+                let length = (GrandStaffLineStyle.staffSpaces(endpoint.endLength, within: 0...Double.infinity) ?? 0.8)
                     * metrics.editorialScale(endpoint.editorial)
+                guard GrandStaffStaffGeometry.Dimensions.canRepresent([length, point.x + length, point.x - length,
+                    point.y + length, point.y - length]) else { return nil }
                 let kind: Decoration.Kind
                 switch endpoint.lineEnd {
                 case .up: kind = .jog([-length])
                 case .down: kind = .jog([length])
                 case .both: kind = .jog([-length, length])
-                case .arrow: kind = .arrow(direction: start ? -1 : 1, length: length)
+                case .arrow: kind = .arrow(direction: (start ? -1 : 1) * direction, length: length)
                 default: return nil
                 }
                 return .init(anchor: point, kind: kind, argb: endpoint.appearance.style.color ?? color)
@@ -158,8 +153,8 @@ struct GrandStaffDirectionLineLayout {
             var priorStyle: GrandStaffLineStyle?
             func notchWidth(_ i: Int) -> Double {
                 guard i > 0, i + 1 < points.count else { return 0 }
-                return min(0.45, max(0, (points[i].x - points[i-1].x) / 3),
-                    max(0, (points[i+1].x - points[i].x) / 3))
+                return min(0.45, abs(points[i].x - points[i-1].x) / 3,
+                    abs(points[i+1].x - points[i].x) / 3)
             }
             for i in 0..<(points.count - 1) {
                 let a = points[i], b = points[i+1]
@@ -178,16 +173,17 @@ struct GrandStaffDirectionLineLayout {
                 priorStyle = style
                 var decorations: [Decoration] = []
                 var left = a.x, right = b.x
+                let direction = b.x >= a.x ? 1.0 : -1.0
                 let color = style.argb
                 let endColor = end.appearance.style.color ?? color
                 let editorialScale = metrics.editorialScale(start.editorial ?? first.editorial)
                 let hook: [Double] = [(below ? -0.8 : 0.8) * editorialScale]
                 if isFirst || family == .octaveShift, let bounds = endpointMark(start)?.bounds {
-                    left += max(0, bounds.maxX) + 0.25
+                    left += direction > 0 ? max(0, bounds.maxX) + 0.25 : min(0, bounds.minX) - 0.25
                 }
                 if family == .octaveShift || (isLast && family == .pedal),
                    let bounds = endpointMark(end)?.bounds {
-                    right += min(0, bounds.minX) - 0.25
+                    right += direction > 0 ? min(0, bounds.minX) - 0.25 : max(0, bounds.maxX) + 0.25
                 }
                 switch family {
                 case .pedal:
@@ -197,17 +193,17 @@ struct GrandStaffDirectionLineLayout {
                     if start.pedalAction == .change, notchWidth(i) > 0 {
                         let w = notchWidth(i)
                         decorations.append(.init(anchor: a, kind: .notch(halfWidth: w, height: hook[0]), argb: color))
-                        left += w
+                        left += direction * w
                     }
-                    if end.pedalAction == .change { right -= notchWidth(i+1) }
+                    if end.pedalAction == .change { right -= direction * notchWidth(i+1) }
                     if isLast, end.pedalAction == .stop, endpointMark(end) == nil {
                         decorations.append(.init(anchor: b, kind: .jog(hook), argb: endColor))
                     }
                 case .octaveShift:
                     if isLast { decorations.append(.init(anchor: b, kind: .jog(hook), argb: endColor)) }
                 case .bracket:
-                    if isFirst, let d = bracketCap(start, point: a, start: true, color: color) { decorations.append(d) }
-                    if isLast, let d = bracketCap(end, point: b, start: false, color: endColor) { decorations.append(d) }
+                    if isFirst, let d = bracketCap(start, point: a, start: true, direction: direction, color: color) { decorations.append(d) }
+                    if isLast, let d = bracketCap(end, point: b, start: false, direction: direction, color: endColor) { decorations.append(d) }
                 case .dashes: break
                 }
                 // A visible point label already carries its own enclosure.
@@ -230,10 +226,13 @@ struct GrandStaffDirectionLineLayout {
                 case .dashes: .dashes
                 }
                 let body: GrandStaffLineBody?
-                if width > 0, left < right {
+                if width != 0, (right - left) * direction > 0,
+                   GrandStaffStaffGeometry.Dimensions.canRepresent([left, right]), width.isFinite, (b.y - a.y).isFinite {
                     body = .init(start: a.interpolated(to: b, fraction: (left-a.x)/width, x: left),
                         end: a.interpolated(to: b, fraction: (right-a.x)/width, x: right), phase: phase)
-                    phase += right-left
+                    phase += abs(right-left)
+                } else if width == 0 {
+                    body = .init(start: a, end: b, phase: phase)
                 } else { body = nil }
                 if body != nil || !decorations.isEmpty {
                     segments.append(.init(startEndpoint: start, endEndpoint: end, appearance: style,

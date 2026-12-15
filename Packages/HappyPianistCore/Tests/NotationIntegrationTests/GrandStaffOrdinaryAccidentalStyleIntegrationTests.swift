@@ -75,7 +75,17 @@ func ordinaryAccidentalStyleControlsWrittenGeometryAcrossRepeats() throws {
             }
             #expect(absolute != plain)
             #expect(absolutePrepared.staffExtentSteps.contains { $0.staffNumber == staff && $0.step >= 30 })
-            let (invalid, _, invalidPlan) = try snapshot(" size=\"invalid\" font-size=\"0\" relative-x=\"nan\" default-y=\"inf\"")
+            let (zero, _, zeroPlan) = try snapshot(" font-size=\"0\"")
+            #expect(zero.items.map(\.id) == plain.items.map(\.id))
+            #expect(zeroPlan.noteEvents == plan.noteEvents)
+            #expect(zeroPlan.controllerEvents == plan.controllerEvents)
+            #expect(zeroPlan.tempoEvents == plan.tempoEvents)
+            for item in zero.items {
+                let accidental = try #require(item.accidentalLayout)
+                #expect(accidental.scale == 0)
+                #expect(accidental.bounds.width == 0 && accidental.bounds.height == 0)
+            }
+            let (invalid, _, invalidPlan) = try snapshot(" size=\"invalid\" font-size=\"invalid\" relative-x=\"nan\" default-y=\"inf\"")
             #expect(invalid == plain && invalidPlan.noteEvents == plan.noteEvents)
             let (hidden, _, hiddenPlan) = try snapshot(" size=\"large\" font-size=\"18\" default-x=\"-100\"", hidden: true)
             let (hiddenPlain, _, _) = try snapshot("", hidden: true)

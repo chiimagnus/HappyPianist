@@ -18,7 +18,7 @@ func augmentationDotsResolveWrittenPlacementAndCoordinatesIndependently() throws
                     .init(placement: .above)
                 ],
                 staffStep: step, automaticStep: automaticStep,
-                referenceLeft: -0.8, referenceRight: 1.2, noteScale: scale, metrics: metrics)
+                referenceLeft: -0.8, referenceRight: 1.2, noteSizeScale: scale, metrics: metrics)
             #expect(dots.count == 3)
             #expect(abs(dots[0].xOffsetStaffSpaces - 2.6) < 1e-9)
             #expect(dots[0].staffStep == 9)
@@ -42,12 +42,12 @@ func augmentationDotAutomaticSpacingRetainsAllWrittenOrdinalsAndHandlesInvalidAt
     for count in 0...8 {
         let baseline = GrandStaffAugmentationDot.layout(count: count, attributes: [],
             staffStep: 4, automaticStep: 3, referenceLeft: -0.6, referenceRight: 0.6,
-            noteScale: 1, metrics: metrics)
+            noteSizeScale: 1, metrics: metrics)
         let invalid = GrandStaffAugmentationDot.layout(count: count,
             attributes: Array(repeating: .init(position: .init(defaultX: .nan, relativeY: .infinity),
                 declaredFields: [.placement, .color, .fontSize, .defaultX, .relativeY]), count: count),
             staffStep: 4, automaticStep: 3, referenceLeft: -0.6, referenceRight: 0.6,
-            noteScale: 1, metrics: metrics)
+            noteSizeScale: 1, metrics: metrics)
         #expect(baseline.count == count)
         #expect(invalid == baseline)
         #expect(baseline.allSatisfy { $0.staffStep == 3 })
@@ -65,7 +65,7 @@ func writtenNoteComponentsUseGlobalCoordinatesUnderIndependentStaffScaling(inkPe
     let dots = GrandStaffAugmentationDot.layout(count: 2,
         attributes: [.init(position: .init(defaultX: 20, defaultY: -20, relativeX: 10, relativeY: -10)), .init()],
         staffStep: 4, automaticStep: 5, referenceLeft: -1, referenceRight: 1,
-        noteScale: 1, metrics: metrics, dimensions: dimensions)
+        noteSizeScale: 1, metrics: metrics, dimensions: dimensions)
     #expect(abs(dimensions.globalInk(dots[0].xOffsetStaffSpaces + 1) - 3) < 1e-9)
     #expect(abs(dimensions.globalInk(dots[0].staffStep / 2) - (dimensions.height - 3)) < 1e-9)
     #expect(abs(dimensions.globalInk(dots[1].staffStep / 2) - dimensions.baseline(5)) < 1e-9)

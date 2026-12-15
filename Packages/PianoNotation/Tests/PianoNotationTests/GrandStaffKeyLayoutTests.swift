@@ -234,7 +234,7 @@ func writtenKeyStylesKeepMusicalCoordinatesAndMeasureScaledInk(mixed: Bool) thro
     let sizes: [(ScoreFontSize?, Double)] = [(nil, 1), (.points(4.5), 0.5), (.points(18), 2),
         (.relative(.xxSmall), 0.6), (.relative(.xSmall), 0.75), (.relative(.small), 0.85), (.relative(.medium), 1),
         (.relative(.large), 1.2), (.relative(.xLarge), 1.44), (.relative(.xxLarge), 1.73),
-        (.points(-1), 1), (.points(0), 1), (.points(.nan), 1), (nil, 1)]
+        (.points(-1), 1), (.points(0), 0), (.points(.nan), 1), (nil, 1)]
     for staff in [1, 2] {
         let clef = staff == 1 ? treblePlacement : bassPlacement
         let plain = GrandStaffKeyLayout.Run.make(signature: signature(.init()), clef: clef)

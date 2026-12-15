@@ -66,7 +66,11 @@ func wedgeAcceptsSchemaDecimalGeometryTokens(_ token: String) {
     for (source, expected) in sizes {
         #expect(MusicXMLStyle(attributes: ["font-size": source]).fontSize == .relative(expected))
     }
-    for size in ["", "-3", "0", "nan", "inf", "invalid"] {
+    let zero = MusicXMLStyle(attributes: ["font-size": "0"])
+    #expect(zero.fontSize == .points(0))
+    #expect(zero.declaredFields.contains(.fontSize))
+    #expect(zero.sourceAttributes.sourceValue(for: "font-size") == "0")
+    for size in ["", "-3", "nan", "inf", "invalid"] {
         let style = MusicXMLStyle(attributes: ["font-size": size])
         #expect(style.fontSize == nil)
         #expect(style.declaredFields.contains(.fontSize))
@@ -83,14 +87,14 @@ func wedgeAcceptsSchemaDecimalGeometryTokens(_ token: String) {
     #expect(malformed.rotation == nil && malformed.letterSpacing == nil)
     #expect(malformed.declaredFields == [.rotation, .letterSpacing])
     let sizes: [(String, MusicXMLFontSize)] = [
-        ("4.5", .points(4.5)), ("9", .points(9)), ("18", .points(18)),
+        ("0", .points(0)), ("4.5", .points(4.5)), ("9", .points(9)), ("18", .points(18)),
         ("xx-small", .relative(.xxSmall)), ("x-small", .relative(.xSmall)), ("small", .relative(.small)),
         ("medium", .relative(.medium)), ("large", .relative(.large)), ("x-large", .relative(.xLarge)),
         ("xx-large", .relative(.xxLarge))]
     for (token, expected) in sizes {
         #expect(MusicXMLStyle(attributes: ["font-family": "Bravura", "font-size": token]).fontSize == expected)
     }
-    for token in ["0", "-3", "nan", "inf", "not-a-size"] {
+    for token in ["-3", "nan", "inf", "not-a-size"] {
         #expect(MusicXMLStyle(attributes: ["font-size": token]).fontSize == nil)
     }
     let shapes = ["rectangle", "square", "oval", "circle", "bracket", "inverted-bracket", "triangle", "diamond",
@@ -131,7 +135,7 @@ private func styleScore(_ attributes: [String: String], declaration: String, mix
         ("xx-small", .relative(.xxSmall)), ("x-small", .relative(.xSmall)), ("small", .relative(.small)),
         ("medium", .relative(.medium)), ("large", .relative(.large)), ("x-large", .relative(.xLarge)),
         ("xx-large", .relative(.xxLarge)), ("9", .points(9)), ("18", .points(18)), ("4.5", .points(4.5)),
-        ("0", nil), ("-3", nil), ("NaN", nil), ("unknown", nil)]
+        ("0", .points(0)), ("-3", nil), ("NaN", nil), ("unknown", nil)]
     for (token, expected) in sizes {
         let score = try styleScore(["font-size": token], declaration: "time")
         let meter = try #require(score.timeSignatureEvents.first?.meter)
@@ -160,7 +164,7 @@ func keySourceStylesKeepTheOriginalSizeAndColorTable(mixed: Bool) throws {
         (nil, nil), ("4.5", .points(4.5)), ("18", .points(18)),
         ("xx-small", .relative(.xxSmall)), ("x-small", .relative(.xSmall)), ("small", .relative(.small)),
         ("medium", .relative(.medium)), ("large", .relative(.large)), ("x-large", .relative(.xLarge)),
-        ("xx-large", .relative(.xxLarge)), ("-1", nil), ("0", nil), ("NaN", nil), ("invalid", nil)]
+        ("xx-large", .relative(.xxLarge)), ("-1", nil), ("0", .points(0)), ("NaN", nil), ("invalid", nil)]
     for staff in [1, 2] {
         for (token, expected) in sizes {
             var attrs = ["number": String(staff), "color": "#800000FF"]

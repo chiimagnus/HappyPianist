@@ -131,10 +131,11 @@ struct GrandStaffPointInk: Equatable {
             pen += shaped.advance
         }
         guard !path.isEmpty else { return nil }
-        if let enclosure,
+        let enclosureWidth = metrics.lineWidth(.enclosure, fallback: 0.065 * sizeRatio)
+        if let enclosure, enclosureWidth > 0, GrandStaffStaffGeometry.Dimensions.canRepresent([enclosureWidth]),
            let outline = GrandStaffWrittenTextInk.enclosurePath(enclosure,
                 bounds: path.boundingBoxOfPath.insetBy(dx: -0.18 * sizeRatio, dy: -0.18 * sizeRatio)) {
-            let ink = outline.copy(strokingWithWidth: metrics.lineWidth(.enclosure, fallback: 0.065 * sizeRatio),
+            let ink = outline.copy(strokingWithWidth: enclosureWidth,
                 lineCap: .butt, lineJoin: .round, miterLimit: 2)
             path.addPath(ink)
             components.append((ink, defaultARGB))

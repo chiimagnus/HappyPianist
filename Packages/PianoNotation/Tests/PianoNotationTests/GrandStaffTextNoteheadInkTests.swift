@@ -104,7 +104,11 @@ struct GrandStaffTextNoteheadInkTests {
                 #expect(abs(actual.width / normal.width - ratio) < 0.005, "\(token) / \(noteSize)")
                 #expect(written.bounds.minY <= actual.minY && written.bounds.maxY >= actual.maxY)
             }
-            for token: ScoreFontSize? in [.points(0), .points(-3), .points(.nan), .points(.infinity), nil] {
+            #expect(GrandStaffTextNoteheadInk.make(base: .glyph(.noteheadBlack),
+                source: [.init(kind: .displayText, text: GrandStaffGlyphToken.accidentalSharp.glyph,
+                    style: .init(fontFamilies: ["Bravura"], fontSize: .points(0)))],
+                metrics: metrics, staffStep: 0, noteSize: noteSize) == nil)
+            for token: ScoreFontSize? in [.points(-3), .points(.nan), .points(.infinity), nil] {
                 #expect(try ink(token) == automatic, "\(token)")
             }
         }
