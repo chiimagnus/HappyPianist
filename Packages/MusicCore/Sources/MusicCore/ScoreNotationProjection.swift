@@ -4,6 +4,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public struct Fallback: Equatable, Sendable {
         public enum Kind: String, Equatable, Hashable, Sendable {
             case pitch
+            case unpitched
             case accidental
             case notehead
             case rest
@@ -20,6 +21,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case unsupportedAccidentalToken
             case unsupportedNoteheadToken
             case invalidRestDisplayPosition
+            case invalidUnpitchedDisplayPosition
             case unsupportedNoteSize
             case unresolvedNoteType
             case unsupportedBeamValue
@@ -157,6 +159,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case tempo
             case text
             case rehearsal
+            case harmony, figuredBass
             case symbol
             case pedalStart
             case pedalStop
@@ -180,6 +183,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let fermataAppearance: ScoreFermataAppearance?
         public let attachedNoteID: ScoreNoteOccurrenceID?
         public let writtenPoint: ScoreWrittenPointMark?
+        public var sourceLocation: ScoreSourceLocation?
 
         public init(
             id: String,
@@ -191,7 +195,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             placement: ScorePlacement?,
             fermataAppearance: ScoreFermataAppearance? = nil,
             attachedNoteID: ScoreNoteOccurrenceID? = nil,
-            writtenPoint: ScoreWrittenPointMark? = nil
+            writtenPoint: ScoreWrittenPointMark? = nil,
+            sourceLocation: ScoreSourceLocation? = nil
         ) {
             self.id = id
             self.tick = tick
@@ -203,6 +208,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.fermataAppearance = fermataAppearance
             self.attachedNoteID = attachedNoteID
             self.writtenPoint = writtenPoint
+            self.sourceLocation = sourceLocation
         }
     }
 
@@ -218,6 +224,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let keyCancellation: ScoreKeyCancellation?
         public let meter: ScoreMeter?
         public let editorial: ScoreEditorial?
+        public let sourceLocation: ScoreSourceLocation?
         public var meterText: String? { meter?.displayText }
 
         public init(
@@ -231,9 +238,11 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             previousKeySignature: ScoreKeySignature?,
             keyCancellation: ScoreKeyCancellation? = nil,
             meter: ScoreMeter?,
-            editorial: ScoreEditorial? = nil
+            editorial: ScoreEditorial? = nil,
+            sourceLocation: ScoreSourceLocation? = nil
         ) {
             self.editorial = editorial
+            self.sourceLocation = sourceLocation
             self.id = id
             self.tick = tick
             self.staff = staff
@@ -253,6 +262,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let writtenOnTick: Int
         public let writtenDurationTicks: Int
         public let writtenPitch: ScoreWrittenPitch?
+        public let unpitched: ScoreUnpitchedDisplay?
         public let writtenRhythm: ScoreWrittenRhythm?
         public let noteheadToken: String?
         public let appearance: ScoreNoteAppearance
@@ -277,6 +287,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let clef: ScoreClef?
         public let transpose: TransposeFact?
         public let octaveShifts: [OctaveShiftFact]
+        public let sourceLocation: ScoreSourceLocation?
 
         public var writtenArticulations: [ScoreArticulationAppearance] {
             let written = appearance.articulationAppearances.isEmpty
@@ -291,6 +302,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             writtenOnTick: Int,
             writtenDurationTicks: Int,
             writtenPitch: ScoreWrittenPitch?,
+            unpitched: ScoreUnpitchedDisplay? = nil,
             writtenRhythm: ScoreWrittenRhythm?,
             noteheadToken: String? = nil,
             appearance: ScoreNoteAppearance = .init(),
@@ -314,13 +326,15 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             meter: ScoreMeter? = nil,
             clef: ScoreClef? = nil,
             transpose: TransposeFact? = nil,
-            octaveShifts: [OctaveShiftFact] = []
+            octaveShifts: [OctaveShiftFact] = [],
+            sourceLocation: ScoreSourceLocation? = nil
         ) {
             self.id = id
             self.chordID = chordID
             self.writtenOnTick = writtenOnTick
             self.writtenDurationTicks = writtenDurationTicks
             self.writtenPitch = writtenPitch
+            self.unpitched = unpitched
             self.writtenRhythm = writtenRhythm
             self.noteheadToken = noteheadToken
             self.appearance = appearance
@@ -345,6 +359,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.clef = clef
             self.transpose = transpose
             self.octaveShifts = octaveShifts
+            self.sourceLocation = sourceLocation
         }
     }
 
@@ -354,33 +369,50 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let performanceEventIDs: [ScorePerformanceNoteEventID]
         public let writtenOnTick: Int
         public let handAssignment: ScoreHandAssignment
+        public let sourceLocation: ScoreSourceLocation?
 
         public init(
             id: ScoreNoteOccurrenceID,
             sourceNoteID: ScoreSourceNoteID,
             performanceEventIDs: [ScorePerformanceNoteEventID],
             writtenOnTick: Int,
-            handAssignment: ScoreHandAssignment
+            handAssignment: ScoreHandAssignment,
+            sourceLocation: ScoreSourceLocation? = nil
         ) {
             self.id = id
             self.sourceNoteID = sourceNoteID
             self.performanceEventIDs = performanceEventIDs
             self.writtenOnTick = writtenOnTick
             self.handAssignment = handAssignment
+            self.sourceLocation = sourceLocation
         }
     }
 
     public struct Overlay: Equatable, Sendable {
         public let activeEventIDs: Set<ScorePerformanceNoteEventID>
         public let activeTickRange: Range<Int>?
+        /// An actual written/performed measure selection, including zero-duration
+        /// visits. Nil retains the public tick-range behavior for neutral models.
+        public let activeMeasureOccurrences: Set<ScoreMeasureOccurrenceID>?
 
         public static var empty: Overlay {
             Overlay(activeEventIDs: [], activeTickRange: nil)
         }
 
-        public init(activeEventIDs: Set<ScorePerformanceNoteEventID>, activeTickRange: Range<Int>?) {
+        public init(activeEventIDs: Set<ScorePerformanceNoteEventID>, activeTickRange: Range<Int>?,
+                    activeMeasureOccurrences: Set<ScoreMeasureOccurrenceID>? = nil) {
             self.activeEventIDs = activeEventIDs
             self.activeTickRange = activeTickRange
+            self.activeMeasureOccurrences = activeMeasureOccurrences
+        }
+
+        public func contains(tick: Int, source: ScoreSourceLocation?) -> Bool {
+            if let activeMeasureOccurrences {
+                // Sourced selection cannot silently turn a missing owner into a
+                // neighboring same-tick declaration. Neutral callers use ticks.
+                return source.map { activeMeasureOccurrences.contains($0.measure) } ?? false
+            }
+            return activeTickRange?.contains(tick) ?? true
         }
     }
 
@@ -388,12 +420,20 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let source: ScoreWedgeEvent
         public let staff: Int
 
-        public init(source: ScoreWedgeEvent, staff: Int) {
+        public let sourceLocation: ScoreSourceLocation?
+
+        public init(source: ScoreWedgeEvent, staff: Int, sourceLocation: ScoreSourceLocation? = nil) {
             self.source = source
             self.staff = staff
+            self.sourceLocation = sourceLocation
         }
     }
 
+    /// Complete current measure facts for every selected Part, including Parts
+    /// with no notes. Written ticks retain each Part's own source range; performed
+    /// ranges come from its actual traversal. Empty preserves neutral tick-only input.
+    public let measureSpans: [ScoreMeasureSpan]
+    public var measureOccurrences: [ScoreMeasureOccurrenceID] { measureSpans.map(\.occurrenceID) }
     public let sourceNotes: [SourceNote]
     public let performedOccurrences: [PerformedOccurrence]
     public let marks: [Mark]
@@ -437,8 +477,10 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         measureStyleSpans: [ScoreMeasureStyleSpan],
         staffLayout: ScoreStaffLayout,
         performedBarlineContinuations: [ScoreBarlineLineContinuation],
-        attributeChanges: [AttributeChange]
+        attributeChanges: [AttributeChange],
+        measureSpans: [ScoreMeasureSpan]
     ) {
+        self.measureSpans = measureSpans
         sourceNotes = written.sourceNotes
         self.performedOccurrences = performedOccurrences
         self.marks = marks
@@ -492,8 +534,10 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         printLayout: ScorePrintLayout = .init(),
         performedBarlineContinuations: [ScoreBarlineLineContinuation]? = nil,
         attributeChanges: [AttributeChange] = [],
-        fallbacks: [Fallback] = []
+        fallbacks: [Fallback] = [],
+        measureSpans: [ScoreMeasureSpan] = []
     ) {
+        self.measureSpans = measureSpans
         self.sourceNotes = sourceNotes
         self.performedOccurrences = performedOccurrences ?? sourceNotes.map {
             PerformedOccurrence(
@@ -501,7 +545,8 @@ public struct ScoreNotationProjection: Equatable, Sendable {
                 sourceNoteID: $0.id,
                 performanceEventIDs: [],
                 writtenOnTick: $0.writtenOnTick,
-                handAssignment: .unknown
+                handAssignment: .unknown,
+                sourceLocation: $0.sourceLocation
             )
         }
         self.beamOccurrences = ScoreBeamOccurrences(sourceNotes: sourceNotes,

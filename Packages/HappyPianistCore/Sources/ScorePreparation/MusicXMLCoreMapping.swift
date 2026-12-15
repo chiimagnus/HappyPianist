@@ -42,6 +42,13 @@ enum MusicXMLCoreMapping {
         guard let step = value.typedStep else { return nil }
         return .init(step: step.rawValue, octave: value.octave, alter: value.alter, accidentalToken: value.accidentalToken)
     }
+    static func unpitched(_ value: MusicXMLUnpitched) -> ScoreUnpitchedDisplay {
+        switch value.position {
+        case .staffMiddle: .staffMiddle
+        case let .display(step, octave): .display(step: step.rawValue, octave: octave)
+        case nil: .unsupported
+        }
+    }
     static func noteType(_ value: MusicXMLNoteType) -> ScoreNoteType {
         switch value {
         case .maxima: .maxima

@@ -272,7 +272,7 @@ private func noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk(symbol: St
     let owner = try #require(mark.attachedNoteID)
     #expect(mark.writtenPoint?.owner == .note(owner))
     let source = try #require(visible.value.notationProjection.sourceNotes.first { $0.id == owner.sourceID })
-    #expect(source.performanceNotations.first?.writtenDynamics == NoteDynamicsFixture.symbol(symbol).1)
+    #expect(source.performanceNotations.first?.writtenPointRuns == NoteDynamicsFixture.symbol(symbol).1)
     #expect(visible.value.notationProjection.fallbacks.isEmpty)
     let native = try #require(visible.presentation.notationLayout.marks.first { $0.id == mark.id })
     #expect(native.pointInk?.path.isEmpty == false)
@@ -289,7 +289,7 @@ private func noteAttachedDynamicsBindAllApplicableNoteOwners(kind: String) async
     let absent = try await NoteDynamicsSnapshot(NoteDynamicsFixture.owner(kind, include: false))
     visible.comparePerformance(absent)
     let declaration = try #require(visible.source.notes.first { $0.sourceID?.sourceOrdinal == 0 }?.performanceNotations.first)
-    #expect(declaration.kind == .dynamics && declaration.dynamics?.runs == [.dynamic("f")])
+    #expect(declaration.kind == .dynamics && declaration.pointContent?.runs == [.dynamic("f")])
     let hidden = kind == "note-hidden" || kind == "notations-hidden"
     #expect(declaration.isPrintObjectVisible == !hidden)
     #expect(visible.noteMarks.count == (hidden ? 0 : 1))
@@ -350,7 +350,7 @@ private func noteAttachedDynamicsPreserveMultipleEditorialLayersAndRestoreVisibi
     #expect(restored.map(\.tick).sorted() == [2 * ScoreTimebase.ticksPerQuarter, 5 * ScoreTimebase.ticksPerQuarter])
     let declarations = visible.source.notes.filter { $0.staff == 1 }.flatMap(\.performanceNotations).filter { $0.kind == .dynamics }
     #expect(declarations.map(\.isPrintObjectVisible) == [true, true, false, true, true, false, true])
-    #expect(declarations[4].dynamics?.runs == [])
+    #expect(declarations[4].pointContent?.runs == [])
     let ordinary = visible.source.notes.flatMap(\.performanceNotations).filter { $0.kind != .dynamics }
     #expect(ordinary == absent.source.notes.flatMap(\.performanceNotations))
     #expect(visible.raster.red > 0 && absent.raster.red == 0)

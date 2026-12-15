@@ -50,7 +50,7 @@ func writtenBoundariesMergeOnlyMatchingStaffInkAndJoinOpposingRepeats() throws {
     let hiddenUpper = GrandStaffBarlineLayout.prepare(implicitTicks: [100],
         written: [bar(.none, staff: 1)], marks: [])
     let split = try #require(hiddenUpper[100])
-    #expect(split.map(\.staffNumber) == [1, 2])
+    #expect(split.map(\.staffNumbers) == [[1], [2]])
     #expect(!split[0].appearance.isVisible)
     #expect(split[1].appearance.isVisible)
 
@@ -58,7 +58,7 @@ func writtenBoundariesMergeOnlyMatchingStaffInkAndJoinOpposingRepeats() throws {
         written: [bar(.lightHeavy, direction: .backward), bar(.heavyLight, direction: .forward)], marks: [])
     let boundary = try #require(joined[100]?.first)
     #expect(joined[100]?.count == 1)
-    #expect(boundary.staffNumber == nil)
+    #expect(boundary.staffNumbers == [1, 2] && boundary.connection == .yes)
     #expect(boundary.appearance.forward && boundary.appearance.backward)
     #expect(boundary.appearance.layers.first?.ink == .joinedRepeats())
     #expect(boundary.appearance.layers.first?.ink.strokes.count == 3)

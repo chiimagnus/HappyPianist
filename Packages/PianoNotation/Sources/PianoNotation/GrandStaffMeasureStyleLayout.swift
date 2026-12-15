@@ -5,23 +5,35 @@ import SwiftUI
 /// All transport events and original written notes remain in the projection.
 enum GrandStaffMeasureStyleLayout {
     struct Symbol: Equatable, Sendable {
-        let style: ScoreMeasureStyleSpan
+        /// Every actual member of a grouped mark; the constructors always supply at least one.
+        let spans: [ScoreMeasureStyleSpan]
+        var style: ScoreMeasureStyleSpan { spans[0] }
+        var startSource: ScoreSourceLocation { .init(measure: style.measure.occurrenceID) }
+        var endSource: ScoreSourceLocation { .init(measure: spans[spans.count - 1].measure.occurrenceID) }
+        var anchorSource: ScoreSourceLocation {
+            let member = spans.last { $0.startTick <= anchorTick && anchorTick <= $0.endTick } ?? style
+            return .init(measure: member.measure.occurrenceID)
+        }
         let startTick: Int
         let endTick: Int
         let anchorTick: Int
         let isMeasureCentered: Bool
         let path: Path
-        let eventIDs: Set<ScorePerformanceNoteEventID>
+        let eventHands: [ScorePerformanceNoteEventID: ScoreHand]
         let argb: UInt32?
 
+        var eventIDs: Set<ScorePerformanceNoteEventID> { Set(eventHands.keys) }
+
         var bounds: CGRect { path.boundingRect }
-        var staffNumber: Int { style.staff >= 2 ? 2 : 1 }
+        var staffNumber: Int { style.staff }
     }
 
     struct Placement: Equatable, Sendable {
         let symbol: Symbol
         let xPosition: Double
-        let isHighlighted: Bool
+        let highlightedHands: Set<ScoreHand>
+
+        var isHighlighted: Bool { !highlightedHands.isEmpty }
     }
 
     struct Prepared: Sendable {
@@ -36,21 +48,24 @@ enum GrandStaffMeasureStyleLayout {
                 let duration = symbol.endTick - symbol.startTick
                 let center = GrandStaffHorizontalSpacingService.RhythmicColumn(tick: symbol.anchorTick,
                     durationTicks: duration, leftExtent: max(0, -symbol.bounds.minX),
-                    rightExtent: max(0, symbol.bounds.maxX))
+                    rightExtent: max(0, symbol.bounds.maxX), sourceLocation: symbol.anchorSource)
                 guard symbol.isMeasureCentered else { return [center] }
                 // Preserve the whole musical duration in the scrolling coordinate
                 // even when all interior note and barline columns disappear.
                 return [center,
-                    .init(tick: symbol.startTick, durationTicks: duration, leftExtent: 0, rightExtent: 0),
-                    .init(tick: symbol.endTick, durationTicks: duration, leftExtent: 0, rightExtent: 0)]
+                    .init(tick: symbol.startTick, durationTicks: duration, leftExtent: 0, rightExtent: 0,
+                        sourceLocation: symbol.startSource),
+                    .init(tick: symbol.endTick, durationTicks: duration, leftExtent: 0, rightExtent: 0,
+                        sourceLocation: symbol.endSource)]
             }
         }
 
-        var staffExtents: [(tick: Int, staffNumber: Int, step: Int)] {
+        var staffExtents: [GrandStaffStaffGeometry.Extent] {
             symbols.flatMap { symbol in
                 [floor(4 + 2 * symbol.bounds.minY), ceil(4 + 2 * symbol.bounds.maxY)]
                     .compactMap { Int(exactly: $0) }
-                    .map { (symbol.anchorTick, symbol.staffNumber, $0) }
+                    .map { .init(tick: symbol.anchorTick, staffNumber: symbol.staffNumber, step: $0,
+                        sourceLocation: symbol.anchorSource) }
             }
         }
     }
@@ -99,6 +114,11 @@ enum GrandStaffMeasureStyleLayout {
         func eventIDs(_ members: [Member]) -> Set<ScorePerformanceNoteEventID> {
             Set(members.flatMap { $0.occurrence.performanceEventIDs })
         }
+        func eventHands(_ members: [Member]) -> [ScorePerformanceNoteEventID: ScoreHand] {
+            Dictionary(members.flatMap { member in
+                member.occurrence.performanceEventIDs.map { ($0, member.occurrence.handAssignment.hand) }
+            }, uniquingKeysWith: { a, b in a == b ? a : .unknown })
+        }
         var result = Prepared()
         var centeredGroups: [GroupKey: [ScoreMeasureStyleSpan]] = [:]
         for span in projection.measureStyleSpans {
@@ -123,7 +143,7 @@ enum GrandStaffMeasureStyleLayout {
                 guard affectedMembers.allSatisfy({ $0.source.isRest }) else { return }
                 path = multipleRestInk(count: group.count, useSymbols: useSymbols, attributes: first.style, metrics: metrics)
                 for span in group.dropFirst() {
-                    result.hiddenBarlineStaffs[span.startTick, default: []].insert(span.staff >= 2 ? 2 : 1)
+                    result.hiddenBarlineStaffs[span.startTick, default: []].insert(span.staff)
                 }
             case let .measureRepeat(count, slashes):
                 guard let ink = repeatInk(slashes: slashes, dots: true, attributes: first.style, metrics: metrics) else { return }
@@ -132,9 +152,9 @@ enum GrandStaffMeasureStyleLayout {
             }
             result.hiddenIDs.formUnion(affectedMembers.map(\.id))
             let start = first.startTick, end = last.endTick
-            result.symbols.append(.init(style: first, startTick: start, endTick: end,
+            result.symbols.append(.init(spans: group, startTick: start, endTick: end,
                 anchorTick: start + (end - start) / 2, isMeasureCentered: true,
-                path: path, eventIDs: eventIDs(affectedMembers),
+                path: path, eventHands: eventHands(affectedMembers),
                 argb: first.style.color))
         }
         for spans in centeredGroups.values {
@@ -177,9 +197,9 @@ enum GrandStaffMeasureStyleLayout {
                       let beats = beatPattern(span.meter, explicit: rhythm) else { continue }
                 result.hiddenIDs.formUnion(eligible.map(\.id))
                 for beat in beatSlices(span, pattern: beats, explicit: rhythm != nil) {
-                    result.symbols.append(.init(style: span, startTick: beat.start, endTick: beat.end,
+                    result.symbols.append(.init(spans: [span], startTick: beat.start, endTick: beat.end,
                         anchorTick: beat.start, isMeasureCentered: false, path: ink,
-                        eventIDs: eventIDs(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
+                        eventHands: eventHands(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
                         argb: span.style.color))
                 }
             case let .slash(false, useDots, rhythm):
@@ -195,9 +215,9 @@ enum GrandStaffMeasureStyleLayout {
                             x += dot.boundingRect.width + 0.35
                         }
                     }
-                    result.symbols.append(.init(style: span, startTick: beat.start, endTick: beat.end,
+                    result.symbols.append(.init(spans: [span], startTick: beat.start, endTick: beat.end,
                         anchorTick: beat.start, isMeasureCentered: false, path: path,
-                        eventIDs: eventIDs(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
+                        eventHands: eventHands(eligible.filter { beat.start <= $0.occurrence.writtenOnTick && $0.occurrence.writtenOnTick < beat.end }),
                         argb: span.style.color))
                 }
             }
@@ -217,19 +237,28 @@ enum GrandStaffMeasureStyleLayout {
     static func visible(_ symbols: [Symbol], spacing: GrandStaffHorizontalSpacingService.Layout,
                         scrollPosition: Double, capacity: Double, overlay: ScoreNotationProjection.Overlay) -> [Placement] {
         symbols.compactMap { symbol in
-            if let range = overlay.activeTickRange,
-               symbol.endTick <= range.lowerBound || symbol.startTick >= range.upperBound { return nil }
-            func boundary(_ tick: Int) -> Double {
-                spacing.barlinePositionsByTick[tick] ?? spacing.position(at: Double(tick))
+            if let selected = overlay.activeMeasureOccurrences {
+                guard symbol.spans.contains(where: { selected.contains($0.measure.occurrenceID) }) else { return nil }
+            } else if let range = overlay.activeTickRange,
+                      symbol.endTick <= range.lowerBound || symbol.startTick >= range.upperBound { return nil }
+            func boundary(_ tick: Int, _ source: ScoreSourceLocation,
+                          _ location: ScoreWrittenBarline.Location) -> Double {
+                spacing.barlinePosition(atTick: tick, atSource: source, location: location)
+                    ?? spacing.rhythmicPosition(atTick: tick, atSource: source)
+                    ?? spacing.position(at: Double(tick))
             }
             let anchor = symbol.isMeasureCentered
-                ? (boundary(symbol.startTick) + boundary(symbol.endTick)) / 2
-                : spacing.rhythmicPositionsByTick[symbol.anchorTick] ?? spacing.position(at: Double(symbol.anchorTick))
+                ? (boundary(symbol.startTick, symbol.startSource, .left)
+                    + boundary(symbol.endTick, symbol.endSource, .right)) / 2
+                : spacing.rhythmicPosition(atTick: symbol.anchorTick, atSource: symbol.anchorSource)
+                    ?? spacing.position(at: Double(symbol.anchorTick))
             let x = 0.5 + (anchor - scrollPosition) / capacity
             guard x + symbol.bounds.maxX / capacity >= -0.18,
                   x + symbol.bounds.minX / capacity <= 1.18 else { return nil }
             return .init(symbol: symbol, xPosition: x,
-                isHighlighted: !symbol.eventIDs.isDisjoint(with: overlay.activeEventIDs))
+                highlightedHands: Set(symbol.eventHands.compactMap {
+                    overlay.activeEventIDs.contains($0.key) ? $0.value : nil
+                }))
         }
     }
 

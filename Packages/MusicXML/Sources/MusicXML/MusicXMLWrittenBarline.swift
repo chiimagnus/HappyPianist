@@ -41,7 +41,8 @@ public struct MusicXMLWrittenBarline: Equatable, Identifiable, Sendable {
         content.elements.compactMap {
             guard case let .wavyLine(content) = $0.content else { return nil }
             return .init(measureOccurrenceID: measureOccurrenceID, barlineOrdinal: sourceOrdinal,
-                elementOrdinal: $0.sourceOrdinal, tick: tick, content: content, editorial: editorial)
+                elementOrdinal: $0.sourceOrdinal, tick: tick, content: content, editorial: editorial,
+                location: self.content.location, sourceReference: sourceReference)
         }
     }
 }
@@ -62,11 +63,15 @@ public struct MusicXMLBarlineLineContinuation: Equatable, Sendable {
     public let tick: Int
     public let content: MusicXMLBarlineWavyLine
     public let editorial: MusicXMLEditorial?
+    public let location: MusicXMLBarlineContent.Location
+    public let sourceReference: MusicXMLSourceReference?
     public init(measureOccurrenceID: MusicXMLMeasureOccurrenceID, barlineOrdinal: Int,
                 elementOrdinal: Int, tick: Int, content: MusicXMLBarlineWavyLine,
-                editorial: MusicXMLEditorial? = nil) {
+                editorial: MusicXMLEditorial? = nil, location: MusicXMLBarlineContent.Location = .right,
+                sourceReference: MusicXMLSourceReference? = nil) {
         self.measureOccurrenceID = measureOccurrenceID; self.barlineOrdinal = barlineOrdinal
         self.elementOrdinal = elementOrdinal; self.tick = tick; self.content = content; self.editorial = editorial
+        self.location = location; self.sourceReference = sourceReference
     }
     public var sourceID: SourceID {
         .init(measure: measureOccurrenceID.sourceMeasureID, barlineOrdinal: barlineOrdinal, elementOrdinal: elementOrdinal)

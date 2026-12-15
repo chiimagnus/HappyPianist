@@ -75,10 +75,35 @@ extension MusicXMLScore {
     }
 
     public func effectiveTranspose(for note: MusicXMLNoteEvent) -> MusicXMLTransposeEvent? {
-        transposeEvents.filter { $0.tick <= note.tick && $0.scope.applies(to: note) }
-            .max {
-                $0.tick == $1.tick ? $0.scope.specificity < $1.scope.specificity : $0.tick < $1.tick
+        let owner = note.currentMeasure(in: measures)
+        func currentOwner(_ event: MusicXMLTransposeEvent) -> MusicXMLMeasureOccurrenceID? {
+            guard let id = event.measureOccurrenceID,
+                  measures.contains(where: { $0.occurrenceID == id && $0.containsSourcePoint(event.tick) })
+            else { return nil }
+            return id
+        }
+        func isAfter(_ a: MusicXMLMeasureOccurrenceID, _ path: MusicXMLSourceReference?,
+                     _ b: MusicXMLMeasureOccurrenceID, _ boundary: MusicXMLSourceReference?) -> Bool {
+            if a.occurrenceIndex != b.occurrenceIndex { return a.occurrenceIndex > b.occurrenceIndex }
+            if a.sourceMeasureID.sourceMeasureIndex != b.sourceMeasureID.sourceMeasureIndex {
+                return a.sourceMeasureID.sourceMeasureIndex > b.sourceMeasureID.sourceMeasureIndex
             }
+            guard let path, let boundary else { return false }
+            return boundary.partwiseElementPath.lexicographicallyPrecedes(path.partwiseElementPath)
+        }
+        return transposeEvents.filter { event in
+            guard event.tick <= note.tick, event.scope.applies(to: note) else { return false }
+            guard event.tick == note.tick, let owner, let declaredOwner = currentOwner(event) else { return true }
+            let reference = owner.sourceMeasureID == note.sourceID?.measureID ? note.sourceReference : nil
+            return !isAfter(declaredOwner, event.sourceReference, owner.occurrenceID, reference)
+        }.max {
+            if $0.tick != $1.tick { return $0.tick < $1.tick }
+            if owner != nil, let a = currentOwner($0), let b = currentOwner($1) {
+                if isAfter(b, $1.sourceReference, a, $0.sourceReference) { return true }
+                if isAfter(a, $0.sourceReference, b, $1.sourceReference) { return false }
+            }
+            return $0.scope.specificity < $1.scope.specificity
+        }
     }
 
     public func effectiveOctaveShifts(for note: MusicXMLNoteEvent) -> [MusicXMLOctaveShiftEvent] {
@@ -109,6 +134,29 @@ private func lastApplicableAttribute<Event>(
         let lhsTick = lhs[keyPath: eventTick], rhsTick = rhs[keyPath: eventTick]
         if lhsTick != rhsTick { return lhsTick < rhsTick }
         return lhs[keyPath: scope].staff == nil && rhs[keyPath: scope].staff != nil
+    }
+}
+
+extension MusicXMLMeasure {
+    /// An instantaneous written declaration may precede the right barline at
+    /// the measure's end tick. Its real source visit disambiguates that edge.
+    func containsSourcePoint(_ tick: Int) -> Bool { startTick <= tick && tick <= endTick }
+}
+
+extension MusicXMLNoteEvent {
+    /// Resolve the current typed visit before consulting retained provenance.
+    /// Callers may pass a preindexed subset of the score's measures.
+    public func currentMeasure(in measures: [MusicXMLMeasure]) -> MusicXMLMeasure? {
+        let visits = measures.filter {
+            $0.partID == partID && $0.measureNumber == measureNumber
+                && (durationTicks == 0 ? $0.containsSourcePoint(tick)
+                    : $0.startTick <= tick && tick < $0.endTick)
+        }
+        if visits.count == 1 { return visits.first }
+        let sources = visits.filter { $0.sourceMeasureID == sourceID?.measureID }
+        if sources.count == 1 { return sources.first }
+        let occurrences = visits.filter { $0.occurrenceIndex == performedOccurrenceIndex }
+        return occurrences.count == 1 ? occurrences.first : nil
     }
 }
 

@@ -91,7 +91,7 @@ func measureStyleChangesNativeInkButNotSound(family: String, staff: Int) throws 
     let model = GrandStaffNotationPresentationViewModel()
     for width in [800, 1600] {
         let size = CGSize(width: width, height: 320)
-        let context = GrandStaffNotationContext(attributeTimeline: MusicXMLCoreMapping.attributeTimeline(source), atTick: 0)
+        let context = GrandStaffNotationContext(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(source), atTick: 0)
         let presentation = model.makePresentation(size: size, lineSpacing: 14, projection: projection, overlay: .empty,
             measureSpans: source.measures.map(MusicXMLCoreMapping.measure), context: context, focusedHand: nil, scrollTick: Double(tick))
         let baseline = model.makePresentation(size: size, lineSpacing: 14, projection: ordinary, overlay: .empty,
@@ -201,9 +201,9 @@ func multipleRestOwnsOnlyItsStaffBoundariesAndSurvivesPaperBreaks(useSymbols: Bo
     #expect(layout.rests.isEmpty)
     let internalBars = layout.barlines.filter { 0 < $0.tick && $0.tick < 20*q }
     #expect(internalBars.count == (allStaves ? 0 : 4))
-    #expect(internalBars.allSatisfy { $0.staffNumber == 2 })
+    #expect(internalBars.allSatisfy { $0.staffNumbers == [2] })
     let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure),
-        attributeTimeline: MusicXMLCoreMapping.attributeTimeline(source),
+        attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(source),
         title: "Multiple rest", composer: "", size: CGSize(width: 520, height: 780), maximumPages: 2)
     #expect(!pages.isEmpty && pages.allSatisfy { $0.width == 1040 && $0.height == 1560 })
     let bytes = try #require(pages[0].dataProvider?.data) as Data

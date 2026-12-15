@@ -20,17 +20,20 @@ public struct MusicXMLDirectionLineEndpoint: Equatable, Sendable {
     public let placement: MusicXMLPlacement?
     public let hasPlacement: Bool
     public let editorial: MusicXMLEditorial?
+    public let sourceReference: MusicXMLSourceReference?
     public var family: Family { content.family }
     public var role: Role? { content.role }
     public var number: Int? { content.number }
     public var sourceKey: SourceKey { .init(direction: occurrenceID.sourceID, elementOrdinal: elementOrdinal) }
     public init(occurrenceID: MusicXMLDirectionOccurrenceID, elementOrdinal: Int, tick: Int, measureStartTick: Int,
                 scope: MusicXMLScope, voiceToken: String? = nil, content: MusicXMLDirectionLineContent,
-                placement: MusicXMLPlacement? = nil, hasPlacement: Bool = false, editorial: MusicXMLEditorial? = nil) {
+                placement: MusicXMLPlacement? = nil, hasPlacement: Bool = false, editorial: MusicXMLEditorial? = nil,
+                sourceReference: MusicXMLSourceReference? = nil) {
         self.occurrenceID = occurrenceID; self.elementOrdinal = elementOrdinal; self.tick = tick
         self.measureStartTick = measureStartTick; self.scope = scope; self.voiceToken = voiceToken
         self.content = content; self.placement = placement; self.hasPlacement = hasPlacement || placement != nil
         self.editorial = editorial
+        self.sourceReference = sourceReference
     }
 }
 
@@ -53,7 +56,8 @@ extension MusicXMLScore {
                 elementOrdinal: written.sourceElementOrdinal, tick: written.tick,
                 measureStartTick: written.measureStartTick, scope: written.scope,
                 voiceToken: written.voiceToken, content: content,
-                placement: written.content.placement, hasPlacement: written.content.hasPlacement, editorial: written.editorial)
+                placement: written.content.placement, hasPlacement: written.content.hasPlacement, editorial: written.editorial,
+                sourceReference: written.sourceReference)
         }
     }
 }

@@ -3,7 +3,7 @@ import Foundation
 public enum MusicXMLPerformanceNotationKind: String, CaseIterable, Hashable, Sendable {
     case slur, trillMark = "trill-mark", mordent, invertedMordent = "inverted-mordent", turn
     case invertedTurn = "inverted-turn", tremolo, glissando, accidentalMark = "accidental-mark"
-    case breathMark = "breath-mark", caesura, dynamics, other
+    case breathMark = "breath-mark", caesura, dynamics, harmonic, arrow, other
 }
 public enum MusicXMLNotationRole: String, Sendable {
     case start, stop, continuation = "continue", single, unmeasured
@@ -60,9 +60,9 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
     public let textToken: String?
     public let line: MusicXMLLineStyle
     public let ornament: MusicXMLOrnament?
-    /// Note-attached written dynamics, independent of the playback dynamic stream.
-    public let dynamics: MusicXMLPointContent?
-    public let dynamicsElement: MusicXMLWrittenElement?
+    /// Written point content attached to this note, independent of playback instructions.
+    public let pointContent: MusicXMLPointContent?
+    public let pointElement: MusicXMLWrittenElement?
     public let tremolo: MusicXMLTremolo?
     public let pauseAppearance: MusicXMLArticulationAppearance?
     public let writtenAccidentalMark: MusicXMLWrittenAccidentalMark?
@@ -94,7 +94,7 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
                 numberLevel: MusicXMLNumberLevel = .init(value: nil), text: String? = nil,
                 playbackMatchingNumber: String? = nil,
                 line: MusicXMLLineStyle = .init(), ornament: MusicXMLOrnament? = nil,
-                dynamics: MusicXMLPointContent? = nil,
+                pointContent: MusicXMLPointContent? = nil,
                 tremolo: MusicXMLTremolo? = nil, accidental: MusicXMLAccidental? = nil,
                 pauseAppearance: MusicXMLArticulationAppearance? = nil,
                 writtenAccidentalMark: MusicXMLWrittenAccidentalMark? = nil,
@@ -103,7 +103,7 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
         self.sourceID = sourceID; self.kind = kind; self.rawElementToken = rawElementToken ?? kind.rawValue
         self.role = role; self.numberLevel = numberLevel; self.textToken = text; self.line = line
         self.ornament = ornament; self.tremolo = tremolo; self.accidental = accidental
-        self.dynamics = kind == .dynamics ? dynamics : nil; dynamicsElement = nil
+        self.pointContent = pointContent; pointElement = nil
         playbackTremoloMarks = tremolo?.strokes
         playbackRole = role ?? (kind == .tremolo ? tremolo?.role ?? .single : nil)
         self.playbackMatchingNumber = playbackMatchingNumber ?? numberLevel.value.map(String.init) ?? "1"
@@ -124,7 +124,7 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
     init(sourceID: MusicXMLNotationID?, kind: MusicXMLPerformanceNotationKind, rawElementToken: String,
          typeToken: String?, numberToken: String?, placementToken: String?, textToken: String?,
          attributes: [String:String], isPrintObjectVisible: Bool = true,
-         dynamicsElement: MusicXMLWrittenElement? = nil,
+         pointElement: MusicXMLWrittenElement? = nil,
          accidentalMarkAttachment: MusicXMLAccidentalMarkAttachment? = nil, editorial: MusicXMLEditorial? = nil) {
         self.sourceID = sourceID; self.kind = kind; self.rawElementToken = rawElementToken
         self.typeToken = typeToken; self.numberToken = numberToken; self.placementToken = placementToken
@@ -148,8 +148,8 @@ public struct MusicXMLPerformanceNotation: Equatable, Sendable {
         self.accidentalMarkAttachment = accidentalMarkAttachment; self.editorial = editorial
         self.sourceAttributes = .init(attributes)
         ornament = Self.decodeOrnament(rawElementToken, attributes: attributes)
-        self.dynamicsElement = kind == .dynamics ? dynamicsElement : nil
-        dynamics = self.dynamicsElement.map(MusicXMLPointContent.dynamics)
+        self.pointElement = pointElement
+        pointContent = pointElement.flatMap(MusicXMLWrittenSymbol.note)
         playbackTremoloMarks = kind == .tremolo ? Self.playbackToken(textToken).flatMap(Int.init) : nil
         if kind == .tremolo {
             let strokes = MusicXMLLexical.xmlToken(textToken).flatMap(Int.init)
@@ -249,6 +249,7 @@ public enum MusicXMLWrittenArticulation: String, CaseIterable, Hashable, Sendabl
 public struct MusicXMLArticulationAppearance: Equatable, Sendable {
     public let sourceID: MusicXMLNotationID?
     public let writtenArticulation: MusicXMLWrittenArticulation?
+    public let pointContent: MusicXMLPointContent?
     public let pitchGesture: MusicXMLPitchGestureAppearance?
     public let style: MusicXMLStyle
     public let isPrintObjectVisible: Bool
@@ -257,8 +258,9 @@ public struct MusicXMLArticulationAppearance: Equatable, Sendable {
     public let textToken: String?
     public init(sourceID: MusicXMLNotationID? = nil, writtenArticulation: MusicXMLWrittenArticulation?,
                 style: MusicXMLStyle = .init(), isPrintObjectVisible: Bool = true, editorial: MusicXMLEditorial? = nil,
-                pitchGesture: MusicXMLPitchGestureAppearance? = nil) {
+                pitchGesture: MusicXMLPitchGestureAppearance? = nil, pointContent: MusicXMLPointContent? = nil) {
         self.sourceID = sourceID; self.writtenArticulation = writtenArticulation; self.style = style
+        self.pointContent = pointContent
         self.pitchGesture = writtenArticulation?.isPitchGesture == true ? (pitchGesture ?? .init()) : nil
         self.isPrintObjectVisible = isPrintObjectVisible; self.editorial = editorial
         rawElementToken = nil; textToken = nil
@@ -269,6 +271,10 @@ public struct MusicXMLArticulationAppearance: Equatable, Sendable {
         var style = MusicXMLStyle(attributes: attributes)
         style.placement = MusicXMLLexical.xmlToken(attributes["placement"]).flatMap(MusicXMLPlacement.init(rawValue:))
         self.style = style; self.isPrintObjectVisible = isPrintObjectVisible; self.editorial = editorial
+        let placement = MusicXMLLexical.xmlToken(attributes["placement"])
+        pointContent = rawElementToken == "other-articulation"
+            && (placement == nil || placement == "above" || placement == "below")
+            ? MusicXMLWrittenSymbol.explicitSMuFL(attributes["smufl"], text: textToken ?? "", origin: .musicalPosition) : nil
         let shape = Self.decode(rawElementToken, attributes: attributes, text: textToken)
         pitchGesture = shape?.isPitchGesture == true ? MusicXMLPitchGestureAppearance(attributes: attributes) : nil
         writtenArticulation = shape?.isPitchGesture == true && pitchGesture == nil ? nil : shape

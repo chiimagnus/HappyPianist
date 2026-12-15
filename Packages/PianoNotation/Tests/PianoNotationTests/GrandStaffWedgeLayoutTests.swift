@@ -43,8 +43,8 @@ private func wedgeEndpoint(
     #expect(segments[0].end.spread == 0.8)
     #expect(segments[1].start == segments[0].end)
     #expect(segments[1].end.spread == 2)
-    #expect(segments[0].start.staffBlend == 0)
-    #expect(segments[0].end.staffBlend == 1)
+    #expect(segments[0].start.staffAnchor.staffNumbers == [1])
+    #expect(segments[0].end.staffAnchor.staffNumbers == [2])
     #expect(abs(segments[0].start.y + 1.6) < 0.0001)
     #expect(segments[0].startNiente)
     #expect(!segments[1].startNiente && !segments[1].endNiente)
@@ -105,7 +105,7 @@ func wedgeViewportClipsBothEdgesWithoutResettingOpening(width: Double) throws {
         context: nil
     )
     let segment = try #require(segments.first)
-    let upperY = layout.trebleTopLineY + layout.lineSpacing * (segment.end.y - segment.end.spread / 2)
+    let upperY = layout.staffTopLineY(1) + layout.lineSpacing * (segment.end.y - segment.end.spread / 2)
     #expect(upperY + layout.canvasYOffset >= 0)
 }
 
@@ -179,7 +179,7 @@ func wedgeVerticalDisplayLimitKeepsExtremeValidGeometryFinite(lineSpacing: Doubl
     let layout = GrandStaffNotationViewportLayoutService().makeLayout(
         size: CGSize(width: 480, height: 320), lineSpacing: lineSpacing, items: [], wedges: segments, context: nil
     )
-    let center = layout.trebleTopLineY + lineSpacing * segment.end.y + layout.canvasYOffset
+    let center = layout.staffTopLineY(1) + lineSpacing * segment.end.y + layout.canvasYOffset
     #expect(layout.requiredHeight.isFinite)
     #expect(center - 32 * lineSpacing >= 0)
     #expect(center + 32 * lineSpacing <= layout.requiredHeight)

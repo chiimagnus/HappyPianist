@@ -4,27 +4,88 @@ import MusicCore
 /// A staff definition changes the printed coordinate system, not the rhythmic
 /// coordinate or the performed pitch. Frames and glyphs share that system.
 struct GrandStaffStaffGeometry: Equatable {
+    static let minimumGap = 4.0
+    static let minimumClearance = 1.4
+    static let maximumAutomaticGap = 6.0
+
+    /// One vertical spacing rule for preparation, scrolling and paper. Bounds
+    /// from a complete score provide a conservative envelope for any slice.
+    static func gaps(states: [State], ranges: [Int: ClosedRange<Int>],
+                     contentStaffNumbers: Set<Int>, writtenStaffDistances: [Int: Double]) -> [Int: Double] {
+        var gaps: [Int: Double] = [:]
+        func extent(_ number: Int, state: State, above: Bool) -> Double {
+            let definition = state.definition(number), dim = Dimensions(definition)
+            guard definition.printsStaff, dim.hasStaffCoordinates else { return 0 }
+            let range = ranges[number] ?? 0...0
+            return above ? max(0, dim.baseline(range.upperBound) - dim.height)
+                : max(0, -dim.baseline(range.lowerBound))
+        }
+        for state in states {
+            let numbers = state.staffNumbers.filter {
+                let definition = state.definition($0)
+                return definition.occupiesSpace && Dimensions(definition).hasStaffCoordinates
+            }
+            for (previous, next) in zip(numbers, numbers.dropFirst()) {
+                let needed = extent(previous, state: state, above: false) + extent(next, state: state, above: true) + minimumClearance
+                let automatic = contentStaffNumbers.contains(previous) || contentStaffNumbers.contains(next)
+                    ? max(minimumGap, needed) : min(maximumAutomaticGap, max(minimumGap, needed))
+                let gap = writtenStaffDistances[next].map { max(needed, $0) } ?? automatic
+                gaps[next] = max(gaps[next] ?? 0, gap)
+            }
+        }
+        return gaps
+    }
+
+    struct Extent: Equatable, Sendable {
+        let tick: Int
+        let staffNumber: Int
+        let step: Int
+        let sourceLocation: ScoreSourceLocation?
+
+        var reference: GrandStaffStaffAnchor.Reference {
+            .init(staff: staffNumber, tick: tick, sourceLocation: sourceLocation)
+        }
+    }
+
     struct State: Equatable {
-        let upper: ScoreStaffLayout.Definition
-        let lower: ScoreStaffLayout.Definition
-        let symbols: [ScoreStaffLayout.GroupSymbol]
+        let staves: [Int: ScoreStaffLayout.Definition]
+        let groups: [ScoreStaffLayout.GroupSpan]
+        var symbols: [ScoreStaffLayout.GroupSymbol] { groups.compactMap(\.symbol) }
+        var staffNumbers: [Int] { staves.keys.sorted() }
 
-        static let standard = Self(upper: .init(), lower: .init(), symbols: [.grandStaff])
-
-        init(upper: ScoreStaffLayout.Definition, lower: ScoreStaffLayout.Definition,
-             symbols: [ScoreStaffLayout.GroupSymbol]) {
-            self.upper = upper
-            self.lower = lower
-            self.symbols = symbols
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.staves == rhs.staves && lhs.groups.count == rhs.groups.count
+                && zip(lhs.groups, rhs.groups).allSatisfy { a, b in
+                    a.identity == b.identity && a.memberPartIDs == b.memberPartIDs
+                        && a.staffNumbers == b.staffNumbers && a.symbol == b.symbol
+                        && a.barline == b.barline && a.barlineColor == b.barlineColor
+                }
         }
 
-        init(_ layout: ScoreStaffLayout, at tick: Int) {
-            self.init(upper: layout.pianoDefinition(staffNumber: 1, atTick: tick),
-                      lower: layout.pianoDefinition(staffNumber: 2, atTick: tick),
-                      symbols: layout.symbols(atTick: tick).isEmpty ? [.grandStaff] : layout.symbols(atTick: tick))
+        static let standard = Self(staves: [1: .init(), 2: .init()], groups: [
+            .init(identity: .neutral, memberPartIDs: [], staffNumbers: [1, 2],
+                  startTick: 0, endTick: .max, symbol: .grandStaff)
+        ])
+
+        init(staves: [Int: ScoreStaffLayout.Definition], groups: [ScoreStaffLayout.GroupSpan]) {
+            self.staves = staves
+            self.groups = groups
         }
 
-        func definition(_ staff: Int) -> ScoreStaffLayout.Definition { staff >= 2 ? lower : upper }
+        init(_ layout: ScoreStaffLayout, at tick: Int, atSource source: ScoreSourceLocation? = nil) {
+            if layout.staves.isEmpty {
+                self.init(staves: Self.standard.staves,
+                          groups: layout.groupSpans.isEmpty ? Self.standard.groups : layout.groups(atTick: tick, atSource: source))
+            } else {
+                self.init(staves: Dictionary(uniqueKeysWithValues: layout.staves.keys.map {
+                    ($0, layout.pianoDefinition(staffNumber: $0, atTick: tick, atSource: source))
+                }), groups: layout.groups(atTick: tick, atSource: source))
+            }
+        }
+
+        func definition(_ staff: Int) -> ScoreStaffLayout.Definition {
+            staves[staff] ?? .init(isPresent: false)
+        }
     }
 
     struct Region: Equatable {
@@ -44,13 +105,20 @@ struct GrandStaffStaffGeometry: Equatable {
         static let standard = Self(.init())
 
         init(_ definition: ScoreStaffLayout.Definition) {
-            lineCount = min(64, max(0, definition.lineCount))
-            staffScale = Double(Staff.scale(definition.staffScale))
-            inkScale = Double(Staff.scale(definition.notationScale))
+            lineCount = max(0, definition.lineCount)
+            staffScale = definition.staffScale
+            inkScale = definition.notationScale
         }
 
         var centerStep: Int { max(0, lineCount - 1) }
         var height: Double { Double(centerStep) * staffScale }
+        var hasStaffCoordinates: Bool {
+            staffScale >= 0 && Self.canRepresent([staffScale, height])
+                && Int(exactly: Double(centerStep) * 2) != nil
+        }
+        var hasInkCoordinates: Bool {
+            inkScale >= 0 && Self.canRepresent([inkScale * 4])
+        }
 
         func baseline(_ step: Int) -> Double { Double(step) * staffScale / 2 }
 
@@ -96,40 +164,105 @@ struct GrandStaffStaffGeometry: Equatable {
         var height: CGFloat { CGFloat(max(0, lineCount - 1)) * spacing }
         var bottom: CGFloat { top + height }
         var centerStep: Int { dimensions.centerStep }
-        var topStep: Int { centerStep * 2 }
-        var prints: Bool { definition.printsStaff && inkScale > 0 }
+        var topStep: Int { dimensions.hasStaffCoordinates ? centerStep * 2 : 0 }
+        var prints: Bool { definition.printsStaff && dimensions.hasStaffCoordinates && dimensions.hasInkCoordinates && inkScale > 0 }
 
         func y(_ step: Double) -> CGFloat { bottom - CGFloat(step) * spacing / 2 }
 
-        static func scale(_ value: Double) -> CGFloat {
-            value.isFinite && value >= 0 ? min(8, CGFloat(value)) : 1
+        /// Drawing already snaps each line to the native pixel grid. Retain
+        /// each visible row and every written style transition, coalescing only
+        /// consecutive identical strokes that become the same geometry.
+        func visibleLineIndices(in clip: ClosedRange<CGFloat>, padding: CGFloat,
+                                displayScale: CGFloat, aligned: (CGFloat) -> CGFloat) -> [Int] {
+            guard dimensions.hasStaffCoordinates, lineCount > 0, clip.lowerBound.isFinite,
+                  clip.upperBound.isFinite, padding.isFinite, displayScale.isFinite, displayScale > 0 else { return [] }
+            let lower: Int, upper: Int
+            if spacing > 0 {
+                let first = floor((bottom - clip.upperBound - padding) / spacing)
+                let last = ceil((bottom - clip.lowerBound + padding) / spacing)
+                guard last >= 0, first < CGFloat(lineCount),
+                      let a = Int(exactly: max(0, min(CGFloat(lineCount - 1), first))),
+                      let b = Int(exactly: max(0, min(CGFloat(lineCount - 1), last))) else { return [] }
+                lower = a; upper = b
+            } else {
+                guard top + padding >= clip.lowerBound, top - padding <= clip.upperBound else { return [] }
+                lower = 0; upper = lineCount - 1
+            }
+            guard lower <= upper else { return [] }
+            if spacing * displayScale >= 1 { return Array(lower...upper) }
+            var indices: Set<Int> = [lower, upper]
+            func include(_ value: CGFloat) {
+                guard value.isFinite, let index = Int(exactly: max(CGFloat(lower), min(CGFloat(upper), value))) else { return }
+                indices.insert(index)
+                if index > lower { indices.insert(index - 1) }
+                if index < upper { indices.insert(index + 1) }
+            }
+            if spacing > 0,
+               let firstRow = Int(exactly: floor(aligned(y(Double(upper) * 2)) * displayScale)),
+               let lastRow = Int(exactly: ceil(aligned(y(Double(lower) * 2)) * displayScale)),
+               firstRow <= lastRow {
+                for row in firstRow...lastRow {
+                    let index = (bottom - CGFloat(row) / displayScale) / spacing
+                    include(floor(index)); include(ceil(index))
+                }
+            }
+            for number in definition.lineStyles.keys where number > 0 && number <= lineCount {
+                include(CGFloat(number - 1))
+            }
+            var previous: (y: CGFloat, line: ScoreStaffLayout.Line)?
+            return indices.sorted().filter { index in
+                let line = definition.lineStyles[index + 1] ?? .init()
+                guard line.isVisible else { return false }
+                let position = aligned(y(Double(index) * 2))
+                if let previous, previous.y == position, previous.line == line { return false }
+                previous = (position, line)
+                return true
+            }
         }
+
     }
 
     struct Frame: Equatable {
         let state: State
         let unit: CGFloat
-        let upper: Staff
-        let lower: Staff
+        let staves: [Int: Staff]
+        let origin: CGFloat
+        var staffNumbers: [Int] { state.staffNumbers }
 
-        init(state: State, origin: CGFloat, gap: CGFloat, unit: CGFloat) {
+        init(state: State, origin: CGFloat, gap: CGFloat, unit: CGFloat,
+             gaps: [Int: CGFloat] = [:]) {
             self.state = state
             self.unit = unit
-            func staff(_ definition: ScoreStaffLayout.Definition, top: CGFloat) -> Staff {
+            self.origin = origin
+            var staves: [Int: Staff] = [:]
+            var cursor = origin
+            var hasPrevious = false
+            for number in state.staffNumbers {
+                let definition = state.definition(number)
                 let dimensions = Dimensions(definition)
-                return .init(definition: definition, top: top,
-                      spacing: unit * dimensions.staffScale,
-                      inkScale: dimensions.inkScale)
+                let top = cursor + (hasPrevious ? gaps[number] ?? gap : 0)
+                let staff = Staff(definition: definition, top: top,
+                    spacing: unit * dimensions.staffScale, inkScale: dimensions.inkScale)
+                staves[number] = staff
+                if definition.occupiesSpace && dimensions.hasStaffCoordinates {
+                    cursor = staff.bottom
+                    hasPrevious = true
+                }
             }
-            upper = staff(state.upper, top: origin)
-            let lowerTop = state.upper.occupiesSpace && state.lower.occupiesSpace ? upper.bottom + gap : origin
-            lower = staff(state.lower, top: lowerTop)
+            self.staves = staves
         }
 
-        func staff(_ number: Int) -> Staff { number >= 2 ? lower : upper }
-        var bottom: CGFloat {
-            max(upper.definition.occupiesSpace ? upper.bottom : upper.top,
-                lower.definition.occupiesSpace ? lower.bottom : lower.top)
+        func staff(_ number: Int) -> Staff {
+            staves[number] ?? .init(definition: .init(isPresent: false),
+                                    top: origin, spacing: unit, inkScale: 1)
+        }
+        var occupiedStaffNumbers: [Int] {
+            staffNumbers.filter { staff($0).definition.occupiesSpace && staff($0).dimensions.hasStaffCoordinates }
+        }
+        var top: CGFloat { occupiedStaffNumbers.first.map { staff($0).top } ?? origin }
+        var bottom: CGFloat { occupiedStaffNumbers.last.map { staff($0).bottom } ?? origin }
+        var isRepresentable: Bool {
+            Dimensions.canRepresent([Double(top / unit), Double(bottom / unit)])
         }
     }
 
@@ -139,47 +272,111 @@ struct GrandStaffStaffGeometry: Equatable {
     let origin: CGFloat
     let gap: CGFloat
     let unit: CGFloat
+    var gaps: [Int: CGFloat] = [:]
 
-    func topY(atNormalizedX x: Double, staffBlend: Double) -> CGFloat {
-        let frame = frame(at: x)
-        return frame.upper.top + (frame.lower.top - frame.upper.top) * staffBlend
+    func topY(atNormalizedX x: Double, staffAnchor: GrandStaffStaffAnchor) -> CGFloat {
+        staffAnchor.y { reference in
+            (reference.tick.map { frame(atTick: $0, atSource: reference.sourceLocation) } ?? frame(at: x)).staff(reference.staff).top
+        }
     }
 
-    func frame(atTick tick: Int) -> Frame {
-        Frame(state: State(scoreLayout, at: tick), origin: origin, gap: gap, unit: unit)
+    func frame(atTick tick: Int, atSource source: ScoreSourceLocation? = nil) -> Frame {
+        Frame(state: State(scoreLayout, at: tick, atSource: source), origin: origin, gap: gap, unit: unit, gaps: gaps)
     }
 
     func frame(at x: Double) -> Frame {
         guard let region = regions.first(where: { x >= $0.startX && x < $0.endX })
                 ?? (x < (regions.first?.startX ?? 0) ? regions.first : regions.last) else { return header }
-        return Frame(state: region.state, origin: origin, gap: gap, unit: unit)
+        return Frame(state: region.state, origin: origin, gap: gap, unit: unit, gaps: gaps)
     }
 
-    static func regions(_ layout: ScoreStaffLayout, activeRange: Range<Int>?, normalized: (Int) -> Double) -> [Region] {
+    private static func positions(_ layout: ScoreStaffLayout, overlay: ScoreNotationProjection.Overlay,
+                                  measures: [ScoreMeasureSpan]) -> Set<GrandStaffHorizontalSpacingService.Position> {
+        typealias Position = GrandStaffHorizontalSpacingService.Position
+        let declared = layout.staves.values.flatMap { $0 }.map {
+            Position(tick: $0.startTick, source: $0.sourceLocation)
+        } + layout.groupSpans.map { Position(tick: $0.startTick, source: $0.sourceLocation) }
+        let neutralEnds = layout.staves.values.flatMap { $0 }.filter { $0.sourceLocation == nil }.map {
+            Position(tick: $0.endTick)
+        }
+        var result = Set(declared + neutralEnds)
+        if let selected = overlay.activeMeasureOccurrences {
+            result = result.filter { overlay.contains(tick: $0.tick, source: $0.source) }
+            for measure in measures where selected.contains(measure.occurrenceID) {
+                if !result.contains(where: { $0.tick == measure.startTick && $0.source?.measure == measure.occurrenceID }) {
+                    result.insert(.init(tick: measure.startTick, source: .init(measure: measure.occurrenceID)))
+                }
+            }
+        } else if let range = overlay.activeTickRange {
+            result = result.filter { $0.tick >= range.lowerBound && $0.tick <= range.upperBound }
+            if !result.contains(where: { $0.tick == range.lowerBound }) {
+                result.insert(.init(tick: range.lowerBound))
+            }
+        }
+        return result
+    }
+
+    static func regions(_ layout: ScoreStaffLayout, overlay: ScoreNotationProjection.Overlay,
+                        measures: [ScoreMeasureSpan],
+                        normalized: (Int, ScoreSourceLocation?) -> Double) -> [Region] {
         guard !layout.staves.isEmpty || !layout.groupSpans.isEmpty else { return [] }
-        var ticks = Set(layout.staves.values.flatMap { $0.flatMap { [$0.startTick, $0.endTick] } }
-                        + layout.groupSpans.flatMap { [$0.startTick, $0.endTick] })
-        if let activeRange {
-            ticks = ticks.filter { activeRange.contains($0) }
-            ticks.insert(activeRange.lowerBound)
-            ticks.insert(activeRange.upperBound)
+        let states = positions(layout, overlay: overlay, measures: measures).map { position in
+            (x: normalized(position.tick, position.source), tick: position.tick, source: position.source,
+             state: State(layout, at: position.tick, atSource: position.source))
+        }.sorted { lhs, rhs in
+            if lhs.x != rhs.x { return lhs.x < rhs.x }
+            if let a = lhs.source, let b = rhs.source {
+                let ma = a.measure.sourceMeasureID, mb = b.measure.sourceMeasureID
+                let ownerA = (a.measure.occurrenceIndex, ma.sourceMeasureIndex, ma.partID,
+                    ma.sourceNumberToken == nil ? 0 : 1, ma.sourceNumberToken ?? "")
+                let ownerB = (b.measure.occurrenceIndex, mb.sourceMeasureIndex, mb.partID,
+                    mb.sourceNumberToken == nil ? 0 : 1, mb.sourceNumberToken ?? "")
+                if ownerA != ownerB { return ownerA < ownerB }
+                // A bare owner is the column's broad snapshot, not a later
+                // declaration. Apply precise source declarations after it.
+                // Querying that owner still includes all applicable attributes.
+                if (a.elementPath == nil) != (b.elementPath == nil) { return a.elementPath == nil }
+                if let ap = a.elementPath, let bp = b.elementPath, ap != bp {
+                    return ap.lexicographicallyPrecedes(bp)
+                }
+            } else if (lhs.source == nil) != (rhs.source == nil) {
+                return lhs.source == nil
+            }
+            return lhs.tick < rhs.tick
         }
-        let ordered = ticks.sorted()
-        guard ordered.count > 1 else { return [] }
-        let regions = zip(ordered, ordered.dropFirst()).enumerated().compactMap { index, pair -> Region? in
-            let start = index == 0 ? -Double.infinity : normalized(pair.0)
-            let end = index == ordered.count - 2 ? Double.infinity : normalized(pair.1)
+        var distinct: [(x: Double, state: State)] = []
+        for state in states {
+            if distinct.last?.x == state.x { distinct[distinct.count - 1] = (state.x, state.state) }
+            else { distinct.append((state.x, state.state)) }
+        }
+        return distinct.indices.compactMap { index in
+            let start = index == 0 ? -Double.infinity : distinct[index].x
+            let end = index + 1 == distinct.count ? Double.infinity : distinct[index + 1].x
             guard end >= -0.2, start <= 1.2, start < end else { return nil }
-            return .init(startX: start, endX: end, phaseOriginX: normalized(pair.0), state: State(layout, at: pair.0))
+            return .init(startX: start, endX: end, phaseOriginX: distinct[index].x, state: distinct[index].state)
         }
-        return regions
     }
 
-    static func allStates(_ layout: ScoreStaffLayout, range: Range<Int>?) -> [State] {
+    static func allStates(_ layout: ScoreStaffLayout, overlay: ScoreNotationProjection.Overlay = .empty,
+                          measures: [ScoreMeasureSpan] = [],
+                          related: Set<GrandStaffStaffAnchor.Reference> = []) -> [State] {
+        if overlay.activeMeasureOccurrences != nil {
+            return positions(layout, overlay: overlay, measures: measures).map {
+                State(layout, at: $0.tick, atSource: $0.source)
+            } + related.compactMap { reference in
+                reference.tick.map { State(layout, at: $0, atSource: reference.sourceLocation) }
+            }
+        }
+        let range = overlay.activeTickRange
         let ticks = Set(layout.staves.values.flatMap { $0.flatMap { [$0.startTick, $0.endTick] } }
                         + layout.groupSpans.flatMap { [$0.startTick, $0.endTick] })
-        return ticks.filter { range?.contains($0) ?? true }.map { State(layout, at: $0) }
+        let declared = layout.staves.values.flatMap { $0 }.filter { range?.contains($0.startTick) ?? true }
+            .map { State(layout, at: $0.startTick, atSource: $0.sourceLocation) }
+        return declared + ticks.filter { range?.contains($0) ?? true }.map { State(layout, at: $0) }
             + [State(layout, at: range?.lowerBound ?? ticks.min() ?? 0)]
+            + related.compactMap { reference in
+                reference.tick.map { State(layout, at: $0, atSource: reference.sourceLocation) }
+            }
     }
 }
 
@@ -201,7 +398,8 @@ extension ScoreStaffLayout.Definition {
 
 /// Empty neutral layouts use the piano's ordinary five-line display.
 extension ScoreStaffLayout {
-    func pianoDefinition(staffNumber: Int, atTick tick: Int) -> Definition {
-        definition(staffNumber: staffNumber, atTick: tick) ?? .init()
+    func pianoDefinition(staffNumber: Int, atTick tick: Int, atSource source: ScoreSourceLocation? = nil) -> Definition {
+        definition(staffNumber: staffNumber, atTick: tick, atSource: source)
+            ?? .init(isPresent: staves.isEmpty && (1...2).contains(staffNumber))
     }
 }

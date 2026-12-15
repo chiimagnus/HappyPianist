@@ -10,13 +10,31 @@ extension MusicXMLCoreMapping {
         case let .rhythm(value): .rhythm(metronomeRhythm(value))
         case let .metronomeArrow(isLeading): .metronomeArrow(isLeading: isLeading)
         case let .symbol(name): .symbol(name)
+        case let .image(value): .image(image(value))
+        case let .harmonic(value): .harmonic(harmonic(value))
+        case let .technicalArrow(value): .technicalArrow(technicalArrow(value))
+        case let .technicalSign(value): .technicalSign(technicalSign(value))
+        case let .principalVoice(value): .principalVoice(principalVoice(value))
+        case let .staffDivide(value): .staffDivide(staffDivide(value))
         case let .octaveShift(size, direction, continuation):
             .octaveShift(size: size, direction: direction == .up ? .up : .down, continuation: continuation)
         case .fermata: .fermata
         }
     }
 
-    static func pointMark(_ value: MusicXMLResolvedPointDirection, displayStaff: Int?) -> ScoreNotationProjection.Mark {
+    static func technicalSign(_ value: MusicXMLTechnicalSign) -> ScoreTechnicalSign {
+        switch value {
+        case .fingernails: .fingernails
+        case .snapPizzicato: .snapPizzicato
+        case .openString: .openString
+        case let .stringNumber(digits): .stringNumber(digits)
+        case let .stopped(name): .stopped(smuflName: name)
+        case let .open(name): .open(smuflName: name)
+        case let .halfMuted(name): .halfMuted(smuflName: name)
+        }
+    }
+
+    static func pointMark(_ value: MusicXMLResolvedPointDirection, displayStaff: Int?, sourceLocation: ScoreSourceLocation?) -> ScoreNotationProjection.Mark {
         let event = value.declaration
         let origin: ScoreWrittenPointMark.HorizontalOrigin = switch value.point.horizontalOrigin {
         case .musicalPosition: .musicalPosition
@@ -32,22 +50,33 @@ extension MusicXMLCoreMapping {
                         sourceElementOrdinal: event.sourceElementOrdinal,
                         horizontalOriginTick: origin == .musicalPosition ? event.tick : event.measureStartTick,
                         style: style(event.content.style), runs: value.point.runs.map(pointRun),
-                        editorial: event.editorial.map(editorial), horizontalOrigin: origin))
+                        editorial: event.editorial.map(editorial), horizontalOrigin: origin), sourceLocation: sourceLocation)
     }
 
-    static func noteDynamics(_ note: MusicXMLNoteEvent, displayStaff: Int) -> [ScoreNotationProjection.Mark] {
+    static func notePoints(_ note: MusicXMLNoteEvent, displayStaff: Int) -> [ScoreNotationProjection.Mark] {
         guard let performedID = note.performedID else { return [] }
         let owner = noteOccurrence(performedID)
-        return note.performanceNotations.compactMap { notation in
+        let notations: [ScoreNotationProjection.Mark] = note.performanceNotations.compactMap { notation in
             guard notation.isPrintObjectVisible, let sourceID = notation.sourceID,
-                  let content = notation.dynamics, !content.runs.isEmpty else { return nil }
-            return .init(id: "dynamics:\(owner.description):\(sourceID.sourceOrdinal)",
-                tick: note.tick, staff: displayStaff, voice: note.voice, kind: .dynamic,
+                  let content = notation.pointContent, !content.runs.isEmpty else { return nil }
+            return .init(id: "\(notation.kind.rawValue):\(owner.description):\(sourceID.sourceOrdinal)",
+                tick: note.tick, staff: displayStaff, voice: note.voice, kind: content.kind == .dynamic ? .dynamic : .symbol,
                 text: content.text, placement: notation.placement.map(placement), attachedNoteID: owner,
                 writtenPoint: .init(owner: .note(owner), sourceElementOrdinal: sourceID.sourceOrdinal,
                     horizontalOriginTick: note.tick, style: style(notation.line.style),
                     runs: content.runs.map(pointRun), editorial: notation.editorial.map(editorial)))
         }
+        let articulations: [ScoreNotationProjection.Mark] = note.appearance.articulationAppearances.compactMap { appearance in
+            guard appearance.isPrintObjectVisible, let sourceID = appearance.sourceID,
+                  let content = appearance.pointContent, !content.runs.isEmpty else { return nil }
+            return .init(id: "articulation:\(owner.description):\(sourceID.sourceOrdinal)",
+                tick: note.tick, staff: displayStaff, voice: note.voice, kind: .symbol,
+                text: content.text, placement: appearance.style.placement.map(placement), attachedNoteID: owner,
+                writtenPoint: .init(owner: .note(owner), sourceElementOrdinal: sourceID.sourceOrdinal,
+                    horizontalOriginTick: note.tick, style: style(appearance.style),
+                    runs: content.runs.map(pointRun), editorial: appearance.editorial.map(editorial)))
+        }
+        return notations + articulations
     }
 
     static func barline(_ value: MusicXMLWrittenBarline, displayStaff: Int?) -> ScoreWrittenBarline {
@@ -69,7 +98,8 @@ extension MusicXMLCoreMapping {
                      sourceOrdinal: value.sourceOrdinal, tick: value.tick, staff: displayStaff,
                      location: location, style: writtenStyle, hasExplicitStyle: content.hasExplicitStyle,
                      color: content.color, repeatDirection: content.repeatDirection.map { $0 == .forward ? .forward : .backward },
-                     repeatWing: wing, editorial: value.editorial.map(editorial))
+                     repeatWing: wing, editorial: value.editorial.map(editorial),
+                     sourceElementPath: value.sourceReference?.partwiseElementPath)
     }
 
     static func barlineMarks(_ event: MusicXMLWrittenBarline, displayStaff: Int?) -> [ScoreNotationProjection.Mark] {

@@ -9,6 +9,8 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var movementTitle: String?
     public var composers: [String]
     public var partMetadata: [MusicXMLPartMetadata]
+    public var partGroupDeclarations: [MusicXMLPartGroupDeclaration]
+    public var partGroups: [MusicXMLPartGroup]
     public var notes: [MusicXMLNoteEvent]
     public var tempoEvents: [MusicXMLTempoEvent]
     public var soundDirectives: [MusicXMLSoundDirective]
@@ -23,6 +25,7 @@ public struct MusicXMLScore: Equatable, Sendable {
     public var octaveShiftEvents: [MusicXMLOctaveShiftEvent]
     public var wordsEvents: [MusicXMLWordsEvent]
     public var writtenDirections: [MusicXMLWrittenDirection]
+    public var harmonicNotations: [MusicXMLHarmonicNotation]
     public var writtenBarlines: [MusicXMLWrittenBarline]
     public var writtenAttributes: [MusicXMLWrittenAttribute]
     public var layoutDefaults: MusicXMLLayoutDefaults
@@ -47,6 +50,8 @@ public struct MusicXMLScore: Equatable, Sendable {
         movementTitle: String? = nil,
         composers: [String] = [],
         partMetadata: [MusicXMLPartMetadata] = [],
+        partGroupDeclarations: [MusicXMLPartGroupDeclaration] = [],
+        partGroups: [MusicXMLPartGroup] = [],
         notes: [MusicXMLNoteEvent] = [],
         tempoEvents: [MusicXMLTempoEvent] = [],
         soundDirectives: [MusicXMLSoundDirective] = [],
@@ -61,6 +66,7 @@ public struct MusicXMLScore: Equatable, Sendable {
         octaveShiftEvents: [MusicXMLOctaveShiftEvent] = [],
         wordsEvents: [MusicXMLWordsEvent] = [],
         writtenDirections: [MusicXMLWrittenDirection] = [],
+        harmonicNotations: [MusicXMLHarmonicNotation] = [],
         writtenBarlines: [MusicXMLWrittenBarline] = [],
         writtenAttributes: [MusicXMLWrittenAttribute] = [],
         layoutDefaults: MusicXMLLayoutDefaults = .init(),
@@ -84,6 +90,8 @@ public struct MusicXMLScore: Equatable, Sendable {
         self.movementTitle = movementTitle
         self.composers = composers
         self.partMetadata = partMetadata
+        self.partGroupDeclarations = partGroupDeclarations
+        self.partGroups = partGroups
         self.notes = notes
         self.tempoEvents = tempoEvents
         self.soundDirectives = soundDirectives
@@ -98,6 +106,7 @@ public struct MusicXMLScore: Equatable, Sendable {
         self.octaveShiftEvents = octaveShiftEvents
         self.wordsEvents = wordsEvents
         self.writtenDirections = writtenDirections
+        self.harmonicNotations = harmonicNotations
         self.writtenBarlines = writtenBarlines
         self.writtenAttributes = writtenAttributes
         self.layoutDefaults = layoutDefaults
@@ -476,6 +485,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     /// Raw declaration presence is separately available as writtenRhythm.duration.isPresent.
     public let hasExplicitDuration: Bool
     public let writtenPitch: MusicXMLPitch?
+    public let unpitched: MusicXMLUnpitched?
     public let writtenRhythm: MusicXMLRhythm?
     public let noteheadToken: String?
     public let appearance: MusicXMLNoteAppearance
@@ -542,6 +552,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         durationTicks: Int,
         hasExplicitDuration: Bool? = nil,
         writtenPitch: MusicXMLPitch? = nil,
+        unpitched: MusicXMLUnpitched? = nil,
         writtenRhythm: MusicXMLRhythm? = nil,
         noteheadToken: String? = nil,
         appearance: MusicXMLNoteAppearance = .init(),
@@ -575,6 +586,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.durationTicks = durationTicks
         self.hasExplicitDuration = hasExplicitDuration ?? writtenRhythm.map { $0.duration.units != nil } ?? true
         self.writtenPitch = writtenPitch
+        self.unpitched = unpitched
         self.writtenRhythm = writtenRhythm
         self.noteheadToken = noteheadToken
         self.appearance = appearance

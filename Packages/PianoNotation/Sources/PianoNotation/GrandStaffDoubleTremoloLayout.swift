@@ -6,12 +6,12 @@ import SwiftUI
 struct GrandStaffDoubleTremoloSegment: Equatable, Sendable {
     struct Point: Equatable, Sendable {
         let x: Double
-        let staffBlend: Double
+        let staffAnchor: GrandStaffStaffAnchor
         let y: Double
         let isAbove: Bool
 
         func translated(origin: Double) -> Self {
-            .init(x: x - origin, staffBlend: staffBlend, y: y, isAbove: isAbove)
+            .init(x: x - origin, staffAnchor: staffAnchor, y: y, isAbove: isAbove)
         }
     }
 
@@ -36,6 +36,9 @@ struct GrandStaffDoubleTremoloSegment: Equatable, Sendable {
     var trailingEnclosure: Path = Path()
 
     var strokes: Int { occurrence.span.strokes }
+    var argb: UInt32? {
+        (occurrence.span.startEndpoints + occurrence.span.stopEndpoints).lazy.compactMap { $0.notation.style.color }.first
+    }
     var startChordID: String { "chord-\(occurrence.startChordID.description)" }
     var endChordID: String { "chord-\(occurrence.stopChordID.description)" }
 
@@ -52,9 +55,9 @@ struct GrandStaffDoubleTremoloSegment: Equatable, Sendable {
             trailingEnclosure: b >= end.x ? trailingEnclosure : Path())
     }
 
-    func geometry(staffDistance: Double) -> Geometry {
-        let firstY = start.staffBlend * staffDistance + start.y
-        let lastY = end.staffBlend * staffDistance + end.y
+    func geometry(topY: (GrandStaffStaffAnchor) -> Double) -> Geometry {
+        let firstY = topY(start.staffAnchor) + start.y
+        let lastY = topY(end.staffAnchor) + end.y
         let width = end.x - start.x
         // Detached strokes must remain distinct, including cross-staff leaps.
         // A shallow slant keeps their perpendicular ink separation positive.
@@ -93,14 +96,17 @@ struct GrandStaffDoubleTremoloLayout {
 
     static func prepare(occurrences: [ScoreDoubleTremoloPairing.Occurrence], chords: [GrandStaffNotationChord],
                         items: [GrandStaffNotationItem], spacing: GrandStaffHorizontalSpacingService.Layout,
-                        metrics: GrandStaffEngravingMetrics = .init())
+                        staffLayout: ScoreStaffLayout = .init(), metrics: GrandStaffEngravingMetrics = .init())
         -> [GrandStaffDoubleTremoloSegment] {
         guard !occurrences.isEmpty else { return [] }
         let chordsByID = Dictionary(uniqueKeysWithValues: chords.map { ($0.id, $0) })
         let itemsByChordID = Dictionary(grouping: items, by: { $0.chordID ?? "" })
         typealias Point = GrandStaffDoubleTremoloSegment.Point
+        func dimensions(_ item: GrandStaffNotationItem) -> GrandStaffStaffGeometry.Dimensions {
+            .init(staffLayout.pianoDefinition(staffNumber: item.staffNumber, atTick: item.tick, atSource: item.sourceLocation))
+        }
         func endpoint(_ chord: GrandStaffNotationChord, _ items: [GrandStaffNotationItem],
-                      placement: ScorePlacement?, strokes: Int) -> Point? {
+                      placement: ScorePlacement?, strokes: Int) -> (point: Point, scale: Double)? {
             guard let first = items.first else { return nil }
             let hasStem = chord.stem.isVisible && chord.noteType.grandStaffHasStem
             let isAbove = hasStem ? chord.stem.direction == .up
@@ -115,38 +121,46 @@ struct GrandStaffDoubleTremoloLayout {
                     return a.staffStep > b.staffStep
                 }[isAbove ? 0 : items.count - 1]
             }
-            let scale = chord.glyphScale(metrics: metrics)
-            let x = (spacing.rhythmicPositionsByTick[chord.tick] ?? spacing.position(at: Double(chord.tick)))
+            let dimensions = dimensions(item)
+            guard dimensions.hasStaffCoordinates, dimensions.hasInkCoordinates else { return nil }
+            let scale = chord.glyphScale(metrics: metrics) * dimensions.inkScale
+            let x = (spacing.rhythmicPosition(atTick: chord.tick, atSource: item.sourceLocation)
+                ?? spacing.position(at: Double(chord.tick), atSource: item.sourceLocation))
                 + (hasStem ? chord.stem.xOffset : 0) * metrics.noteheadColumnWidth * scale
             let height = stackHeight(strokes: strokes, metrics: metrics) * scale * chord.doubleTremoloEditorial.scale
             let clearance = 0.85 * scale + height / 2
-            return .init(x: x, staffBlend: item.staffNumber >= 2 ? 1 : 0,
-                y: 4 - Double(item.staffStep) / 2 + (isAbove ? -clearance : clearance), isAbove: isAbove)
+            return (.init(x: x, staffAnchor: .init(item.staffNumber, atTick: item.tick, atSource: item.sourceLocation),
+                y: dimensions.height - dimensions.baseline(item.staffStep) + (isAbove ? -clearance : clearance),
+                isAbove: isAbove), scale)
         }
         return occurrences.compactMap { visit in
             let startID = "chord-\(visit.startChordID.description)"
             let stopID = "chord-\(visit.stopChordID.description)"
             guard let first = chordsByID[startID], let last = chordsByID[stopID],
                   let a = itemsByChordID[startID], let b = itemsByChordID[stopID],
-                  let start = endpoint(first, a, placement: visit.span.startEndpoints.first?.notation.style.placement,
+                  let firstEndpoint = endpoint(first, a, placement: visit.span.startEndpoints.first?.notation.style.placement,
                     strokes: visit.span.strokes),
-                  let end = endpoint(last, b, placement: visit.span.stopEndpoints.first?.notation.style.placement,
-                    strokes: visit.span.strokes), end.x > start.x else { return nil }
+                  let lastEndpoint = endpoint(last, b, placement: visit.span.stopEndpoints.first?.notation.style.placement,
+                    strokes: visit.span.strokes), lastEndpoint.point.x > firstEndpoint.point.x else { return nil }
+            let start = firstEndpoint.point, end = lastEndpoint.point
             let style = GrandStaffEditorialStyle((visit.span.startEndpoints + visit.span.stopEndpoints).map { $0.notation.editorial },
                 metrics: metrics)
             let endStyle = GrandStaffEditorialStyle((visit.span.stopEndpoints + visit.span.startEndpoints).map { $0.notation.editorial },
                 metrics: metrics)
-            let scale = min(first.glyphScale(metrics: metrics), last.glyphScale(metrics: metrics)) * style.scale
+            let scale = min(firstEndpoint.scale, lastEndpoint.scale) * style.scale
             let height = stackHeight(strokes: visit.span.strokes, metrics: metrics) * scale
             let leading = style.endpointEnclosure(height: height, side: .left, metrics: metrics)
             let trailing = endStyle.endpointEnclosure(height: height, side: .right, metrics: metrics)
             // Detach the strokes from both entire chord ink boxes, not just the
             // stems. Interpolating y during this horizontal trim would move the
             // stroke stack toward the higher/lower notehead and cause collisions.
-            let firstCenter = spacing.rhythmicPositionsByTick[first.tick] ?? spacing.position(at: Double(first.tick))
-            let lastCenter = spacing.rhythmicPositionsByTick[last.tick] ?? spacing.position(at: Double(last.tick))
-            let rightExtent = a.map { $0.horizontalInkExtents(metrics: metrics).right }.max() ?? 0
-            let leftExtent = b.map { $0.horizontalInkExtents(metrics: metrics).left }.max() ?? 0
+            let firstSource = a.first?.sourceLocation, lastSource = b.first?.sourceLocation
+            let firstCenter = spacing.rhythmicPosition(atTick: first.tick, atSource: firstSource)
+                ?? spacing.position(at: Double(first.tick), atSource: firstSource)
+            let lastCenter = spacing.rhythmicPosition(atTick: last.tick, atSource: lastSource)
+                ?? spacing.position(at: Double(last.tick), atSource: lastSource)
+            let rightExtent = a.map { $0.horizontalInkExtents(metrics: metrics).right * dimensions($0).inkScale }.max() ?? 0
+            let leftExtent = b.map { $0.horizontalInkExtents(metrics: metrics).left * dimensions($0).inkScale }.max() ?? 0
             let clearance = (metrics.beamThickness / 2 + 0.12) * scale
             let leftPadding = leading.isEmpty ? 0 : max(0, -leading.boundingRect.minX)
             let rightPadding = trailing.isEmpty ? 0 : max(0, trailing.boundingRect.maxX)
@@ -154,20 +168,20 @@ struct GrandStaffDoubleTremoloLayout {
             let right = min(end.x - clearance, lastCenter - leftExtent - clearance) - rightPadding
             guard left < right else { return nil }
             return .init(occurrence: visit,
-                start: .init(x: left, staffBlend: start.staffBlend, y: start.y, isAbove: start.isAbove),
-                end: .init(x: right, staffBlend: end.staffBlend, y: end.y, isAbove: end.isAbove),
+                start: .init(x: left, staffAnchor: start.staffAnchor, y: start.y, isAbove: start.isAbove),
+                end: .init(x: right, staffAnchor: end.staffAnchor, y: end.y, isAbove: end.isAbove),
                 visibleXRange: left...right, scale: scale,
                 hands: Set((a + b).map(\.hand)), leadingEnclosure: leading, trailingEnclosure: trailing)
         }
     }
 
     static func visible(_ segments: [GrandStaffDoubleTremoloSegment], spacing: GrandStaffHorizontalSpacingService.Layout,
-                        scrollPosition: Double, viewportWidth: Double, activeTickRange: Range<Int>?, visibleChordIDs: Set<String>)
+                        scrollPosition: Double, viewportWidth: Double, activeTickRange: Range<Int>?, activePositionRange: ClosedRange<Double>? = nil, visibleChordIDs: Set<String>)
         -> [GrandStaffDoubleTremoloSegment] {
         let origin = scrollPosition - viewportWidth / 2
-        let lower = max(origin, activeTickRange.map { spacing.position(at: Double($0.lowerBound)) } ?? origin)
+        let lower = max(origin, activePositionRange?.lowerBound ?? activeTickRange.map { spacing.position(at: Double($0.lowerBound)) } ?? origin)
         let right = origin + viewportWidth
-        let upper = min(right, activeTickRange.map { spacing.position(at: Double($0.upperBound)) } ?? right)
+        let upper = min(right, activePositionRange?.upperBound ?? activeTickRange.map { spacing.position(at: Double($0.upperBound)) } ?? right)
         return segments.compactMap { segment in
             segment.positioned(lower: lower, upper: upper, origin: origin,
                 retainEndpoints: visibleChordIDs.contains(segment.startChordID) || visibleChordIDs.contains(segment.endChordID))

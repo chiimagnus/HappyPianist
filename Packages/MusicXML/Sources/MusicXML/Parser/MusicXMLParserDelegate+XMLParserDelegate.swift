@@ -8,7 +8,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     private static let writtenPartNames: Set<String> = [
         "part-name", "part-name-display", "part-abbreviation", "part-abbreviation-display"
     ]
-    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print", "lyric"])
+    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print", "lyric", "part-group", "unpitched"])
 
     func parser(
         _ parser: XMLParser,
@@ -34,12 +34,14 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         // The raw attribute subtree has its own element scope. Its nested
         // pitch, voice and slash tokens must not mutate note or direction state.
         let parent = state.elementPath.dropLast().last
-        if beginWrittenNoteDynamics(elementName, attributes: attributeDict) { return }
+        if beginWrittenNotePoint(elementName, attributes: attributeDict) { return }
+        if beginWrittenHarmonicNotation(elementName, attributes: attributeDict) { return }
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true
             || (Self.writtenAttributeNames.contains(elementName) && parent == "attributes")
             || (elementName == "print" && parent == "measure")
-            || (elementName == "lyric" && parent == "note" && state.isInNote)
+            || (["lyric", "unpitched"].contains(elementName) && parent == "note" && state.isInNote)
             || (elementName == "defaults" && state.elementPath.count == 2)
+            || (elementName == "part-group" && parent == "part-list")
             || (Self.writtenPartNames.contains(elementName) && parent == "score-part"
                 && state.currentScorePartMetadata != nil) {
             if state.writtenElementStack.isEmpty { state.writtenElementRootSourceReference = state.currentSourceReference }
@@ -82,18 +84,25 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             state.currentElement = ""
             state.elementText = ""
         }
-        if endWrittenNoteDynamics(elementName) { return }
+        if endWrittenNotePoint(elementName) { return }
+        if endWrittenHarmonicNotation(elementName) { return }
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true {
             // Retain the source tree. Each typed consumer applies its declared XSD whitespace rule.
             guard let element = state.writtenElementStack.popLast() else { return }
             if let index = state.writtenElementStack.indices.last {
                 state.writtenElementStack[index].children.append(element)
+            } else if element.name == "unpitched" {
+                state.noteUnpitched = .init(element: element, sourceReference: state.writtenElementRootSourceReference)
             } else if element.name == "lyric" {
                 state.noteLyrics.append(.init(attributes: element.attributes,
                     components: element.children.map {
                         .init(element: $0.name, text: $0.text, attributes: $0.attributes)
                     }, ordinal: state.noteLyrics.count, timeOnlyPasses: parseTimeOnlyPasses(attributes: element.attributes),
                     editorial: state.editorial.editorial(for: "lyric")))
+            } else if element.name == "part-group" {
+                state.partGroupDeclarations.append(.init(sourceOrdinal: state.partGroupDeclarations.count,
+                    partListIndex: state.partMetadataOrder.count, element: element,
+                    sourceReference: state.writtenElementRootSourceReference))
             } else if element.name == "defaults" {
                 state.writtenDefaults = element
             } else if Self.writtenPartNames.contains(element.name) {
@@ -126,6 +135,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
 
     func parserDidEndDocument(_ parser: XMLParser) {
         guard abortIfCancelled(parser) == false else { return }
+        finalizeHarmonicNoteAssociations()
         finalizeWrittenPedalControllers()
         excludeEditorialReferenceDirections()
         state.tempoEvents = finalizeTempoEvents()

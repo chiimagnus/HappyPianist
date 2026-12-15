@@ -51,8 +51,8 @@ func nonArpeggiateStylePreservesWrittenColorEndpointsAndPerformance() throws {
             #expect(b.lower.x == a.lower.x - 1.5)
             #expect(abs(b.upper.yStaffSpaces - a.upper.yStaffSpaces - 1) < 1e-9)
             #expect(abs(b.lower.yStaffSpaces - a.lower.yStaffSpaces + 1) < 1e-9)
-            let aa = a.geometry(staffBottomDistance: 8, collisionLevel: original.collisionLevel).bounds
-            let bb = b.geometry(staffBottomDistance: 8, collisionLevel: variant.collisionLevel).bounds
+            let aa = try #require(a.geometry(staffBottom: { Double($0 - 1) * 8 }, collisionLevel: original.collisionLevel)).bounds
+            let bb = try #require(b.geometry(staffBottom: { Double($0 - 1) * 8 }, collisionLevel: variant.collisionLevel)).bounds
             #expect(abs(bb.minX - aa.minX + 1.5) < 1e-9)
             #expect(abs(bb.minY - aa.minY + 1) < 1e-9)
             #expect(abs(bb.maxY - aa.maxY - 1) < 1e-9)
@@ -65,7 +65,9 @@ func nonArpeggiateStylePreservesWrittenColorEndpointsAndPerformance() throws {
             #expect(ink.upper.isAbsoluteX && ink.lower.isAbsoluteX)
             #expect(ink.upper.yStaffSpaces == 6 && ink.lower.yStaffSpaces == 2)
             #expect(ink.upper.x == ink.lower.x)
-            #expect(ink.horizontalBounds(collisionLevel: 2) == ink.horizontalBounds(collisionLevel: 0))
+            let displaced = try #require(ink.geometry(staffBottom: { Double($0 - 1) * 8 }, collisionLevel: 2))
+            let original = try #require(ink.geometry(staffBottom: { Double($0 - 1) * 8 }, collisionLevel: 0))
+            #expect(displaced.bounds == original.bounds)
         }
         let equivalent = try snapshot(top: #" default-x="-35" relative-x="5" default-y="10" relative-y="10""#,
             bottom: #" default-y="-10" relative-y="-10""#)
@@ -77,7 +79,7 @@ func nonArpeggiateStylePreservesWrittenColorEndpointsAndPerformance() throws {
             #expect(ink.argb == 0xFFFF0000)
             #expect(ink.upper.isAbsoluteX && ink.lower.isAbsoluteX)
             #expect(ink.upper.x != ink.lower.x)
-            #expect(ink.geometry(staffBottomDistance: 8, collisionLevel: mark.collisionLevel).bounds.width > 2)
+            #expect(try #require(ink.geometry(staffBottom: { Double($0 - 1) * 8 }, collisionLevel: mark.collisionLevel)).bounds.width > 2)
         }
         let identified = try snapshot(top: #" id="bracket-top""#, bottom: #" id="bracket-bottom""#)
         #expect(identified.2 == plain.2)
@@ -123,11 +125,11 @@ func displacedNonArpeggiateBracketRetainsInkOutsideOwnerViewport() throws {
         let layout = second.viewportLayout
         #expect(mark.xPosition < -0.2)
         let origin = layout.xPosition(mark.xPosition, clamped: false)
-        let distance = Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing)
-        let bounds = ink.geometry(staffBottomDistance: distance, collisionLevel: mark.collisionLevel).bounds
+        let distance = Double((layout.staffBottomLineY(2) - layout.staffBottomLineY(1)) / layout.lineSpacing)
+        let bounds = try #require(ink.geometry(staffBottom: { Double($0 - 1) * distance }, collisionLevel: mark.collisionLevel)).bounds
         #expect(origin + bounds.maxX * layout.lineSpacing > layout.contentMinX)
         #expect(origin + bounds.minX * layout.lineSpacing < layout.contentMaxX)
-        let baseline = layout.trebleBottomLineY + layout.canvasYOffset
+        let baseline = layout.staffBottomLineY(1) + layout.canvasYOffset
         #expect(baseline + bounds.minY * layout.lineSpacing >= 0)
         #expect(baseline + bounds.maxY * layout.lineSpacing <= layout.requiredHeight)
         #expect(first.viewportLayout.requiredHeight == layout.requiredHeight)

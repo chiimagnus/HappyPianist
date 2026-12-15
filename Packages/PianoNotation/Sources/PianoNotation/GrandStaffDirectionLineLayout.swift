@@ -36,7 +36,7 @@ struct GrandStaffDirectionLineSegment: Equatable, Sendable {
         }
 
         func translated(origin: Double) -> Self {
-            .init(anchor: .init(x: anchor.x - origin, staffBlend: anchor.staffBlend, y: anchor.y),
+            .init(anchor: .init(x: anchor.x - origin, staffAnchor: anchor.staffAnchor, y: anchor.y),
                 kind: kind, argb: argb)
         }
     }
@@ -74,10 +74,12 @@ struct GrandStaffDirectionLineLayout {
 
     static func prepare(pairing: ScoreDirectionLinePairing, marks: [GrandStaffNotationMark],
                         spacing: GrandStaffHorizontalSpacingService.Layout,
+                        staffLayout: ScoreStaffLayout = .init(),
                         metrics: GrandStaffEngravingMetrics = .init()) -> [GrandStaffDirectionLineSegment] {
-        func position(_ tick: Int) -> Double {
-            spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
-                ?? spacing.position(at: Double(tick))
+        func position(_ endpoint: Endpoint) -> Double {
+            spacing.rhythmicPosition(atTick: endpoint.tick, atSource: endpoint.sourceLocation)
+                ?? spacing.barlinePosition(atTick: endpoint.tick, atSource: endpoint.sourceLocation)
+                ?? spacing.position(at: Double(endpoint.tick), atSource: endpoint.sourceLocation)
         }
         let marksBySource = Dictionary(grouping: marks.compactMap {
             markAnchor($0, spacing: spacing, metrics: metrics)
@@ -85,6 +87,7 @@ struct GrandStaffDirectionLineLayout {
         func sameDirection(_ endpoint: Endpoint) -> [MarkAnchor] {
             (marksBySource[endpoint.occurrenceID.sourceID] ?? []).filter {
                 $0.tick == endpoint.tick && $0.staffNumber == endpoint.displayStaff
+                    && $0.sourceLocation?.measure == endpoint.sourceLocation?.measure
             }
         }
         func endpointMark(_ endpoint: Endpoint) -> MarkAnchor? {
@@ -105,16 +108,20 @@ struct GrandStaffDirectionLineLayout {
                 $0.isWord && $0.sourceElementOrdinal < first.elementOrdinal
             } : nil
             let firstMark = endpointMark(first) ?? linkedWord
-            let initialY = firstMark.map { $0.point.y } ?? (below ? 6.2 : -4.2)
-            let inheritedY = GrandStaffWrittenPosition(first.appearance.style)?.defaultY.map { -$0 } ?? initialY
+            let inheritedY = GrandStaffWrittenPosition(first.appearance.style)?.defaultY.map { -$0 }
+                ?? firstMark?.point.y
             func anchor(_ endpoint: Endpoint) -> Point {
                 if let mark = endpointMark(endpoint) { return mark.point }
                 let explicit = GrandStaffWrittenPosition(endpoint.appearance.style)
-                let x = explicit?.x(automatic: position(endpoint.tick),
-                    origin: spacing.barlinePositionsByTick[endpoint.measureStartTick] ?? position(endpoint.measureStartTick))
-                    ?? position(endpoint.tick)
-                let y = -(explicit?.y(automatic: -inheritedY, origin: 0) ?? -inheritedY)
-                return .init(x: x, staffBlend: endpoint.displayStaff >= 2 ? 1 : 0, y: y)
+                let x = explicit?.x(automatic: position(endpoint),
+                    origin: spacing.barlinePosition(atTick: endpoint.measureStartTick, atSource: endpoint.sourceLocation)
+                        ?? spacing.position(at: Double(endpoint.measureStartTick), atSource: endpoint.sourceLocation))
+                    ?? position(endpoint)
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(
+                    staffNumber: endpoint.displayStaff, atTick: endpoint.tick, atSource: endpoint.sourceLocation))
+                let automaticY = inheritedY ?? (below ? dimensions.height + 2.2 : -4.2)
+                let y = -(explicit?.y(automatic: -automaticY, origin: 0) ?? -automaticY)
+                return .init(x: x, staffAnchor: .init(endpoint.displayStaff, atTick: endpoint.tick, atSource: endpoint.sourceLocation), y: y)
             }
             var points = endpoints.map(anchor)
             guard points.allSatisfy({ GrandStaffStaffGeometry.Dimensions.canRepresent([$0.x, $0.y]) }) else { continue }
@@ -123,12 +130,12 @@ struct GrandStaffDirectionLineLayout {
                 let p = linkedWord.point
                 let bounds = linkedWord.bounds
                 points[0] = .init(x: max(points[0].x, p.x + bounds.maxX + 0.25),
-                    staffBlend: points[0].staffBlend, y: points[0].y)
+                    staffAnchor: points[0].staffAnchor, y: points[0].y)
             }
             // A fixed page X must not reverse a rolling line.
             if zip(points, points.dropFirst()).contains(where: { $0.0.x > $0.1.x }) {
                 points = zip(endpoints, points).map {
-                    .init(x: position($0.0.tick), staffBlend: $0.1.staffBlend, y: $0.1.y)
+                    .init(x: position($0.0), staffAnchor: $0.1.staffAnchor, y: $0.1.y)
                 }
             }
 
@@ -241,6 +248,7 @@ struct GrandStaffDirectionLineLayout {
     /// note ornaments and other presentation values carried by the full mark.
     private struct MarkAnchor {
         let sourceID: ScoreDirectionSourceID
+        let sourceLocation: ScoreSourceLocation?
         let sourceElementOrdinal: Int
         let tick: Int
         let staffNumber: Int
@@ -254,16 +262,28 @@ struct GrandStaffDirectionLineLayout {
                                    metrics: GrandStaffEngravingMetrics) -> MarkAnchor? {
         guard let ink = mark.pointInk, case let .direction(occurrence) = ink.source.owner else { return nil }
         func position(_ tick: Int) -> Double {
-            spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
-                ?? spacing.position(at: Double(tick))
+            spacing.rhythmicPosition(atTick: tick, atSource: mark.sourceLocation)
+                ?? spacing.barlinePosition(atTick: tick, atSource: mark.sourceLocation)
+                ?? spacing.position(at: Double(tick), atSource: mark.sourceLocation)
         }
-        let origin = if mark.writtenPosition?.defaultX != nil {
-            spacing.barlinePositionsByTick[ink.source.horizontalOriginTick] ?? position(ink.source.horizontalOriginTick)
-        } else { position(mark.tick) }
+        let origin: Double
+        if mark.writtenPosition?.defaultX != nil {
+            switch ink.source.horizontalOrigin {
+            case .measureBoundary:
+                origin = spacing.barlinePosition(atTick: ink.source.horizontalOriginTick, atSource: mark.sourceLocation)
+                    ?? position(ink.source.horizontalOriginTick)
+            case .musicalPosition:
+                origin = spacing.rhythmicPosition(atTick: ink.source.horizontalOriginTick, atSource: mark.sourceLocation)
+                    ?? position(ink.source.horizontalOriginTick)
+            }
+        } else {
+            origin = spacing.rhythmicPosition(atTick: mark.tick, atSource: mark.sourceLocation) ?? position(mark.tick)
+        }
         let point = Point(x: origin + (mark.writtenXOffset ?? mark.rightOffsetStaffSpaces ?? 0),
-            staffBlend: mark.staffNumber >= 2 ? 1 : 0,
+            staffAnchor: .init(mark.staffNumber, atTick: mark.tick, atSource: mark.sourceLocation),
             y: mark.dimensions.height + mark.pointBaselineFromStaffBottom(metrics: metrics))
-        return .init(sourceID: occurrence.sourceID, sourceElementOrdinal: ink.source.sourceElementOrdinal,
+        return .init(sourceID: occurrence.sourceID, sourceLocation: mark.sourceLocation,
+            sourceElementOrdinal: ink.source.sourceElementOrdinal,
             tick: mark.tick, staffNumber: mark.staffNumber, isWord: mark.kind == .text || mark.kind == .rehearsal,
             point: point, bounds: ink.bounds)
     }
@@ -271,14 +291,14 @@ struct GrandStaffDirectionLineLayout {
     static func visible(_ segments: [GrandStaffDirectionLineSegment],
                         spacing: GrandStaffHorizontalSpacingService.Layout,
                         scrollPosition: Double, viewportWidth: Double,
-                        activeTickRange: Range<Int>?) -> [GrandStaffDirectionLineSegment] {
+                        activeTickRange: Range<Int>?, activePositionRange: ClosedRange<Double>? = nil) -> [GrandStaffDirectionLineSegment] {
         let origin = scrollPosition - viewportWidth / 2
         func position(_ tick: Int) -> Double {
-            spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
+            spacing.rhythmicPosition(atTick: tick) ?? spacing.barlinePosition(atTick: tick)
                 ?? spacing.position(at: Double(tick))
         }
-        let lower = max(origin, activeTickRange.map { position($0.lowerBound) } ?? origin)
-        let upper = min(origin + viewportWidth, activeTickRange.map { position($0.upperBound) } ?? origin + viewportWidth)
+        let lower = max(origin, activePositionRange?.lowerBound ?? activeTickRange.map { position($0.lowerBound) } ?? origin)
+        let upper = min(origin + viewportWidth, activePositionRange?.upperBound ?? activeTickRange.map { position($0.upperBound) } ?? origin + viewportWidth)
         guard lower < upper else { return [] }
         return segments.compactMap { $0.clipped(lower: lower, upper: upper, origin: origin) }
     }

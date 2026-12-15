@@ -46,7 +46,9 @@ extension MusicXMLParserDelegate {
         // existing performance declarations on this note.
         let ordinal: Int? = if case .note? = attachment {
             nil
-        } else if rawElementToken == "slide" || kind == .dynamics {
+        } else if rawElementToken == "slide" || rawElementToken == "other-technical"
+                    || kind == .dynamics || kind == .harmonic || kind == .arrow
+                    || MusicXMLTechnicalSign.elementNames.contains(rawElementToken) {
             nil
         } else {
             nextNoteNotationSourceOrdinal()
@@ -63,7 +65,9 @@ extension MusicXMLParserDelegate {
             placementToken: attributes["placement"],
             textToken: nil,
             attributes: attributes,
-            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible,
+            isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
+                && (!(kind == .harmonic || rawElementToken == "other-notation")
+                    || MusicXMLLexical.yesNo(attributes["print-object"]) != false),
             accidentalAttachment: attachment,
             editorial: state.editorial.editorial(for: "notations")
         )
@@ -71,12 +75,15 @@ extension MusicXMLParserDelegate {
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
     }
 
-    /// A note's dynamics subtree is written-only. Sharing the element buffer keeps
+    /// A note's point-symbol subtree is written-only. Sharing the element buffer keeps
     /// nested content out of the independent direction/playback capture.
-    func beginWrittenNoteDynamics(_ name: String, attributes: [String: String]) -> Bool {
-        guard state.isInNote,
-              state.writtenElementStack.first?.name == "dynamics"
-                || (name == "dynamics" && state.elementPath.dropLast().last == "notations") else { return false }
+    func beginWrittenNotePoint(_ name: String, attributes: [String: String]) -> Bool {
+        let parent = state.elementPath.dropLast().last
+        let isRoot = (["dynamics", "other-notation"].contains(name) && parent == "notations")
+            || ((["harmonic", "arrow", "other-technical"].contains(name)
+                    || MusicXMLTechnicalSign.elementNames.contains(name)) && parent == "technical")
+        let isCapturing = isWrittenNotePoint(state.writtenElementStack.first?.name)
+        guard state.isInNote, isCapturing || isRoot else { return false }
         if state.writtenElementStack.isEmpty {
             recordPerformanceNotation(elementName: name, attributes: attributes)
         }
@@ -84,14 +91,23 @@ extension MusicXMLParserDelegate {
         return true
     }
 
-    func endWrittenNoteDynamics(_ name: String) -> Bool {
-        guard state.isInNote, state.writtenElementStack.first?.name == "dynamics",
+    private func isWrittenNotePoint(_ name: String?) -> Bool {
+        guard let name else { return false }
+        return ["dynamics", "harmonic", "arrow", "other-technical", "other-notation"].contains(name)
+            || MusicXMLTechnicalSign.elementNames.contains(name)
+    }
+
+    func endWrittenNotePoint(_ name: String) -> Bool {
+        guard state.isInNote, isWrittenNotePoint(state.writtenElementStack.first?.name),
               state.writtenElementStack.last?.name == name,
               let element = state.writtenElementStack.popLast() else { return false }
         if let parent = state.writtenElementStack.indices.last {
             state.writtenElementStack[parent].children.append(element)
-        } else if let index = state.currentPerformanceNotationIndexByElement.removeValue(forKey: "dynamics") {
-            state.notePerformanceNotations[index].dynamicsElement = element
+        } else if let index = state.currentPerformanceNotationIndexByElement.removeValue(forKey: name) {
+            state.notePerformanceNotations[index].pointElement = element
+            if name == "other-notation" || MusicXMLTechnicalSign.elementNames.contains(name) {
+                state.notePerformanceNotations[index].textToken = element.text
+            }
         }
         return true
     }
@@ -281,7 +297,7 @@ extension MusicXMLParserDelegate {
         }
 
         guard let noteEndTick = checkedTickSum(startTick, duration) else { return }
-        let writtenPitch: MusicXMLPitch? = if state.noteIsRest {
+        let writtenPitch: MusicXMLPitch? = if state.noteIsRest || state.noteUnpitched != nil {
             nil
         } else if let step = state.noteStep, let octave = state.noteOctave {
             MusicXMLPitch(
@@ -358,7 +374,7 @@ extension MusicXMLParserDelegate {
                 textToken: pending.textToken,
                 attributes: pending.attributes,
                 isPrintObjectVisible: pending.isPrintObjectVisible,
-                dynamicsElement: pending.dynamicsElement,
+                pointElement: pending.pointElement,
                 accidentalMarkAttachment: attachment, editorial: pending.editorial
             )
         }
@@ -387,6 +403,7 @@ extension MusicXMLParserDelegate {
                 durationTicks: duration,
                 hasExplicitDuration: state.noteDuration != nil,
                 writtenPitch: writtenPitch,
+                unpitched: state.noteUnpitched,
                 writtenRhythm: writtenRhythm,
                 noteheadToken: state.noteNoteheadToken,
                 appearance: .init(

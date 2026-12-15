@@ -39,7 +39,7 @@ struct GrandStaffWholeMeasureRestTupletDisplayIntegrationTests {
                 projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
             let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
                 size: .init(width: 1200, height: 500), lineSpacing: 14, prepared: prepared, overlay: .empty,
-                context: .init(attributeTimeline: MusicXMLCoreMapping.attributeTimeline(source), atTick: 0),
+                context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(source), atTick: 0),
                 focusedHand: nil, scrollTick: 0)
             return (source, plan, prepared, presentation)
         }

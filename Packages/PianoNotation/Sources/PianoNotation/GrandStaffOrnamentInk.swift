@@ -247,6 +247,7 @@ extension GrandStaffNotationMark {
 
     /// Single and compound ornament ink share the same near-edge clearance.
     func measuredInkBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double? {
+        if let baseline = pointInk?.harmonicBaseline { return baseline }
         guard let bounds = measuredInkBounds else { return nil }
         let gap = dimensions.globalInk(metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride)
         let automatic: Double
@@ -315,7 +316,8 @@ extension GrandStaffNotationMark {
             return GrandStaffStaffGeometry.Dimensions.canRepresent([ink.upper.x, ink.lower.x,
                 ink.upper.yStaffSpaces, ink.lower.yStaffSpaces, ink.editorial.scale])
         }
-        guard dimensions.inkScale > 0 else { return false }
+        // Bitmap extents are global distances, independent of the local glyph scale.
+        guard pointInk?.imageInk != nil || dimensions.inkScale > 0 else { return false }
         let x = writtenXOffset ?? rightOffsetStaffSpaces ?? 0
         let y = pointBaselineFromStaffBottom(metrics: metrics)
         var values = [x, y]

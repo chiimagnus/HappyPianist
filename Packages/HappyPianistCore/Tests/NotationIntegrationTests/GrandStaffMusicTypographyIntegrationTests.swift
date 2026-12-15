@@ -116,7 +116,7 @@ private struct MusicTypographySnapshot {
         performance = makeTestScorePerformancePlan(from: score)
         let projection = try ScoreNotationProjection(sourceScore: score)
             .associatingPerformance(plan: performance, sourceScore: score, performedScore: score)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(score)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(score)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 2400, height: 1200), lineSpacing: 16, prepared: prepared, overlay: .empty,

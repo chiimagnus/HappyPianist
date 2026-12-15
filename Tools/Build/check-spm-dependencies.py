@@ -287,7 +287,7 @@ class Graph:
             if target.package == "happypianistcore":
                 for edge in sorted(target.edges):
                     if self.targets[edge].package == "zipfoundation":
-                        require(target.test_only and target.module == "ScorePreparationTests",
+                        require(target.test_only and target.module in {"ScorePreparationTests", "NotationIntegrationTests"},
                                 f"archive dependency is test-only: {start} -> {edge}")
             score_facts = target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS
             engine = target.package == "pianoperformance" and target.module in ENGINE_TARGETS
@@ -371,7 +371,8 @@ class Graph:
                             allowed |= {"PianoPerformance", "Testing"}
                         require(name in allowed, f"{where}: piano performance import boundary {name}")
                     if target.package == "happypianistcore" and target.module == "ScorePreparation":
-                        require(name in {"Swift", "Foundation", "CryptoKit", "MusicCore", "MusicXML", "ScorePerformance"},
+                        # Native memory admission uses os_proc_available_memory alongside Foundation ProcessInfo.
+                        require(name in {"Swift", "Foundation", "CryptoKit", "os", "MusicCore", "MusicXML", "ScorePerformance"},
                                 f"{where}: score preparation import boundary {name}")
                     if target.package == "happypianistcore" and target.module == "Library":
                         require(name in {"Swift", "Foundation", "CryptoKit", "MusicXML"},

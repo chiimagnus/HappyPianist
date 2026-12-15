@@ -72,8 +72,16 @@ func writtenBeamFanChangesGeometryWithoutChangingPerformance() throws {
         let clipped = service.makeLayout(projection: sourceProjection, measureSpans: sourceExpanded.measures.map(MusicXMLCoreMapping.measure),
             viewportWidthStaffSpaces: 10, scrollTick: Double(centerTick))
         let clippedBeam = try #require(clipped.beams.first { $0.id == beam.id })
-        #expect(clippedBeam.chordIDs.count < beam.chordIDs.count)
-        #expect(clippedBeam.chordIDs.count >= 2)
+        #expect(clippedBeam == beam, "Viewport clipping retains the original beam members, segments and fan profile")
+        let sourceIDs = Set(beam.chordIDs)
+        let visibleIDs = sourceIDs.intersection(clipped.chords.map(\.id))
+        #expect(visibleIDs.count >= 2 && visibleIDs.count < sourceIDs.count)
+        let retained = clipped.offscreenChords.filter { sourceIDs.contains($0.id) }
+        let retainedIDs = retained.map(\.id)
+        #expect(Set(retainedIDs).count == retainedIDs.count && visibleIDs.isDisjoint(with: retainedIDs))
+        #expect(visibleIDs.union(retainedIDs) == sourceIDs)
+        let items = Set((clipped.items + clipped.offscreenItems).map(\.id))
+        #expect(retained.allSatisfy { Set($0.itemIDs).isSubset(of: items) })
         #expect(clippedBeam.fanSpacingByChordID == beam.fanSpacingByChordID)
     }
 }

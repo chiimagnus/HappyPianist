@@ -1,6 +1,7 @@
 import CoreGraphics
 import CryptoKit
 import Foundation
+import ImageIO
 @testable import PianoNotation
 import SwiftUI
 import Testing
@@ -18,7 +19,7 @@ struct NotationRasterInk {
 /// unrelated R1 services. Each probe captures the complete prepared canvas.
 @MainActor
 func notationRasterInk(_ presentation: GrandStaffNotationPresentation,
-                       colorScheme: ColorScheme = .light) throws -> NotationRasterInk {
+                       colorScheme: ColorScheme = .light, exportURL: URL? = nil) throws -> NotationRasterInk {
     let layout = presentation.viewportLayout
     let size = CGSize(width: layout.size.width, height: ceil(layout.requiredHeight))
     let dark = colorScheme == .dark
@@ -33,6 +34,7 @@ func notationRasterInk(_ presentation: GrandStaffNotationPresentation,
     let renderer = ImageRenderer(content: content)
     renderer.proposedSize = ProposedViewSize(width: size.width, height: size.height)
     var ink: NotationRasterInk?
+    var exported = exportURL == nil
     renderer.render(rasterizationScale: 1) { renderedSize, render in
         let width = Int(ceil(renderedSize.width))
         let height = Int(ceil(renderedSize.height))
@@ -42,6 +44,11 @@ func notationRasterInk(_ presentation: GrandStaffNotationPresentation,
         bitmap.setFillColor(CGColor(gray: dark ? 0 : 1, alpha: 1))
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         render(bitmap)
+        if let exportURL, let image = bitmap.makeImage(),
+           let destination = CGImageDestinationCreateWithURL(exportURL as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(destination, image, nil)
+            exported = CGImageDestinationFinalize(destination)
+        }
         guard let data = bitmap.data else { return }
         let bytes = UnsafeRawBufferPointer(start: data, count: width * height * 4)
         var red = 0
@@ -64,5 +71,6 @@ func notationRasterInk(_ presentation: GrandStaffNotationPresentation,
         let redBounds = red > 0 ? CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1) : nil
         ink = .init(red: red, redBounds: redBounds, redCoverage: redCoverage, blue: blue, hash: hash)
     }
+    #expect(exported)
     return try #require(ink)
 }

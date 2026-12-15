@@ -7,14 +7,14 @@ import SwiftUI
 struct GrandStaffWedgeSegment: Equatable, Sendable {
     struct Point: Equatable, Sendable {
         let x: Double
-        let staffBlend: Double
+        let staffAnchor: GrandStaffStaffAnchor
         let y: Double
         let spread: Double
 
         func interpolated(to other: Self, fraction: Double, x: Double) -> Self {
             Self(
                 x: x,
-                staffBlend: staffBlend + (other.staffBlend - staffBlend) * fraction,
+                staffAnchor: staffAnchor.interpolated(to: other.staffAnchor, fraction: fraction),
                 y: y + (other.y - y) * fraction,
                 spread: spread + (other.spread - spread) * fraction
             )
@@ -70,9 +70,14 @@ struct GrandStaffWedgeLayout {
             spacing.barlinePositionsByTick.values.max() ?? 0
         )
 
-        func xPosition(_ event: ScoreWedgeEvent) -> Double {
+        func rhythmicPosition(_ endpoint: ScoreNotationProjection.WedgeEndpoint) -> Double {
+            spacing.rhythmicPosition(atTick: endpoint.source.writtenTick, atSource: endpoint.sourceLocation)
+                ?? position(at: endpoint.source.writtenTick, spacing: spacing, source: endpoint.sourceLocation)
+        }
+        func xPosition(_ endpoint: ScoreNotationProjection.WedgeEndpoint) -> Double {
+            let event = endpoint.source
             let appearance = event.appearance
-            var x = position(at: event.writtenTick, spacing: spacing)
+            var x = rhythmicPosition(endpoint)
             if let defaultX = GrandStaffLineStyle.staffSpaces(appearance.line.style.position.defaultX, within: -horizontalLimit...horizontalLimit),
                let source = event.sourceID {
                 let id = ScoreSourceMeasureID(
@@ -82,8 +87,8 @@ struct GrandStaffWedgeLayout {
                 if let candidates = measuresBySource[id],
                    let measure = candidates.first(where: { $0.occurrenceIndex == event.performedOccurrenceIndex })
                     ?? (candidates.count == 1 ? candidates.first : nil) {
-                    x = spacing.barlinePositionsByTick[measure.startTick]
-                        ?? position(at: measure.startTick, spacing: spacing)
+                    x = spacing.barlinePosition(atTick: measure.startTick, atSource: endpoint.sourceLocation)
+                        ?? position(at: measure.startTick, spacing: spacing, source: endpoint.sourceLocation)
                     x += defaultX
                 }
             }
@@ -98,8 +103,8 @@ struct GrandStaffWedgeLayout {
             let openSpread = GrandStaffLineStyle.staffSpaces(
                 (crescendo ? last : first).appearance.spread, within: 0...verticalLimit
             ) ?? 1.5
-            let rhythmicPositions = indices.map { position(at: events[$0].writtenTick, spacing: spacing) }
-            let explicitPositions = indices.map { xPosition(events[$0]) }
+            let rhythmicPositions = indices.map { rhythmicPosition(endpoints[$0]) }
+            let explicitPositions = indices.map { xPosition(endpoints[$0]) }
             // Page-relative overrides must not reverse a continuous rolling
             // span or collapse a nonzero rhythmic segment.
             let usableExplicitPositions = zip(explicitPositions.indices, explicitPositions.indices.dropFirst()).allSatisfy { a, b in
@@ -124,8 +129,8 @@ struct GrandStaffWedgeLayout {
                         ?? openSpread * (crescendo ? fraction : 1 - fraction)
                 }
                 let placement = appearance.line.style.placement ?? first.appearance.line.style.placement
-                let staffBlend = endpoint.staff >= 2 ? 1.0 : 0.0
-                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: endpoint.staff, atTick: event.writtenTick))
+                let staffAnchor = GrandStaffStaffAnchor(endpoint.staff, atTick: event.writtenTick, atSource: endpoint.sourceLocation)
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: endpoint.staff, atTick: event.writtenTick, atSource: endpoint.sourceLocation))
                 let defaultY = placement == .above ? -1.5 : dimensions.height + 2.2
                 let verticalRange = -verticalLimit...verticalLimit
                 let y = GrandStaffLineStyle.staffSpaces(appearance.line.style.position.defaultY, within: verticalRange).map { -$0 }
@@ -133,7 +138,7 @@ struct GrandStaffWedgeLayout {
                     ?? defaultY
                 let adjustedY = y - (GrandStaffLineStyle.staffSpaces(appearance.line.style.position.relativeY, within: verticalRange) ?? 0)
                 return .init(
-                    x: x, staffBlend: staffBlend,
+                    x: x, staffAnchor: staffAnchor,
                     y: verticalRange.contains(adjustedY) ? adjustedY : y,
                     spread: spread * metrics.editorialScale(event.editorial ?? first.editorial)
                 )
@@ -177,23 +182,25 @@ struct GrandStaffWedgeLayout {
     static func visible(
         _ segments: [GrandStaffWedgeSegment],
         spacing: GrandStaffHorizontalSpacingService.Layout,
-        scrollPosition: Double, viewportWidth: Double, activeTickRange: Range<Int>?
+        scrollPosition: Double, viewportWidth: Double, activeTickRange: Range<Int>?, activePositionRange: ClosedRange<Double>? = nil
     ) -> [GrandStaffWedgeSegment] {
         let origin = scrollPosition - viewportWidth / 2
-        let lower = max(origin, activeTickRange.map {
+        let lower = max(origin, activePositionRange?.lowerBound ?? activeTickRange.map {
             position(at: $0.lowerBound, spacing: spacing)
         } ?? origin)
         let right = origin + viewportWidth
-        let upper = min(right, activeTickRange.map {
+        let upper = min(right, activePositionRange?.upperBound ?? activeTickRange.map {
             position(at: $0.upperBound, spacing: spacing)
         } ?? right)
         guard lower < upper else { return [] }
         return segments.compactMap { $0.clipped(lower: lower, upper: upper, origin: origin) }
     }
 
-    private static func position(at tick: Int, spacing: GrandStaffHorizontalSpacingService.Layout) -> Double {
-        spacing.rhythmicPositionsByTick[tick] ?? spacing.barlinePositionsByTick[tick]
-            ?? spacing.position(at: Double(tick))
+    private static func position(at tick: Int, spacing: GrandStaffHorizontalSpacingService.Layout,
+                                 source: ScoreSourceLocation? = nil) -> Double {
+        spacing.rhythmicPosition(atTick: tick, atSource: source)
+            ?? spacing.barlinePosition(atTick: tick, atSource: source)
+            ?? spacing.position(at: Double(tick), atSource: source)
     }
 
     // ponytail: 连续滚动大谱表不是任意尺寸的页面坐标画布。64 个谱线间距已超过

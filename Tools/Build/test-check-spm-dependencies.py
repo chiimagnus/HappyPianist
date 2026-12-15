@@ -423,6 +423,21 @@ import Practice
                        '.target(name: "Library", dependencies: ["ScorePreparation", ')
         self.reject("library boundary: happypianistcore/Library -> happypianistcore/ScorePreparation")
 
+    def test_score_preparation_accepts_native_memory_query(self):
+        self.f.write(self.f.packages / "HappyPianistCore/Sources/ScorePreparation/Test.swift",
+                     "#if os(visionOS)\nimport os\n#endif\n")
+        self.accept()
+
+    def test_native_memory_import_does_not_spread_to_library(self):
+        self.f.write(self.f.packages / "HappyPianistCore/Sources/Library/Test.swift",
+                     "#if os(visionOS)\nimport os\n#endif\n")
+        self.reject("library import boundary os")
+
+    def test_native_memory_import_does_not_spread_to_score_performance(self):
+        self.f.write(self.f.packages / "PianoPerformance/Sources/ScorePerformance/Test.swift",
+                     "#if os(visionOS)\nimport os\n#endif\n")
+        self.reject("score performance import boundary os")
+
     def test_score_preparation_accepts_neutral_product_from_engine_package(self):
         self.f.write(self.f.packages / "HappyPianistCore/Sources/ScorePreparation/Test.swift",
                      "import MusicCore\nimport MusicXML\nimport ScorePerformance\n")
@@ -498,6 +513,22 @@ import Practice
         self.f.write(self.f.packages / "HappyPianistCore/Tests/ScorePreparationTests/Test.swift",
                      "import ScorePreparation\nimport ZIPFoundation\n")
         self.accept()
+
+    def test_notation_image_fixtures_can_use_test_only_zip(self):
+        self.add_core_zip_declaration()
+        self.f.replace("HappyPianistCore", '.testTarget(name: "NotationIntegrationTests", dependencies: [',
+                       '.testTarget(name: "NotationIntegrationTests", dependencies: [' + product("ZIPFoundation") + ', ')
+        self.f.write(self.f.packages / "HappyPianistCore/Tests/NotationIntegrationTests/Test.swift",
+                     "import PianoNotation\nimport ZIPFoundation\n")
+        self.accept()
+
+    def test_notation_name_does_not_authorize_production_archive(self):
+        self.add_core_zip_declaration()
+        self.f.replace("HappyPianistCore", '.testTarget(name: "NotationIntegrationTests", dependencies: [',
+                       '.target(name: "NotationIntegrationTests", dependencies: [' + product("ZIPFoundation") + ', ')
+        self.f.write(self.f.packages / "HappyPianistCore/Sources/NotationIntegrationTests/Test.swift",
+                     "import PianoNotation\nimport ZIPFoundation\n")
+        self.reject("archive dependency is test-only: happypianistcore/NotationIntegrationTests -> zipfoundation/ZIPFoundation")
 
     def test_archive_dependency_does_not_spread_to_other_tests(self):
         self.add_core_zip_declaration()

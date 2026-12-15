@@ -172,7 +172,7 @@ private func writtenPrintLayoutChangesPaperWithoutChangingPerformance(
     func pages(_ score: MusicXMLScore, _ projection: ScoreNotationProjection) async throws -> [CGImage] {
         try await GrandStaffScorePaperRenderer.openingPages(
             projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
-            attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score),
+            attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score),
             title: "Layout control", composer: "Original fixture",
             size: CGSize(width: 900, height: 1250), maximumPages: 2)
     }
@@ -317,7 +317,7 @@ private func writtenPartNamesFollowSourceAndSystemScope(variant: PartNameCase, t
     }
     func pages(_ score: MusicXMLScore, _ projection: ScoreNotationProjection) async throws -> [CGImage] {
         try await GrandStaffScorePaperRenderer.openingPages(projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
-            attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score), title: "Part labels", composer: "",
+            attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), title: "Part labels", composer: "",
             size: CGSize(width: 900, height: 1250), maximumPages: 1)
     }
     let actual = try await pages(source, projection)
@@ -372,7 +372,7 @@ func writtenSplitPartNamesRemainIndependentOfSourcePartOrder(lowerFirst: Bool, t
         #expect(labels.last?.abbreviation?.isVisible == (measure.sourceMeasureIndex == 1))
     }
     let page = try #require(try await GrandStaffScorePaperRenderer.openingPages(
-        projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: instrument.attributeTimeline(for: source),
+        projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: try instrument.attributeTimeline(for: source),
         title: "Split piano", composer: "", size: CGSize(width: 900, height: 1250), maximumPages: 1).first)
     let ink = try paperInk(page)
     let red = try #require(ink.redCenter)
@@ -393,7 +393,7 @@ func writtenPartLabelPositionUsesGlobalStaffSpaces(timewise: Bool) async throws 
         let projection = try ScoreNotationProjection(sourceScore: score)
             .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
         let page = try #require(try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
-            measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score),
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score),
             title: "Position", composer: "", size: CGSize(width: 900, height: 1250), maximumPages: 1).first)
         return try paperInk(page)
     }

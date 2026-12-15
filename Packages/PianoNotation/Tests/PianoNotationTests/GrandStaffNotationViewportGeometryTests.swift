@@ -17,7 +17,7 @@ func viewportLayoutKeepsExtremeNotesWithinCanvasBounds() {
             xPosition: xPosition,
             staffStep: staffStep,
             displayedAccidental: nil,
-            isHighlighted: false,
+            highlightedHands: [],
             fingerings: [],
             noteType: .quarter,
             noteheadInk: .glyph(.noteheadBlack),

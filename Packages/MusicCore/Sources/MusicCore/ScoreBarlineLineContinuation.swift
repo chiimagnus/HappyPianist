@@ -18,10 +18,16 @@ public struct ScoreBarlineLineContinuation: Equatable, Sendable {
     public let displayStaff: Int?
     public let appearance: ScoreLineAppearance
     public let editorial: ScoreEditorial?
+    public let location: ScoreWrittenBarline.Location
+    public let sourceElementPath: [Int]?
+    public var sourceLocation: ScoreSourceLocation {
+        .init(measure: measureOccurrenceID, elementPath: sourceElementPath)
+    }
 
     public init(measureOccurrenceID: ScoreMeasureOccurrenceID, barlineOrdinal: Int,
                 elementOrdinal: Int, tick: Int, displayStaff: Int?,
-                appearance: ScoreLineAppearance, editorial: ScoreEditorial? = nil) {
+                appearance: ScoreLineAppearance, editorial: ScoreEditorial? = nil,
+                location: ScoreWrittenBarline.Location = .right, sourceElementPath: [Int]? = nil) {
         self.measureOccurrenceID = measureOccurrenceID
         self.barlineOrdinal = barlineOrdinal
         self.elementOrdinal = elementOrdinal
@@ -29,6 +35,8 @@ public struct ScoreBarlineLineContinuation: Equatable, Sendable {
         self.displayStaff = displayStaff
         self.appearance = appearance
         self.editorial = editorial
+        self.location = location
+        self.sourceElementPath = sourceElementPath
     }
 
     public var sourceID: SourceID {

@@ -77,6 +77,7 @@ extension MusicXMLParserDelegate {
             state.currentDirectionSourceOrdinal = 0
             state.currentBarlineSourceOrdinal = 0
             state.currentWrittenAttributeOrdinal = 0
+            state.currentHarmonicOrdinal = 0
             state.attributeGroupOrdinal = 0
             state.currentDirectionSourceID = nil
             state.currentSoundSourceID = nil
@@ -192,6 +193,7 @@ extension MusicXMLParserDelegate {
             state.noteAttributes = attributeDict
             state.noteSourceReference = state.currentSourceReference
             state.noteIsRest = false
+            state.noteUnpitched = nil
             state.noteIsMeasureRest = false
             state.restDisplayStepToken = nil
             state.restDisplayOctaveToken = nil
@@ -465,7 +467,8 @@ extension MusicXMLParserDelegate {
                             partID: state.currentPartID,
                             staff: MusicXMLLexical.xmlToken(state.timeAttributes["number"]).flatMap(Int.init),
                             voice: nil
-                        )
+                        ), measureOccurrenceID: currentMeasureOccurrenceID,
+                        sourceReference: state.currentSourceReference
                     )
                 )
             }
@@ -523,7 +526,8 @@ extension MusicXMLParserDelegate {
                             partID: state.currentPartID,
                             staff: MusicXMLLexical.xmlToken(state.keyAttributes["number"]).flatMap(Int.init),
                             voice: nil
-                        )
+                        ), measureOccurrenceID: currentMeasureOccurrenceID,
+                        sourceReference: state.currentSourceReference
                     )
                 )
             }
@@ -546,7 +550,8 @@ extension MusicXMLParserDelegate {
                         chromatic: chromatic,
                         octaveChange: state.transposeOctaveChange ?? 0,
                         isDouble: state.transposeIsDouble,
-                        scope: MusicXMLScope(partID: state.currentPartID, staff: nil, voice: nil)
+                        scope: MusicXMLScope(partID: state.currentPartID, staff: nil, voice: nil),
+                        measureOccurrenceID: currentMeasureOccurrenceID, sourceReference: state.currentSourceReference
                     )
                 )
             }
@@ -571,7 +576,9 @@ extension MusicXMLParserDelegate {
                         numberToken: state.clefNumberToken,
                         scope: MusicXMLScope(partID: state.currentPartID, staff: staff, voice: nil),
                         attributes: state.clefAttributes,
-                        editorial: state.editorial.editorial(for: "attributes")
+                        editorial: state.editorial.editorial(for: "attributes"),
+                        measureOccurrenceID: currentMeasureOccurrenceID,
+                        sourceReference: state.currentSourceReference
                     )
                 )
             }
