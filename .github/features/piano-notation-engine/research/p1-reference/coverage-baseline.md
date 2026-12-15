@@ -27,6 +27,12 @@ JSON 与 TSV 逐行一致，再生成字节不变；回执及完整逐路径差�
 
 `family-routed` 仅表示归属已有语义族，`verified subset` 也只覆盖原记录中的分支和输入。
 上述数量是上下文清点，不是独立功能、测试义务或通过率；相同模型／解析／几何／绘制分支应共享参数化证据，不穷举无限数值与颜色组合。
+### 2026-12-15 精确证据关联增量
+
+复查 Gate2／Gate3 实际双配置通过的断言，仅新增 `verified subset`，未更改任何 scope、task 或历史记录：和弦、数字低音、编辑性小节线 43 条；点记号 37 个绘制分支、两种文档形式的精确位置和色彩路径 294 条。后者从现有测试夹具函数直接生成 368 份 XML，冻结 XSD 全部校验通过；350 条实际属性路径中 56 条已有记录原样保留。两次重生成逐字节一致，JSON／TSV verification 一致；总计 337 条精确更新，余 6,733 条不变。
+
+当前 applicable 仅 family-routed 为 2,578，conditional 为 640，合计 3,218（原 3,555）；全索引仅 family-routed 合计 5,514。此处计数仅表示已关联有界证据，未验证组合、完整产品准备链、独立色彩／继承及纸面条件仍须按实际断言补齐。详见 [和声回执](../p1-contract-recheck-20261215.nJ8Ius/coverage-reconciliation-20261215.json) 与 [点记号回执](../p1-contract-recheck-20261215.nJ8Ius/point-coverage/coverage-reconciliation.json)。
+
 初次范围审查的 2,306 行归属／说明变化、1,058 行 scope 变化和 1,132 行 task 变化仍按原回执保留，verification 变化为零。
 CA03 补充将 open-string 的 22 行由无条件 non-target 改为 authored inside-piano 条件下的 conditional；原谱须明确开放弦／无节点触碰的零形书写，显示不推导音高或手指动作。
 本次两轮实际生成及逐行核对见[生成回执](../p1-lexical-20261214/conditional-technical/scope-followup/generation-receipt.json)与[规则差量](../p1-lexical-20261214/conditional-technical/scope-followup/rule-validation.json)：其余 7,048 行完全不变，全部 7,070 条 verification 原文保留，不把范围修订批量计为可见规则通过。
