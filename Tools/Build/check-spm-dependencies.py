@@ -15,6 +15,7 @@ PACKAGE_EDGES = {
     "musiccore": set(),
     "musicxml": {"zipfoundation"},
     "midifile": set(),
+    "musictranscription": {"midifile", "musiccore"},
     "midiio": set(),
     "pianonotation": {"musiccore"},
     "pianoperformance": {"musiccore"},
@@ -24,7 +25,8 @@ PACKAGE_EDGES = {
     "realitykitcontent": set(),
     "performanceexport": {"happypianistcore", "musiccore", "musicxml", "pianoperformance"},
 }
-INDEPENDENT = {"musiccore", "musicxml", "midifile", "midiio", "pianonotation", "pianoperformance"}
+INDEPENDENT = {"musiccore", "musicxml", "midifile", "midiio", "pianonotation", "pianoperformance",
+               "musictranscription"}
 SCORE_FACT_TARGETS = {"ScorePerformance", "ScorePerformanceTests"}
 ENGINE_TARGETS = {"PianoPerformance", "PianoPerformanceTests"}
 ASSET_TARGETS = {"RecitalAssets", "RecitalAssetsTests"}
@@ -359,6 +361,11 @@ class Graph:
                 for line, name, exported, guarded in imports(path):
                     where = f"{key} {path.relative_to(self.root)}:{line}"
                     require(name != "Practice", f"{where}: retired Practice import")
+                    if target.package == "musictranscription":
+                        allowed = {"Swift", "Foundation", "MusicCore", "MIDIFile"}
+                        if target.test_only:
+                            allowed |= {"MusicTranscription", "Testing"}
+                        require(name in allowed, f"{where}: transcription import boundary {name}")
                     if target.package == "pianoperformance" and target.module in SCORE_FACT_TARGETS:
                         allowed = {"Swift", "Foundation", "MusicCore"}
                         if target.test_only:

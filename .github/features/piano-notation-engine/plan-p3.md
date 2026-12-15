@@ -16,10 +16,13 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 
 ## 并行依赖
 
-2026-12-16 用户授权各阶段独立工作并行，按[共用并行执行约定](plan-p1.md#parallel-execution)提前实施不依赖排版的 T1 格式路线核实和 T2 独立 MIDIFile SDK。正式组合接入及 P3 阶段验收仍以前置契约稳定、P2 独立审计 Go 为条件。T1 的文件解析候选实测、记谱推断参考研究、配对曲谱及极端夹具可分别派发，统一决定公共输入输出与损失边界后接入正式代码。
+2026-12-16 用户授权各阶段独立工作并行，按[共用并行执行约定](plan-p1.md#parallel-execution)提前实施不依赖排版的 T1 路线核实、T2 独立 MIDIFile SDK 及 T6 钢琴音轨选择和共同时间线。正式组合接入及 P3 阶段验收仍以前置契约稳定、P2 独立审计 Go 为条件。T1 的文件解析候选实测、记谱推断参考研究、配对曲谱及极端夹具可分别派发，统一决定公共输入输出与损失边界后接入正式代码。
 
 - [T1 读取路线与 T2 独立验证](research/p3-smf-reader/verification.md) 记录 Apple API 的顺序与精度损失、独立参考逐事件差分及容量和取消实测。T1 的推断算法与 AI／DAW 对照仍待核验。
 - T2 负责 MIDIFile reader 及独立格式测试；T6 的轨道归并研究与测试可同时准备，实际集成依赖 T2 已验证的事件、时基及身份契约。T2 不承担钢琴归并，T6 不修改 reader 的原始事件。
+- [T1 配对与 T6 时间线验证](research/p3-track-timeline/verification.md) 记录原始时间、配对谱面和参考算法之间的实际差异。独立 [MusicTranscription](../../../Packages/MusicTranscription/README.md) 只接入了钢琴选择与共同时间线，书写推断和产品接入仍待完成。
+  [首次复核](research/p3-track-timeline/independent-review.md)的四组反例已通过[第二次复核](research/p3-track-timeline/review-02.md)。
+  第二次发现的通道声明覆盖、同刻重按与松键、跨轨 bank 写入三组问题已通过[实现方复验](research/p3-track-timeline/revision-02/verification.md)和[第三次独立复核](research/p3-track-timeline/review-03.md)。结论仅适用于 T6 的独立包，不涵盖 T1 配对差异、产品导入或 P3 阶段验收。
 - T6 稳定共同时间线后，T3 节奏／小节推断与 T4 的声部、谱表、等音研究及独立夹具并行；T4 正式接入须消费 T3 的真实书写节奏输出，两者不分别建立候选事实模型。共同模型与 module manifest 由指定集成者维护。
 - T5 在 T2/T6/T3/T4 的实际接口和结果满足判据后集成唯一演奏与记谱出口；独立测试代理并行核对原始事件守恒、真实曲目、MusicXML 回归及精度，不提前修改 P4 曲库事务。全阶段实际验收和独立 Gate 不因局部任务提前完成而跳过。
 
@@ -30,7 +33,7 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 
 - **位置**：`Packages/MIDIFile/Sources/MIDIFile/`、`Packages/HappyPianistCore/Sources/ScorePreparation/ScorePreparationService.swift`、`ScorePerformancePlan.swift`、`ScoreNotationProjection.swift`、`Packages/MusicXML/Sources/MusicXML/` 和实际 `Package.swift` 依赖图。
 - 核对 Apple Docs 与 visionOS 27.2 SDK，使用可控 SMF 样本验证 AudioToolbox MusicSequence、AVFoundation 等候选 API 是否完整保留原始时基、事件顺序、meta、tempo/meter/key、track/channel、重复音及控制器；不能因能播文件就认定能用于无损解析。与成熟 SMF 解析器及 MIDI-to-score 算法对照，核对许可、编译、错误边界、时间精度、离线性能和原生集成成本。
-- 明确记谱推断消费 MIDIFile 原始事件与 MusicCore 共同事实，输出可审查的书写谱面；不依赖 PianoNotation 的绘制、不在 reader 内置钢琴推断。将记谱推断作为单一职责模块 MusicTranscription（名称暂定），独立测试与调用；依赖限于必要的 MIDIFile 原始事件和 MusicCore 共同音乐事实，不调用产品会话、物理手部规划、MusicXML writer 或渲染器。按真实实现与独立复用价值决定独立 package 或明确 target，P0 不拆空包。
+- 明确记谱推断消费 MIDIFile 原始事件与 MusicCore 共同事实，输出可审查的书写谱面；不依赖 PianoNotation 的绘制、不在 reader 内置钢琴推断。将记谱推断作为单一职责模块 MusicTranscription，独立测试与调用；依赖限于必要的 MIDIFile 原始事件和 MusicCore 共同音乐事实，不调用产品会话、物理手部规划、MusicXML writer 或渲染器。按真实实现与独立复用价值决定独立 package 或明确 target，P0 不拆空包。
 - 冻结已知 MusicXML→MIDI 的配对集（明确导出工具和设置，不以现有固定 60 BPM 播放序列导出作为全部标准样本）、人工钢琴录制、AI/DAW MIDI、公开许可样本与原创边界夹具。对比从 MIDI 推断的记谱与配对原谱，记录等价写法与不可逆信息，不将原谱无法辨识的属性列为算法失败。
 - **完成判据**：以相同样本实测确认解析/推断路径及损失边界，给出可复现证据与后续 P3-T2、T6、T3～T5 的必要修改；若原生能力无法保留关键事实，采用可验证的成熟原生可移植实现或最小必要解析，不能默认引入大依赖。实验只回答路线决定所需问题，后续正式集成在对应任务完成。
 
