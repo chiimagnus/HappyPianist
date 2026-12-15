@@ -84,6 +84,15 @@ func writtenDirectionLinesAffectNativeLayoutIndependentlyOfPlayback() throws {
     let marked = try layout(xml)
     let plain = try layout(control)
     #expect(marked != plain)
-    #expect(marked.items == plain.items)
+    let plainPaths = [[1, 0, 1], [1, 0, 2]]
+    let markedPaths = [[1, 0, 2], [1, 0, 4]]
+    #expect(plain.items.compactMap { $0.sourceLocation?.elementPath } == plainPaths)
+    #expect(marked.items.compactMap { $0.sourceLocation?.elementPath } == markedPaths)
+    let expectedItems = try zip(plain.items, markedPaths).map { item, path in
+        var expected = item
+        expected.sourceLocation = .init(measure: try #require(item.sourceLocation).measure, elementPath: path)
+        return expected
+    }
+    #expect(marked.items == expectedItems)
     #expect(marked.marks == plain.marks)
 }

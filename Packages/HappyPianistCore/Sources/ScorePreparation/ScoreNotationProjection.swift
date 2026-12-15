@@ -287,16 +287,10 @@ extension ScoreNotationProjection {
         marks.append(contentsOf: score.writtenBarlines.flatMap {
             MusicXMLCoreMapping.barlineMarks($0, displayStaff: staves.singleDisplayStaff(in: $0.sourceMeasureID.partID))
         })
-        let barlineLocations = Dictionary(uniqueKeysWithValues: score.writtenBarlines.flatMap { barline in
-            MusicXMLCoreMapping.barlineMarks(barline, displayStaff: nil).compactMap { mark in
-                MusicXMLCoreMapping.sourceLocation(barline.measureOccurrenceID, barline.sourceReference).map { (mark.id, $0) }
-            }
-        })
         for index in marks.indices {
             if marks[index].sourceLocation == nil, let note = marks[index].attachedNoteID {
                 marks[index].sourceLocation = noteLocations[note]
             }
-            else if let location = barlineLocations[marks[index].id] { marks[index].sourceLocation = location }
         }
         return marks.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
@@ -337,16 +331,34 @@ extension ScoreNotationProjection {
         func group(_ source: ScoreSourceLocation?) -> ScoreSourceLocation? {
             source.map { .init(measure: $0.measure, elementPath: $0.elementPath.map { Array($0.dropLast()) }) }
         }
+        let typedSources = score.clefEvents.compactMap {
+            MusicXMLCoreMapping.sourceLocation($0.measureOccurrenceID, $0.sourceReference)
+        } + score.keySignatureEvents.compactMap {
+            MusicXMLCoreMapping.sourceLocation($0.measureOccurrenceID, $0.sourceReference)
+        } + score.timeSignatureEvents.compactMap {
+            MusicXMLCoreMapping.sourceLocation($0.measureOccurrenceID, $0.sourceReference)
+        }
+        var lastTypedPathByGroup: [ScoreSourceLocation: [Int]] = [:]
+        for source in typedSources {
+            guard let path = source.elementPath, let parent = group(source) else { continue }
+            if let previous = lastTypedPathByGroup[parent], !previous.lexicographicallyPrecedes(path) { continue }
+            lastTypedPathByGroup[parent] = path
+        }
         func context(_ source: ScoreSourceLocation?) -> ScoreSourceLocation? {
             guard let source, let path = source.elementPath else { return source }
             let parent = Array(path.dropLast())
             let sourceID = source.measure.sourceMeasureID
-            let paths = written.first { id, _ in
+            var paths = written.first { id, _ in
                 id.partID == sourceID.partID && id.sourceMeasureIndex == sourceID.sourceMeasureIndex
                     && id.sourceNumberToken == sourceID.sourceNumberToken
             }?.value.compactMap(\.sourceReference).map(\.partwiseElementPath).filter {
                 Array($0.dropLast()) == parent
             } ?? []
+            // Clef/key/time declarations are typed events, not writtenAttributes.
+            // Every child uses the actual parent end, independent of family traversal order.
+            if let end = lastTypedPathByGroup[.init(measure: source.measure, elementPath: parent)] {
+                paths.append(end)
+            }
             return .init(measure: source.measure, elementPath: (paths + [path]).max { $0.lexicographicallyPrecedes($1) })
         }
         var changesByKey: [Key: Changes] = [:]
@@ -389,14 +401,18 @@ extension ScoreNotationProjection {
                 ? timeline.clef(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff, atSource: changes.source) : nil
             let keyEvent = kinds.contains(.key)
                 ? timeline.keySignature(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff, atSource: changes.source) : nil
-            // The real attributes parent precedes its child declarations.
-            // Neutral hand-built events retain their previous tick semantics.
+            // An explicit attributes parent precedes its child declarations.
+            // A restored visit has no element path: its entering state excludes
+            // that real musical position. Neutral inputs retain their tick semantics.
             let previousTick = key.group == nil && key.tick > Int.min ? key.tick - 1 : key.tick
+            let includingPreviousPosition = key.group == nil || key.group?.elementPath != nil
             let previousKeyEvent = kinds.contains(.key)
                 ? timeline.keySignature(atTick: previousTick, partID: key.partID,
-                    staffNumber: key.sourceStaff, atSource: key.group) : nil
+                    staffNumber: key.sourceStaff, atSource: key.group,
+                    includingPosition: includingPreviousPosition) : nil
             let precedingClef = keyEvent.flatMap { _ in
-                timeline.clef(atTick: previousTick, partID: key.partID, staffNumber: key.sourceStaff, atSource: key.group)
+                timeline.clef(atTick: previousTick, partID: key.partID, staffNumber: key.sourceStaff,
+                    atSource: key.group, includingPosition: includingPreviousPosition)
             }
             let baseID = legacyID(key)
             let suffix = key.group.map {

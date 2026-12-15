@@ -50,8 +50,76 @@ struct MusicXMLMappedScoreMetadataTests {
             .associatingPerformance(plan: typedMappingPlan(plain), sourceScore: plain, performedScore: plain)
         let emptyProjection = try ScoreNotationProjection(sourceScore: empty)
             .associatingPerformance(plan: typedMappingPlan(empty), sourceScore: empty, performedScore: empty)
-        #expect(emptyProjection.sourceNotes == plainProjection.sourceNotes)
-        #expect(emptyProjection == plainProjection)
+        let plainPaths = [[1, 0, 3], [1, 0, 2, 0, 0], [1, 0, 1], [1, 0, 4]]
+        let insertedPaths = [[4, 0, 3], [4, 0, 2, 0, 0], [4, 0, 1], [4, 0, 4]]
+        #expect(plainProjection.sourceNotes.map { $0.sourceLocation?.elementPath } == [plainPaths[0]].map(Optional.some))
+        #expect(emptyProjection.sourceNotes.map { $0.sourceLocation?.elementPath } == [insertedPaths[0]].map(Optional.some))
+        #expect(plainProjection.performedOccurrences.map { $0.sourceLocation?.elementPath } == [plainPaths[0]].map(Optional.some))
+        #expect(emptyProjection.performedOccurrences.map { $0.sourceLocation?.elementPath } == [insertedPaths[0]].map(Optional.some))
+        #expect(plainProjection.marks.map { $0.sourceLocation?.elementPath } == Array(plainPaths.dropFirst()).map(Optional.some))
+        #expect(emptyProjection.marks.map { $0.sourceLocation?.elementPath } == Array(insertedPaths.dropFirst()).map(Optional.some))
+        #expect(plainProjection.writtenBarlines.map(\.sourceElementPath) == Array(plainPaths.suffix(2)).map(Optional.some))
+        #expect(emptyProjection.writtenBarlines.map(\.sourceElementPath) == Array(insertedPaths.suffix(2)).map(Optional.some))
+        func afterHeaderInsertion(_ source: ScoreSourceLocation?) throws -> ScoreSourceLocation {
+            let owner = try #require(source)
+            let path = try #require(owner.elementPath)
+            let index = try #require(plainPaths.firstIndex(of: path))
+            return .init(measure: owner.measure, elementPath: insertedPaths[index])
+        }
+        let expectedNotes = try plainProjection.sourceNotes.map { note in
+            ScoreNotationProjection.SourceNote(id: note.id, chordID: note.chordID,
+                writtenOnTick: note.writtenOnTick, writtenDurationTicks: note.writtenDurationTicks,
+                writtenPitch: note.writtenPitch, unpitched: note.unpitched, writtenRhythm: note.writtenRhythm,
+                noteheadToken: note.noteheadToken, appearance: note.appearance, isRest: note.isRest,
+                isMeasureRest: note.isMeasureRest, isPrintObjectVisible: note.isPrintObjectVisible,
+                staff: note.staff, voice: note.voice, voiceToken: note.voiceToken,
+                isGrace: note.isGrace, isCue: note.isCue, graceSlash: note.graceSlash,
+                stem: note.stem, beams: note.beams, articulations: note.articulations,
+                tuplets: note.tuplets, arpeggiates: note.arpeggiates,
+                performanceNotations: note.performanceNotations, fingerings: note.fingerings,
+                keySignature: note.keySignature, meter: note.meter, clef: note.clef,
+                transpose: note.transpose, octaveShifts: note.octaveShifts,
+                sourceLocation: try afterHeaderInsertion(note.sourceLocation))
+        }
+        let expectedOccurrences = try plainProjection.performedOccurrences.map { occurrence in
+            ScoreNotationProjection.PerformedOccurrence(id: occurrence.id,
+                sourceNoteID: occurrence.sourceNoteID, performanceEventIDs: occurrence.performanceEventIDs,
+                writtenOnTick: occurrence.writtenOnTick, handAssignment: occurrence.handAssignment,
+                sourceLocation: try afterHeaderInsertion(occurrence.sourceLocation))
+        }
+        let expectedMarks = try plainProjection.marks.map { mark in
+            var expected = mark
+            expected.sourceLocation = try afterHeaderInsertion(mark.sourceLocation)
+            return expected
+        }
+        let expectedBarlines = try plainProjection.writtenBarlines.map { barline in
+            ScoreWrittenBarline(measureOccurrenceID: barline.measureOccurrenceID,
+                sourceOrdinal: barline.sourceOrdinal, tick: barline.tick, staff: barline.staff,
+                location: barline.location, style: barline.style, hasExplicitStyle: barline.hasExplicitStyle,
+                color: barline.color, repeatDirection: barline.repeatDirection, repeatWing: barline.repeatWing,
+                editorial: barline.editorial,
+                sourceElementPath: try afterHeaderInsertion(barline.sourceLocation).elementPath)
+        }
+        let expectedProjection = ScoreNotationProjection(sourceNotes: expectedNotes,
+            performedOccurrences: expectedOccurrences, marks: expectedMarks,
+            wedgeEndpoints: plainProjection.wedgeEndpoints, wedgePairing: plainProjection.wedgePairing,
+            nonArpeggiatePairing: plainProjection.nonArpeggiatePairing,
+            curveSpans: plainProjection.curvePairing.spans,
+            invalidCurveEndpoints: plainProjection.curvePairing.invalidEndpoints,
+            doubleTremoloSpans: plainProjection.doubleTremoloPairing.spans,
+            invalidDoubleTremoloEndpoints: plainProjection.doubleTremoloPairing.invalidEndpoints,
+            noteLineSpans: plainProjection.noteLinePairing.spans,
+            invalidNoteLineEndpoints: plainProjection.noteLinePairing.invalidEndpoints,
+            unresolvedBarlineContinuations: plainProjection.noteLinePairing.unresolvedBarlineContinuations,
+            directionLinePairing: plainProjection.directionLinePairing, writtenBarlines: expectedBarlines,
+            endingPairing: plainProjection.endingPairing, measureStyleSpans: plainProjection.measureStyleSpans,
+            staffLayout: plainProjection.staffLayout, printLayout: plainProjection.printLayout,
+            performedBarlineContinuations: plainProjection.noteLinePairing.occurrences.flatMap(\.barlineVisits)
+                + plainProjection.noteLinePairing.unpairedBarlineVisits,
+            attributeChanges: plainProjection.attributeChanges, fallbacks: plainProjection.fallbacks,
+            measureSpans: plainProjection.measureSpans)
+        #expect(emptyProjection.sourceNotes == expectedNotes)
+        #expect(emptyProjection == expectedProjection)
         #expect(typedMappingPlan(empty) == typedMappingPlan(plain))
         #expect(empty.wordsEvents == plain.wordsEvents)
         #expect(empty.measures.map(MusicXMLCoreMapping.measure) == plain.measures.map(MusicXMLCoreMapping.measure))

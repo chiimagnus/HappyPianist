@@ -67,7 +67,7 @@ private struct ImageSnapshot {
     let paper: Data
 
     init(xml: String) async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "GrandStaffImageTests-\(UUID().uuidString)")
+        let folder = notationTestTemporaryDirectory.appending(path: "GrandStaffImageTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try ImageFixture.archive(xml: xml, folder: folder)
@@ -194,10 +194,22 @@ private func imagesReachActualRepeatedProductCanvasAndPaper(timewise: Bool) asyn
     #expect(written.count == 1)
     #expect(performed.count == 2)
     #expect(Set(performed.map(\.id)).count == 2)
-    #expect(visible.value.writtenNotationProjection.marks.filter { !imageMarksContain($0) }
-        == omitted.value.writtenNotationProjection.marks)
-    #expect(visible.value.notationProjection.marks.filter { !imageMarksContain($0) }
-        == omitted.value.notationProjection.marks)
+    func afterImageInsertion(_ marks: [ScoreNotationProjection.Mark]) throws -> [ScoreNotationProjection.Mark] {
+        try marks.map { mark in
+            #expect(mark.kind == .repeatForward || mark.kind == .repeatBackward)
+            let owner = try #require(mark.sourceLocation)
+            let originalPath = mark.kind == .repeatForward ? [1, 0, 1] : [1, 0, 5]
+            let insertedPath = mark.kind == .repeatForward ? [1, 0, 1] : [1, 0, 6]
+            #expect(owner.elementPath == originalPath)
+            var expected = mark
+            expected.sourceLocation = .init(measure: owner.measure, elementPath: insertedPath)
+            return expected
+        }
+    }
+    let expectedWrittenMarks = try afterImageInsertion(omitted.value.writtenNotationProjection.marks)
+    let expectedPerformedMarks = try afterImageInsertion(omitted.value.notationProjection.marks)
+    #expect(visible.value.writtenNotationProjection.marks.filter { !imageMarksContain($0) } == expectedWrittenMarks)
+    #expect(visible.value.notationProjection.marks.filter { !imageMarksContain($0) } == expectedPerformedMarks)
     #expect(visible.raster.red > 0 && visible.raster.blue > 0)
     #expect(omitted.raster.red == 0 && omitted.raster.blue > 0)
     #expect(visible.raster.hash != omitted.raster.hash)

@@ -52,7 +52,7 @@ struct PartGroupSnapshot {
          expectedMembers: [[String]]? = nil, scrollMeasure: String? = nil,
          maximumPaperPages: Int = 1, paperHeight: CGFloat = 1500) async throws {
         let evidence = try PartGroupOriginals.evidenceDirectory()
-        let directory = evidence ?? FileManager.default.temporaryDirectory.appendingPathComponent("PartGroup-" + UUID().uuidString)
+        let directory = evidence ?? notationTestTemporaryDirectory.appendingPathComponent("PartGroup-" + UUID().uuidString)
         if evidence == nil { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
         let data = Data(xml.utf8)

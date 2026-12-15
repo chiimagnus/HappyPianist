@@ -85,6 +85,44 @@ struct GrandStaffHorizontalSpacingServiceTests {
         #expect(natural.applyingWrittenMeasures([]) == natural)
     }
 
+    @Test
+    func sourceAddressLookupPreservesVisitPartAndWrittenOrder() throws {
+        typealias Spacing = GrandStaffHorizontalSpacingService
+        var measures: [ScoreMeasureSpan] = []
+        var rhythm: [Spacing.Position: Double] = [:]
+        var attributes: [Spacing.Position: Double] = [:]
+        var boundaries: [Spacing.BoundaryPosition: Double] = [:]
+        var queries: [(ScoreMeasureSpan, ScoreSourceLocation, ScoreSourceLocation, Double)] = []
+        for visit in 0..<1200 {
+            let base = Double(visit * 100)
+            for (part, shift) in [("P1", 0), ("P2", 5)] {
+                let start = visit * 480 + shift
+                let m = ScoreMeasureSpan(partID: part, measureNumber: visit % 6 + 1,
+                    sourceMeasureIndex: visit % 6, sourceMeasureNumberToken: nil,
+                    occurrenceIndex: visit, startTick: start, endTick: start + 480)
+                measures.append(m)
+                func source(_ path: [Int]) -> ScoreSourceLocation { .init(measure: m.occurrenceID, elementPath: path) }
+                let partOffset = part == "P1" ? 0.0 : 2.0
+                rhythm[.init(tick: start + 120, source: source([1]))] = base + 10 + partOffset
+                rhythm[.init(tick: start + 120, source: source([3]))] = base + 20 + partOffset
+                rhythm[.init(tick: start + 240, source: source([5]))] = base + 30 + partOffset
+                attributes[.init(tick: start + 240, source: source([4, 0]))] = base + 25 + partOffset
+                boundaries[.init(tick: start, source: source([]))] = base
+                queries.append((m, source([2]), source([4, 1]), base + partOffset))
+            }
+        }
+        let layout = Spacing.Layout(rhythmicPositions: rhythm, barlinePositions: boundaries,
+            attributePositions: attributes, measureSpans: measures, structuralPartID: "P1")
+        for (m, between, attribute, expected) in queries {
+            #expect(layout.rhythmicPosition(atTick: m.startTick + 120, atSource: between) == expected + 20)
+            #expect(layout.statePosition(atTick: m.startTick + 120, atSource: between) == expected + 15)
+            #expect(layout.attributePosition(atTick: m.startTick + 240, atSource: attribute) == expected + 25)
+            // Interpolation uses the minimum across Parts sharing a visit, never another visit.
+            let base = Double(m.occurrenceIndex * 100)
+            #expect(layout.position(at: Double(m.startTick + 180), atSource: between) == base + 20)
+        }
+    }
+
     private func column(
         tick: Int,
         duration: Int,

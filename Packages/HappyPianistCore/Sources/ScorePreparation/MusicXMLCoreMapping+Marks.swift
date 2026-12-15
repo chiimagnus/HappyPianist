@@ -105,7 +105,8 @@ extension MusicXMLCoreMapping {
     static func barlineMarks(_ event: MusicXMLWrittenBarline, displayStaff: Int?) -> [ScoreNotationProjection.Mark] {
         let measure = event.sourceMeasureID
         let prefix = "barline-\(measure.partID)-\(measure.sourceMeasureIndex)-\(event.measureOccurrenceID.occurrenceIndex)-\(event.sourceOrdinal)"
-        return event.content.elements.compactMap { element in
+        let location = sourceLocation(event.measureOccurrenceID, event.sourceReference)
+        return event.content.elements.compactMap { element -> ScoreNotationProjection.Mark? in
             let id = "\(prefix)-\(element.sourceOrdinal)"
             switch element.content {
             case let .repeatMark(direction):
@@ -142,6 +143,10 @@ extension MusicXMLCoreMapping {
             case .wavyLine, .unsupported:
                 return nil
             }
+        }.map { value in
+            var mark = value
+            mark.sourceLocation = location
+            return mark
         }
     }
 }
