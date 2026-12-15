@@ -68,11 +68,13 @@ struct GrandStaffNotationLayoutService {
         let source: ScoreNotationProjection.AttributeChange
         let clefPlacements: [GrandStaffClefInk.Placement]
         let clefsBeforeBarline: [GrandStaffClefInk.Placement]
-        let meterInk: GrandStaffMeterInk.Placement?
+        var meterInk: GrandStaffMeterInk.Placement?
         let keyLayout: GrandStaffKeyLayout
-        let hasInline: Bool
-        let leftExtent: Double
-        let rightExtent: Double
+        var hasInline: Bool
+        var leftExtent: Double
+        var rightExtent: Double
+        var groupMeters: [GrandStaffGroupMeterInk] = []
+        var meterOrigin: Double = 0
         var inlineOffset: Double = 0
     }
 
@@ -425,7 +427,7 @@ struct GrandStaffNotationLayoutService {
         let (rawMarks, bodyItems, imageFailures) = prepareMarks(occurrences: occurrences, sourceMarks: sourceMarks,
             items: chordBuild.items, chords: chordBuild.chords, beams: chordBuild.beams, rests: rests,
             nonArpeggiatePairing: input.projection.nonArpeggiatePairing, staffLayout: staffLayout)
-        let (barlinesByTick, measuredAttributes, attributeGroups, barlineLeftExtents, barlineRightExtents) =
+        let (barlinesByTick, measuredAttributes, barlineExtents) =
             prepareBoundaries(measureSpans: measureSpans, writtenBarlines: input.projection.writtenBarlines,
                 sourceMarks: sourceMarks, sourceAttributeChanges: sourceAttributeChanges, rawMarks: rawMarks,
                 measureStyles: measureStyles, staffLayout: staffLayout)
@@ -433,8 +435,7 @@ struct GrandStaffNotationLayoutService {
             measureStyles: measureStyles, sourceMarks: sourceMarks, sourceAttributeChanges: sourceAttributeChanges,
             chordBuild: chordBuild, beamChords: beamChords, doubleTremoloVisits: doubleTremoloVisits,
             rests: rests, rawMarks: rawMarks, bodyItems: bodyItems, imageFailures: imageFailures,
-            barlinesByTick: barlinesByTick, measuredAttributes: measuredAttributes, attributeGroups: attributeGroups,
-            barlineLeftExtents: barlineLeftExtents, barlineRightExtents: barlineRightExtents)
+            barlinesByTick: barlinesByTick, measuredAttributes: measuredAttributes, barlineExtents: barlineExtents)
     }
 
     private func prepareScoreLayout(
@@ -446,7 +447,7 @@ struct GrandStaffNotationLayoutService {
         rawMarks: [GrandStaffNotationMark], bodyItems: [GrandStaffNotationItem],
         imageFailures: [String: GrandStaffImageInk.Failure],
         barlinesByTick: [Int: [GrandStaffBarlineLayout.Boundary]], measuredAttributes: [MeasuredAttributeChange],
-        attributeGroups: [Int: [MeasuredAttributeChange]], barlineLeftExtents: [Int: Double], barlineRightExtents: [Int: Double]
+        barlineExtents: [Int: Double]
     ) -> Prepared {
         let staffLayout = input.projection.staffLayout
         let measureSpans = input.measureSpans
@@ -468,6 +469,9 @@ struct GrandStaffNotationLayoutService {
             contentExtents: contentExtents, measuredAttributes: measuredAttributes, staffLayout: staffLayout)
         let rawMarks = measureVerticalMarkBounds(positionedMarks, input: input,
             staffExtents: staffExtents, contentExtents: contentExtents)
+        var measuredAttributes = measuredAttributes
+        measureGroupMeters(&measuredAttributes, input: input, staffExtents: staffExtents, contentExtents: contentExtents)
+        let (attributeGroups, barlineLeftExtents, barlineRightExtents) = positionAttributeColumns(&measuredAttributes, barlineExtents: barlineExtents)
         let naturalSpacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
                 items: chordBuild.items,
@@ -900,16 +904,13 @@ struct GrandStaffNotationLayoutService {
         sourceMarks: [ScoreNotationProjection.Mark], sourceAttributeChanges: [ScoreNotationProjection.AttributeChange],
         rawMarks: [GrandStaffNotationMark], measureStyles: GrandStaffMeasureStyleLayout.Prepared,
         staffLayout: ScoreStaffLayout
-    ) -> (barlines: [Int: [GrandStaffBarlineLayout.Boundary]], attributes: [MeasuredAttributeChange],
-          attributeGroups: [Int: [MeasuredAttributeChange]], leftExtents: [Int: Double], rightExtents: [Int: Double]) {
+    ) -> (barlines: [Int: [GrandStaffBarlineLayout.Boundary]], attributes: [MeasuredAttributeChange], extents: [Int: Double]) {
         let (barlinesByTick, barlineExtents) = prepareBarlines(measureSpans: measureSpans,
             writtenBarlines: writtenBarlines, sourceMarks: sourceMarks, rawMarks: rawMarks,
             measureStyles: measureStyles, staffLayout: staffLayout)
-        var measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents,
+        let measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents,
             measureStartTicks: Set(measureSpans.map(\.startTick)), staffLayout: staffLayout)
-        let (attributeGroups, barlineLeftExtents, barlineRightExtents) =
-            positionAttributeColumns(&measuredAttributes, barlineExtents: barlineExtents)
-        return (barlinesByTick, measuredAttributes, attributeGroups, barlineLeftExtents, barlineRightExtents)
+        return (barlinesByTick, measuredAttributes, barlineExtents)
     }
 
     private func prepareBarlines(
@@ -1373,6 +1374,8 @@ struct GrandStaffNotationLayoutService {
             let meterVisible = measured.meterInk.map {
                 visible(origin: xPosition, left: $0.bounds.minX, right: $0.bounds.maxX)
             } ?? false
+            let groupMeterVisible = !measured.groupMeters.isEmpty &&
+                visible(origin: xPosition, left: -measured.leftExtent, right: measured.rightExtent)
             let keyVisible = measured.keyLayout.inline.contains {
                 let bounds = $0.horizontalBounds(scale: 0.82)
                 return visible(origin: xPosition, left: bounds.lowerBound, right: bounds.upperBound)
@@ -1388,7 +1391,7 @@ struct GrandStaffNotationLayoutService {
             let clefVisible = clefs.contains {
                 visible(origin: xPosition, left: $0.minX, right: $0.maxX)
             }
-            guard anchorVisible || clefVisible || meterVisible || keyVisible || cancellationVisible else { return nil }
+            guard anchorVisible || clefVisible || meterVisible || groupMeterVisible || keyVisible || cancellationVisible else { return nil }
             return GrandStaffNotationAttributeChange(
                 id: change.id,
                 tick: change.tick,
@@ -1399,7 +1402,7 @@ struct GrandStaffNotationLayoutService {
                 keyLayout: measured.keyLayout,
                 barlineXPosition: barlineX,
                 meter: change.meter,
-                meterInk: measured.meterInk
+                meterInk: measured.meterInk, groupMeters: measured.groupMeters
             )
         }
         let spanners = clippedSpannerSegments(
@@ -2555,7 +2558,49 @@ struct GrandStaffNotationLayoutService {
                     -(clefPlacements.map(\.minX).min() ?? 0) + 0.1,
                     -(key.inlineMinX ?? 0) + 0.1),
                 rightExtent: max(1.1, precedingWidth + meterExtent + 0.8,
-                    (clefPlacements.map(\.maxX).max() ?? 0) + 0.1, (placed?.bounds.maxX ?? 0) + 0.1))
+                    (clefPlacements.map(\.maxX).max() ?? 0) + 0.1, (placed?.bounds.maxX ?? 0) + 0.1),
+                meterOrigin: automaticX)
+        }
+    }
+
+    private func measureGroupMeters(_ measured: inout [MeasuredAttributeChange], input: Input,
+                                    staffExtents: [(tick: Int, staffNumber: Int, step: Int)],
+                                    contentExtents: [(tick: Int, staffNumber: Int, step: Int)]) {
+        let staffLayout = input.projection.staffLayout
+        guard staffLayout.groupSpans.contains(where: \.hasGroupTime) else { return }
+        let states = GrandStaffStaffGeometry.allStates(staffLayout, range: nil)
+        let bounds = GrandStaffNotationViewportLayoutService.StaffStepBounds.resolve(
+            staffLayout: staffLayout, extents: staffExtents)
+        var distances = input.projection.printLayout.system.staffDistances
+        for measure in input.projection.printLayout.measures.values {
+            distances.merge(measure.system.staffDistances, uniquingKeysWith: max)
+        }
+        let gaps = GrandStaffStaffGeometry.gaps(states: states, ranges: bounds.ranges,
+            contentStaffNumbers: Set(contentExtents.map(\.staffNumber)), writtenStaffDistances: distances)
+        let byTick = Dictionary(grouping: measured.indices, by: { measured[$0].source.tick })
+        for (tick, indices) in byTick {
+            let frame = GrandStaffStaffGeometry.Frame(state: .init(staffLayout, at: tick), origin: 0,
+                gap: GrandStaffStaffGeometry.minimumGap, unit: 1, gaps: gaps.mapValues { CGFloat($0) })
+            let declarations = indices.compactMap { index -> GrandStaffGroupMeterInk.Declaration? in
+                let value = measured[index]
+                guard let meter = value.source.meter, value.meterInk != nil else { return nil }
+                return .init(id: value.source.id, staff: value.source.staff, meter: meter, automaticX: value.meterOrigin)
+            }
+            let groupMeters = GrandStaffGroupMeterInk.make(declarations, frame: frame, metrics: metrics)
+            let consumed = Set(groupMeters.flatMap(\.sourceIDs))
+            for index in indices where consumed.contains(measured[index].source.id) {
+                measured[index].meterInk = nil
+                measured[index].hasInline = !measured[index].clefPlacements.isEmpty || !measured[index].keyLayout.inline.isEmpty
+            }
+            for value in groupMeters {
+                guard let first = value.sourceIDs.first,
+                      let index = indices.first(where: { measured[$0].source.id == first }),
+                      let placement = value.placed(in: frame, metrics: metrics) else { continue }
+                measured[index].groupMeters.append(value)
+                measured[index].hasInline = true
+                measured[index].leftExtent = max(measured[index].leftExtent, -placement.ink.bounds.minX + 0.1)
+                measured[index].rightExtent = max(measured[index].rightExtent, placement.ink.bounds.maxX + 0.8)
+            }
         }
     }
 

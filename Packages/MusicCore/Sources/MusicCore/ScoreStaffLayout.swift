@@ -92,10 +92,15 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         public let symbol: GroupSymbol?
         public let barline: Barline?
         public let barlineColor: UInt32?
+        public let name: ScorePrintLayout.NameDisplay?
+        public let abbreviation: ScorePrintLayout.NameDisplay?
+        public let hasGroupTime: Bool
 
         public init(identity: Identity, memberPartIDs: [String], staffNumbers: [Int],
                     startTick: Int, endTick: Int, symbol: GroupSymbol?,
-                    barline: Barline? = .yes, barlineColor: UInt32? = nil) {
+                    barline: Barline? = .yes, barlineColor: UInt32? = nil,
+                    name: ScorePrintLayout.NameDisplay? = nil,
+                    abbreviation: ScorePrintLayout.NameDisplay? = nil, hasGroupTime: Bool = false) {
             self.identity = identity
             self.memberPartIDs = memberPartIDs
             self.staffNumbers = staffNumbers.sorted()
@@ -104,6 +109,9 @@ public struct ScoreStaffLayout: Equatable, Sendable {
             self.symbol = symbol
             self.barline = barline
             self.barlineColor = barlineColor
+            self.name = name
+            self.abbreviation = abbreviation
+            self.hasGroupTime = hasGroupTime
         }
 
     }

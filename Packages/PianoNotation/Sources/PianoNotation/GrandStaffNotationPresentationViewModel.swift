@@ -62,19 +62,29 @@ struct GrandStaffNotationPresentationViewModel {
         context: GrandStaffNotationContext?,
         focusedHand: ScoreHand?,
         scrollTick: Double?,
-        writtenStaffDistances: [Int: Double] = [:]
+        writtenStaffDistances: [Int: Double] = [:],
+        useAbbreviatedGroupNames: Bool? = nil
     ) -> GrandStaffNotationPresentation {
         let staffState = layoutService.staffState(prepared: prepared, overlay: overlay, scrollTick: scrollTick)
-        let header = GrandStaffNotationViewportLayoutService.Header(context: context, staffState: staffState, metrics: prepared.metrics)
-        let viewportWidthStaffSpaces = viewportLayoutService.horizontalStaffSpaceCapacity(
-            size: size,
-            lineSpacing: lineSpacing,
-            header: header
-        )
         let relatedTicks = overlay.activeTickRange.map { prepared.relatedExtentTicks(overlapping: $0) } ?? []
         let staffStepBounds = GrandStaffNotationViewportLayoutService.StaffStepBounds.resolve(
             staffLayout: prepared.input.projection.staffLayout, extents: prepared.staffExtentSteps,
             activeTickRange: overlay.activeTickRange, relatedTicks: relatedTicks)
+
+        let contentStaffNumbers = Set(prepared.contentExtentSteps.filter {
+            (overlay.activeTickRange?.contains($0.tick) ?? true) || relatedTicks.contains($0.tick)
+        }.map(\.staffNumber))
+        let allStates = GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange)
+        let gaps = GrandStaffStaffGeometry.gaps(states: [staffState] + allStates, ranges: staffStepBounds.ranges,
+            contentStaffNumbers: contentStaffNumbers, writtenStaffDistances: writtenStaffDistances)
+        let frame = GrandStaffStaffGeometry.Frame(state: staffState, origin: 0,
+            gap: GrandStaffStaffGeometry.minimumGap, unit: 1, gaps: gaps.mapValues { CGFloat($0) })
+        let firstEnd = prepared.input.measureSpans.first(where: { $0.endTick > $0.startTick })?.endTick ?? Int.max
+        let abbreviations = useAbbreviatedGroupNames ?? ((scrollTick ?? 0) >= Double(firstEnd))
+        let header = GrandStaffNotationViewportLayoutService.Header(context: context, staffState: staffState,
+            metrics: prepared.metrics, frame: frame, abbreviations: abbreviations)
+        let viewportWidthStaffSpaces = viewportLayoutService.horizontalStaffSpaceCapacity(
+            size: size, lineSpacing: lineSpacing, header: header)
 
         let notationLayout = layoutService.makeLayout(
             prepared: prepared,
@@ -84,9 +94,6 @@ struct GrandStaffNotationPresentationViewModel {
             scrollTick: scrollTick
         )
 
-        let contentStaffNumbers = Set(prepared.contentExtentSteps.filter {
-            (overlay.activeTickRange?.contains($0.tick) ?? true) || relatedTicks.contains($0.tick)
-        }.map(\.staffNumber))
         let viewportLayout = viewportLayoutService.makeLayout(
             size: size,
             lineSpacing: lineSpacing,
@@ -95,6 +102,7 @@ struct GrandStaffNotationPresentationViewModel {
             beams: notationLayout.beams,
             marks: notationLayout.marks,
             writtenPointMarks: prepared.writtenPointMarks.filter { overlay.activeTickRange?.contains($0.tick) ?? true },
+            attributeChanges: notationLayout.attributeChanges,
             wedges: prepared.wedges,
             noteLines: prepared.noteLines,
             directionLines: prepared.directionLines,

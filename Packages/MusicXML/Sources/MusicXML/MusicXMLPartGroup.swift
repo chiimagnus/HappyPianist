@@ -25,7 +25,16 @@ public struct MusicXMLPartGroupDeclaration: Equatable, Sendable {
     public var barlineStyle: MusicXMLStyle {
         .init(attributes: element.children.last(where: { $0.name == "group-barline" })?.attributes ?? [:])
     }
-    public var hasGroupTime: Bool { role == .start && element.children.contains { $0.name == "group-time" } }
+    public var name: MusicXMLNameDisplay? {
+        role == .start ? MusicXMLNameDisplay.header("group-name", in: element.children) : nil
+    }
+    public var abbreviation: MusicXMLNameDisplay? {
+        role == .start ? MusicXMLNameDisplay.header("group-abbreviation", in: element.children) : nil
+    }
+    public var hasGroupTime: Bool {
+        guard role == .start, let value = element.children.first(where: { $0.name == "group-time" }) else { return false }
+        return value.attributes.isEmpty && value.children.isEmpty && value.text.isEmpty
+    }
 
     public init(sourceOrdinal: Int, partListIndex: Int, element: MusicXMLWrittenElement,
                 sourceReference: MusicXMLSourceReference? = nil) {
