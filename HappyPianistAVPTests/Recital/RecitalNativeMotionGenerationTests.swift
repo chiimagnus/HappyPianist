@@ -298,6 +298,32 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func discontinuousSupportsCannotBeJoinedByAnOtherwiseClearMidpoint() {
+        typealias M = RecitalEventMotion
+        let axes: [M.V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 1], [1, 0, 0]]
+        let hands = [true, false].map { left in
+            M.Hand(left: left, shoulder: .zero, elbow: [0, 0, 0.25], wrist: [0, 0, 0.5],
+                   l1: 0.25, l2: 0.25, digits: [], axes: axes, lower: .init(repeating: -1), upper: .init(repeating: 1))
+        }
+        let rest = Array(repeating: 0.0, count: 54)
+        let gap = 0.000078125
+        #expect(M.canConnect(hands, from: rest, to: rest, elapsed: gap))
+        #expect(!M.canConnect(hands, from: rest, to: rest, elapsed: 0))
+        #expect(!M.canConnect(hands, from: rest, to: [], elapsed: gap))
+        for side in [0, 27] {
+            for j in [0, 5, 7, 12, 17, 22, 26] {
+                var off = rest
+                off[side + j] = 0.01
+                #expect(!M.canConnect(hands, from: rest, to: off, elapsed: gap))
+                #expect(M.canConnect(hands, from: rest, to: off, elapsed: 0.01))
+            }
+            var diagonal = rest
+            diagonal[side + 7] = 0.0006
+            diagonal[side + 8] = 0.0006
+            #expect(!M.canConnect(hands, from: rest, to: diagonal, elapsed: gap))
+        }
+    }
+
     @Test func saturatedMCPAxisDoesNotPinItsFreePartner() {
         typealias M = RecitalEventMotion
         for sign in [-1.0, 1.0] {

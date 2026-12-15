@@ -94,7 +94,7 @@ enum RecitalEventMotion {
     // Extremes for the composition of local shortest-arc rotations. In
     // shoulder coordinates only the elbow's rotation of the wrist term
     // varies. Its second derivative bounds the error of the endpoint chord.
-    private static func wristRate(_ h: Hand, _ x: Vars, _ y: Vars, _ dt: Double) -> (lower: Double, upper: Double) {
+    static func wristRate(_ h: Hand, _ x: Vars, _ y: Vars, _ dt: Double) -> (lower: Double, upper: Double) {
         let a = ArmFrame(h, x), b = ArmFrame(h, y)
         func vector(_ q: Q) -> V {
             let n = simd_length(q.imag)
@@ -194,8 +194,8 @@ enum RecitalEventMotion {
     typealias Q = simd_quatd
     typealias Vars = SIMD32<Double>
     private static let unit = Q(vector: [0, 0, 0, 1])
-    private static let down = V(0, -1, 0)
-    private static let keyAxis = V(1, 0, 0)
+    static let down = V(0, -1, 0)
+    static let keyAxis = V(1, 0, 0)
     struct PadVertex {
         var a, b: V
         var wa, wb: Double
@@ -275,7 +275,7 @@ enum RecitalEventMotion {
             return g
         }
     }
-    private static func clamp(_ x: Double, _ a: Double, _ b: Double) -> Double { min(b, max(a, x)) }
+    static func clamp(_ x: Double, _ a: Double, _ b: Double) -> Double { min(b, max(a, x)) }
     private static func smooth(_ x: Double) -> Double {
         let u = clamp(x, 0, 1)
         return u * u * u * (10 + u * (6 * u - 15))
@@ -738,7 +738,13 @@ enum RecitalEventMotion {
             }
         }
         states[states.count - 1] = keyStates.last!
-        return try repair(h, states, goals)
+        states = try repair(h, states, goals)
+        if let prefix = try commonStroke(h, goals, states) {
+            // Keep later proposals untouched. A speed discontinuity at the seam
+            // must split the review windows, not move the following attacks.
+            states.replaceSubrange(prefix.indices, with: prefix)
+        }
+        return states
     }
 
     // Intersect the scalar correction with the two adjacent velocity balls.
@@ -747,8 +753,6 @@ enum RecitalEventMotion {
         let left: State, right: State
         let dl, dr: Double
         let lower, upper: Vars
-
-        private let speed = 11.85
 
         // A zero update along one axis cannot bring an already infeasible
         // finger into either velocity ball. Check all three joint groups.
@@ -761,7 +765,7 @@ enum RecitalEventMotion {
                 return false
             }
             func reaches(_ end: State, _ dt: Double) -> Bool {
-                let radius = speed * dt
+                let radius = correctionSpeed * dt
                 let u = x[j] - end.x[j]
                 if count == 1 { return abs(u) <= radius }
                 let v = x[j + 1] - end.x[j + 1]
@@ -793,8 +797,8 @@ enum RecitalEventMotion {
                     u = min(u, (sqrt(max(0, b * b - a * min(0, c))) - b) / a)
                 }
             }
-            restrict(left, speed * dl)
-            restrict(right, speed * dr)
+            restrict(left, correctionSpeed * dl)
+            restrict(right, correctionSpeed * dr)
             return max(0, u)
         }
         func apply(_ s: inout State, _ d: Vars, _ j: Int) {
@@ -927,6 +931,7 @@ enum RecitalEventMotion {
     // exhausted. Preserve the internal displacement, projecting an already
     // saturated axis back to the same planning speed used by redistribute.
     private static let planningSpeed = 11.65
+    static let correctionSpeed = 11.85
 
     static func linkedPress(
         _ a: State, _ b: State, axis j: Int, dt: Double, outer: Window,
@@ -1064,7 +1069,7 @@ enum RecitalEventMotion {
     // Speed in world space and decoded local joints must both be bounded.
     // Bound the wrist's deviation from its secant using the maximum sum
     // of both arcs' accelerations; joint angle increments bound local rates.
-    private static func armCost(_ h: Hand, _ x: Vars, _ y: Vars) -> Double {
+    static func armCost(_ h: Hand, _ x: Vars, _ y: Vars) -> Double {
         let a = ArmFrame(h, x)
         let b = ArmFrame(h, y)
         func angle(_ p: Q, _ q: Q) -> Double {

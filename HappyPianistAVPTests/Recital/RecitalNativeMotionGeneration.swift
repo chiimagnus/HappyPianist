@@ -1259,6 +1259,8 @@ enum RecitalNativeMotionGeneration {
                 guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
                 let time = (lower + upper) / 2
                 guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
+                guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: upper - lower)
+                else { throw Failure.input("No rate-feasible transition between event poses") }
                 let pose = try RecitalPoseSampling.interpolate(
                     boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
                     boundPose(b.pose, time: upper, paths: paths, morphs: morphs),

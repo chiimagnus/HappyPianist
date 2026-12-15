@@ -1,0 +1,348 @@
+#if DEBUG
+import Foundation
+import simd
+
+/// Co-moving white keys rotate about the same hinge. Solve one material
+/// support, then move the wrist with the keys instead of solving each finger
+/// independently at every depth. A proposal, never proof of contact.
+extension RecitalEventMotion {
+    private struct SupportPoint {
+        let key: Key
+        let normal, front: V
+        let angle: Double
+        init(_ key: Key, _ angle: Double) {
+            self.key = key
+            self.angle = angle
+            let turn = Q(angle: angle, axis: keyAxis)
+            normal = turn.act(-down)
+            front = key.pivot + turn.act(V(key.x, key.top, key.front) - key.pivot)
+        }
+
+        init(_ target: Target) {
+            self.init(target.key, atan2(target.normal.z, target.normal.y))
+        }
+
+        func misses(_ point: V, _ tolerance: Double) -> Bool {
+            let delta = point - front
+            return abs(delta.x) > key.width / 2 || dot(delta, cross(keyAxis, normal)) > 0
+                || abs(dot(delta, normal)) > tolerance
+        }
+    }
+
+    private struct ContactStep {
+        var update = Update()
+        var cost = 0.0
+        init() {
+            update.reset(.zero)
+        }
+
+        mutating func add(_ row: Vars, _ error: Double, _ weight: Double, _ f: Int) {
+            if error == 0 { return }
+            cost += error * error * weight * weight
+            update.add(row, error, 0.00008 / weight, f)
+        }
+    }
+
+    private static func supportStep(_ h: Hand, _ s: State, _ goal: Goal) -> ContactStep {
+        var step = ContactStep()
+        let arm = ArmFrame(h, s.x)
+        let up = -down, forward = cross(keyAxis, up)
+        for f in 0 ..< 5 {
+            let g = s.forward(h, f), d = h.digits[f], j = 7 + f * 4
+            let target = goal.targets[f].flatMap { $0.active ? SupportPoint($0) : nil }
+            let n = target?.normal ?? up
+            let (p, _, tip) = g.samples(d, n)
+            func row(_ v: V, _ r: V, _ dip: V, _ pip: V? = nil) -> Vars {
+                var a = arm.jacobian(h, v, r)
+                a[j] = dot(cross(g.flex0, v - g.a), r)
+                a[j + 1] = dot(cross(g.spread, v - g.a), r)
+                a[j + 2] = dot(cross(g.flex1, pip ?? v - g.b), r)
+                a[j + 3] = dot(cross(g.flex2, dip), r)
+                return a
+            }
+            guard let t = target else {
+                step.add(row(p, up, tip), max(0, goal.whiteTop + 0.016 - p.y), 0.35, f)
+                continue
+            }
+            // One actual low point controls all three coordinates. Keep the short thumb
+            // on the leading edge, slightly outward. The long digits have a free band.
+            let width = t.key.width, half = width * 0.5 - 0.001
+            let off = t.front - p, along = cross(keyAxis, n), behind = dot(off, along)
+            step.add(row(p, n, tip), dot(off, n) + 0.00018, 1.5, f)
+            step.add(row(p, keyAxis, tip),
+                     f == 0 ? off.x + (h.left ? width : -width) / 8 : off.x - clamp(off.x, -half, half), 1, f)
+            step.add(row(p, along, tip),
+                     f == 0 ? behind - width / 10 : behind - clamp(behind, 0.0015, 0.057), 1, f)
+
+            // Proposal penalties only. Skin triangles and exact key solids are checked separately.
+            let r0 = simd_double3x3(g.q0), r1 = simd_double3x3(g.q1), r2 = simd_double3x3(g.q2)
+            for edge in d.edges {
+                let w = edge.weights, tip = r2 * edge.tip, mid = r1 * edge.middle
+                let v = (g.a * w.x + r0 * edge.proximal) + (g.b * w.y + mid) + (g.c * w.z + tip)
+                let pip = (g.c - g.b) * w.z + mid + tip
+                let own = dot(t.front - v, n) + 0.000045
+                let z = t.key.front + 0.0003 - v.z
+                if own > 0, z > 0 { step.add(row(v, n, tip, pip), own, 0.7, f) }
+                let dx = abs(v.x - t.key.x) - (width * 0.5 + 0.0005)
+                let y = goal.whiteTop + 0.0003 - v.y
+                let gap = min(dx, y, z)
+                if gap > 0 {
+                    let dir = gap == dx ? (v.x > t.front.x ? -keyAxis : keyAxis) : (gap == y ? up : forward)
+                    step.add(row(v, dir, tip, pip), gap, 0.7, f)
+                }
+                let by = goal.blackTop + 0.0003 - v.y, bz = goal.blackFront + 0.0003 - v.z
+                if min(by, bz) > 0 {
+                    step.add(row(v, by < bz ? up : forward, tip, pip), min(by, bz), 0.6, f)
+                }
+            }
+        }
+        return step
+    }
+
+    private static func fullSupport(_ source: Hand, _ goal: Goal, _ original: State) -> State? {
+        let h = Hand(left: source.left, shoulder: source.shoulder, elbow: source.elbow,
+                     wrist: source.wrist, l1: source.l1, l2: source.l2, digits: source.digits,
+                     axes: source.axes, lower: source.lower + 0.03, upper: source.upper - 0.03)
+        var s = original
+        s.limit(h)
+        var step = supportStep(h, s, goal)
+        for _ in 0 ..< 28 {
+            if step.cost < 1e-12 { break }
+            let delta = step.update.step(h, s)
+            var next = s, best = step
+            for fraction in [1.0, 0.5, 0.2, 0.08, 0.02] {
+                var pose = s
+                pose.x += delta * fraction
+                pose.limit(h)
+                let trial = supportStep(h, pose, goal)
+                if trial.cost < best.cost {
+                    next = pose
+                    best = trial
+                    if fraction >= 0.5, trial.cost < 0.64 * step.cost { break }
+                }
+            }
+            guard best.cost < step.cost - 1e-16 else { break }
+            s = next
+            step = best
+        }
+        guard step.cost < 1e-10 else { return nil }
+        let held = (1 ..< 5).filter { goal.targets[$0]?.active == true }
+        for f in 1 ..< 5 where !held.contains(f) {
+            let j = 8 + 4 * f
+            let before = held.last(where: { $0 < f }).map { s.x[8 + 4 * $0] }
+            let after = held.first(where: { $0 > f }).map { s.x[8 + 4 * $0] }
+            if let a = before, let b = after {
+                s.x[j] = (a + b) / 2
+            } else if let a = before {
+                s.x[j] = h.left ? min(a, s.x[j]) : max(a, s.x[j])
+            } else if let b = after {
+                s.x[j] = h.left ? max(b, s.x[j]) : min(b, s.x[j])
+            }
+        }
+        s.limit(h)
+        return s
+    }
+
+    private static func followHinge(_ h: Hand, _ full: State, _ a: SupportPoint) -> State? {
+        let turn = Q(angle: a.angle - a.key.maxAngle, axis: keyAxis)
+        let target = a.key.pivot + turn.act(full.p - a.key.pivot)
+        let q = turn * full.q
+        var s = full
+        for _ in 0 ..< 6 {
+            let arm = ArmFrame(h, s.x)
+            var u = Update()
+            u.reset(.zero)
+            let error = q * s.q.inverse
+            let d = error.imag * (error.real < 0 ? -2.0 : 2.0)
+            if simd_length(target - s.p) < 1e-9, simd_length(d) < 1e-8 { return s }
+            let axes = [arm.shoulderX, arm.shoulderY, arm.shoulderZ, arm.elbowBend,
+                        arm.elbowTwist, arm.wristFlex, arm.wristSpread]
+            for i in 0 ..< 3 {
+                var e = V.zero, row = Vars.zero
+                e[i] = 1
+                for j in 0 ..< 7 {
+                    row[j] = axes[j][i]
+                }
+                u.add(arm.jacobian(h, s.p, e), target[i] - s.p[i], 0.000015, 0)
+                u.add(row, d[i], 0.00015, 0)
+            }
+            s.x += u.step(h, s)
+            s.limit(h)
+        }
+        return nil
+    }
+
+    private static func depart(_ h: Hand, _ pose: State, _ f: Int,
+                               _ t: SupportPoint, _ lift: Double) -> State?
+    {
+        let n = t.normal, j = 7 + f * 4
+        var s = pose
+        for _ in 0 ..< 7 {
+            let g = s.forward(h, f), d = h.digits[f]
+            let (v, _, tip) = g.samples(d, n)
+            let residual = 0.00018 + lift - dot(v - t.front, n)
+            if abs(residual) < 1e-7 { return s }
+            var r = Vars.zero
+            r[j] = dot(cross(g.flex0, v - g.a), n)
+            r[j + 2] = dot(cross(g.flex1, v - g.b), n)
+            r[j + 3] = dot(cross(g.flex2, tip), n)
+            s.x += r * (residual / ((r * r).sum() + 1e-9))
+            s.limit(h)
+        }
+        return nil
+    }
+
+    /// Check every interval against the complete proposed positions, including
+    /// transitions between two differently solved supports and corrected knots.
+    static func canConnect(_ hands: [Hand], from x: [Double], to y: [Double], elapsed: Double) -> Bool {
+        guard elapsed.isFinite, elapsed > 0, hands.count == 2, x.count == 54, y.count == 54,
+              x.allSatisfy(\.isFinite), y.allSatisfy(\.isFinite) else { return false }
+        for (side, h) in hands.enumerated() {
+            var u = State(), v = State()
+            for j in 0 ..< 27 {
+                u.x[j] = x[27 * side + j]
+                v.x[j] = y[27 * side + j]
+            }
+            guard canConnect(h, u, v, elapsed) else { return false }
+        }
+        return true
+    }
+
+    private static func canConnect(_ h: Hand, _ u: State, _ v: State, _ elapsed: Double) -> Bool {
+        let dt = elapsed / 1.25
+        guard dt > 0, armCost(h, u.x, v.x) <= dt, wristRate(h, u.x, v.x, dt).upper <= 6 else { return false }
+        let d = v.x - u.x
+        for j in stride(from: 7, to: 27, by: 4) {
+            guard max(hypot(d[j], d[j + 1]), abs(d[j + 2]), abs(d[j + 3])) <= correctionSpeed * dt else { return false }
+        }
+        return true
+    }
+
+    static func commonStroke(_ h: Hand, _ goals: [Goal], _ states: [State]) throws -> [State]? {
+        func active(_ i: Int) -> [Int] {
+            (0 ..< 5).filter { goals[i].targets[$0]?.active == true }
+        }
+        func point(_ i: Int, _ f: Int) -> SupportPoint? {
+            guard let target = goals[i].targets[f], target.active else { return nil }
+            return SupportPoint(target)
+        }
+        guard goals.count == states.count,
+              let attack = goals.indices.first(where: { !active($0).isEmpty }), attack >= 3 else { return nil }
+        let digits = active(attack)
+        guard (2 ... 3).contains(digits.count), digits.first == 0, let home = point(attack, 0) else { return nil }
+        let k = home.key
+        var keys = [Int: Key]()
+        for f in digits {
+            guard let t = point(attack, f), t.angle == 0, !t.key.black,
+                  t.key.maxAngle == k.maxAngle, k.maxAngle > 0, t.key.width > 0.002,
+                  t.key.pivot.y == k.pivot.y, t.key.pivot.z == k.pivot.z,
+                  t.key.front == k.front, t.key.top == k.top,
+                  keys.values.allSatisfy({ h.left ? $0.x > t.key.x : $0.x < t.key.x }) else { return nil }
+            keys[f] = t.key
+        }
+        func same(_ i: Int, _ f: Int) -> Bool {
+            guard let t = point(i, f), let key = keys[f] else { return false }
+            return !t.key.black && t.key.pivot == key.pivot && t.key.x == key.x &&
+                t.key.width == key.width && t.key.maxAngle == key.maxAngle &&
+                t.key.top == key.top && t.key.front == key.front
+        }
+        var full: State?, path = Array(states[..<attack])
+        while path.count < goals.count {
+            try Task.checkCancellation()
+            let first = path.count
+            guard active(first) == digits,
+                  digits.allSatisfy({ same(first, $0) && point(first, $0)?.angle == 0 }) else { break }
+            // Only one earlier release is permitted, and only after a common full strike.
+            var last = first, strike: Int?, early: Int?, free: Int?
+            var common = 0.0, solo = 0.0
+            var phases = [home]
+            for i in (first + 1) ..< goals.count {
+                try Task.checkCancellation()
+                let on = active(i)
+                guard on.count >= 2, on.allSatisfy({ same(i, $0) }) else { return nil }
+                let pts = on.map { point(i, $0)! }
+                let lead = pts.max(by: { $0.angle < $1.angle })!
+                let a = lead.angle
+                guard a >= 0, a <= k.maxAngle + 1e-12, pts.count(where: { $0.angle == a }) >= 2 else { return nil }
+                if strike == nil {
+                    guard on == digits, a >= common, pts.allSatisfy({ $0.angle == a }) else { return nil }
+                    if abs(a - k.maxAngle) < 1e-12 { strike = i }
+                } else {
+                    guard a <= common else { return nil }
+                    if let f = digits.first(where: { point(i, $0)?.angle != a }), early == nil {
+                        early = f
+                    }
+                    if let f = early {
+                        guard digits.filter({ $0 != f }).allSatisfy({ point(i, $0)?.angle == a }) else { return nil }
+                        if let t = point(i, f) {
+                            guard free == nil, t.angle >= 0, t.angle <= solo else { return nil }
+                            if t.angle == 0 { free = i }
+                            solo = t.angle
+                        } else if free == nil { return nil }
+                    }
+                }
+                if early == nil { solo = a }
+                common = a
+                phases.append(lead)
+                if strike != nil, a == 0 { last = i; break }
+            }
+            guard let strike, last > strike else { return nil }
+            if early != nil {
+                // An independent release is supported only when the other keys stay
+                // fully pressed until that finger is free. No phase guessing.
+                guard let end = free, end < last,
+                      abs(phases[end - first].angle - k.maxAngle) < 1e-12 else { return nil }
+            }
+            if full == nil {
+                // Do not replace a passing passage just because another posture exists.
+                let missed = (first ... strike).contains { i in
+                    digits.contains { f in
+                        let t = point(i, f)!
+                        return t.misses(states[i].forward(h, f).samples(h.digits[f], t.normal).0, 0.0005)
+                    }
+                }
+                guard missed else { return nil }
+                full = fullSupport(h, goals[strike], states[strike])
+            }
+            guard let full else { return nil }
+            for i in first ... last {
+                guard var pose = followHinge(h, full, phases[i - first]) else { return nil }
+                if let f = early, let end = free, end < last {
+                    let t = point(i, f) ?? SupportPoint(keys[f]!, 0)
+                    let u = max(0, goals[i].t - goals[end].t) / (goals[last].t - goals[end].t)
+                    guard let p = depart(h, pose, f, t, 0.002 * pow(sin(.pi * u), 2)) else { return nil }
+                    pose = p
+                }
+                for f in active(i) {
+                    let t = point(i, f)!
+                    if t.misses(pose.forward(h, f).samples(h.digits[f], t.normal).0, 0.0004) { return nil }
+                }
+                path.append(pose)
+            }
+        }
+        // Approach from above, keeping the curved long digits out of the black-key plane.
+        var prep = path[attack]
+        prep.x[5] -= 0.13
+        for f in digits where f != 0 {
+            let j = 7 + f * 4
+            prep.x[j] += 0.022
+            prep.x[j + 2] += 0.022
+            prep.x[j + 3] += 0.075
+        }
+        prep.limit(h)
+        path[attack - 1] = prep
+        let a = attack - 3, b = attack - 1
+        let u = (goals[a + 1].t - goals[a].t) / (goals[b].t - goals[a].t)
+        var mid = State(x: states[a].x + (prep.x - states[a].x) * u)
+        mid.limit(h)
+        path[a + 1] = mid
+        for i in (a + 1) ..< path.count {
+            guard canConnect(h, path[i - 1], path[i], goals[i].t - goals[i - 1].t) else { return nil }
+            for j in 0 ..< 27 {
+                guard min(h.upper[j] - path[i].x[j], path[i].x[j] - h.lower[j]) > 0.005 else { return nil }
+            }
+        }
+        return path
+    }
+}
+#endif
