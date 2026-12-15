@@ -492,6 +492,7 @@ enum RecitalEventMotion {
         }
     }
     struct Target {
+        let occurrence: String
         let key: Key
         let weight: Double
         let center, normal: V
@@ -548,7 +549,7 @@ enum RecitalEventMotion {
                 let center = pt + normal * (0.00018 + 0.018 * smooth(gap / 0.10))
                 let w = 1 - smooth(gap / 0.185)
                 if w > 0 {
-                    targets[f] = Target(key: k, weight: w, center: center, normal: normal, phase: gap)
+                    targets[f] = Target(occurrence: n.id, key: k, weight: w, center: center, normal: normal, phase: gap)
                 }
                 let weight = 1 - smooth(gap / 0.48)
                 mean += (pt - (h.digits[f].restMark - h.wrist)) * weight
@@ -613,7 +614,7 @@ enum RecitalEventMotion {
                         let sign = f > other ? inward : -inward
                         let squeeze = (s.x[j] - s.x[k]) * sign
                         let flexGap = abs(s.x[j - 1] - s.x[k - 1])
-                        let ceiling = 0.014 + 0.060 * min(0.6, flexGap)
+                        let ceiling = spreadLimit(flexGap)
                         if squeeze > ceiling {
                             update.add(g, -0.56 * sign * (squeeze - ceiling), 0.006, f)
                         }
@@ -752,15 +753,19 @@ enum RecitalEventMotion {
         // A zero update along one axis cannot bring an already infeasible
         // finger into either velocity ball. Check all three joint groups.
         func contains(_ s: State, _ j: Int) -> Bool {
-            guard (j..<(j + 4)).allSatisfy({ lower[$0] <= s.x[$0] && s.x[$0] <= upper[$0] }) else {
+            valid(s.x, j, 2) && valid(s.x, j + 2, 1) && valid(s.x, j + 3, 1)
+        }
+
+        private func valid(_ x: Vars, _ j: Int, _ count: Int) -> Bool {
+            guard (j..<(j + count)).allSatisfy({ lower[$0] <= x[$0] && x[$0] <= upper[$0] }) else {
                 return false
             }
             func reaches(_ end: State, _ dt: Double) -> Bool {
                 let radius = speed * dt
-                let u = s.x[j] - end.x[j]
-                let v = s.x[j + 1] - end.x[j + 1]
-                return u * u + v * v <= radius * radius && abs(s.x[j + 2] - end.x[j + 2]) <= radius
-                    && abs(s.x[j + 3] - end.x[j + 3]) <= radius
+                let u = x[j] - end.x[j]
+                if count == 1 { return abs(u) <= radius }
+                let v = x[j + 1] - end.x[j + 1]
+                return u * u + v * v <= radius * radius
             }
             return reaches(left, dl) && reaches(right, dr)
         }
@@ -793,16 +798,27 @@ enum RecitalEventMotion {
             return max(0, u)
         }
         func apply(_ s: inout State, _ d: Vars, _ j: Int) {
-            let y = cap(s.x, d, j, 2)
-            let z = cap(s.x, d, j + 2, 1)
-            let t = cap(s.x, d, j + 3, 1)
-            s.x[j] += d[j] * y
-            s.x[j + 1] += d[j + 1] * y
-            s.x[j + 2] += d[j + 2] * z
-            s.x[j + 3] += d[j + 3] * t
-            // The limiting fraction can round the result past a closed joint bound.
-            for k in j..<(j + 4) {
-                s.x[k] = clamp(s.x[k], lower[k], upper[k])
+            move(&s.x, d, j, 2)
+            move(&s.x, d, j + 2, 1)
+            move(&s.x, d, j + 3, 1)
+        }
+
+        // MCP, PIP and DIP have separate speed bounds. If one rounded
+        // projection steps outside, shrink that group alone, not its peers.
+        private func move(_ x: inout Vars, _ d: Vars, _ j: Int, _ count: Int) {
+            let start = x
+            let fraction = cap(x, d, j, count)
+            for k in j..<(j + count) {
+                x[k] = clamp(x[k] + d[k] * fraction, lower[k], upper[k])
+            }
+            guard !valid(x, j, count), valid(start, j, count) else { return }
+            var rejected = x
+            x = start
+            for _ in 0...Double.significandBitCount {
+                var m = x
+                for k in j..<(j + count) { m[k] = (x[k] + rejected[k]) * 0.5 }
+                if m == x || m == rejected { break }
+                if valid(m, j, count) { x = m } else { rejected = m }
             }
         }
     }
@@ -894,7 +910,148 @@ enum RecitalEventMotion {
                 x[i] = s
             }
         }
+        repairHolds(h, &x, goals)
+        separateIdle(h, &x, times: goals.map(\.t)) { i, f in
+            guard let target = goals[i].targets[f] else { return .idle }
+            return target.active ? .playing : .transition
+        }
         return x
+    }
+
+    // Two samples can move together even when their shared velocity budget is
+    // exhausted. Preserve the internal displacement, projecting an already
+    // saturated axis back to the same planning speed used by redistribute.
+    private static let planningSpeed = 11.65
+
+    static func linkedPress(
+        _ a: State, _ b: State, axis j: Int, dt: Double, outer: Window,
+        observe: (State, Bool) -> (Double, SIMD4<Double>)
+    ) -> (State, State)? {
+        let (ea, _) = observe(a, false)
+        guard abs(ea) > 0.0004 else { return nil }
+        let (eb, _) = observe(b, true)
+        guard abs(eb) > 0.0004, ea * eb > 0, dt > 0 else { return nil }
+        var offset = b.x - a.x
+        let radius = planningSpeed * dt
+        let mcp = hypot(offset[j], offset[j + 1])
+        if mcp > radius {
+            offset[j] *= radius / mcp
+            offset[j + 1] *= radius / mcp
+        }
+        for k in (j + 2)...(j + 3) { offset[k] = clamp(offset[k], -radius, radius) }
+        // Parameterize b = a + offset. Both outer velocity balls and both
+        // joint boxes now constrain a single four-axis correction.
+        let shared = Window(
+            left: outer.left, right: State(x: outer.right.x - offset), dl: outer.dl, dr: outer.dr,
+            lower: pointwiseMax(outer.lower, outer.lower - offset),
+            upper: pointwiseMin(outer.upper, outer.upper - offset))
+        var l = a, r = b
+        for _ in 0..<4 {
+            let (u, du) = observe(l, false), (v, dv) = observe(r, true)
+            let norm = simd_length_squared(du) + simd_length_squared(dv)
+            let grad = (u * du + v * dv) / (norm + 0.00003)
+            var step = Vars.zero
+            for k in 0..<4 { step[j + k] = grad[k] }
+            var m = l, n = r
+            shared.apply(&m, step, j)
+            for k in j..<(j + 4) { n.x[k] = m.x[k] + offset[k] }
+            guard abs(observe(m, false).0) < abs(u), abs(observe(n, true).0) < abs(v) else { break }
+            l = m
+            r = n
+        }
+        let left = Window(left: outer.left, right: r, dl: outer.dl, dr: dt, lower: outer.lower, upper: outer.upper)
+        let right = Window(left: l, right: outer.right, dl: dt, dr: outer.dr, lower: outer.lower, upper: outer.upper)
+        guard max(abs(observe(l, false).0), abs(observe(r, true).0)) < 0.00015,
+              left.contains(l, j), right.contains(r, j) else { return nil }
+        return (l, r)
+    }
+
+    private static func repairHolds(_ h: Hand, _ states: inout [State], _ goals: [Goal]) {
+        guard states.count >= 4 else { return }
+        for i in 1..<(states.count - 2) {
+            for f in 0..<5 {
+                guard let a = goals[i].targets[f], let b = goals[i + 1].targets[f],
+                      a.active, b.active, a.occurrence == b.occurrence else { continue }
+                let window = Window(
+                    left: states[i - 1], right: states[i + 2], dl: (goals[i].t - goals[i - 1].t) / 1.25,
+                    dr: (goals[i + 2].t - goals[i + 1].t) / 1.25, lower: h.lower, upper: h.upper)
+                let adjusted = linkedPress(
+                    states[i], states[i + 1], axis: 7 + f * 4, dt: (goals[i + 1].t - goals[i].t) / 1.25, outer: window
+                ) { s, second in
+                    let t = second ? b : a
+                    let p = s.forward(h, f)
+                    let (hit, _, tip) = p.samples(h.digits[f], t.normal)
+                    return (simd_dot(t.center - hit, t.normal), SIMD4(
+                        simd_dot(t.normal, simd_cross(p.flex0, hit - p.a)),
+                        simd_dot(t.normal, simd_cross(p.spread, hit - p.a)),
+                        simd_dot(t.normal, simd_cross(p.flex1, hit - p.b)),
+                        simd_dot(t.normal, simd_cross(p.flex2, tip))))
+                }
+                if let (first, second) = adjusted {
+                    states[i] = first
+                    states[i + 1] = second
+                }
+            }
+        }
+    }
+
+    // fit's adjacent-ray prior acts before the contact passes. Once a held
+    // finger moves, let genuinely crowded idle neighbours follow, including a
+    // second idle digit. No thumb, wrist, playing joint or clock is retargeted.
+    private static func spreadLimit(_ bend: Double) -> Double { 0.014 + 0.060 * min(0.6, abs(bend)) }
+
+    enum DigitUse { case idle, transition, playing }
+
+    static func separateIdle(
+        _ h: Hand, _ states: inout [State], times: [Double], use: (Int, Int) -> DigitUse
+    ) {
+        for direction in [1, -1] {
+            let sign = (h.left ? 1.0 : -1.0) * Double(direction)
+            for f in (direction == 1 ? [2, 3, 4] : [3, 2, 1]) {
+                let j = 8 + 4 * f
+                let k = j - 4 * direction
+                var requested = states.map { $0.x[j] * sign }
+                var fixed = states.indices.map { use($0, f) != .idle }
+                var changed = false
+                for i in states.indices where !fixed[i] {
+                    var anchor = f - direction
+                    while anchor > 0 && anchor < 5 && use(i, anchor) == .idle { anchor -= direction }
+                    guard anchor > 0 && anchor < 5 && use(i, anchor) == .playing else {
+                        fixed[i] = true
+                        continue
+                    }
+                    let adjacent = states[i].x[k] * sign
+                    if requested[i] - adjacent > spreadLimit(.infinity) {
+                        requested[i] = adjacent + spreadLimit(states[i].x[j - 1] - states[i].x[k - 1])
+                        changed = true
+                    }
+                }
+                guard changed else { continue }
+                // Remaining spread after flex has spent its component of the
+                // MCP velocity disk. Don't tighten an already faster old edge.
+                var caps = [0.0]
+                for i in 1..<states.count {
+                    let radius = planningSpeed * ((times[i] - times[i - 1]) / 1.25)
+                    let bend = states[i].x[j - 1] - states[i - 1].x[j - 1]
+                    let old = abs(states[i].x[j] - states[i - 1].x[j])
+                    caps.append(max(old, sqrt(max(0, radius * radius - bend * bend))))
+                }
+                let minimum = sign > 0 ? h.lower[j] : -h.upper[j]
+                var reachable = minimum
+                for i in states.indices.reversed() {
+                    if fixed[i] { reachable = requested[i] }
+                    requested[i] = max(requested[i], reachable)
+                    reachable = max(minimum, reachable - caps[i])
+                }
+                for i in states.indices {
+                    if fixed[i] { continue }
+                    if i > 0 {
+                        requested[i] = clamp(requested[i], requested[i - 1] - caps[i], requested[i - 1] + caps[i])
+                    }
+                    states[i].x[j] = sign * requested[i]
+                }
+            }
+        }
     }
 
     // Speed in world space and decoded local joints must both be bounded.
@@ -942,9 +1099,9 @@ enum RecitalEventMotion {
                 wb += bb ? 3 : 0
                 let u = final ? 0.0 : aa == bb ? 0.5 : (aa ? 0.10 : 0.90)
                 let j = 7 + 4 * f
-                reduce(j, 2, hypot(a[j] - b[j], a[j + 1] - b[j + 1]) / 11.65, u)
-                reduce(j + 2, 1, abs(a[j + 2] - b[j + 2]) / 11.65, u)
-                reduce(j + 3, 1, abs(a[j + 3] - b[j + 3]) / 11.65, u)
+                reduce(j, 2, hypot(a[j] - b[j], a[j + 1] - b[j + 1]) / planningSpeed, u)
+                reduce(j + 2, 1, abs(a[j + 2] - b[j + 2]) / planningSpeed, u)
+                reduce(j + 3, 1, abs(a[j + 3] - b[j + 3]) / planningSpeed, u)
             }
             for _ in 0..<(final ? 10 : 1) {
                 let required = armCost(h, a, b)
