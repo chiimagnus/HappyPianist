@@ -50,7 +50,7 @@ Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。本机有同�
 
 - `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，来源说明和元数据使用普通 Git。
   `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
-  四首本地研究曲目的授权尚未核实；仅 Debug 复制四份 MusicXML 到构建产物的 `SeedScores/`，保持已保存曲目身份；Release 不包含它们。
+  授权未核实的本地研究曲谱只允许 Debug 装配，不进入 Release；具体曲目以乐曲资源清单为准。
   原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
 - 部分本地研究素材不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
@@ -64,7 +64,7 @@ Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。本机有同�
 
 当前唯一人物为 Rain。Vision Pro 默认构建与 Mac Release 使用 `Tools/Build/stage-rain-v4.json`，曲库预览、欣赏及离线导出共用该配置与归档加载者。
 Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。
-当前原生资产含 393 个骨骼节点，尚无经验证的完整动作合同；人物静态呈现，音乐、键盘和踏板仍可回放。
+正式舞台仍为静态人物；有同版音乐时可回放琴键与踏板。
 
 Rain 的 Debug 研究配置为 `Tools/Build/stage-rain-research.json`，引用同版实际原生捕获与独立源对照产生的绑定；制作及复现见[研究绑定](../Tools/Performer/README.md#rain-研究绑定)。该配置不包含已验收的完整动作。调整物理标定或可信合同继续复用现有构建配置与安装工具。
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录；每个 `file` 相对此根解析，禁止绝对路径、越级与符号链接逃逸，并核对 SHA-256。
@@ -99,23 +99,10 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 ### 音乐与空间归档
 
 原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。公开与 Debug 多曲目清单、完整计数及尚未通过原生规划的曲目限制统一见[乐曲资源](../Resources/Music/README.md)。仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的 `SeedScores/R1Reference/`，优先于 Debug 构建的本地研究曲目，不覆盖用户已保存的选曲。
-曲库仅读取 MusicXML，欣赏使用同版原生演奏计划与统一 YDP Grand Piano 音源按需离线合成临时音频，归档不再分发 WAV；源谱 SHA-256 为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。
-同版演奏计划采用当前联合指法 v2 candidate 7（与动作研究的共同音乐输入一致），包含 455 次物理击键、157 次踏板事件及 78 小节；不含未通过验收的人物动作。来源、授权及导出身份见 bundle 内 `ATTRIBUTION.md` 与许可证。
+曲库仅读取 MusicXML，欣赏按同版演奏计划与统一音源生成临时音频，不分发 WAV。曲谱与计划的实际版本、计数、哈希及授权由归档和乐曲资源说明维护。
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；有同版音乐但无完整动作时，明确标注音频与乐谱预览，允许播放、看谱、琴键提示和音符光柱。
 
-在 Mac 欣赏控制条或 Vision Pro 琴键提示旁，点波形按钮开关「音符光柱」。两端默认关闭，各自在本机记住选择。
-左手蓝色，右手绿色。光柱提前最多 3.2 秒出现，落到对应琴键时变亮，松键即消失。
-它显示计划中的击键，不代表人物手指已实际接触，也不依赖「琴键提示」开关。
-
-选中带有[离线测量数据](../Resources/Music/README.md#研究动作版本)的研究动作后，点手指按钮打开「指腹触点」。它也默认关闭，单独记住选择。
-暂停或拖动进度条，对照光柱看键面上的点。青色是谱内接触，紫色是此刻谱外接触，不代表发出了错音；
-橙色标出穿模，灰色表示无法确认。数字按键计，不按手指数。
-「未触」只列采样时正在持音却没有测到指腹的键；无数据的区间不画点，也不判断漏触。
-
-默认舞台选择 `Resources/Performer/Rain/performer.usdz` 和 `Resources/Piano/piano.usdz`，不包含房间。Rain 保留原始尺度和静态坐姿，曲库显示角色署名及许可；钢琴为 CC0 Baby Grand Piano。音乐音源独立复用下述 YDP 资源。
-钢琴 USDZ 不包含曲谱。欣赏从同版 MusicXML 的书写顺序生成原生五线谱开篇，使用 `musicDesk` 标定在谱架创建独立薄纸实体及内存纹理，不写回仓库，也不分发预制 PDF / PNG。通用曲库预览不显示谱纸。当前按谱架容量最多呈现两页，完整专业分页与翻页不在本轮范围。来源与维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
-新琴体不继承旧人物／钢琴动态验收证据。
-动作研究可在隔离构建副本中验证明确标注的空间候选，不替换共同音乐基准，也不把未验收的动作复制进正式默认资源。
+谱架按 `musicDesk` 标定生成同版 MusicXML 的原生谱纸及内存纹理，不打包静态 PDF/PNG；曲库预览不显示谱纸，目前最多呈现开篇两页。完整分页归记谱引擎后续阶段。
 
 每首曲目的计划和演奏数据保存在 Resources/Music 对应目录；Xcode 直接从这些目录和共享钢琴几何装配运行资源，生成包内 catalog 与 manifest。曲目发现及资源清单刷新见[乐曲资源](../Resources/Music/README.md)。包内目录为版本 1，每首曲目的 manifest 为版本 3。目录列出唯一 `id`、标题、作曲者及相对 manifest 路径；
 manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精确字段见 [RecitalArchive.swift](../Shared/Recital/RecitalArchive.swift)。
@@ -147,27 +134,18 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。精
 不能由曲目归档自行声明信任。缺失、重复、损坏、所选资产或标定错配均拒绝。
 每次准备发布者时，通过公开 API 检查实际模型／部件身份、材质数、全部关节路径与静止矩阵、形态组／名称／默认权重，并在同一次 `MeshResource.contents` 捕获中核对全部部件几何、原序蒙皮槽和 inverse bind 哈希。模型相对资产根的变换也须匹配。映射及姿态约束只准备一次，逐帧发布不重新读取网格。
 更换资产、转换器或验证 SDK 时，须重新完成实际完整导入、几何和 GPU 审查，再核对或更新合同与固定 SHA。
-Rain 当前研究合同覆盖 393 骨、21 个原生材质部件及 22 个解剖父级补偿通道，已完成实际 macOS 捕获、独立源 USD 对照及同版 visionOS Simulator 的导入／姿态发布回归。原生求解写出保留真实捕获的固定平移与 scale，只由旋转和受审的解剖补偿构造可发布姿态；原始坏端点仍拒绝，不经矩阵重分解后放宽固定通道。验收证据与范围见[运行与验收](testing.md)。正式舞台仍为 `staticPreview`；完整动作、连续接触、自然关节域与真机演出仍须单独验收。
+正式舞台仍为 `staticPreview`。原生固定通道、解剖补偿及完整动作的验收判据见[原生绑定与入场](testing.md#原生绑定与入场)；研究操作见 [Rain 运行手册](../Tools/Testing/rain-research.md)。
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 机械触键窗口须由演奏文件明确给出，缺少时拒绝空间播放，不凭默认毫秒数重建。
 
-钢琴只维护正式 USDZ、共享机械标定及来源清单，不再维护钢琴制作生成器、原始 Blend 或 GLB。
-原生包的几何与全部动作局部矩阵由 `Tools/Performer/native/piano_asset.py` 只读校验；
-人物坐姿读取同一 USDZ 的实际坐垫三角面。维护入口见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)。
-
-Rain 原生转换由 `Tools/Performer/native/export_rain_preview.py` 执行，坐姿标定复用实际琴体几何。完整动作仍需另行验收。
-
-## R1 离线工具
-
-浏览器演奏与 TypeScript 工具链已退役。模型制作见 [钢琴资产](../Resources/Piano/README.md)与[人物资产](../Tools/Performer/README.md)，原始曲谱及演奏版见 [乐曲资源](../Resources/Music/README.md)，
-演奏计划使用 [PerformanceExport](../Tools/PerformanceExport/README.md) 导出；App 内使用统一原生音频引擎，不再依赖单独的音频构建工具。
+资产制作与验证见 [钢琴资产](../Resources/Piano/README.md)、[人物资产](../Tools/Performer/README.md)；音乐重建见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
 
 ## 钢琴音源
 
 唯一音源为 FreePats 2016-08-04 YDP Grand Piano（Yamaha Disklavier Pro 录音，CC BY 3.0），存于 [Resources/Audio](../Resources/Audio/)，通过 Git LFS 跟踪。
 克隆后执行 `git lfs install` 与 `git lfs pull` 获取实际 SF2；Xcode 直接打包 Audio 文件夹，不下载或解压额外音源。
-署名与许可随 App 分发，源文件 SHA-256 为 `8757076aecf80abdad1e8f8f6168370399b06f94481796986e6e75ceca09ad21`。
-双端离线合成共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器（1 ms 前瞻、约 1 dB 输出余量）；普通演奏不再整体衰减，用户通过系统音量控制播放。欣赏按需生成临时 48 kHz 立体声 CAF，离线图不切入实时硬件模式；仅实际播放时创建输出图，播放、暂停、跳转和结束使用实际样本位置，不随曲谱预存整曲音频。
+署名与许可随 App 分发；实际音源身份由资源文件与 Git LFS 管理。
+双端离线合成共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器（1 ms 前瞻、约 1 dB 输出余量），生成临时 48 kHz 立体声 CAF。用户通过系统音量控制播放；运行时资源所有权见[架构](architecture.md#现有用户流程)。
 YDP 不具有完整 Salamander 的独立琴弦共鸣、松键与踏板噪声采样；标准延音踏板及动态表现仍须实际验证。
 
 ## 常见问题

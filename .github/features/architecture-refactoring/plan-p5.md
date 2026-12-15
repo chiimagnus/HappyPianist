@@ -8,7 +8,7 @@
 本任务是最终独立复核，不是集中迁移或清理阶段。P2–P4 必须已在各任务内删除所属的旧实现、失效测试、CLI、配置、兼容路径和文档。使用 CodeGraph、Git 历史、实际 target/manifest、安装脚本、生成器、测试、资源引用与文档复查全仓的实际依赖和目录归属；若发现新遗漏，在交付前按实际 owner 根因修复并复验，不再规划额外清理轮次。覆盖 Packages、Shared、两个 App、Host/UI/Roamer tests、Tools、Resources、工程配置和 Feature 的现行入口；对 R1、共同能力和本轮迁移涉及的路径核对公开 API、跨层 import、状态/时钟/资源 owner、重复逻辑与已失效兼容路径。核对归档退役的专属业务没有残余生产代码、路径、资源、权限或链接。保留真实消费者及历史证据，不预建插件、服务器、备用引擎或为旧系统做兼容。独立基础包和专业引擎本身就是明确交付物；不能以当前 R1 没有直接消费者为由删掉 MusicXML 的非钢琴既有能力、MIDIFile/MIDIIO 的独立能力或后续专业记谱所依赖的已实现接口。无消费者的判定须包括独立公开能力、工具、测试及已确认的 Feature 接续需求，而非只查 App import。
 用同一 `Tools/Build/check-spm-dependencies.py` 和既有测试覆盖新增目标边界及拒绝反例：MusicXML、MIDIFile、MusicCore、MIDIIO 独立且保有各自既有能力、PianoNotation 仅消费中立事实、ScorePerformance/PianoPerformance 单向、曲库与静态准备不传递链接 PianoPerformance/CPianoContactQP、引擎不依赖 Practice/AVP/RealityKit、业务不反向依赖 host、双端 Shared 不挑宿主源码、研究不进正式 target；检查现有实际例外是否已消除。核对宿主旧四类根目录及功能内机械复制的同类分组全部退役、每份源文件有唯一功能归属、实际编译成员与路径消费者无遗漏；结合现有检查与必要负例防止旧归属回流，不另建通用目录治理工具。校验本轮范围内无无用依赖、重复资源安装、额外包装层、旧 test membership、遗留调试入口或漂移的 README。
 在现有审计中复核职责而不只复核编译图：抽去产品和宿主后的最小外部消费者须仍能调用各包既有类型化能力；搜索格式标签分派、产品依赖、重复音乐规则、研究生成及可写时钟等真实责任位置，核对所有迁移的测试断言仍在正确 owner。依赖门禁的绿灯不能掩盖能力转移、原始 token 代替类型模型、运行时按需调用代替编译隔离或同义双模型。
-复核各任务已按实际源码更新的唯一 [架构](../../../docs/architecture.md)、[数据流](../../../docs/data-flow.md)、[配置](../../../docs/configuration.md)、[测试](../../../docs/testing.md)、[存储](../../../docs/storage.md) 相关内容；保留历史审计和研究证据。清理只限本任务产生的可重建临时文件/缓存，不擅删并行研究或用户资产。
+复核各任务已按实际源码更新的唯一 [架构与数据契约](../../../docs/architecture.md)、[配置](../../../docs/configuration.md)、[测试](../../../docs/testing.md) 相关内容；保留历史审计和研究证据。清理只限本任务产生的可重建临时文件/缓存，不擅删并行研究或用户资产。
 
 验收：依赖检查正反例、所有受影响 build/test/installer、干净构建与包内源/资源身份通过；实际图与架构说明一致。R1 与共享能力没有待迁移的旧实现、无主状态或无实际用途的桥接，不保留旧 Practice target 或兼容转发。对确有存在必要的例外记录真实原因与验证，不为“零例外”损害正确性。
 
