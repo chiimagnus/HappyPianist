@@ -96,10 +96,12 @@ enum GrandStaffBarlineLayout {
             var members: Set<Int>
             let isBefore: Bool
         }
-        let partByStaff = staffLayout.staves.compactMapValues { spans in
-            let parts = Set(spans.compactMap(\.partID))
-            return parts.count == 1 ? parts.first : nil
-        }
+        let partByStaff = staffLayout.uniquePartByStaff
+        // Index source declarations by actual measure occurrence once, not
+        // by traversing the whole score at each boundary.
+        let lastStaffSourceByMeasure = Dictionary(grouping: staffLayout.staves.values
+            .flatMap { $0 }.compactMap(\.sourceLocation), by: \.measure)
+            .compactMapValues { $0.sorted { $1.isAfter($0) }.last }
         func includes(_ source: ScoreSourceLocation?) -> Bool {
             guard let selected = activeMeasureOccurrences else { return true }
             return source.map { selected.contains($0.measure) } ?? false
@@ -188,9 +190,7 @@ enum GrandStaffBarlineLayout {
                     // keeps the final effective attributes at the opening tick.
                     return firstContentSource(owner.tick, source.measure) ?? source
                 }
-                let states = staffLayout.staves.values.flatMap { $0 }.compactMap(\.sourceLocation)
-                    .filter { $0.measure == source.measure }.sorted { $1.isAfter($0) }
-                return states.last ?? source
+                return lastStaffSourceByMeasure[source.measure] ?? source
             }
             func resolve(_ values: [SourceBoundary]) -> BoundaryContext {
                 let before = values.filter { $0.location == .right }.compactMap { owner in
