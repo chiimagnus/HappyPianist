@@ -213,7 +213,7 @@ func notationProfessionalReferenceProbe() async throws {
         try #require(directory.hasPrefix("/"), "Reference output directory must be absolute")
         output = URL(fileURLWithPath: directory, isDirectory: true)
     } else {
-        output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
+        output = notationTestTemporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
     }
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
@@ -438,7 +438,7 @@ func notationFeatheredBeamsPreserveWrittenFanAndTiming() throws {
     let names = ["accel", "rit", "mixed", "parallel", "stop", "secondary"]
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationFeatheredBeam")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationFeatheredBeam")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_FEATHERED_BEAM_OUTPUT|\(directory.path)")
         output = directory
@@ -505,7 +505,7 @@ func notationCrossMeasureBeamOccurrencesKeepHiddenFanAndContinuousInk() throws {
 
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationBeamOccurrences")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationBeamOccurrences")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_BEAM_OCCURRENCE_OUTPUT|\(directory.path)")
         output = directory
@@ -599,7 +599,7 @@ func notationNonArpeggiateBracketsPreserveWrittenEndpoints() throws {
 func notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationDoubleTremolos")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationDoubleTremolos")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_DOUBLE_TREMOLO_OUTPUT|\(directory.path)")
         output = directory
@@ -686,7 +686,7 @@ func notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences() thr
 func notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationSingleTremolos")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationSingleTremolos")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_SINGLE_TREMOLO_OUTPUT|\(directory.path)")
         output = directory
@@ -790,7 +790,7 @@ func notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences() throws 
     let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNestedTuplets")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNestedTuplets")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NESTED_TUPLET_OUTPUT|\(directory.path)")
         output = directory
@@ -1387,13 +1387,9 @@ func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
 func notationDoubleStemsAndRestStemletsUseConnectedNativeInk() throws {
     func chromaticPixels(_ snapshot: VisualSnapshot, red: Bool) throws -> Set<Int> {
         let bytes = try #require(snapshot.pixels)
-        return bytes.withUnsafeBytes { raw in
-            let pixels = raw.bindMemory(to: UInt8.self)
-            return Set(stride(from: 0, to: pixels.count, by: 4).compactMap { index in
-                let a = Int(pixels[index + (red ? 0 : 2)])
-                let b = Int(pixels[index + (red ? 2 : 0)])
-                return a - max(Int(pixels[index + 1]), b) > 8 ? index / 4 : nil
-            })
+        return bytes.withUnsafeBytes {
+            Set(notationPixelIndices($0, width: snapshot.width, height: snapshot.height,
+                predicate: red ? VectorPixelRedDominant : VectorPixelBlue, contrast: 8).indices)
         }
     }
     for staff in [1, 2] {
@@ -2206,7 +2202,7 @@ func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async t
       </part>
     </score-partwise>
     """
-    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let directory = notationTestTemporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appending(path: "dal-segno.musicxml")
@@ -2278,7 +2274,7 @@ func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async t
 @MainActor
 @Test
 func notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry() async throws {
-    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let directory = notationTestTemporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let huge = String(repeating: "9", count: 310)
@@ -2546,7 +2542,7 @@ func notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPla
 func notationArticulationsAndPausesKeepTheirWrittenShapesAndVisibleInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationArticulations")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationArticulations")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_ARTICULATION_OUTPUT|\(directory.path)")
         output = directory
@@ -2754,7 +2750,7 @@ private func verifyMeasuredMarkClearance(_ mark: GrandStaffNotationMark, in layo
 func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationAccidentalMarks")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationAccidentalMarks")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_ACCIDENTAL_MARK_OUTPUT|\(directory.path)")
         output = directory
@@ -2893,7 +2889,7 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
 func notationExtendedPointOrnamentsUseExactMeasuredGlyphsAndVisibility() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationExtendedPointOrnaments")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationExtendedPointOrnaments")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_EXTENDED_ORNAMENT_OUTPUT|\(directory.path)")
         output = directory
@@ -3016,7 +3012,7 @@ func notationExtendedPointOrnamentsUseExactMeasuredGlyphsAndVisibility() throws 
 func notationCompoundOrnamentsPreserveEveryModifierAndDelayedPositionInActualInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationCompoundOrnaments")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationCompoundOrnaments")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_COMPOUND_ORNAMENT_OUTPUT|\(directory.path)")
         output = directory
@@ -3103,7 +3099,7 @@ func notationCompoundOrnamentsPreserveEveryModifierAndDelayedPositionInActualInk
 func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNoteLines")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNoteLines")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NOTE_LINE_OUTPUT|\(directory.path)")
         output = directory
@@ -3260,7 +3256,7 @@ func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
 func notationExtendedHeadsAndCanonicalNamesRenderActualInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationExtendedHeads")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationExtendedHeads")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_EXTENDED_HEAD_OUTPUT|\(directory.path)")
         output = directory
@@ -3334,7 +3330,7 @@ func notationExtendedHeadsAndCanonicalNamesRenderActualInk() throws {
 func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationWrittenColors")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationWrittenColors")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_WRITTEN_COLOR_OUTPUT|\(directory.path)")
         output = directory
@@ -3353,7 +3349,20 @@ func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() th
           <stem>none</stem><notehead\(headColor) parentheses="yes">diamond</notehead><staff>\(staff)</staff></note>
         </measure></part></score-partwise>
         """
-        let value = try ruleVisualModel(xml: xml, tick: 0)
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = staff == 1 ? .right : .left
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         guard highlighted else { return value }
         return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
             overlay: .init(activeEventIDs: Set(value.projection.performedOccurrences.flatMap(\.performanceEventIDs)),
@@ -3411,19 +3420,33 @@ func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() th
 func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextHeads")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextHeads")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_HEAD_OUTPUT|\(directory.path)")
         output = directory
     } else { output = nil }
 
     func model(_ label: String, type: String, color: String = "#FF0000", active: Bool = false) throws -> VisualNotationModel {
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
             <note><pitch><step>G</step><octave>4</octave></pitch><duration>\(type == "half" ? 2 : 1)</duration>
             <type>\(type)</type><stem>none</stem><notehead color="\(color)">normal</notehead>\(label)</note></measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         guard active else { return value }
         let events = try #require(value.projection.performedOccurrences.first).performanceEventIDs
@@ -3470,7 +3493,7 @@ func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
 func notationNamedAccidentalTextUsesEveryCanonicalGlyph() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedAccidentalText")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNamedAccidentalText")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NAMED_ACCIDENTAL_TEXT_OUTPUT|\(directory.path)")
         output = directory
@@ -3546,7 +3569,7 @@ func notationNamedAccidentalTextUsesEveryCanonicalGlyph() throws {
 func notationNamedAccidentalsUseSharedInkOutsideTheHead() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedOutsideAccidentals")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNamedOutsideAccidentals")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NAMED_OUTSIDE_OUTPUT|\(directory.path)")
         output = directory
@@ -3633,7 +3656,7 @@ func notationNamedAccidentalsUseSharedInkOutsideTheHead() throws {
 func notationTextPositionsUseGlobalTenthsAndWrittenAnchors() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextPosition")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextPosition")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_POSITION_OUTPUT|\(directory.path)")
         output = directory
@@ -3698,7 +3721,7 @@ func notationTextPositionsUseGlobalTenthsAndWrittenAnchors() throws {
 func notationTextHeadTypographyUsesWrittenLinesAndEnclosures() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextTypography")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextTypography")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_TYPOGRAPHY_OUTPUT|\(directory.path)")
         output = directory
@@ -3749,7 +3772,7 @@ func notationTextHeadTypographyUsesWrittenLinesAndEnclosures() throws {
 func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedClusters")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNamedClusters")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NAMED_CLUSTER_OUTPUT|\(directory.path)")
         output = directory
@@ -3763,11 +3786,25 @@ func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
             <duration>2</duration><type>half</type><stem>none</stem>\(head)</note>
             """
         }.joined()
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
             \(elements)</measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         guard let active else { return value }
         let occurrence = value.projection.performedOccurrences[active]
@@ -3825,7 +3862,7 @@ func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
 func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPrimitiveHeads")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPrimitiveHeads")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_PRIMITIVE_HEAD_OUTPUT|\(directory.path)")
         output = directory
@@ -3843,11 +3880,25 @@ func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throw
             <notehead color="\(color)"\(fill)\(parens)>\(shape)</notehead></note>
             """
         }.joined()
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions>
             <clef><sign>G</sign><line>2</line></clef></attributes>\(notes)</measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         #expect(value.projection.sourceNotes.count == pitches.count)
         guard let active else { return value }
@@ -3901,7 +3952,7 @@ func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throw
 func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationClusterText")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationClusterText")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_CLUSTER_TEXT_OUTPUT|\(directory.path)")
         output = directory
@@ -3924,11 +3975,25 @@ func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
                 ? "<notehead-text><display-text color=\"#0000FF\">\(index == 1 ? "EXTENDED" : "C\(index)")</display-text><accidental-text color=\"#00FF00\">sharp</accidental-text></notehead-text>" : ""
             return "<note>\(index == 0 ? "" : "<chord/>")<pitch><step>\(pitches[index])</step><octave>4</octave></pitch><duration>2</duration><type>half</type><stem>none</stem>\(head)\(text)</note>"
         }.joined()
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
             \(notes)</measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         guard let active else { return value }
         return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
@@ -3973,7 +4038,7 @@ func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
 func notationTextFontSizesSurviveNativeHeadFitting() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextSize")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextSize")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_SIZE_OUTPUT|\(directory.path)")
         output = directory
@@ -4030,7 +4095,7 @@ func notationTextFontSizesSurviveNativeHeadFitting() throws {
 func notationPointMarksUseIndependentWrittenColorsAndAlpha() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointColors")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPointColors")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_POINT_COLORS_OUTPUT|\(directory.path)")
         output = directory
@@ -4114,7 +4179,7 @@ func notationPointMarksUseIndependentWrittenColorsAndAlpha() throws {
 func notationPointPositionsUseWrittenOriginsAndActualInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointPosition")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPointPosition")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_POINT_POSITION_OUTPUT|\(directory.path)")
         output = directory
@@ -4190,7 +4255,7 @@ private func pointMarkVisualModel(family: String, staff: Int, below: Bool, rest:
 func notationPointFontSizesUseMeasuredInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointSize")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPointSize")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_POINT_SIZE_OUTPUT|\(directory.path)")
         output = directory

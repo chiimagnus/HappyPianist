@@ -79,8 +79,9 @@ struct MusicXMLStaffDetailsScopeTests {
         #expect(expanded.score.measures.count == 6)
         #expect(expanded.score.writtenAttributes == score.writtenAttributes)
         #expect(expanded.score.source?.originalData == score.source?.originalData)
-        let visits = try timeline.performedSpans(measures: expanded.score.measures)
+        let allVisits = try timeline.performedSpans(measures: expanded.score.measures)
             .sorted { $0.startTick < $1.startTick }
+        let visits = allVisits.filter { $0.startTick < $0.endTick }
         try #require(visits.count == 8)
         #expect(visits.map(\.source.measure) == [0, 1, 2, 2, 1, 2, 2, 3].map { score.measures[$0].sourceMeasureID })
         #expect(visits.map(\.startTick) == [0, 3840, 7680, 11520, 15360, 19200, 23040, 26880])
@@ -97,6 +98,28 @@ struct MusicXMLStaffDetailsScopeTests {
         #expect(visits[3].definition(2).lineStyles[4]?.appearance.lineType == .dotted)
         #expect(visits[4].definition(2) == visits[1].definition(2))
         #expect(visits[7].definition(2) == visits[6].definition(2))
+        let entering = allVisits.filter { $0.startTick == $0.endTick }
+        try #require(entering.count == 4)
+        #expect(allVisits.count == visits.count + entering.count)
+        #expect(entering.map(\.source.measure) == [0, 1, 1, 3].map { score.measures[$0].sourceMeasureID })
+        #expect(entering.map(\.measureOccurrenceID) == [0, 1, 3, 5].map { expanded.score.measures[$0].occurrenceID })
+        #expect(entering.map(\.startTick) == [0, 3840, 15360, 26880])
+        #expect(entering.map(\.endTick) == [0, 3840, 15360, 26880])
+        #expect(entering.map(\.staffCount) == [1, 2, 2, 2])
+        let lower3 = MusicXMLStaffDefinition(lineCount: 3,
+            lineStyles: [2: .init(appearance: .init(
+                style: .init(sourceAttributes: .init(["line": "2", "line-type": "dashed"])), lineType: .dashed))],
+            kind: .cue, staffSizePercent: 80, notationSizePercent: 60)
+        let lower4 = MusicXMLStaffDefinition(lineCount: 4,
+            lineStyles: [4: .init(appearance: .init(
+                style: .init(sourceAttributes: .init(["line": "4", "line-type": "dotted"])), lineType: .dotted))],
+            kind: .cue, staffSizePercent: 90, notationSizePercent: 70)
+        let upper2 = MusicXMLStaffDefinition(isVisible: false, lineCount: 2, kind: .editorial)
+        #expect(entering.map { $0.source.definitions } == [[:], [2: lower3], [2: lower3], [1: upper2, 2: lower4]])
+        #expect(entering.allSatisfy {
+            $0.partID == "P1" && $0.source.startOffset == 0 && $0.source.endOffset == 0
+                && $0.source.sourceReference == nil && $0.symbol == nil
+        })
     }
 
     @Test(arguments: [false, true])
@@ -167,7 +190,10 @@ struct MusicXMLStaffDetailsScopeTests {
         for index in counts.indices {
             let measure = implicit.measures[index].sourceMeasureID
             let explicitMeasure = explicit.measures[index].sourceMeasureID
-            let span = try #require(implicitTimeline.spans[measure]?.first)
+            let allSpans = try #require(implicitTimeline.spans[measure])
+            let positive = allSpans.filter { $0.startOffset < $0.endOffset }
+            try #require(positive.count == 1)
+            let span = positive[0]
             #expect(span.staffCount == counts[index])
             #expect(span.definitions.count <= 2)
             #expect(span.definition(1).lineCount == upperLines[index])
@@ -178,6 +204,17 @@ struct MusicXMLStaffDetailsScopeTests {
                 #expect(definition == explicitTimeline.definition(measure: explicitMeasure, offset: 0, staff: staff))
             }
             #expect(span.definition(3).lineCount == 5 && span.definition(Int.max).lineCount == 5)
+            let entering = allSpans.filter { $0.startOffset == $0.endOffset }
+            try #require(entering.count == 1)
+            #expect(allSpans.count == positive.count + entering.count)
+            let point = entering[0]
+            #expect(point.measure == measure && point.startOffset == 0 && point.endOffset == 0)
+            #expect(point.sourceReference == nil && point.symbol == nil)
+            #expect(point.staffCount == (index == 0 ? 1 : counts[index - 1]))
+            let priorDefinitions: [Int: MusicXMLStaffDefinition] = index == 0 ? [:] : [
+                1: .init(lineCount: upperLines[index - 1]),
+                2: .init(lineCount: lowerLines[index - 1])]
+            #expect(point.definitions == priorDefinitions)
         }
         let invalidCounts = implicit.writtenAttributes.filter {
             if case .staves(nil) = $0.content { return true }

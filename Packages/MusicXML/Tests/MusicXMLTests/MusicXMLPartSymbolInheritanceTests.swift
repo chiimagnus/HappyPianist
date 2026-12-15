@@ -24,17 +24,28 @@ struct MusicXMLPartSymbolInheritanceTests {
 
                 let timeline = try MusicXMLStaffLayoutTimeline(
                     measures: score.measures, attributes: score.writtenAttributes, notes: score.notes)
-                let first = try #require(timeline.spans[score.measures[0].sourceMeasureID]?.first?.symbol)
+                let first = try #require(timeline.spans[score.measures[0].sourceMeasureID]?
+                    .first(where: { $0.startOffset < $0.endOffset })?.symbol)
                 #expect(first.kind == kind)
                 #expect(first.topStaff == 1 && first.bottomStaff == 2)
                 #expect(first.hasTopStaff && first.hasBottomStaff)
                 #expect(first.style.position.defaultX == 1.25 && first.style.color == 0x80112233)
                 #expect(declarations.first?.content == .partSymbol(first))
-                for measure in score.measures {
-                    let spans = try #require(timeline.spans[measure.sourceMeasureID])
+                for (index, measure) in score.measures.enumerated() {
+                    let allSpans = try #require(timeline.spans[measure.sourceMeasureID])
+                    let spans = allSpans.filter { $0.startOffset < $0.endOffset }
                     #expect(spans.count == 1)
                     #expect(spans.first?.symbol == first)
                     #expect(spans.first?.symbol?.resolvedRange(staffCount: 2) == 1...2)
+                    let entering = allSpans.filter { $0.startOffset == $0.endOffset }
+                    #expect(entering.count == (index < 2 ? 1 : 0))
+                    #expect(allSpans.count == spans.count + entering.count)
+                    for point in entering {
+                        #expect(point.measure == measure.sourceMeasureID)
+                        #expect(point.startOffset == 0 && point.endOffset == 0 && point.sourceReference == nil)
+                        #expect(point.staffCount == (index == 0 ? 1 : 2) && point.definitions.isEmpty)
+                        #expect(point.symbol == (index == 0 ? nil : first))
+                    }
                 }
             }
         }
@@ -66,12 +77,20 @@ struct MusicXMLPartSymbolInheritanceTests {
             #expect(declarations.map(\.sourceOrdinal) == declarations.map(\.sourceOrdinal).sorted())
             let timeline = try MusicXMLStaffLayoutTimeline(
                 measures: score.measures, attributes: score.writtenAttributes, notes: score.notes)
-            let spans = try #require(timeline.spans[score.measures[0].sourceMeasureID])
+            let allSpans = try #require(timeline.spans[score.measures[0].sourceMeasureID])
+            let spans = allSpans.filter { $0.startOffset < $0.endOffset }
             #expect(spans.count == 1)
             #expect(spans.first?.symbol?.kind == expected)
             if expected == .some(.none) {
                 #expect(spans.first?.symbol != nil)
             }
+            let entering = allSpans.filter { $0.startOffset == $0.endOffset }
+            try #require(entering.count == 1)
+            #expect(allSpans.count == spans.count + entering.count)
+            let point = entering[0]
+            #expect(point.measure == score.measures[0].sourceMeasureID)
+            #expect(point.startOffset == 0 && point.endOffset == 0 && point.sourceReference == nil)
+            #expect(point.staffCount == 1 && point.definitions.isEmpty && point.symbol == nil)
         }
     }
 
@@ -93,8 +112,10 @@ struct MusicXMLPartSymbolInheritanceTests {
             let expanded = MusicXMLStructureExpander().expandStructureIfPossible(score: score)
             #expect(expanded.didExpand && expanded.approximationReason == nil)
             #expect(expanded.score.measures.count == 6)
-            let visits = try timeline.performedSpans(measures: expanded.score.measures)
+            let allVisits = try timeline.performedSpans(measures: expanded.score.measures)
                 .sorted { $0.startTick < $1.startTick }
+            let visits = allVisits.filter { $0.startTick < $0.endTick }
+            try #require(visits.count == 6)
             let sourceOrder = [0, 1, 0, 1, 2, 3]
             #expect(visits.map(\.source.measure) == sourceOrder.map { score.measures[$0].sourceMeasureID })
             #expect(visits.map(\.startTick) == Array(0..<6).map { $0 * 3840 })
@@ -104,6 +125,21 @@ struct MusicXMLPartSymbolInheritanceTests {
             #expect(visits[4].symbol != nil)
             #expect(visits[1].symbol == visits[0].symbol && visits[3].symbol == visits[2].symbol)
             #expect(partSymbolDeclarations(score).map { $0.sourceElement?.text } == ["square", invalid, "none", "bracket"])
+            let entering = allVisits.filter { $0.startTick == $0.endTick }
+            try #require(entering.count == 6)
+            #expect(allVisits.count == visits.count + entering.count)
+            #expect(entering.map(\.source.measure) == sourceOrder.map { score.measures[$0].sourceMeasureID })
+            #expect(entering.map(\.measureOccurrenceID) == expanded.score.measures.map(\.occurrenceID))
+            #expect(entering.map(\.startTick) == Array(0..<6).map { $0 * 3840 })
+            #expect(entering.map(\.endTick) == Array(0..<6).map { $0 * 3840 })
+            #expect(entering.map(\.staffCount) == [1, 2, 1, 2, 2, 2])
+            let enteringSymbols: [MusicXMLPartSymbol?] = [nil, .init(kind: .square), nil,
+                .init(kind: .square), .init(kind: .square), .init(kind: .none)]
+            #expect(entering.map(\.symbol) == enteringSymbols)
+            #expect(entering.allSatisfy {
+                $0.partID == "P1" && $0.source.startOffset == 0 && $0.source.endOffset == 0
+                    && $0.source.sourceReference == nil && $0.source.definitions.isEmpty
+            })
         }
     }
 }

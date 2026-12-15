@@ -164,6 +164,7 @@ extension MusicXMLCoreMapping {
             attributes: source.writtenAttributes, notes: source.notes)
         var staves: [ScoreStaffLayout.StaffSpan] = []
         var groups: [ScoreStaffLayout.GroupSpan] = []
+        var groupedParts = Set<String>()
         for span in try timeline.performedSpans(measures: performed.measures) {
             let part = span.partID
             let location = sourceLocation(span.measureOccurrenceID, span.source.sourceReference)
@@ -174,6 +175,7 @@ extension MusicXMLCoreMapping {
             }
             let symbol = span.symbol ?? (span.staffCount > 1 ? .init(kind: .brace) : nil)
             if let symbol, let range = symbol.resolvedRange(staffCount: span.staffCount) {
+                groupedParts.insert(part)
                 let top = try displayStaff(part, range.lowerBound), bottom = try displayStaff(part, range.upperBound)
                 let kind: ScoreStaffLayout.GroupSymbol.Kind = switch symbol.kind {
                 case .none: .none; case .brace: .brace; case .line: .line; case .bracket: .bracket; case .square: .square
@@ -183,6 +185,13 @@ extension MusicXMLCoreMapping {
                     startTick: span.startTick, endTick: span.endTick,
                     symbol: .init(kind: kind, topStaff: min(top, bottom), bottomStaff: max(top, bottom),
                                   style: style(symbol.style)), sourceLocation: location))
+            } else if groupedParts.remove(part) != nil {
+                // Record only a transition out of an actual Part group. Empty
+                // membership clears that identity without inventing a new group
+                // for a Part that has always had one staff and no part-symbol.
+                groups.append(.init(identity: .part(part), memberPartIDs: [part], staffNumbers: [],
+                    startTick: span.startTick, endTick: span.endTick, symbol: nil, barline: nil,
+                    sourceLocation: location))
             }
         }
 

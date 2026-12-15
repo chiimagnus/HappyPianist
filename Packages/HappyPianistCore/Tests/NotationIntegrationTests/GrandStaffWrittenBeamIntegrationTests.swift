@@ -67,7 +67,14 @@ func writtenBeamStylesSurviveHiddenStartsCrossStaffRepeatsAndClipping() throws {
                 viewportWidthStaffSpaces: 18, scrollTick: Double(item.tick))
             for beam in clipped.beams {
                 let full = try #require(layout.beams.first { $0.id == beam.id })
-                if beam.chordIDs.count < full.chordIDs.count { sawClippedBeam = true }
+                let visible = Set(clipped.chords.map(\.id)).intersection(full.chordIDs)
+                let offscreen = Set(clipped.offscreenChords.map(\.id))
+                if !visible.isEmpty && visible.count < full.chordIDs.count { sawClippedBeam = true }
+                #expect(beam.chordIDs == full.chordIDs)
+                #expect(beam.segments == full.segments)
+                #expect(beam.fanSpacingByChordID == full.fanSpacingByChordID)
+                #expect(Set(full.chordIDs).subtracting(visible).isSubset(of: offscreen))
+                #expect(visible.isDisjoint(with: offscreen))
                 #expect(beam.segments.allSatisfy { $0.argb == expected[$0.level - 1] })
             }
         }

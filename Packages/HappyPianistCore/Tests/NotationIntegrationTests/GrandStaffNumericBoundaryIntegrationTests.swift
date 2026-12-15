@@ -32,7 +32,7 @@ private struct NumericBoundarySnapshot {
         try PianoNotationFont.register()
         let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
         let directory = evidence.map { URL(filePath: $0) }
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-boundary-\(UUID())")
+            ?? notationTestTemporaryDirectory.appendingPathComponent("numeric-boundary-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
         let data = Data(xml.utf8), url = directory.appendingPathComponent(name + ".musicxml")
@@ -49,7 +49,7 @@ private struct NumericBoundarySnapshot {
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: width, height: 1800), lineSpacing: 14, prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: Int(scrollTick)), focusedHand: nil, scrollTick: scrollTick)
-        scroll = try notationRasterInk(presentation, exportURL: directory.appendingPathComponent(name + "-scroll.png"))
+        scroll = try notationRasterInk(presentation, exportURL: evidence != nil ? directory.appendingPathComponent(name + "-scroll.png") : nil)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(
             projection: value.writtenNotationProjection, measureSpans: value.writtenMeasureSpans,
             attributeTimeline: timeline, title: "", composer: "", size: .init(width: 1100, height: 2400), maximumPages: 1)
@@ -58,54 +58,53 @@ private struct NumericBoundarySnapshot {
         let bitmap = try #require(CGContext(data: nil, width: paper.width, height: paper.height, bitsPerComponent: 8,
             bytesPerRow: paper.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
         bitmap.draw(paper, in: CGRect(x: 0, y: 0, width: paper.width, height: paper.height))
-        let bytes = Data(bytes: try #require(bitmap.data), count: paper.width * paper.height * 4)
-        paperRed = bytes.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
-            stride(from: 0, to: p.count, by: 4).reduce(0) { result, i in
-                result + (Int(p[i]) > Int(p[i+1]) + 20 && Int(p[i]) > Int(p[i+2]) + 20 ? 1 : 0)
-            }
+        let bytes = UnsafeRawBufferPointer(start: try #require(bitmap.data), count: paper.width * paper.height * 4)
+        paperRed = notationPixelMatches(bytes, width: paper.width, height: paper.height,
+            predicate: VectorPixelRedDominant).count
+        paperHash = notationRasterSHA256(bytes)
+        if evidence != nil {
+            let destination = try #require(CGImageDestinationCreateWithURL(
+                directory.appendingPathComponent(name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, paper, nil)
+            #expect(CGImageDestinationFinalize(destination))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let plan = value.performancePlan
+            try encoder.encode(plan).write(to: directory.appendingPathComponent(name + "-performance.json"))
+            let record: [String: Any] = [
+                "inputSHA256": numericHash(data), "scrollSHA256": scroll.hash, "paperSHA256": paperHash,
+                "scrollRed": scroll.red, "paperRed": paperRed,
+                "sourceNotes": value.scoreContext.sourceScore.notes.map { $0.sourceID?.description ?? "" },
+                "sdkDefaults": String(reflecting: value.scoreContext.sourceScore.layoutDefaults),
+                "typedStaffAttributes": String(reflecting: value.scoreContext.sourceScore.writtenAttributes),
+                "neutralStaffLayout": String(reflecting: value.notationProjection.staffLayout),
+                "neutralDefaults": String(reflecting: value.notationProjection.printLayout.engraving),
+                "fallbacks": String(reflecting: value.notationProjection.fallbacks),
+                "nativeNoteLines": String(reflecting: presentation.notationLayout.noteLines),
+                "nativeDirectionLines": String(reflecting: presentation.notationLayout.directionLines),
+                "nativeEndings": String(reflecting: presentation.notationLayout.endings),
+                "preparedEndings": String(reflecting: prepared.endings),
+                "viewport": String(reflecting: presentation.viewportLayout),
+                "symbolFailures": String(reflecting: prepared.symbolFailures),
+                "pointInks": presentation.notationLayout.marks.compactMap { mark -> [String: Any]? in
+                    guard let ink = mark.pointInk else { return nil }
+                    let layout = presentation.viewportLayout
+                    let unit = layout.globalUnit
+                    let offset = mark.writtenXOffset == nil ? (mark.rightOffsetStaffSpaces ?? 0) : 0
+                    let left = mark.placement == .left ? -mark.dimensions.inkScale : 0
+                    let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: layout.engravingMetrics)) + (offset + left) * unit
+                    let y = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation).staff(mark.staffNumber).bottom
+                        + mark.pointBaselineFromStaffBottom(metrics: layout.engravingMetrics) * unit
+                    return ["id": mark.id, "kind": String(reflecting: mark.kind), "path": String(describing: ink.path),
+                        "bounds": [ink.bounds.minX, ink.bounds.minY, ink.bounds.maxX, ink.bounds.maxY],
+                        "nativeAnchor": [Double(x), Double(y)]]
+                },
+                "nativeChords": String(reflecting: presentation.notationLayout.chords),
+                "nativeCurves": String(reflecting: presentation.notationLayout.slurs) + String(reflecting: presentation.notationLayout.ties)
+            ]
+            try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+                .write(to: directory.appendingPathComponent(name + ".json"))
         }
-        paperHash = numericHash(bytes)
-        let destination = try #require(CGImageDestinationCreateWithURL(
-            directory.appendingPathComponent(name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, paper, nil)
-        #expect(CGImageDestinationFinalize(destination))
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let plan = value.performancePlan
-        try encoder.encode(plan).write(to: directory.appendingPathComponent(name + "-performance.json"))
-        let record: [String: Any] = [
-            "inputSHA256": numericHash(data), "scrollSHA256": scroll.hash, "paperSHA256": paperHash,
-            "scrollRed": scroll.red, "paperRed": paperRed,
-            "sourceNotes": value.scoreContext.sourceScore.notes.map { $0.sourceID?.description ?? "" },
-            "sdkDefaults": String(reflecting: value.scoreContext.sourceScore.layoutDefaults),
-            "typedStaffAttributes": String(reflecting: value.scoreContext.sourceScore.writtenAttributes),
-            "neutralStaffLayout": String(reflecting: value.notationProjection.staffLayout),
-            "neutralDefaults": String(reflecting: value.notationProjection.printLayout.engraving),
-            "fallbacks": String(reflecting: value.notationProjection.fallbacks),
-            "nativeNoteLines": String(reflecting: presentation.notationLayout.noteLines),
-            "nativeDirectionLines": String(reflecting: presentation.notationLayout.directionLines),
-            "nativeEndings": String(reflecting: presentation.notationLayout.endings),
-            "preparedEndings": String(reflecting: prepared.endings),
-            "viewport": String(reflecting: presentation.viewportLayout),
-            "symbolFailures": String(reflecting: prepared.symbolFailures),
-            "pointInks": presentation.notationLayout.marks.compactMap { mark -> [String: Any]? in
-                guard let ink = mark.pointInk else { return nil }
-                let layout = presentation.viewportLayout
-                let unit = layout.globalUnit
-                let offset = mark.writtenXOffset == nil ? (mark.rightOffsetStaffSpaces ?? 0) : 0
-                let left = mark.placement == .left ? -mark.dimensions.inkScale : 0
-                let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: layout.engravingMetrics)) + (offset + left) * unit
-                let y = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation).staff(mark.staffNumber).bottom
-                    + mark.pointBaselineFromStaffBottom(metrics: layout.engravingMetrics) * unit
-                return ["id": mark.id, "kind": String(reflecting: mark.kind), "path": String(describing: ink.path),
-                    "bounds": [ink.bounds.minX, ink.bounds.minY, ink.bounds.maxX, ink.bounds.maxY],
-                    "nativeAnchor": [Double(x), Double(y)]]
-            },
-            "nativeChords": String(reflecting: presentation.notationLayout.chords),
-            "nativeCurves": String(reflecting: presentation.notationLayout.slurs) + String(reflecting: presentation.notationLayout.ties)
-        ]
-        try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
-            .write(to: directory.appendingPathComponent(name + ".json"))
     }
 
     func compareSound(_ control: Self) {
@@ -885,7 +884,7 @@ private func numericWaveReferenceRaster(_ source: NumericBoundarySnapshot, trans
 private func numericBoundaryWavePatternKeepsSingleGlyphPlacement(direction: String) async throws {
     let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
     let directory = evidence.map { URL(filePath: $0) }
-        ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-wave-reference-\(UUID())")
+        ?? notationTestTemporaryDirectory.appendingPathComponent("numeric-wave-reference-\(UUID())")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
     func xml(_ visible: Bool) -> String {
@@ -961,7 +960,7 @@ private func numericBoundaryTinyWaveUsesNativeRepetitionWithSourceFactsIntact() 
         "sdkLine": String(reflecting: written.line), "nativeLine": String(reflecting: line)]
     let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
     let directory = evidence.map { URL(filePath: $0) }
-        ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-tiny-wave-\(UUID())")
+        ?? notationTestTemporaryDirectory.appendingPathComponent("numeric-tiny-wave-\(UUID())")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
     try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])

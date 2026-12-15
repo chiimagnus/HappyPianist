@@ -451,6 +451,17 @@ func layoutKeepsTieContinuationAcrossActiveRangeAndViewportBoundary() throws {
     #expect(tie.continuesToNext == false)
     #expect(tie.startOccurrenceID == nil)
     #expect(tie.endOccurrenceID == layout.items.first?.occurrenceID)
+
+    // A half-open selection ending exactly at the endpoint still excludes it,
+    // even when interpolation beyond that endpoint clamps to the same position.
+    let endingAtEndpoint = GrandStaffNotationLayoutService().makeLayout(
+        projection: try ScoreNotationProjection(sourceScore: score)
+            .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score),
+        overlay: .init(activeEventIDs: [], activeTickRange: 240 ..< 480),
+        viewportWidthStaffSpaces: 2, scrollTick: 480)
+    let continuing = try #require(endingAtEndpoint.ties.first)
+    #expect(continuing.continuesFromPrevious && continuing.continuesToNext)
+    #expect(continuing.startOccurrenceID == nil && continuing.endOccurrenceID == nil)
 }
 
 @Test

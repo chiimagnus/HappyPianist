@@ -137,6 +137,23 @@ struct GrandStaffHorizontalSpacingService {
         private let measuresByID: [ScoreMeasureOccurrenceID: ScoreMeasureSpan]
         private let primaryMeasures: [ScoreMeasureSpan]
         private let structuralPartID: String?
+        // Source-address buckets preserve exact measure-local coordinates and avoid
+        // walking every score column for each staff-state or rhythm query.
+        private let rhythmByAddress: [Address: [Position: Double]]
+        private let attributesByAddress: [Address: [Position: Double]]
+        private let anchorsByVisit: [Int: [Double: Double]]
+        private let endOffsetByVisit: [Int: Double]
+
+        private static func index(_ positions: [Position: Double],
+                                  measures: [ScoreMeasureOccurrenceID: ScoreMeasureSpan],
+                                  primary: [ScoreMeasureSpan]) -> [Address: [Position: Double]] {
+            var result: [Address: [Position: Double]] = [:]
+            for (position, value) in positions {
+                let key = GrandStaffHorizontalSpacingService.address(position, measures: measures, primary: primary)
+                result[key, default: [:]][position] = value
+            }
+            return result
+        }
 
         init(rhythmicPositionsByTick: [Int: Double], barlinePositionsByTick: [Int: Double],
              attributePositionsByTick: [Int: Double], rhythmicAnchors: [Anchor]) {
@@ -145,6 +162,9 @@ struct GrandStaffHorizontalSpacingService {
             attributePositions = Dictionary(uniqueKeysWithValues: attributePositionsByTick.map { (Position(tick: $0.key), $0.value) })
             self.rhythmicAnchors = rhythmicAnchors
             measureSpans = []; measuresByID = [:]; primaryMeasures = []; structuralPartID = nil
+            rhythmByAddress = Self.index(rhythmicPositions, measures: [:], primary: [])
+            attributesByAddress = Self.index(attributePositions, measures: [:], primary: [])
+            anchorsByVisit = [:]; endOffsetByVisit = [:]
         }
 
         init(rhythmicPositions: [Position: Double], barlinePositions: [BoundaryPosition: Double],
@@ -163,6 +183,21 @@ struct GrandStaffHorizontalSpacingService {
             }
             let ticks = Dictionary(primaryRhythm.map { ($0.key.tick, $0.value) }, uniquingKeysWith: min)
             rhythmicAnchors = ticks.map { Anchor(tick: $0.key, position: $0.value) }.sorted { $0.tick < $1.tick }
+            let rhythmIndex = Self.index(rhythmicPositions, measures: measuresByID, primary: primaryMeasures)
+            rhythmByAddress = rhythmIndex
+            attributesByAddress = Self.index(attributePositions, measures: measuresByID, primary: primaryMeasures)
+            var localAnchors: [Int: [Double: Double]] = [:]
+            for (address, bucket) in rhythmIndex {
+                for (position, value) in bucket {
+                    guard let visit = position.source?.measure.occurrenceIndex else { continue }
+                    let offset = address.offset
+                    localAnchors[visit, default: [:]][offset] = min(localAnchors[visit]?[offset] ?? value, value)
+                }
+            }
+            anchorsByVisit = localAnchors
+            endOffsetByVisit = Dictionary(measureSpans.map {
+                ($0.occurrenceIndex, $0.position(atTick: $0.endTick).offset.ticks)
+            }, uniquingKeysWith: max)
         }
 
         func sourceLocation(atTick tick: Int, within selected: Set<ScoreMeasureOccurrenceID>? = nil) -> ScoreSourceLocation? {
@@ -182,7 +217,7 @@ struct GrandStaffHorizontalSpacingService {
             if let exact = rhythmicPositions[.init(tick: tick, source: source)] { return exact }
             guard let source = source ?? sourceLocation(atTick: tick) else { return rhythmicPositionsByTick[tick] }
             let target = address(.init(tick: tick, source: source))
-            let local = rhythmicPositions.filter { address($0.key) == target }
+            let local = rhythmByAddress[target] ?? [:]
             let samePart = local.filter {
                 $0.key.source?.measure.sourceMeasureID.partID == source.measure.sourceMeasureID.partID
             }
@@ -205,9 +240,10 @@ struct GrandStaffHorizontalSpacingService {
             guard let source else {
                 guard let owner = sourceLocation(atTick: tick) else { return attributePositionsByTick[tick] }
                 let target = address(.init(tick: tick, source: owner))
-                return attributePositions.filter { address($0.key) == target }.values.min()
+                return attributesByAddress[target]?.values.min()
             }
-            return attributePositions.filter {
+            let target = address(.init(tick: tick, source: source))
+            return (attributesByAddress[target] ?? [:]).filter {
                 $0.key.tick == tick && $0.key.source?.measure == source.measure
                     && $0.key.source?.elementPath.map { Array($0.dropLast()) }
                         == source.elementPath.map { Array($0.dropLast()) }
@@ -221,8 +257,8 @@ struct GrandStaffHorizontalSpacingService {
             }
             if let attribute = attributePosition(atTick: tick, atSource: source) { return attribute }
             let target = address(.init(tick: tick, source: source))
-            let candidates = rhythmicPositions.filter {
-                address($0.key) == target && $0.key.source?.measure == source.measure
+            let candidates = (rhythmByAddress[target] ?? [:]).filter {
+                $0.key.source?.measure == source.measure
             }
             let preceding = candidates.filter { source.isAfter($0.key.source!) }.values.max()
             let following = candidates.filter { !source.isAfter($0.key.source!) }.values.min()
@@ -278,15 +314,11 @@ struct GrandStaffHorizontalSpacingService {
 
         func position(at tick: Double, atSource source: ScoreSourceLocation? = nil) -> Double {
             if let source, let measure = measuresByID[source.measure] {
-                let local = rhythmicPositions.filter {
-                    $0.key.source?.measure.occurrenceIndex == measure.occurrenceIndex
-                }
-                var anchors = Dictionary(local.map { (address($0.key).offset, $0.value) }, uniquingKeysWith: min)
+                var anchors = anchorsByVisit[measure.occurrenceIndex] ?? [:]
                 if let start = barlinePosition(atTick: measure.startTick, atSource: source) {
                     anchors[0] = anchors[0] ?? start
                 }
-                let endOffset = measureSpans.filter { $0.occurrenceIndex == measure.occurrenceIndex }
-                    .map { $0.position(atTick: $0.endTick).offset.ticks }.max() ?? 0
+                let endOffset = endOffsetByVisit[measure.occurrenceIndex] ?? 0
                 if let end = barlinePosition(atTick: measure.endTick, atSource: source, location: .right) {
                     anchors[endOffset] = anchors[endOffset] ?? end
                 }
@@ -447,6 +479,14 @@ struct GrandStaffHorizontalSpacingService {
                 for position in column.positions { attributePositions[position] = x }
             }
             previous = (column, x)
+        }
+        // Retain the first measure's written origin without adding an ink
+        // column or optical gap. Explicit left boundaries already have a column.
+        if let firstVisit = measureSpans.filter({ $0.startTick <= $0.endTick }).map(\.occurrenceIndex).min() {
+            for measure in measureSpans where measure.occurrenceIndex == firstVisit {
+                let origin = BoundaryPosition(tick: measure.startTick, source: .init(measure: measure.occurrenceID))
+                if barlinePositions[origin] == nil { barlinePositions[origin] = 0 }
+            }
         }
         return .init(rhythmicPositions: rhythmicPositions, barlinePositions: barlinePositions,
                      attributePositions: attributePositions, measureSpans: measureSpans, structuralPartID: structuralPartID)

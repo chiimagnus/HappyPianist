@@ -2,6 +2,7 @@
 import CoreGraphics
 import CryptoKit
 import Foundation
+import NotationRasterTestSupport
 import MusicCore
 import MusicXML
 @testable import PianoNotation
@@ -130,14 +131,14 @@ private struct VisualGoldenRaster {
     }
 
     var hasYellow: Bool {
-        stride(from: 0, to: bytes.count, by: 4).contains { i in
-            min(Int(bytes[i]), Int(bytes[i + 1])) > Int(bytes[i + 2]) + 30
+        bytes.withUnsafeBytes {
+            notationPixelMatches($0, width: width, height: height, predicate: VectorPixelYellow, contrast: 30).count > 0
         }
     }
 
     var hasCyan: Bool {
-        stride(from: 0, to: bytes.count, by: 4).contains { i in
-            min(Int(bytes[i + 1]), Int(bytes[i + 2])) > Int(bytes[i]) + 30
+        bytes.withUnsafeBytes {
+            notationPixelMatches($0, width: width, height: height, predicate: VectorPixelCyan, contrast: 30).count > 0
         }
     }
 

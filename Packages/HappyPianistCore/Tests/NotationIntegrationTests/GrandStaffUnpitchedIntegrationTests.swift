@@ -32,7 +32,7 @@ struct GrandStaffUnpitchedIntegrationTests {
             directory = URL(fileURLWithPath: output)
             ownsTemporaryDirectory = false
         } else {
-            directory = FileManager.default.temporaryDirectory.appendingPathComponent("Unpitched-\(UUID())")
+            directory = notationTestTemporaryDirectory.appendingPathComponent("Unpitched-\(UUID())")
             ownsTemporaryDirectory = true
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -58,7 +58,7 @@ struct GrandStaffUnpitchedIntegrationTests {
             overlay: .empty, context: .init(attributeTimeline: timeline, atTick: tick),
             focusedHand: nil, scrollTick: Double(tick))
         let scroll = try notationRasterInk(presentation,
-            exportURL: directory.appendingPathComponent(name + "-canvas.png"))
+            exportURL: !ownsTemporaryDirectory ? directory.appendingPathComponent(name + "-canvas.png") : nil)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(
             projection: written.notationProjection, measureSpans: written.measureSpans,
             attributeTimeline: timeline, title: "Original unpitched piano study",
@@ -73,23 +73,25 @@ struct GrandStaffUnpitchedIntegrationTests {
         let paperRed = notationPixelMatches(raw, width: paper.width, height: paper.height,
             predicate: VectorPixelRedDominant).count
         let paperHash = notationRasterSHA256(raw)
-        let destination = try #require(CGImageDestinationCreateWithURL(
-            directory.appendingPathComponent(name + "-paper.png") as CFURL,
-            "public.png" as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, paper, nil)
-        #expect(CGImageDestinationFinalize(destination))
-        let record: [String: Any] = [
-            "sourceIDs": written.notationProjection.sourceNotes.map { $0.id.description },
-            "writtenPitches": written.notationProjection.sourceNotes.map { String(describing: $0.writtenPitch) },
-            "unpitched": written.notationProjection.sourceNotes.map { String(describing: $0.unpitched) },
-            "unpitchedSources": source.notes.map { String(describing: $0.unpitched?.sourceReference) },
-            "occurrenceEventCounts": written.notationProjection.performedOccurrences.map { $0.performanceEventIDs.count },
-            "itemIDs": layout.items.map(\.id), "staffSteps": layout.items.map(\.staffStep),
-            "scrollRed": scroll.red, "paperRed": paperRed, "paperRGBA": paperHash,
-            "fallbacks": written.notationProjection.fallbacks.map { String(describing: $0) }
-        ]
-        try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
-            .write(to: directory.appendingPathComponent(name + ".json"))
+        if !ownsTemporaryDirectory {
+            let destination = try #require(CGImageDestinationCreateWithURL(
+                directory.appendingPathComponent(name + "-paper.png") as CFURL,
+                "public.png" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, paper, nil)
+            #expect(CGImageDestinationFinalize(destination))
+            let record: [String: Any] = [
+                "sourceIDs": written.notationProjection.sourceNotes.map { $0.id.description },
+                "writtenPitches": written.notationProjection.sourceNotes.map { String(describing: $0.writtenPitch) },
+                "unpitched": written.notationProjection.sourceNotes.map { String(describing: $0.unpitched) },
+                "unpitchedSources": source.notes.map { String(describing: $0.unpitched?.sourceReference) },
+                "occurrenceEventCounts": written.notationProjection.performedOccurrences.map { $0.performanceEventIDs.count },
+                "itemIDs": layout.items.map(\.id), "staffSteps": layout.items.map(\.staffStep),
+                "scrollRed": scroll.red, "paperRed": paperRed, "paperRGBA": paperHash,
+                "fallbacks": written.notationProjection.fallbacks.map { String(describing: $0) }
+            ]
+            try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+                .write(to: directory.appendingPathComponent(name + ".json"))
+        }
         return .init(source: source, written: written, prepared: prepared, layout: layout, presentation: presentation,
             scroll: scroll, paperRed: paperRed, paperHash: paperHash)
     }

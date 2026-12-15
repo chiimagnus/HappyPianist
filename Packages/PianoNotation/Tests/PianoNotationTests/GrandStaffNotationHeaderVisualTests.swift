@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import MusicCore
 @testable import PianoNotation
 import SwiftUI
@@ -29,27 +30,22 @@ func fixedNotationHeaderIsUnaffectedByMovingContent(width: Int, lineSpacing: Int
             let c = try headerPixels(moving, largeType: largeType, opaque: false)
             let d = try headerPixels(active, largeType: largeType, opaque: false)
             #expect(a.count == b.count && a.count == c.count && a.count == d.count)
-            var headerEnd = min(width, Int(ceil(fixed.viewportLayout.contentMinX)))
-            for p in stride(from: 0, to: a.count, by: 4) where a[p..<p+4] != b[p..<p+4] {
-                headerEnd = max(headerEnd, (p / 4) % width + 1)
-            }
+            let headerEnd = headerDifferenceExtent(a, b, width: width,
+                minimum: min(width, Int(ceil(fixed.viewportLayout.contentMinX))))
             let layout = fixed.viewportLayout
             let offsetY = (layout.canvasYOffset * 2).rounded() / 2
             let upperY = offsetY + layout.yPosition(staffStep: 32, staffNumber: 1)
             let lowerY = offsetY + layout.yPosition(staffStep: -26, staffNumber: 2)
             #expect(upperY < lowerY)
-            var movingHeaderDifferences = 0, activeHeaderDifferences = 0, activeBodyDifferences = 0
+            let movingHeaderDifferences = pixelDifferenceRows(a, c, width: width, columns: 0..<headerEnd).reduce(0, +)
+            let activeHeaderDifferences = pixelDifferenceRows(a, d, width: width, columns: 0..<headerEnd).reduce(0, +)
+            let bodyRows = pixelDifferenceRows(a, d, width: width, columns: headerEnd..<width)
+            let activeBodyDifferences = bodyRows.reduce(0, +)
             var upperBodyDifferences = 0, lowerBodyDifferences = 0
-            for p in stride(from: 0, to: a.count, by: 4) {
-                let isHeader = (p / 4) % width < headerEnd
-                if isHeader && a[p..<p+4] != c[p..<p+4] { movingHeaderDifferences += 1 }
-                if isHeader && a[p..<p+4] != d[p..<p+4] { activeHeaderDifferences += 1 }
-                if !isHeader && a[p..<p+4] != d[p..<p+4] {
-                    activeBodyDifferences += 1
-                    let y = CGFloat((p / 4) / width)
-                    if abs(y - upperY) <= layout.lineSpacing * 2 { upperBodyDifferences += 1 }
-                    if abs(y - lowerY) <= layout.lineSpacing * 2 { lowerBodyDifferences += 1 }
-                }
+            for (row, differences) in bodyRows.enumerated() {
+                let y = CGFloat(row)
+                if abs(y - upperY) <= layout.lineSpacing * 2 { upperBodyDifferences += differences }
+                if abs(y - lowerY) <= layout.lineSpacing * 2 { lowerBodyDifferences += differences }
             }
             let detail = "width=\(width) spacing=\(lineSpacing) context=\(index) largeType=\(largeType)"
             #expect(movingHeaderDifferences == 0, "\(detail): moving symbols changed static header pixels")
@@ -63,6 +59,82 @@ func fixedNotationHeaderIsUnaffectedByMovingContent(width: Int, lineSpacing: Int
                 #expect(a == c && a == d, "\(detail): no body area may draw over the fixed header")
             }
         }
+    }
+}
+
+// Entire equal row segments are skipped with an exact native byte comparison.
+// Only a segment with a real difference needs individual RGBA comparisons.
+private func headerDifferenceExtent(_ a: [UInt8], _ b: [UInt8], width: Int, minimum: Int) -> Int {
+    var end = minimum
+    let rowBytes = width * 4
+    a.withUnsafeBytes { lhs in
+        b.withUnsafeBytes { rhs in
+            for row in stride(from: 0, to: lhs.count, by: rowBytes) {
+                if end == width { break }
+                let offset = row + end * 4
+                if memcmp(lhs.baseAddress!.advanced(by: offset), rhs.baseAddress!.advanced(by: offset),
+                          (width - end) * 4) == 0 { continue }
+                for x in stride(from: width - 1, through: end, by: -1) {
+                    let i = row + x * 4
+                    if lhs.loadUnaligned(fromByteOffset: i, as: UInt32.self) !=
+                        rhs.loadUnaligned(fromByteOffset: i, as: UInt32.self) {
+                        end = x + 1
+                        break
+                    }
+                }
+            }
+        }
+    }
+    return end
+}
+
+private func pixelDifferenceRows(_ a: [UInt8], _ b: [UInt8], width: Int, columns: Range<Int>) -> [Int] {
+    let rowBytes = width * 4
+    var counts = [Int](repeating: 0, count: a.count / rowBytes)
+    guard !columns.isEmpty else { return counts }
+    a.withUnsafeBytes { lhs in
+        b.withUnsafeBytes { rhs in
+            for y in counts.indices {
+                let start = y * rowBytes + columns.lowerBound * 4
+                let length = columns.count * 4
+                if memcmp(lhs.baseAddress!.advanced(by: start), rhs.baseAddress!.advanced(by: start), length) == 0 { continue }
+                var count = 0
+                for i in stride(from: start, to: start + length, by: 4) {
+                    if lhs.loadUnaligned(fromByteOffset: i, as: UInt32.self) !=
+                        rhs.loadUnaligned(fromByteOffset: i, as: UInt32.self) { count += 1 }
+                }
+                counts[y] = count
+            }
+        }
+    }
+    return counts
+}
+
+@Test
+func headerPixelRowScannerMatchesScalarRGBAOracle() {
+    let width = 19, height = 13
+    let a = (0..<(width * height * 4)).map { UInt8(truncatingIfNeeded: $0 * 37) }
+    var b = a
+    for pixel in [0, 18, 19, 60, 61, 116, 245, 246] {
+        b[pixel * 4 + pixel % 4] ^= 0xff
+    }
+    for minimum in [0, 1, 9, width] {
+        var expected = minimum
+        for p in stride(from: 0, to: a.count, by: 4) where a[p..<p+4] != b[p..<p+4] {
+            expected = max(expected, (p / 4) % width + 1)
+        }
+        #expect(headerDifferenceExtent(a, b, width: width, minimum: minimum) == expected)
+        #expect(headerDifferenceExtent(a, a, width: width, minimum: minimum) == minimum)
+    }
+    for range in [0..<0, 0..<width, 1..<9, 9..<width, 18..<19] {
+        let expected = (0..<height).map { y in
+            range.filter { x in
+                let p = (y * width + x) * 4
+                return a[p..<p+4] != b[p..<p+4]
+            }.count
+        }
+        #expect(pixelDifferenceRows(a, b, width: width, columns: range) == expected)
+        #expect(pixelDifferenceRows(a, a, width: width, columns: range) == Array(repeating: 0, count: height))
     }
 }
 

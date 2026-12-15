@@ -67,13 +67,18 @@ Mutopia 的拉赫玛尼诺夫 Op.3 No.2 是独奏 Piano，原参考为 Bosworth 
 
 后续来源数值工作包已接续上表曲线／NoteLine 的原六件，并补齐 DirectionLine／Ending、反向端点及合法零值的实际产品链对照；完整源身份与声音保持。上表原始失败和 39 issues 不改写，分版结果、独立审查及集中 Gate 边界见[最终证据](../p1-numeric-boundaries-20261214/final-evidence.json)与[验证](../p1-numeric-boundaries-20261214/verification.md)。
 
-### 尚未核销的适用条件
+### 当前适用条件与交付边界
 
-- 多谱表族还须区分 XML 缺省 staves=1、显式 0/1/2/3/4、单谱独奏、两 Part 各单谱的角色映射、有效属性与恢复、反复／跨谱表连线／纸面；中立手工模型的空 layout 仍可有普通钢琴默认。这里列的是后续条件，不能冒称本轮已对缺省或双 Part 新增 Red。
-- `fingernails`、`snap-pizzicato`、`string`、`stopped/open/half-muted` 及 `open-string` 的钢琴源条件已由原创 inside-piano 记谱实证，实际 SDK／准备／Canvas／paper 与具体边界见[条件技术回执](../p1-lexical-20261214/conditional-technical/verification.md)。弦号、零形空弦和明确 canonical 不产生音高或动作；全局 font-size=0 及未覆盖属性组合不因此核销。`unpitched` 留给下一独立包，含全谱仅书写的实际消费者。
-- [image](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/image/) 的原谱音乐图示归 T4，导入／交换资源身份归 P4-T1/T5；当前未验证真实资源到原生墨迹，也没有本轮 actual Red。沿现有资源所有者建立原创夹具，包含缺失、损坏、尺寸及恢复，不能与 SMuFL 名称混为一族。
-- [font-size](https://www.w3.org/2021/06/musicxml40/musicxml-reference/data-types/font-size/) 的 decimal 分支接受 0；后续来源数值工作包已实证全局 0 无墨、局部正值覆盖及缺省／零值／恢复，归 T1/T3/T4。font-size／line-width 的负值不因 renderer 边界而称 XSD 非法；保留机器可表示性与实际生成成本边界，集中 Gate 仍待执行。
-- 音符附属力度、principal-voice/staff-divide、harmony/figured-bass、明确 canonical 分支以及既有复杂组合仍按各自任务继续。只有完整源链、实际最终效果及对应边界成立才更新 verification；全包 Green、family-routed 或单例 XSD 合法均不替代这一要求。
+- 多谱表／ossia 已按实际 XML 缺省 1、显式 0/1/2/3/4、增减／隐藏／恢复、双 Part 和跨谱连接进入产品准备及原生滚动／纸面；中立手工空模型仍有默认大谱表。分版验证见[多谱表回执](../p1-staff-layout-20261214/verification.md)与[来源定位回执](../p1-staff-layout-20261214/zero-duration/verification.md)，后续来源／边界收口及集中 Gate 以[当前工作包](../../plan-p1.md#remaining-semantics)为准，不把上述历史 Red 改写成当时已通过。
+- `fingernails`、`snap-pizzicato`、`string`、`stopped/open/half-muted` 及 `open-string` 的原创 inside-piano 原件、SDK／准备／Canvas／paper 与具体限制见[条件技术回执](../p1-lexical-20261214/conditional-technical/verification.md)。弦号、零形空弦和 canonical 不产生音高或动作。`unpitched` 已保留缺省中线、明确位置和无效声明的区别，并覆盖纯书写消费者，见[无固定音高回执](../p1-lexical-20261214/unpitched/verification.md)；未声明 display position 不等于无效。
+- [image](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/image/) 的已授权字节、资源／解码失败、尺寸、恢复及实际 Canvas／paper 已由[图示回执](../p1-lexical-20261214/images/implementation-receipt.md)记录。P1 不自动访问 URI；曲库导入／交换的授权副本、资源事务和 App 提示仍归 P4-T1/T5，不以记谱测试代替产品资源验收。
+- [font-size](https://www.w3.org/2021/06/musicxml40/musicxml-reference/data-types/font-size/) 的 decimal 分支接受 0；来源数值工作包已实证全局 0 无墨、局部正值覆盖及缺省／零值／恢复。font-size／line-width 的负值不因 renderer 边界而称 XSD 非法；机器可表示性与实际生成成本仍有边界，完整组合 Gate 尚待执行。
+- 新独立静态审查确认 `non-controlling` 非共同小节边界尚仅作为原始属性保留，缺少贯穿 SDK／中立层与排版的 typed 小节布局事实。合法不同 Part 的 2:1 小节仍须先取得真实 Red 并在 P1-T4 补齐；当前不能宣称已支持，也不以 P2 的专业分页职责代替它。
+- 音符附属力度、principal-voice/staff-divide、harmony/figured-bass 及 canonical 的当前实现与有效证据入口统一见[语义工作包](../../plan-p1.md#remaining-semantics)。上列已交付语义族不等于全部属性组合通过；family-routed、单例 XSD 或全包 Green 都不自动重标 verification。
+
+本次只纠正生成源中的现行说明并同步 JSON／TSV；全部 7,070 条路径、分类、声明、枚举与历史 verification 保持不变。
+生成前后逐字段核对及两次重生成一致性见[说明核验](../p1-gate-source-fixes-20261214/documentation-proposal-01/scope-validation.json)。
+`schema-contextual-summary.txt` 保留为旧 stdout，当前计数以 JSON 的 counts 为准，不以历史统计覆盖现行索引。
 
 ## 冻结证据（2026-12-10 历史记录）
 
