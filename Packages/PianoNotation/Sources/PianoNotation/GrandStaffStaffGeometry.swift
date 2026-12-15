@@ -90,10 +90,7 @@ struct GrandStaffStaffGeometry: Equatable {
 
         private static func mapped(_ layout: ScoreStaffLayout, at tick: Int, source: ScoreSourceLocation?,
                                    writtenMeasures: GrandStaffWrittenMeasureLayout) -> Self {
-            let partByStaff = layout.staves.compactMapValues { spans -> String? in
-                let parts = Set(spans.compactMap(\.partID))
-                return parts.count == 1 ? parts.first : nil
-            }
+            let partByStaff = layout.uniquePartByStaff
             let queries = Dictionary(uniqueKeysWithValues: Set(partByStaff.values).compactMap { part in
                 writtenMeasures.query(at: tick, source: source, in: part).map { (part, $0) }
             })

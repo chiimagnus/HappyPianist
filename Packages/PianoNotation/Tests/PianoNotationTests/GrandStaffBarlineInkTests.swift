@@ -138,3 +138,40 @@ func typedRepeatOwnsItsInkAtEveryWrittenLocation(location: ScoreWrittenBarline.L
         })
     }
 }
+
+@Test
+func longIndependentMeasureBoundariesKeepTheirOwnLatestDeclarations() throws {
+    let count = 512
+    let measures: [ScoreMeasureSpan] = (0..<count).flatMap { index in
+        ["R", "L"].map { part in
+            .init(partID: part, measureNumber: index + 1, sourceMeasureIndex: index,
+                  sourceMeasureNumberToken: nil, occurrenceIndex: index,
+                  startTick: index * 480, endTick: (index + 1) * 480)
+        }
+    }
+    var independent = ScorePrintLayout.Measure()
+    independent.isNonControlling = true
+    let written = GrandStaffWrittenMeasureLayout(measures: measures,
+        printLayout: .init(measures: [measures[2].sourceMeasureID: independent]))
+    let spans: [ScoreStaffLayout.StaffSpan] = measures.flatMap { measure -> [ScoreStaffLayout.StaffSpan] in
+        [0, 1, 2].map { ordinal in
+            .init(staffNumber: measure.partID == "R" ? 1 : 2, partID: measure.partID,
+                  startTick: measure.startTick + ordinal * 160,
+                  endTick: measure.startTick + (ordinal + 1) * 160,
+                  definition: .init(lineCount: ordinal == 1 ? 3 : 5),
+                  sourceLocation: .init(measure: measure.occurrenceID, elementPath: [ordinal]))
+        }
+    }
+    let staffLayout = ScoreStaffLayout(staffSpans: spans, measureSpans: measures)
+    let boundaries = GrandStaffBarlineLayout.prepare(implicitTicks: [], written: [], marks: [],
+        staffLayout: staffLayout, measures: measures, writtenMeasures: written)
+    let anchors = boundaries.values.flatMap { $0 }.flatMap(\.staffAnchors)
+    #expect(anchors.count == count * 2)
+    let expected = Set(measures.map { ScoreSourceLocation(measure: $0.occurrenceID, elementPath: [2]) })
+    #expect(Set(anchors.compactMap(\.sourceLocation)) == expected)
+    #expect(anchors.allSatisfy { anchor in
+        guard let source = anchor.sourceLocation else { return false }
+        return source.measure.sourceMeasureID.partID == (anchor.staff == 1 ? "R" : "L")
+            && anchor.tick == (source.measure.occurrenceIndex + 1) * 480
+    })
+}

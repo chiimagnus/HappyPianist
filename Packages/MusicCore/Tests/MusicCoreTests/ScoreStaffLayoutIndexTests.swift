@@ -102,3 +102,22 @@ func staffStateIndexPreservesMixedAndNeutralDeclarations() {
         #expect(layout.groups(atTick: 0, atSource: last).map(\.identity) == [.neutral])
     }
 }
+
+@Test
+func staffPartIndexRetainsAllOwnersAndOnlyUniqueStaffAssignments() {
+    let owners: [(Int, String?)] = [(4, "R"), (1, "R"), (1, "R"), (2, "L"),
+        (4, "L"), (2, nil), (3, nil), (5, "L"), (5, "R")]
+    let spans: [ScoreStaffLayout.StaffSpan] = owners.enumerated().map { index, owner in
+        .init(staffNumber: owner.0, partID: owner.1, startTick: index,
+              endTick: index + 1, definition: .init())
+    }
+    for values in [spans, Array(spans.reversed())] {
+        let layout = ScoreStaffLayout(staffSpans: values)
+        #expect(layout.uniquePartByStaff == [1: "R", 2: "L"])
+        #expect(layout.staffNumbers(inPart: "R") == [1, 4, 5])
+        #expect(layout.staffNumbers(inPart: "L") == [2, 4, 5])
+        #expect(layout.staffNumbers(inPart: "unknown").isEmpty)
+    }
+    let empty = ScoreStaffLayout()
+    #expect(empty.uniquePartByStaff.isEmpty && empty.staffNumbers(inPart: "R").isEmpty)
+}

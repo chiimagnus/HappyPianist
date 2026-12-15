@@ -124,6 +124,9 @@ public struct ScoreStaffLayout: Equatable, Sendable {
 
     public let staves: [Int: [StaffSpan]]
     public let groupSpans: [GroupSpan]
+    /// A staff with exactly one declared Part owner, independent of visit.
+    public let uniquePartByStaff: [Int: String]
+    private let staffNumbersByPart: [String: [Int]]
     private let measuresByID: [ScoreMeasureOccurrenceID: ScoreMeasureSpan]
     private let staffVisitIndices: [Int: VisitIndex]
     private let groupVisitIndex: VisitIndex
@@ -163,6 +166,13 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         staves = Dictionary(grouping: staffSpans, by: \.staffNumber).mapValues {
             $0.sorted { $0.startTick < $1.startTick }
         }
+        let staffParts = staves.mapValues { Set($0.compactMap(\.partID)) }
+        uniquePartByStaff = staffParts.compactMapValues { $0.count == 1 ? $0.first : nil }
+        var numbersByPart: [String: [Int]] = [:]
+        for (staff, parts) in staffParts.sorted(by: { $0.key < $1.key }) {
+            for part in parts { numbersByPart[part, default: []].append(staff) }
+        }
+        staffNumbersByPart = numbersByPart
         self.groupSpans = groupSpans.enumerated().sorted {
             if $0.element.startTick != $1.element.startTick { return $0.element.startTick < $1.element.startTick }
             return $0.offset < $1.offset
@@ -271,6 +281,6 @@ public struct ScoreStaffLayout: Equatable, Sendable {
     public func symbols(atTick tick: Int) -> [GroupSymbol] { groups(atTick: tick).compactMap(\.symbol) }
 
     public func staffNumbers(inPart partID: String) -> [Int] {
-        staves.keys.filter { staves[$0]?.contains { $0.partID == partID } == true }.sorted()
+        staffNumbersByPart[partID] ?? []
     }
 }
