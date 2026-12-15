@@ -4,7 +4,7 @@ import MusicCore
 struct GrandStaffNotationViewportLayoutService {
     static let maximumLineSpacing: CGFloat = 22
 
-    struct StaffStepBounds: Equatable {
+    struct StaffStepBounds: Equatable, Sendable {
         let ranges: [Int: ClosedRange<Int>]
         static let `default` = Self(ranges: [1: 0...8, 2: 0...8])
         func range(_ staff: Int) -> ClosedRange<Int> { ranges[staff] ?? 0...0 }

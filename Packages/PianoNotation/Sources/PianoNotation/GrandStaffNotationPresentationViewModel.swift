@@ -67,15 +67,23 @@ struct GrandStaffNotationPresentationViewModel {
     ) -> GrandStaffNotationPresentation {
         let context = layoutService.context(context, prepared: prepared, overlay: overlay, scrollTick: scrollTick)
         let staffState = layoutService.staffState(prepared: prepared, overlay: overlay, scrollTick: scrollTick)
-        let related = prepared.relatedExtentReferences(overlapping: overlay)
-        let states = GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, overlay: overlay,
-            measures: prepared.input.notationMeasures, related: related)
-        let staffStepBounds = GrandStaffNotationViewportLayoutService.StaffStepBounds.resolve(
-            states: states, extents: prepared.staffExtentSteps, overlay: overlay, related: related)
-
-        let contentStaffNumbers = Set(prepared.contentExtentSteps.filter {
-            overlay.contains(tick: $0.tick, source: $0.sourceLocation) || related.contains($0.reference)
-        }.map(\.staffNumber))
+        let isFullScore = overlay.activeTickRange == nil && overlay.activeMeasureOccurrences == nil
+        let states: [GrandStaffStaffGeometry.State]
+        let staffStepBounds: GrandStaffNotationViewportLayoutService.StaffStepBounds
+        let contentStaffNumbers: Set<Int>
+        if isFullScore {
+            states = prepared.fullStaffStates
+            staffStepBounds = prepared.fullStaffStepBounds
+            contentStaffNumbers = prepared.fullContentStaffNumbers
+        } else {
+            let related = prepared.relatedExtentReferences(overlapping: overlay)
+            states = GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, overlay: overlay,
+                measures: prepared.input.notationMeasures, related: related)
+            staffStepBounds = .resolve(states: states, extents: prepared.staffExtentSteps, overlay: overlay, related: related)
+            contentStaffNumbers = Set(prepared.contentExtentSteps.filter {
+                overlay.contains(tick: $0.tick, source: $0.sourceLocation) || related.contains($0.reference)
+            }.map(\.staffNumber))
+        }
         let gaps = GrandStaffStaffGeometry.gaps(states: [staffState] + states, ranges: staffStepBounds.ranges,
             contentStaffNumbers: contentStaffNumbers, writtenStaffDistances: writtenStaffDistances)
         let frame = GrandStaffStaffGeometry.Frame(state: staffState, origin: 0,

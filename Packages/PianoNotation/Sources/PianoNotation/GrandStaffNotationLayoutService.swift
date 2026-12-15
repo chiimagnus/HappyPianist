@@ -11,29 +11,50 @@ struct GrandStaffNotationLayoutService {
             projection.measureSpans.isEmpty ? measureSpans : projection.measureSpans
         }
 
-        /// A boundary and its header use the first written content at the
-        /// queried position, including non-note content. Source order is local
-        /// to this actual measure; it never substitutes for another Part's tick.
+        // Build the written-content index once per immutable input. Header and
+        // barline queries share it; the key retains the exact performed measure.
+        private struct ContentAddress: Hashable, Sendable {
+            let tick: Int
+            let measure: ScoreMeasureOccurrenceID
+        }
+
+        private let firstContentSources: [ContentAddress: ScoreSourceLocation]
+
         func firstContentSource(atTick tick: Int, in measure: ScoreMeasureOccurrenceID) -> ScoreSourceLocation? {
-            var sources = projection.performedOccurrences.filter { $0.writtenOnTick == tick }.compactMap(\.sourceLocation)
-            for mark in projection.marks where mark.tick == tick {
-                switch mark.kind {
-                case .repeatForward, .repeatBackward, .endingStart, .endingStop, .endingDiscontinue: continue
-                default: break
-                }
-                if let point = mark.writtenPoint, case .barline = point.owner { continue }
-                if let source = mark.sourceLocation { sources.append(source) }
-            }
-            sources += projection.wedgeEndpoints.filter { $0.source.tick == tick }.compactMap(\.sourceLocation)
-            sources += projection.directionLinePairing.performedSpans.flatMap(\.endpoints)
-                .filter { $0.tick == tick }.compactMap(\.sourceLocation)
-            return sources.filter { $0.measure == measure }.min { $1.isAfter($0) }
+            firstContentSources[.init(tick: tick, measure: measure)]
         }
 
         init(projection: ScoreNotationProjection, measureSpans: [ScoreMeasureSpan], usesWrittenPrintLayout: Bool = false) {
             self.projection = projection
             self.measureSpans = measureSpans
             self.usesWrittenPrintLayout = usesWrittenPrintLayout
+            var sources: [ContentAddress: ScoreSourceLocation] = [:]
+            func include(tick: Int, source: ScoreSourceLocation?) {
+                guard let source else { return }
+                let key = ContentAddress(tick: tick, measure: source.measure)
+                if let first = sources[key], !first.isAfter(source) { return }
+                sources[key] = source
+            }
+            for occurrence in projection.performedOccurrences {
+                include(tick: occurrence.writtenOnTick, source: occurrence.sourceLocation)
+            }
+            for mark in projection.marks {
+                switch mark.kind {
+                case .repeatForward, .repeatBackward, .endingStart, .endingStop, .endingDiscontinue: continue
+                default: break
+                }
+                if let point = mark.writtenPoint, case .barline = point.owner { continue }
+                include(tick: mark.tick, source: mark.sourceLocation)
+            }
+            for wedge in projection.wedgeEndpoints {
+                include(tick: wedge.source.tick, source: wedge.sourceLocation)
+            }
+            for span in projection.directionLinePairing.performedSpans {
+                for endpoint in span.endpoints {
+                    include(tick: endpoint.tick, source: endpoint.sourceLocation)
+                }
+            }
+            firstContentSources = sources
         }
     }
 
@@ -41,6 +62,10 @@ struct GrandStaffNotationLayoutService {
         let input: Input
         let metrics: GrandStaffEngravingMetrics
         let staffExtentSteps: [GrandStaffStaffGeometry.Extent]
+        let fullStaffStates: [GrandStaffStaffGeometry.State]
+        let fullStaffStepBounds: GrandStaffNotationViewportLayoutService.StaffStepBounds
+        let fullContentStaffNumbers: Set<Int>
+        fileprivate let fullRegionPoints: [GrandStaffStaffGeometry.RegionPoint]
         let tremoloHeadroomStaffSpaces: Double
         fileprivate let defaultTick: Double
         fileprivate let items: [GrandStaffNotationItem]
@@ -605,9 +630,17 @@ struct GrandStaffNotationLayoutService {
                 return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber,
                     staffStep: step, sourceLocation: occurrence.sourceLocation))
             })
+        let fullStaffStates = GrandStaffStaffGeometry.verticalStates(
+            GrandStaffStaffGeometry.allStates(staffLayout, measures: measureSpans))
         return Prepared(
             input: input, metrics: metrics,
             staffExtentSteps: staffExtents,
+            fullStaffStates: fullStaffStates,
+            fullStaffStepBounds: .resolve(states: fullStaffStates, extents: staffExtents),
+            fullContentStaffNumbers: Set(contentExtents.map(\.staffNumber)),
+            fullRegionPoints: GrandStaffStaffGeometry.regionPoints(staffLayout, measures: measureSpans) { tick, source in
+                spacing.statePosition(atTick: tick, atSource: source)
+            },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double([occurrences.first?.tick, measureStyles.symbols.map(\.startTick).min()]
                 .compactMap { $0 }.min() ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
@@ -1640,6 +1673,14 @@ struct GrandStaffNotationLayoutService {
             if let id = spanner.retainedEndID { geometryItemIDs.insert(id) }
         }
 
+        let regionPoints = if overlay.activeTickRange == nil && overlay.activeMeasureOccurrences == nil {
+            prepared.fullRegionPoints
+        } else {
+            GrandStaffStaffGeometry.regionPoints(prepared.input.projection.staffLayout,
+                overlay: overlay, measures: prepared.input.notationMeasures) { tick, source in
+                    spacing.statePosition(atTick: tick, atSource: source)
+                }
+        }
         return GrandStaffNotationLayout(
             items: positionedItems,
             chords: positionedChords,
@@ -1672,9 +1713,7 @@ struct GrandStaffNotationLayoutService {
                 activePositionRange: activePositionRange),
             measureStyles: GrandStaffMeasureStyleLayout.visible(prepared.measureStyleSymbols, spacing: spacing,
                 scrollPosition: scrollPosition, capacity: safeViewportWidth, overlay: overlay),
-            staffRegions: GrandStaffStaffGeometry.regions(prepared.input.projection.staffLayout, overlay: overlay, measures: prepared.input.notationMeasures) { tick, source in
-                normalized(spacing.statePosition(atTick: tick, atSource: source))
-            },
+            staffRegions: GrandStaffStaffGeometry.regions(regionPoints, normalized: normalized),
             lyrics: prepared.lyrics.visible(spacing: spacing, scrollPosition: scrollPosition,
                 viewportWidth: safeViewportWidth, overlay: overlay, activePositionRange: activePositionRange),
             figureExtensions: prepared.figureExtensions.visible(spacing: spacing, scrollPosition: scrollPosition,
