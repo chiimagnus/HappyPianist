@@ -181,16 +181,27 @@ struct RecitalPianoContactSurface: Sendable {
         let body: PianoHandSurfaceConstraints.Key
         let cap: PianoContactGeometry.KeyCap
         let highest: Double
+        fileprivate let source: Key
     }
 
     static func reviewKey(_ key: Key, depth: Float) throws -> ReviewKey {
+        try reviewKey(key, depth: depth, preparedBody: nil)
+    }
+
+    static func reviewKey(_ key: ReviewKey, depth: Float) throws -> ReviewKey {
+        try reviewKey(key.source, depth: depth, preparedBody: key.body)
+    }
+
+    private static func reviewKey(_ key: Key, depth: Float,
+                                  preparedBody: PianoHandSurfaceConstraints.Key?) throws -> ReviewKey {
         let transform = try pose(key, depth: depth)
+        let inverse = simd_inverse(transform)
         let caps = key.capTriangleIndices.map { posed(key.triangles[$0], by: transform) }
         let highest = caps.reduce(-Double.infinity) { max($0, $1.a.y, $1.b.y, $1.c.y) }
         return try .init(depth: depth,
-            body: .init(surfaceIndex: key.midi - 21, contactToKey: simd_inverse(transform),
-                        originalLocalTriangles: key.triangles),
-            cap: .init(triangles: caps), highest: highest)
+            body: preparedBody?.reposed(contactToKey: inverse)
+                ?? .init(surfaceIndex: key.midi - 21, contactToKey: inverse, originalLocalTriangles: key.triangles),
+            cap: .init(triangles: caps), highest: highest, source: key)
     }
 
     /// Reuse the returned value for all search samples at this depth. It owns no native objects.

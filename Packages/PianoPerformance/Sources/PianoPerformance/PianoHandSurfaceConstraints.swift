@@ -18,6 +18,17 @@ public struct PianoHandSurfaceConstraints: Sendable {
         let review: PianoSurfaceContactReview
         public init(surfaceIndex: Int, contactToKey: simd_double4x4,
                     originalLocalTriangles: [PianoContactGeometry.Triangle]) throws {
+            try self.init(surfaceIndex: surfaceIndex, contactToKey: contactToKey,
+                          review: PianoSurfaceContactReview(keyTriangles: originalLocalTriangles))
+        }
+
+        /// The closed shape and its search index stay in the original key-local space.
+        public func reposed(contactToKey: simd_double4x4) throws -> Self {
+            try .init(surfaceIndex: surfaceIndex, contactToKey: contactToKey, review: review)
+        }
+
+        private init(surfaceIndex: Int, contactToKey: simd_double4x4,
+                     review: @autoclosure () throws -> PianoSurfaceContactReview) throws {
             guard surfaceIndex >= 0, (0..<4).allSatisfy({ i in (0..<4).allSatisfy { contactToKey[i][$0].isFinite } }),
                   contactToKey[0].w == 0, contactToKey[1].w == 0, contactToKey[2].w == 0,
                   // The queried XYZ uses affine multiplication without dividing by w. Inversion may
@@ -25,7 +36,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
                   abs(contactToKey[3].w - 1) <= 4 * Double.ulpOfOne, simd_determinant(contactToKey).isFinite,
                   simd_determinant(contactToKey) != 0 else { throw Failure.invalidKey }
             self.surfaceIndex = surfaceIndex; self.contactToKey = contactToKey
-            review = try .init(keyTriangles: originalLocalTriangles)
+            self.review = try review()
         }
     }
     public struct Support: Hashable, Sendable {

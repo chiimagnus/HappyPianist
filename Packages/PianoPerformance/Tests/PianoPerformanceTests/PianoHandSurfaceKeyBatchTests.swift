@@ -107,13 +107,34 @@ private typealias Constraint = PianoHandSurfaceConstraints
         #expect(indexed.issues.map(\.reason) == original.issues.map(\.reason))
     }
 
+    @Test func reposingAKeyNeverBypassesGeometryOrTransformValidation() throws {
+        let key = try Constraint.Key(surfaceIndex: 18, contactToKey: matrix_identity_double4x4,
+                                     originalLocalTriangles: Self.keyMesh)
+        var moved = matrix_identity_double4x4
+        moved[3].y = 0.007
+        let posed = try key.reposed(contactToKey: moved)
+        #expect(posed.surfaceIndex == 18 && posed.contactToKey == moved)
+        #expect(key.contactToKey == matrix_identity_double4x4)
+        var boundary = moved
+        boundary[3].w = 1 + 4 * Double.ulpOfOne
+        _ = try posed.reposed(contactToKey: boundary)
+        for (column, row, value) in [(0, 3, Double.leastNonzeroMagnitude), (1, 1, 0), (3, 2, .nan),
+                                     (0, 2, .infinity), (3, 3, boundary[3].w.nextUp)] {
+            var invalid = moved
+            invalid[column][row] = value
+            #expect(throws: Constraint.Failure.invalidKey) { try posed.reposed(contactToKey: invalid) }
+        }
+    }
+
     @Test func retainedWitnessesUseTheUnchangedAffineVertexTransform() throws {
         let points: [SIMD3<Float>] = [[0.001, -0.003, 0.002], [0.002, -0.003, 0.002], [0.001, -0.003, 0.003]]
         let keys = try (0..<4).map { index in
             let affine = M(
                 [Double(1).nextDown, 0.001, 0, 0], [-0.02, Double(1).nextUp, 0.003, 0],
                 [0.002, -0.04, 1, 0], [Double(index) * 0.0003, 0.0007, -0.0004, 1])
-            return try Constraint.Key(surfaceIndex: index, contactToKey: affine, originalLocalTriangles: Self.keyMesh)
+            let key = try Constraint.Key(surfaceIndex: index, contactToKey: matrix_identity_double4x4,
+                                         originalLocalTriangles: Self.keyMesh)
+            return try key.reposed(contactToKey: affine)
         }
         let constraints = try Constraint(
             pointIndices: [0, 1, 2], triangles: [[0, 1, 2]], materialVertexIDs: [0, 1, 2],
