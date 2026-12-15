@@ -807,9 +807,14 @@ enum RecitalEventMotion {
         // projection steps outside, shrink that group alone, not its peers.
         private func move(_ x: inout Vars, _ d: Vars, _ j: Int, _ count: Int) {
             let start = x
-            let fraction = cap(x, d, j, count)
+            var step = d
+            // A fully bent MCP may still vary its spread (and vice versa).
+            for k in j..<(j + count) where (x[k] == upper[k] && step[k] > 0) || (x[k] == lower[k] && step[k] < 0) {
+                step[k] = 0
+            }
+            let fraction = cap(x, step, j, count)
             for k in j..<(j + count) {
-                x[k] = clamp(x[k] + d[k] * fraction, lower[k], upper[k])
+                x[k] = clamp(x[k] + step[k] * fraction, lower[k], upper[k])
             }
             guard !valid(x, j, count), valid(start, j, count) else { return }
             var rejected = x
@@ -1021,8 +1026,10 @@ enum RecitalEventMotion {
                         continue
                     }
                     let adjacent = states[i].x[k] * sign
+                    // Once past even the bent limit, aim for the uncrowded
+                    // neutral offset instead of resting on the bent limit.
                     if requested[i] - adjacent > spreadLimit(.infinity) {
-                        requested[i] = adjacent + spreadLimit(states[i].x[j - 1] - states[i].x[k - 1])
+                        requested[i] = adjacent + spreadLimit(0)
                         changed = true
                     }
                 }

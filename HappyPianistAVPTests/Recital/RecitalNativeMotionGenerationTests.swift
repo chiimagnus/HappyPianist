@@ -277,7 +277,8 @@ struct RecitalNativeMotionGenerationTests {
                 let before = x
                 M.separateIdle(h, &x, times: times) { held[$0][$1] ? .playing : .idle }
                 #expect(x[0].x == before[0].x && x[5].x == before[5].x)
-                #expect(x[2].x[k] * sign < -0.12 && x[2].x[k + direction * 4] * sign < -0.10)
+                #expect(abs((x[2].x[k] - x[2].x[j]) * sign - 0.014) < 1e-12)
+                #expect(x[2].x[k + direction * 4] * sign < -0.10)
                 for i in 1..<x.count {
                     #expect(x[i].x[j] == before[i].x[j] && x[i].x[k - 1] == before[i].x[k - 1])
                     for axis in stride(from: 8, to: 27, by: 4) {
@@ -293,6 +294,29 @@ struct RecitalNativeMotionGenerationTests {
                     return held[i][f] ? .playing : .idle
                 }
                 #expect(allHeld.map(\.x) == before.map(\.x))
+            }
+        }
+    }
+
+    @Test func saturatedMCPAxisDoesNotPinItsFreePartner() {
+        typealias M = RecitalEventMotion
+        for sign in [-1.0, 1.0] {
+            for fixed in [11, 12] {
+                let free = 23 - fixed
+                var state = M.State()
+                state.x[fixed] = sign * 0.6
+                let window = M.Window(left: state, right: state, dl: 0.001, dr: 0.002,
+                                      lower: .init(repeating: -0.6), upper: .init(repeating: 0.6))
+                var step = M.Vars.zero
+                step[fixed] = sign * 0.12
+                step[free] = -sign * 0.005
+                window.apply(&state, step, 11)
+                #expect(window.contains(state, 11))
+                #expect(state.x[fixed] == sign * 0.6 && state.x[free] == step[free])
+                step[fixed] = -step[fixed]
+                window.apply(&state, step, 11)
+                #expect(window.contains(state, 11))
+                #expect(state.x[fixed] * sign < 0.6 && state.x[free] * sign < -0.005)
             }
         }
     }
