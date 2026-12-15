@@ -410,8 +410,15 @@ func staffLayoutProductPreservesDeclaredStaffState(kind: String, timewise: Bool)
     let lastMeasure = try #require(score.measures.last)
     let timeline = try MusicXMLStaffLayoutTimeline(measures: score.measures, attributes: score.writtenAttributes,
         notes: score.notes)
-    #expect(timeline.spans[firstMeasure.sourceMeasureID]?.first?.staffCount == count)
+    let spans = try #require(timeline.spans[firstMeasure.sourceMeasureID])
+    #expect(spans.first?.staffCount == 1, "The entering state precedes the first attribute declaration")
+    let effective = try #require(spans.last { $0.startOffset == 0 })
+    #expect(effective.staffCount == count)
+    let firstNote = try #require(score.notes.first { $0.sourceID?.sourceMeasureIndex == firstMeasure.sourceMeasureIndex })
+    let reference = try #require(firstNote.sourceReference)
     for staff in 1...max(2, count) {
+        #expect(timeline.definition(measure: firstMeasure.sourceMeasureID, offset: 0, staff: staff,
+            sourceReference: reference).isPresent == (staff <= count))
         let mapped = prepared.notationProjection.staffLayout.definition(staffNumber: staff, atTick: 0)
         #expect(mapped?.isPresent == (staff <= count), "Explicit XML staff presence must survive product projection")
         #expect(prepared.notationProjection.staffLayout.definition(staffNumber: staff, atTick: lastMeasure.startTick)?.isPresent == (staff <= 2))
@@ -2216,27 +2223,30 @@ func implicitOpeningBoundaryUsesTheFirstActualContent(timewise: Bool, kind: Stri
         context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: measure.startTick) },
         focusedHand: nil, scrollTick: Double(measure.startTick))
     let layout = presentation.viewportLayout
-    let opening = try #require(presentation.notationLayout.barlines.min { $0.xPosition < $1.xPosition })
-    let closing = try #require(presentation.notationLayout.barlines.max { $0.xPosition < $1.xPosition })
-    #expect(opening.xPosition < closing.xPosition)
-    let first = try #require(opening.staffAnchors.first)
+    // The fixed header owns the first implicit opening; the body must not
+    // introduce a second barline or use the later declaration for its header.
+    let closing = try #require(presentation.notationLayout.barlines.first)
+    #expect(presentation.notationLayout.barlines.count == 1)
     let last = try #require(closing.staffAnchors.first)
-    let firstStaff = layout.staffGeometry.frame(atTick: first.tick ?? opening.tick, atSource: first.sourceLocation).staff(1)
+    let firstStaff = layout.staffGeometry.header.staff(1)
     let lastStaff = layout.staffGeometry.frame(atTick: last.tick ?? closing.tick, atSource: last.sourceLocation).staff(1)
-    #expect(first.sourceLocation?.measure == measure.occurrenceID && last.sourceLocation?.measure == measure.occurrenceID)
+    let selected = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: measure.startTick..<measure.endTick,
+        activeMeasureOccurrences: [measure.occurrenceID])
+    let range = try #require(prepared.activePositionRange(selected))
+    #expect(range.lowerBound == 0 && range.lowerBound < range.upperBound)
+    #expect(last.sourceLocation?.measure == measure.occurrenceID && closing.tick == measure.endTick)
     #expect(firstStaff.lineCount == (kind == "attributes" ? 7 : 3))
     #expect(firstStaff.dimensions.staffScale == 0.75)
-    #expect(layout.staffGeometry.header.staff(1).lineCount == firstStaff.lineCount)
     #expect(lastStaff.lineCount == 7 && lastStaff.dimensions.staffScale == 0.75)
     let raster = try captureStaffProduct(presentation, name: name)
     if ["note", "rest", "grace", "words"].contains(kind) { #expect(!raster.redPixels.isEmpty) }
     try JSONSerialization.data(withJSONObject: [
-        "kind": kind, "opening": String(describing: first.sourceLocation),
+        "kind": kind, "opening": "fixed header",
         "closing": String(describing: last.sourceLocation),
         "openingLines": firstStaff.lineCount, "closingLines": lastStaff.lineCount,
         "headerLines": layout.staffGeometry.header.staff(1).lineCount,
         "openingScale": firstStaff.dimensions.staffScale,
-        "firstX": opening.xPosition, "lastX": closing.xPosition,
+        "firstPosition": range.lowerBound, "lastX": closing.xPosition,
         "redPixels": raster.redPixels.count
     ], options: [.prettyPrinted, .sortedKeys]).write(to: staffEvidenceDirectory().appending(path: name + "-geometry.json"))
     print("ZERO_OPENING_CONTENT|\(kind)|timewise=\(timewise)|opening=\(firstStaff.lineCount)|header=\(layout.staffGeometry.header.staff(1).lineCount)|closing=\(lastStaff.lineCount)")
