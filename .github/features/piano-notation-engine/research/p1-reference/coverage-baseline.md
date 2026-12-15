@@ -35,7 +35,9 @@ JSON 与 TSV 逐行一致，再生成字节不变；回执及完整逐路径差�
 
 Gate5 后串行追加：音符附属力度 49 条、条件钢琴技术记号 57 条，双配置档案 XML 87+72 份逐字相同且均过冻结 XSD，对应 Gate5 Core 测试通过；未变化的 SDK 证据复用 Gate2。再次生成两次字节一致，7,070 行中仅 106 条 verification 变化。当时 applicable 2,532、conditional 580 仍为 family-routed，合计 3,112（较本日开始减少 443），全索引 5,408。具体输入、断言层及未覆盖条件见 [力度和技术核对回执](../p1-contract-recheck-20261215.nJ8Ius/note-technical-coverage-reconciliation.json)。
 
-装饰音声音声明追加：13 个原谱宿主 × 2 文档形式 × 7 属性，共 182 条有界证据。每个宿主/文档形式用三组显式值、缺省声明及省略记号对照；双配置各 26/26，130 份 XML 双配置逐字一致并通过冻结 XSD。原谱属性和实际书写准备链保真，声音属性变化不影响滚动和纸面可见墨迹；播放解释未实现或验证，scope 不变。索引两次重生成字节一致，仅改变上述 182 行 verification。现 applicable 2,350、conditional 580，合计 2,930 条仍仅 family-routed；全索引 5,226。见[逐路径回执](../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json)。
+装饰音声音声明追加：13 个原谱宿主 × 2 文档形式 × 7 属性，共 182 条有界证据。每个宿主/文档形式用三组显式值、缺省声明及省略记号对照；双配置各 26/26，130 份 XML 双配置逐字一致并通过冻结 XSD。原谱属性和实际书写准备链保真，声音属性变化不影响滚动和纸面可见墨迹；播放解释未实现或验证，scope 不变。索引两次重生成字节一致，仅改变上述 182 行 verification。当时 applicable 2,350、conditional 580，合计 2,930 条仍仅 family-routed；全索引 5,226。见[逐路径回执](../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json)。
+
+点记号字号增量：30 个记号分支 × 2 文档形式 × 2 谱表 × 4 缺省/小/大/零字号输入，480 份真实 XML 双配置逐字一致且全部过 XSD；各 60 参数化实例通过，原生滚动/纸面实际墨迹分量及稳定演奏断言通过。单音震音 Red 16 条渲染断言（另 4 条探针宿主读取错误）→ Green；默认震音各 84 条 Gate5 像素记录不变。58 条实际字号上下文中仅新增 50 条，旧 8 条原样保留；两次索引重生成逐字节一致且 scope 不变。现 applicable 2,300、conditional 580，合计 2,880 条仍仅 family-routed；全索引 5,176。见[逐路径回执](../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json)。tremolo 仅单音／无定量 buzzRoll 子集，成对震音字号和未验组合不计为完成。
 
 初次范围审查的 2,306 行归属／说明变化、1,058 行 scope 变化和 1,132 行 task 变化仍按原回执保留，verification 变化为零。
 CA03 补充将 open-string 的 22 行由无条件 non-target 改为 authored inside-piano 条件下的 conditional；原谱须明确开放弦／无节点触碰的零形书写，显示不推导音高或手指动作。

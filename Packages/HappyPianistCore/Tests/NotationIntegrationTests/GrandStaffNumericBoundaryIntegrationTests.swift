@@ -966,3 +966,72 @@ private func numericBoundaryTinyWaveUsesNativeRepetitionWithSourceFactsIntact() 
     try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
         .write(to: directory.appendingPathComponent("tiny-native-wave-workload.json"))
 }
+
+// One authored mark per source, so a visible sibling cannot mask omitted ink.
+@MainActor
+@Test(arguments: ["staccato", "accent", "strong-accent", "tenuto", "detached-legato",
+    "staccatissimo", "spiccato", "stress", "unstress", "soft-accent", "breath-mark", "caesura",
+    "scoop", "plop", "doit", "falloff", "trill-mark", "mordent", "inverted-mordent", "turn",
+    "inverted-turn", "delayed-turn", "delayed-inverted-turn", "vertical-turn", "inverted-vertical-turn",
+    "shake", "haydn", "schleifer", "tremolo", "unmeasured-tremolo"], [false, true])
+func localPointFontSizeReachesNativeInk(kind: String, timewise: Bool) async throws {
+    let ornamentKinds = ["trill-mark", "mordent", "inverted-mordent", "turn", "inverted-turn",
+        "delayed-turn", "delayed-inverted-turn", "vertical-turn", "inverted-vertical-turn", "shake",
+        "haydn", "schleifer", "tremolo", "unmeasured-tremolo"]
+    let isOrnament = ornamentKinds.contains(kind)
+    let isGesture = ["scoop", "plop", "doit", "falloff"].contains(kind)
+    let isTremolo = kind.hasSuffix("tremolo")
+    let group = isOrnament ? "ornaments" : "articulations"
+    for staff in [1, 2] {
+        func sample(_ size: String?, expected: MusicXMLFontSize?) async throws -> NumericBoundarySnapshot {
+            let font = size.map { " font-size=\"\($0)\"" } ?? ""
+            let side = staff == 1 ? "above" : "below"
+            let placement = isTremolo ? "" : " placement=\"\(side)\""
+            let position = isGesture || isTremolo ? "" : " default-y=\"\(staff == 1 ? 75 : -35)\""
+            let attributes = " color=\"#FF0000\"\(font)\(placement)\(position)"
+            let element: String = switch kind {
+            case "breath-mark": "<breath-mark\(attributes)>comma</breath-mark>"
+            case "caesura": "<caesura\(attributes)>curved</caesura>"
+            case "tremolo": "<tremolo type=\"single\"\(attributes)>3</tremolo>"
+            case "unmeasured-tremolo": "<tremolo type=\"unmeasured\" smufl=\"buzzRoll\"\(attributes)>0</tremolo>"
+            case "mordent", "inverted-mordent": "<\(kind) long=\"yes\" approach=\"above\" departure=\"below\"\(attributes)/>"
+            default: "<\(kind)\(attributes)/>"
+            }
+            let body = numericNote(staff: staff, suffix: "<notations><\(group)>\(element)</\(group)></notations>") + numericNote("E", staff: staff)
+            let xml = numericDocument(body, timewise: timewise)
+            let name = "\(kind)-\(timewise ? "timewise" : "partwise")-staff\(staff)-\(size ?? "absent")"
+            if let path = ProcessInfo.processInfo.environment["NOTATION_POINT_FONT_SIZE_EVIDENCE"] {
+                let directory = URL(fileURLWithPath: path)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try Data(xml.utf8).write(to: directory.appendingPathComponent(name + ".musicxml"))
+            }
+            let result = try await NumericBoundarySnapshot(xml: xml, name: name)
+            let note = try #require(result.source.notes.first)
+            let style: MusicXMLStyle
+            if isOrnament || kind == "breath-mark" || kind == "caesura" {
+                let mark = try #require(note.performanceNotations.first { $0.rawElementToken == (isTremolo ? "tremolo" : kind) })
+                #expect(mark.sourceID != nil)
+                style = mark.line.style
+            } else {
+                let mark = try #require(note.appearance.articulationAppearances.first { $0.rawElementToken == kind })
+                #expect(mark.sourceID != nil)
+                style = mark.style
+            }
+            #expect(style.fontSize == expected)
+            #expect(style.sourceAttributes.sourceValue(for: "font-size") == size)
+            #expect(result.prepared.symbolFailures.isEmpty && result.prepared.imageFailures.isEmpty)
+            print("POINT_FONT_SIZE|\(name)|\(result.scroll.red)|\(result.paperRed)|\(result.scroll.hash)|\(result.paperHash)")
+            return result
+        }
+        let ordinary = try await sample(nil, expected: nil)
+        let small = try await sample("xx-small", expected: .relative(.xxSmall))
+        let large = try await sample("xx-large", expected: .relative(.xxLarge))
+        let zero = try await sample("0", expected: .points(0))
+        ordinary.compareSound(small); ordinary.compareSound(large); ordinary.compareSound(zero)
+        #expect(small.scroll.red > 0 && ordinary.scroll.red > small.scroll.red && large.scroll.red > ordinary.scroll.red)
+        #expect(small.paperRed > 0 && ordinary.paperRed > small.paperRed && large.paperRed > ordinary.paperRed)
+        #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+        #expect(Set([ordinary.scroll.hash, small.scroll.hash, large.scroll.hash, zero.scroll.hash]).count == 4)
+        #expect(Set([ordinary.paperHash, small.paperHash, large.paperHash, zero.paperHash]).count == 4)
+    }
+}

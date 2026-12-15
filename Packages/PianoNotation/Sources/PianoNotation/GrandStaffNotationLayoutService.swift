@@ -3234,8 +3234,11 @@ struct GrandStaffNotationLayoutService {
         let doubleTremoloChordIDs = Set(chords.filter { $0.doubleTremoloStrokes > 0 }.map(\.id))
         let styledTremoloExtents = Dictionary(uniqueKeysWithValues: chords.compactMap { chord -> (String, Double)? in
             let scale = chord.glyphScale(metrics: metrics)
-            let single = chord.singleTremolos.contains(where: { $0.editorial != GrandStaffEditorialStyle() })
-                ? GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: metrics).horizontalExtent * scale : 0
+            let inherited = chord.musicSizeRatio ?? metrics.musicSizeRatio
+            let single = chord.singleTremolos.contains(where: {
+                $0.editorial != GrandStaffEditorialStyle() || ($0.fontSizeRatio.map { $0 != inherited } ?? false)
+            }) ? GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: metrics,
+                inheritedMusicRatio: chord.musicSizeRatio).horizontalExtent * scale : 0
             let style = chord.doubleTremoloEditorial
             let height = GrandStaffDoubleTremoloLayout.stackHeight(strokes: chord.doubleTremoloStrokes, metrics: metrics)
                 * scale * style.scale

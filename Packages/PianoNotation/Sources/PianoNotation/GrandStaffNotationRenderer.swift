@@ -2017,7 +2017,7 @@ struct GrandStaffNotationRenderer {
         let inner = headY + towardTip * (space * (0.85 + chord.doubleTremoloClearance(metrics: engravingMetrics))
             + stemExtension * layout.lineSpacing)
         let outer = stemEnd.y - towardTip * space * chord.tremoloOccupiedTip(beamed: beamed, metrics: engravingMetrics)
-        let ink = GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: engravingMetrics)
+        let ink = GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: engravingMetrics, inheritedMusicRatio: chord.musicSizeRatio)
         drawTremoloInk(ink, center: CGPoint(x: stemEnd.x, y: (inner + outer) / 2), scale: scale,
             in: context, fadeScale: fadeScale, layout: layout)
     }
@@ -2036,7 +2036,7 @@ struct GrandStaffNotationRenderer {
             let signs = chord.singleTremolos.filter {
                 GrandStaffNotationPlacement.vertical(placement: $0.placement, voice: first.voice) == side
             }
-            let ink = GrandStaffSingleTremoloEngraving(signs: signs, metrics: engravingMetrics)
+            let ink = GrandStaffSingleTremoloEngraving(signs: signs, metrics: engravingMetrics, inheritedMusicRatio: chord.musicSizeRatio)
             guard !ink.glyphs.isEmpty, let edge = side == .above ? ys.min() : ys.max() else { continue }
             let y = edge + (side == .above ? -1 : 1) * layout.lineSpacing * scale * (0.85 + ink.height / 2)
             drawTremoloInk(ink, center: CGPoint(x: layout.xPosition(chord.xPosition), y: y), scale: scale,
@@ -2053,16 +2053,22 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let space = layout.lineSpacing * scale
-        for glyph in ink.glyphs {
-            drawGlyph(glyph.token, baselineAt: CGPoint(
-                x: center.x - (glyph.bounds.minX + glyph.bounds.maxX) / 2 * space * glyph.scale,
-                y: center.y + (glyph.centerY + (glyph.bounds.minY + glyph.bounds.maxY) / 2 * glyph.scale) * space
-            ), centeredOnAdvance: true, scale: scale * glyph.scale, color: .primary,
-                opacity: 0.45 * fadeScale, in: context, layout: layout)
-        }
-        if !ink.enclosure.isEmpty {
-            context.fill(ink.enclosure.applying(.init(a: space, b: 0, c: 0, d: -space, tx: center.x, ty: center.y)),
-                         with: .color(Color.primary.opacity(0.45 * fadeScale)))
+        for run in ink.runs {
+            func draw(_ layer: GraphicsContext, _ color: Color, _ opacity: Double) {
+                for glyph in run.glyphs {
+                    drawGlyph(glyph.token, baselineAt: CGPoint(
+                        x: center.x - (glyph.bounds.minX + glyph.bounds.maxX) / 2 * space * glyph.scale,
+                        y: center.y + (glyph.centerY + (glyph.bounds.minY + glyph.bounds.maxY) / 2 * glyph.scale) * space
+                    ), centeredOnAdvance: true, scale: scale * glyph.scale, color: color,
+                        opacity: opacity * fadeScale, in: layer, layout: layout)
+                }
+                if !run.enclosure.isEmpty {
+                    layer.fill(run.enclosure.applying(.init(a: space, b: 0, c: 0, d: -space, tx: center.x, ty: center.y)),
+                               with: .color(color.opacity(opacity * fadeScale)))
+                }
+            }
+            if let argb = run.argb { drawWrittenMarkInk(argb, in: context, draw: draw) }
+            else { draw(context, .primary, 0.45) }
         }
     }
 
