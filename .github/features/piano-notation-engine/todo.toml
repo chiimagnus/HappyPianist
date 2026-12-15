@@ -321,9 +321,13 @@ status = "completed"
 plan = "plan-p1.md#p1-t5"
 commit = "135bd75e471547da63eca8a0a7bc7894343a8772"
 note = """
-实际 SwiftPM/Xcode 图10 package/31 target，独立命令通过；25/25 隔离正反例通过，三个 Make 入口违规在设备操作前终止；真实 simulator Make \
-已先通过门禁再执行测试。GNU Make 3.81 使用共同无冒号内部目标。MusicXML→MusicCore 明示为待整改过渡边；ZIPFoundation 为审核外部边界，未新增运行时依赖。\
-证据 research/p1-dependencies/verification.md。\
+cff979fc 后补充：当前实际 SwiftPM／Xcode 图 11 packages／36 targets，正式 make check:dependencies exit 0；本次 10 \
+项选择性正反例通过。
+MusicXML 保持独立，不再依赖 MusicCore；NotationIntegrationTests 仅增加 MXL fixture 的 ZIPFoundation 测试依赖，\
+ScorePreparation 仅开放原生内存准入所需 os import。Library／ScorePerformance、生产 archive／helper、UI音频人物边界不扩张。
+本 Feature 不把 Simulator 或真机作为记谱门禁。本次原始失败、修复及正式退出见 \
+research/p1-lexical-20261214/images/dependency-followup/verification.md；初次验收仅作为历史证据，见 \
+research/p1-dependencies/verification.md。\
 """
 
 [[tasks]]
