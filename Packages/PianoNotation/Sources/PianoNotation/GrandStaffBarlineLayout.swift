@@ -109,8 +109,26 @@ enum GrandStaffBarlineLayout {
         let firstVisit = validMeasures.map(\.occurrenceIndex).min()
         let initialTicks = Set(validMeasures.filter { $0.occurrenceIndex == firstVisit }.map(\.startTick))
         let measures = validMeasures.filter { activeMeasureOccurrences?.contains($0.occurrenceID) ?? true }
-        let repeats = marks.filter {
-            ($0.kind == .repeatForward || $0.kind == .repeatBackward) && includes($0.sourceLocation)
+        // A typed barline owns its repeat ink, including its actual location,
+        // color, wing and editorial treatment. Its projected mark is metadata,
+        // not another boundary. Only genuinely unowned repeat marks supply ink.
+        struct RepeatOwner: Hashable {
+            let source: ScoreSourceLocation
+            let tick: Int
+            let staff: Int?
+            let direction: ScoreWrittenBarline.RepeatDirection
+        }
+        let repeatOwners = Set(written.compactMap { bar in
+            bar.repeatDirection.map { RepeatOwner(source: bar.sourceLocation, tick: bar.tick,
+                staff: bar.staff, direction: $0) }
+        })
+        let repeats = marks.filter { mark in
+            guard mark.kind == .repeatForward || mark.kind == .repeatBackward,
+                  includes(mark.sourceLocation) else { return false }
+            guard let source = mark.sourceLocation else { return true }
+            let direction: ScoreWrittenBarline.RepeatDirection = mark.kind == .repeatForward ? .forward : .backward
+            return !repeatOwners.contains(.init(source: source, tick: mark.tick,
+                staff: mark.staff, direction: direction))
         }
         let writtenByPosition = Dictionary(grouping: written) {
             Position(tick: $0.tick, source: $0.sourceLocation, location: $0.location, writtenMeasures: writtenMeasures)

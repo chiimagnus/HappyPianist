@@ -119,7 +119,20 @@ private func editorialReferenceInkAndPerformanceRemainIndependent(timewise: Bool
     #expect(ordinary.score.editorialRecords.flatMap(\.soundDeclarations).contains { $0["tempo"] == "180" })
     let referenceBarlineTicks = Set(ordinary.performed.writtenBarlines.filter { $0.editorial?.isReference == true && $0.sourceElement?.children.contains { $0.name == "repeat" } == true }.map(\.tick))
     #expect(referenceBarlineTicks.count == 2)
-    #expect(ordinary.presentation.notationLayout.barlines.filter { referenceBarlineTicks.contains($0.tick) }.allSatisfy { $0.appearance.backward })
+    let referenceSources = Set(ordinary.projection.writtenBarlines.filter {
+        $0.editorial?.isReference == true && $0.repeatDirection == .backward
+    }.map(\.sourceLocation))
+    #expect(referenceSources.count == 2)
+    func referenceBars(in snapshot: EditorialSnapshot) -> [GrandStaffNotationBarline] {
+        snapshot.presentation.notationLayout.barlines.filter { bar in
+            bar.staffAnchors.contains { $0.sourceLocation.map(referenceSources.contains) == true }
+        }
+    }
+    let ordinaryBars = referenceBars(in: ordinary)
+    #expect(Set(ordinaryBars.flatMap(\.staffAnchors).compactMap(\.sourceLocation)) == referenceSources)
+    #expect(Set(ordinaryBars.map(\.tick)) == referenceBarlineTicks)
+    #expect(ordinaryBars.flatMap(\.staffAnchors).count == 4)
+    #expect(ordinaryBars.allSatisfy { $0.appearance.backward && !$0.appearance.forward })
     #expect(ordinary.presentation.viewportLayout.header.clefs[1]?.source.signToken == "G")
     #expect(ordinary.projection.wedgeEndpoints.count == 4)
     #expect(ordinary.projection.directionLinePairing.performedSpans.count == 4)
@@ -146,10 +159,13 @@ private func editorialReferenceInkAndPerformanceRemainIndependent(timewise: Bool
         #expect(item.noteSize == (style == .cue ? .cue : .full))
         #expect(item.noteheadEnclosures.count == (style == .both ? 2 : 1))
         #expect(styled.presentation.notationLayout.rests.allSatisfy { !$0.enclosures.isEmpty })
-        let referenceBars = styled.presentation.notationLayout.barlines.filter { referenceBarlineTicks.contains($0.tick) }
-        #expect(!referenceBars.isEmpty)
-        #expect(referenceBars.allSatisfy { $0.appearance.backward && !$0.appearance.enclosure.isEmpty })
-        #expect(referenceBars.allSatisfy { style == .cue ? $0.appearance.editorialScale < 1 : $0.appearance.editorialScale == 1 })
+        let bars = referenceBars(in: styled)
+        #expect(Set(bars.flatMap(\.staffAnchors).compactMap(\.sourceLocation)) == referenceSources)
+        #expect(Set(bars.map(\.tick)) == referenceBarlineTicks)
+        #expect(bars.flatMap(\.staffAnchors).count == 4)
+        #expect(bars.allSatisfy { $0.appearance.layers.map(\.argb) == [0xFF884422] })
+        #expect(bars.allSatisfy { $0.appearance.backward && !$0.appearance.enclosure.isEmpty })
+        #expect(bars.allSatisfy { style == .cue ? $0.appearance.editorialScale < 1 : $0.appearance.editorialScale == 1 })
         let key = try #require(styled.presentation.notationLayout.attributeChanges.first { $0.id.hasPrefix("reference-") && $0.staffNumber == 1 }?.keyLayout.inline.last)
         #expect(!key.enclosurePath(scale: 0.82).isEmpty)
         let marks = styled.presentation.notationLayout.marks
