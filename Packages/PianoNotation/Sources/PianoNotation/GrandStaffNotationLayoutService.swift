@@ -419,14 +419,18 @@ struct GrandStaffNotationLayoutService {
         }
         // Accidental state belongs to written notes, including those on a staff
         // omitted from printing. Suppress their visible geometry only afterwards.
-        func drawsInk(_ staff: Int, _ tick: Int, _ source: ScoreSourceLocation?) -> Bool {
+        func printedDimensions(_ staff: Int, _ tick: Int, _ source: ScoreSourceLocation?) -> GrandStaffStaffGeometry.Dimensions? {
             let definition = staffLayout.pianoDefinition(staffNumber: staff, atTick: tick, atSource: source)
             let dimensions = GrandStaffStaffGeometry.Dimensions(definition)
-            return definition.printsStaff && dimensions.hasStaffCoordinates
-                && dimensions.hasInkCoordinates && dimensions.inkScale > 0
+            guard definition.printsStaff && dimensions.hasStaffCoordinates
+                && dimensions.hasInkCoordinates else { return nil }
+            return dimensions
         }
-        let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes).filter { drawsInk($0.staffNumber, $0.tick, $0.sourceLocation) }
-        let visibleOccurrences = occurrences.filter { drawsInk($0.staffNumber, $0.tick, $0.sourceLocation) }
+        let layoutNotes = resolvingDisplayedAccidentals(unresolvedNotes).filter {
+            (printedDimensions($0.staffNumber, $0.tick, $0.sourceLocation)?.inkScale ?? 0) > 0
+        }
+        // Zero notation size retains the original source endpoints for pairing.
+        let visibleOccurrences = occurrences.filter { printedDimensions($0.staffNumber, $0.tick, $0.sourceLocation) != nil }
         return prepare(input: input, notes: layoutNotes, occurrences: visibleOccurrences,
             spacingOccurrences: occurrences, measureStyles: measureStyles)
     }

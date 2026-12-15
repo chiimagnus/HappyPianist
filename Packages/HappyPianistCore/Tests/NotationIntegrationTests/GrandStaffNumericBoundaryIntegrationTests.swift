@@ -667,6 +667,47 @@ private func numericBoundaryWideDiagonalClippingKeepsSmallVisibleCoordinates(mag
     #expect(clipped.phase.isFinite && clipped.phase >= 0)
 }
 
+@MainActor @Test(arguments: [false, true])
+private func numericBoundaryZeroStaffLineWidthKeepsCollapsedStaffHidden(local: Bool) async throws {
+    func xml(_ width: String?) -> String {
+        let localWidth = local ? width.map { " width=\"\($0)\"" } ?? "" : ""
+        let lines = (1...5).map { "<line-detail line=\"\($0)\" color=\"#FF0000\"\(localWidth)/>" }.joined()
+        let details = "<staff-details number=\"1\"><staff-lines>5</staff-lines>\(lines)<staff-size scaling=\"100\">0</staff-size></staff-details>"
+        let defaults = !local ? width.map { "<appearance><line-width type=\"staff\">\($0)</line-width></appearance>" } ?? "<appearance/>" : ""
+        return numericDocument(numericNote() + numericNote("E"), defaults: defaults)
+            .replacingOccurrences(of: "</attributes>", with: details + "</attributes>")
+    }
+    let key = "declared-zero-staff-width-\(local ? "local" : "global")"
+    let zero = try await NumericBoundarySnapshot(xml: xml("0"), name: key + "-zero")
+    let missing = try await NumericBoundarySnapshot(xml: xml(nil), name: key + "-missing")
+    let restored = try await NumericBoundarySnapshot(xml: xml("2"), name: key + "-restored")
+    zero.compareSound(missing); zero.compareSound(restored)
+    #expect(zero.projection.sourceNotes == missing.projection.sourceNotes)
+    #expect(zero.projection.sourceNotes == restored.projection.sourceNotes)
+    #expect(zero.presentation.notationLayout.items == missing.presentation.notationLayout.items)
+    #expect(zero.presentation.notationLayout.items == restored.presentation.notationLayout.items)
+    for value in [zero, missing, restored] {
+        let staff = value.presentation.viewportLayout.staffGeometry.header.staff(1)
+        #expect(staff.dimensions.staffScale == 0 && staff.dimensions.inkScale == 1)
+    }
+    if local {
+        let measure = try #require(zero.source.measures.first)
+        let timeline = try MusicXMLStaffLayoutTimeline(measures: zero.source.measures,
+            attributes: zero.source.writtenAttributes, notes: zero.source.notes)
+        let typed = timeline.definition(measure: measure.sourceMeasureID, offset: 0, staff: 1).lineStyles
+        let neutral = zero.presentation.viewportLayout.staffGeometry.header.staff(1).definition.lineStyles
+        #expect(typed.count == 5 && typed.values.allSatisfy { $0.width == 0 })
+        #expect(neutral.count == 5 && neutral.values.allSatisfy { $0.appearance.width == 0 })
+    } else {
+        #expect(zero.source.layoutDefaults.engraving.lineWidths[.staff] == 0)
+        #expect(zero.projection.printLayout.engraving.lineWidths[.staff] == 0)
+        #expect(zero.metrics.staffLineThickness == 0)
+    }
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+    #expect(missing.scroll.red > 0 && missing.paperRed > 0)
+    #expect(restored.scroll.red > 0 && restored.paperRed > 0)
+}
+
 @MainActor @Test
 private func numericBoundaryLocalStaffLineWidthHasNoArbitraryUpperCap() async throws {
     func xml(_ explicit: Bool) -> String {
