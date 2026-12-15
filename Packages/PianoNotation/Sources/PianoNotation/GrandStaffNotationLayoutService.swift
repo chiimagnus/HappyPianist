@@ -62,6 +62,10 @@ struct GrandStaffNotationLayoutService {
         let input: Input
         let metrics: GrandStaffEngravingMetrics
         let staffExtentSteps: [GrandStaffStaffGeometry.Extent]
+        let fullStaffStates: [GrandStaffStaffGeometry.State]
+        let fullStaffStepBounds: GrandStaffNotationViewportLayoutService.StaffStepBounds
+        let fullContentStaffNumbers: Set<Int>
+        fileprivate let fullRegionPoints: [GrandStaffStaffGeometry.RegionPoint]
         let tremoloHeadroomStaffSpaces: Double
         fileprivate let defaultTick: Double
         fileprivate let items: [GrandStaffNotationItem]
@@ -626,9 +630,17 @@ struct GrandStaffNotationLayoutService {
                 return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber,
                     staffStep: step, sourceLocation: occurrence.sourceLocation))
             })
+        let fullStaffStates = GrandStaffStaffGeometry.verticalStates(
+            GrandStaffStaffGeometry.allStates(staffLayout, measures: measureSpans))
         return Prepared(
             input: input, metrics: metrics,
             staffExtentSteps: staffExtents,
+            fullStaffStates: fullStaffStates,
+            fullStaffStepBounds: .resolve(states: fullStaffStates, extents: staffExtents),
+            fullContentStaffNumbers: Set(contentExtents.map(\.staffNumber)),
+            fullRegionPoints: GrandStaffStaffGeometry.regionPoints(staffLayout, measures: measureSpans) { tick, source in
+                spacing.statePosition(atTick: tick, atSource: source)
+            },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double([occurrences.first?.tick, measureStyles.symbols.map(\.startTick).min()]
                 .compactMap { $0 }.min() ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
@@ -1661,6 +1673,14 @@ struct GrandStaffNotationLayoutService {
             if let id = spanner.retainedEndID { geometryItemIDs.insert(id) }
         }
 
+        let regionPoints = if overlay.activeTickRange == nil && overlay.activeMeasureOccurrences == nil {
+            prepared.fullRegionPoints
+        } else {
+            GrandStaffStaffGeometry.regionPoints(prepared.input.projection.staffLayout,
+                overlay: overlay, measures: prepared.input.notationMeasures) { tick, source in
+                    spacing.statePosition(atTick: tick, atSource: source)
+                }
+        }
         return GrandStaffNotationLayout(
             items: positionedItems,
             chords: positionedChords,
@@ -1693,9 +1713,7 @@ struct GrandStaffNotationLayoutService {
                 activePositionRange: activePositionRange),
             measureStyles: GrandStaffMeasureStyleLayout.visible(prepared.measureStyleSymbols, spacing: spacing,
                 scrollPosition: scrollPosition, capacity: safeViewportWidth, overlay: overlay),
-            staffRegions: GrandStaffStaffGeometry.regions(prepared.input.projection.staffLayout, overlay: overlay, measures: prepared.input.notationMeasures) { tick, source in
-                normalized(spacing.statePosition(atTick: tick, atSource: source))
-            },
+            staffRegions: GrandStaffStaffGeometry.regions(regionPoints, normalized: normalized),
             lyrics: prepared.lyrics.visible(spacing: spacing, scrollPosition: scrollPosition,
                 viewportWidth: safeViewportWidth, overlay: overlay, activePositionRange: activePositionRange),
             figureExtensions: prepared.figureExtensions.visible(spacing: spacing, scrollPosition: scrollPosition,
