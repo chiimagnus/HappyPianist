@@ -248,9 +248,11 @@ enum RecitalNativeMotionGeneration {
         let surface: SurfaceReview
         // Match the frozen T24 contact test at each actual sample. This is not
         // proof of either pose continuity or a comfortable fingering.
-        var passesGeometry: Bool {
-            surface.clear && contacts.allSatisfy {
-                $0.nativeDistanceMeters <= 0.0004 && $0.nativeProjectionInside &&
+        static let contactLimit = 0.0004
+        var passesGeometry: Bool { surface.clear && passesContacts }
+        var passesContacts: Bool {
+            contacts.allSatisfy {
+                $0.nativeDistanceMeters <= Self.contactLimit && $0.nativeProjectionInside &&
                 $0.nativeNormalDot <= -0.2 && ($0.nativeNormalY ?? 1) <= -0.2
             }
         }
@@ -712,6 +714,33 @@ enum RecitalNativeMotionGeneration {
         let preconversionMeasurement: Measurement
         /// Reconstructed through the exact JointTransform.nativeTransform used by publication.
         let encodedPoseMeasurement: Measurement
+
+        // Preserve the original mechanical event and the native reason it was
+        // rejected. A corrected event still needs its two ordinary interval audits.
+        struct EventRejection: Codable, Sendable {
+            let values: [Double]
+            let preconversionMeasurement: Measurement
+            let encodedPoseMeasurement: Measurement
+        }
+        var originalEventRejection: EventRejection?
+        var correctionFailure: String?
+
+        func attemptingCorrection(_ review: () throws -> Sample?) throws -> Sample {
+            guard candidateEligibility == .eventRejected else { return self }
+            do {
+                guard var result = try review(), result.time == time,
+                      result.candidateEligibility == .eventSample else { return self }
+                result.originalEventRejection = .init(values: values, preconversionMeasurement: preconversionMeasurement,
+                    encodedPoseMeasurement: encodedPoseMeasurement)
+                return result
+            } catch is CancellationError { throw CancellationError() }
+            catch {
+                // A failed optional measurement is not a missing original event.
+                var diagnostic = self
+                diagnostic.correctionFailure = String(describing: error)
+                return diagnostic
+            }
+        }
 
         var isTimedCandidate: Bool { time != nil && candidateEligibility.hasCandidate }
 
@@ -1223,9 +1252,51 @@ enum RecitalNativeMotionGeneration {
                     solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: native,
                     preconversionMeasurement: original, encodedPoseMeasurement: encoded)
             }
+            @Sendable func midpoint(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
+                try Task.checkCancellation()
+                guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
+                let time = (lower + upper) / 2
+                guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
+                let pose = try RecitalPoseSampling.interpolate(
+                    boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
+                    boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
+                    at: time, using: validation)
+                let native = try nativePose(joints: pose.joints, names: paths)
+                let observation = try measure(native: native, core: doublePositions(native),
+                                              request: request, time: time,
+                                              keys: reviewKeys(request.pianoMotion.keyDepths(at: time)))
+                return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
+            }
+            @Sendable func reviewEvent(_ frame: RecitalEventMotion.Sample) throws -> Sample {
+                let original = try eventSample(frame)
+                guard let i = scheduledPositions[frame.time], i > 0, i + 1 < path.count else { return original }
+                return try original.attemptingCorrection {
+                    let previous = path[i - 1], next = path[i + 1]
+                    // Inspect the two anchors only after the source witnesses select
+                    // a single digit. Never chain a correction through another one.
+                    var anchors: (Sample, Sample)?
+                    guard let proposed = try singleDigitEventCandidate(
+                        original, between: previous, and: next, hands: hands, request: request,
+                        paths: paths, morphs: morphs, validation: validation, verifyAdjacent: {
+                            let left = try eventSample(previous)
+                            guard left.eventVerified(for: request.events) else { return false }
+                            let right = try eventSample(next)
+                            guard right.eventVerified(for: request.events) else { return false }
+                            anchors = (left, right)
+                            return true
+                        }), let (left, right) = anchors else { return nil }
+                    try Task.checkCancellation()
+                    let repaired = try eventSample(proposed)
+                    guard repaired.eventVerified(for: request.events),
+                          try midpoint(left, repaired).acceptedInterior(for: request.events)?.isEmpty == true,
+                          try midpoint(repaired, right).acceptedInterior(for: request.events)?.isEmpty == true,
+                          Self.seconds(started.duration(to: .now)) < budget.maximumSeconds else { return nil }
+                    return repaired
+                }
+            }
             let auditStart = ContinuousClock.now
             let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
-            try await Self.orderedAudits(path, width: width, evaluate: eventSample) { frame in
+            try await Self.orderedAudits(path, width: width, evaluate: reviewEvent) { frame in
                 if Self.seconds(started.duration(to: .now)) >= budget.maximumSeconds {
                     failures.append(.init(time: frame.time, reason: "Generation budget exhausted; remaining window has no output"))
                     try checkpoint?(.failure(failures.last!))
@@ -1246,21 +1317,6 @@ enum RecitalNativeMotionGeneration {
                 }
             }
             context.endpointAuditSeconds = Self.seconds(auditStart.duration(to: .now))
-            @Sendable func midpoint(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
-                try Task.checkCancellation()
-                guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
-                let time = (lower + upper) / 2
-                guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
-                let pose = try RecitalPoseSampling.interpolate(
-                    boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
-                    boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
-                    at: time, using: validation)
-                let native = try nativePose(joints: pose.joints, names: paths)
-                let observation = try measure(native: native, core: doublePositions(native),
-                                              request: request, time: time,
-                                              keys: reviewKeys(request.pianoMotion.keyDepths(at: time)))
-                return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
-            }
             var capacity = 30_000 - path.count
             var withinBudget: Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
             func auditedInterval(_ a: Sample, _ b: Sample, checking value: InterpolationSample) throws -> InterpolationSample {
@@ -1979,6 +2035,269 @@ enum RecitalNativeMotionGeneration {
             let value = duration.components
             return Double(value.seconds) + Double(value.attoseconds) / 1e18
         }
+    }
+}
+
+extension RecitalNativeMotionGeneration.Engine {
+    /// Only a confirmed key-body intrusion belonging to one sounding digit
+    /// permits a local correction. Keep the original worst support and add the
+    /// current one: a sliding triangle can switch its nearest edge in one step.
+    func singleDigitEventCandidate(
+        _ failed: RecitalNativeMotionGeneration.Sample,
+        between previous: RecitalEventMotion.Sample, and next: RecitalEventMotion.Sample,
+        hands: [RecitalEventMotion.Hand], request: RecitalNativeMotionGeneration.Request,
+        paths: [String], morphs: [[Double]],
+        validation: RecitalCompleteMotionDocument.Binding.PoseValidation,
+        verifyAdjacent: () throws -> Bool
+    ) throws -> RecitalEventMotion.Sample? {
+        typealias Motion = RecitalEventMotion
+        typealias G = RecitalNativeMotionGeneration
+        typealias V = SIMD3<Double>
+        typealias T = PianoContactGeometry.Triangle
+        struct Face: Hashable {
+            let key, part, index: Int
+        }
+        struct Point {
+            let ids: SIMD3<Int>
+            let bary: V
+        }
+        struct LocalRow {
+            let slack: Double
+            let point: Point
+            let normal: V
+            let cap: Bool
+        }
+        func faces(_ observation: G.Measurement, at time: Double) -> Set<Face>? {
+            guard observation.covers(request.events, at: time), observation.surface.skinStatus == "clear",
+                observation.surface.crossingPairs.isEmpty, observation.surface.issues.isEmpty,
+                !observation.surface.keyWitnesses.isEmpty, observation.passesContacts
+            else { return nil }
+            var result = Set<Face>()
+            for w in observation.surface.keyWitnesses {
+                let k = w.midi - 21
+                // Trace.triangle is global within both compact hands, not part-local.
+                guard keyboard.keys.indices.contains(k), parts.indices.contains(w.part),
+                    parts[w.part].triangles.contains(w.compactTriangleIndex),
+                    w.depthLowerBoundMeters > 0
+                else { return nil }
+                result.insert(.init(key: k, part: w.part, index: w.compactTriangleIndex))
+            }
+            return result
+        }
+        guard let time = failed.time, failed.candidateEligibility == .eventRejected,
+            previous.time < time, time < next.time,
+            let observed = faces(failed.preconversionMeasurement, at: time),
+            let encoded = faces(failed.encodedPoseMeasurement, at: time),
+            observed == encoded
+        else { return nil }
+        let fs = encoded.sorted {
+            $0.key != $1.key ? $0.key < $1.key : ($0.part != $1.part ? $0.part < $1.part : $0.index < $1.index)
+        }
+        let options = request.events.filter { event in
+            guard event.start <= previous.time, next.time <= event.end else { return false }
+            let digit = event.finger - 1
+            let semantic = Set(rig.semantics.chain(event.hand).digits[digit])
+            return fs.allSatisfy { face in
+                let part = rig.skin.parts[face.part]
+                guard part.hand == event.hand else { return false }
+                let ids = triangles[face.index]
+                let first = partOffsets[face.part]
+                return (0..<3).allSatisfy { i in
+                    let start = (ids[i] - first) * part.influencesPerVertex
+                    return part.influences[start..<start + part.influencesPerVertex]
+                        .allSatisfy { $0.weight == 0 || semantic.contains(rig.skin.joints[$0.joint].name) }
+                }
+            }
+        }
+        guard options.count == 1, let event = options.first, try verifyAdjacent() else { return nil }
+        let digit = event.finger - 1
+        let side = event.hand == .left ? 0 : 1
+        let semantic = Set(rig.semantics.chain(event.hand).digits[digit])
+        let axes = parameters.indices.filter { semantic.contains(parameters[$0].joint) }
+        let expected = side * 27 + 7 + 4 * digit
+        guard axes == Array(expected..<expected + 4) else { return nil }
+        let region = try pad(event)
+        let capKey = event.midi - 21
+        let keySet = Set(fs.map(\.key))
+        let targets = (keySet.union([capKey])).sorted()
+        let locals = try Dictionary(
+            uniqueKeysWithValues: keySet.sorted().map { k in
+                (
+                    k,
+                    (
+                        try PianoSurfaceContactReview(keyTriangles: keyboard.keys[k].triangles),
+                        try PianoContactGeometry.ClosedSurface(triangles: keyboard.keys[k].triangles)
+                    )
+                )
+            })
+        func posedKeys(at t: Double) throws -> [Int: ReviewKey] {
+            let depths = request.pianoMotion.keyDepths(at: t)
+            return try Dictionary(
+                uniqueKeysWithValues: targets.map { k in
+                    (
+                        k,
+                        depths[k] == 0
+                            ? restingKeys[k]
+                            : try RecitalPianoContactSurface.reviewKey(keyboard.keys[k], depth: depths[k])
+                    )
+                })
+        }
+        let left = try boundPose(
+            previous.native(rig: rig, kinematics: kinematics), time: previous.time, paths: paths, morphs: morphs)
+        let right = try boundPose(
+            next.native(rig: rig, kinematics: kinematics), time: next.time, paths: paths, morphs: morphs)
+        let centerKeys = try posedKeys(at: time)
+        let probes = try [0.5, 0.875].flatMap { u in
+            let a = left.time + (time - left.time) * u
+            let b = right.time + (time - right.time) * u
+            return [(a, u, try posedKeys(at: a)), (b, u, try posedKeys(at: b))]
+        }
+        func point(_ p: V, through m: simd_double4x4, vector: Bool = false) -> V {
+            let q = m * SIMD4(p, vector ? 0 : 1)
+            return .init(q.x, q.y, q.z)
+        }
+        func localTriangle(_ face: Face, _ surfaces: [RecitalSkinSurface.Surface], _ toKey: simd_double4x4) -> T {
+            let ids = triangles[face.index]
+            let offset = partOffsets[face.part]
+            let p = surfaces[face.part].positions
+            return T(
+                point(V(p[ids.x - offset]), through: toKey), point(V(p[ids.y - offset]), through: toKey),
+                point(V(p[ids.z - offset]), through: toKey))
+        }
+        func ranked(_ candidates: [LocalRow]) -> [LocalRow] {
+            Array(
+                candidates.enumerated().sorted {
+                    $0.element.slack == $1.element.slack
+                        ? $0.offset < $1.offset : $0.element.slack < $1.element.slack
+                }.prefix(2).map(\.element))
+        }
+        let nativeFailed = try nativePose(joints: failed.pose.joints, names: failed.pose.jointNames)
+        let failedSurfaces = try rig.skin.deform(nativeFailed)
+        let seeds = try Dictionary(
+            uniqueKeysWithValues: fs.map { face -> (Face, [V]) in
+                let local = locals[face.key]!
+                let toKey = centerKeys[face.key]!.body.contactToKey
+                let t = localTriangle(face, failedSurfaces, toKey)
+                let r = local.0.review(skinTriangles: [t], maximumStoredResults: 1)
+                var choices: [V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+                if let w = r.witnesses.first { choices.insert(w.barycentric, at: 0) }
+                var seen = Set<V>()
+                var signed = [(offset: Int, bary: V, slack: Double)]()
+                for (i, b) in choices.enumerated() where seen.insert(b).inserted {
+                    let v: V = t.a * b.x + t.b * b.y + t.c * b.z
+                    signed.append((i, b, try local.1.signedDistance(to: v).signedDistanceMeters))
+                }
+                signed.sort { x, y in x.slack == y.slack ? x.offset < y.offset : x.slack < y.slack }
+                return (face, signed.prefix(2).map(\.bary))
+            })
+        func sample(_ candidate: Motion.Sample) throws -> [Motion.DigitMarginRow]? {
+            let center = try boundPose(
+                candidate.native(rig: rig, kinematics: kinematics),
+                time: candidate.time, paths: paths, morphs: morphs)
+            var slices = [(center, 1.0, centerKeys)]
+            for (t, ratio, keys) in probes {
+                let p =
+                    t < time
+                    ? try RecitalPoseSampling.interpolate(left, center, at: t, using: validation)
+                    : try RecitalPoseSampling.interpolate(center, right, at: t, using: validation)
+                slices.append((p, ratio, keys))
+            }
+            var rows = [LocalRow]()
+            for (pose, ratio, keys) in slices {
+                let native = try nativePose(joints: pose.joints, names: paths)
+                let surfaces = try rig.skin.deform(native)
+                var fresh = [LocalRow]()
+                for face in fs {
+                    let local = locals[face.key]!
+                    let toKey = keys[face.key]!.body.contactToKey
+                    let toStage = simd_inverse(toKey)
+                    let ids = triangles[face.index]
+                    let t = localTriangle(face, surfaces, toKey)
+                    func cut(_ b: V) throws -> LocalRow {
+                        let d = try local.1.signedDistance(to: t.a * b.x + t.b * b.y + t.c * b.z)
+                        return .init(
+                            slack: d.signedDistanceMeters, point: .init(ids: ids, bary: b),
+                            normal: point(d.gradient, through: toStage, vector: true) * ratio, cap: false)
+                    }
+                    let r = local.0.review(skinTriangles: [t], maximumStoredResults: 1)
+                    rows += try seeds[face]!.map(cut)
+                    if let w = r.witnesses.first { fresh.append(try cut(w.barycentric)) }
+                    if !r.issues.isEmpty {
+                        guard r.issues.allSatisfy({ $0.reason == .ambiguousBoundary }) else { return nil }
+                        var choices: [V] = [
+                            [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5], .init(repeating: 1.0 / 3),
+                        ]
+                        let low = simd_min(t.a, simd_min(t.b, t.c))
+                        let high = simd_max(t.a, simd_max(t.b, t.c))
+                        let range = V(repeating: G.Measurement.contactLimit)
+                        for facet in keyboard.keys[face.key].triangles {
+                            let a = simd_min(facet.a, simd_min(facet.b, facet.c))
+                            let b = simd_max(facet.a, simd_max(facet.b, facet.c))
+                            guard simd_reduce_max(a - high - range) <= 0, simd_reduce_max(low - b - range) <= 0
+                            else { continue }
+                            let features = try PianoContactGeometry.finiteFeatures(
+                                first: t, second: facet,
+                                firstMaterialIDs: .init(0, 1, 2), secondMaterialIDs: .init(3, 4, 5))
+                            if let closest = features.min(by: { $0.distanceMeters < $1.distanceMeters }) {
+                                choices.append(closest.firstBarycentric)
+                            }
+                        }
+                        var seen = Set<V>()
+                        fresh += try ranked(choices.filter { seen.insert($0).inserted }.map(cut))
+                    }
+                }
+                rows += fresh
+                let cap = keys[capKey]!.cap
+                let observed = try region.measure(surfaces: surfaces, cap: cap)
+                let c = observed.capContact
+                if ratio == 1 && (observed.normal.y > -0.2 || simd_dot(observed.normal, c.geometricNormal) > -0.2) {
+                    return nil
+                }
+                let indices = region.triangles[observed.triangleIndex]
+                func global(_ i: Int) -> Int {
+                    let v = region.vertices[i]
+                    return partOffsets[v.part] + v.index
+                }
+                let ref = Point(
+                    ids: .init(global(indices.x), global(indices.y), global(indices.z)), bary: c.skinBarycentric)
+                let d = c.distanceMeters > 0 ? (c.skinPoint - c.point) / c.distanceMeters : c.geometricNormal
+                let projected = try cap.projectedMargin(at: c.skinPoint)
+                rows.append(
+                    .init(
+                        slack: G.Measurement.contactLimit - c.distanceMeters, point: ref, normal: -(ratio * d),
+                        cap: true))
+                rows.append(
+                    .init(
+                        slack: projected.signedMarginMeters, point: ref, normal: ratio * projected.gradient,
+                        cap: true))
+            }
+            let material = rows.flatMap {
+                [materials[$0.point.ids.x], materials[$0.point.ids.y], materials[$0.point.ids.z]]
+            }
+            let f = try kinematics.evaluate(values: candidate.values, points: material)
+            return rows.enumerated().map { i, row in
+                var slope = SIMD4<Double>.zero
+                for k in 0..<4 {
+                    var v = V.zero
+                    for n in 0..<3 { v += row.point.bary[n] * f.pointJacobians[3 * i + n][axes[k]] }
+                    slope[k] = simd_dot(row.normal, point(v, through: rig.modelToContact, vector: true))
+                }
+                return .init(signed: row.slack, derivative: slope, cap: row.cap)
+            }
+        }
+        return try Motion.singleDigitMarginCandidate(
+            at: .init(time: time, values: failed.values),
+            between: previous, and: next, hand: side, digit: digit, hands: hands, observe: sample)
+    }
+}
+
+extension RecitalEventMotion.Sample {
+    fileprivate func native(rig: RecitalNativeHandRig, kinematics: PianoHandKinematics) throws
+        -> RecitalNativeMotionGeneration.NativePose
+    {
+        let f = try kinematics.evaluate(values: values, points: [])
+        let output = try rig.nativeOutput(worlds: f.worldMatrices)
+        return .init(jointNames: output.surface.jointNames, joints: output.joints)
     }
 }
 #endif
