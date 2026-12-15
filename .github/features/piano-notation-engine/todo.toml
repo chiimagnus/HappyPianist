@@ -180,10 +180,10 @@ note = "独立钢琴选轨与共同时间线通过三轮复核。双配置各 40
 [[tasks]]
 id = "P3-T3"
 title = "推断小节、节奏和书写音符而保留原演奏"
-status = "pending"
+status = "completed"
 plan = "plan-p3.md#p3-t3"
-commit = ""
-note = ""
+commit = "b5c7002a2155586f23263e609ed57628b255a690"
+note = "独立包按原事件与配置可复现小节、节奏和共同休止。未决配对与读法保留提示，结果仍可能偏离作者谱。独审 02 通过，范围见 plan-p3.md#p3-t3。"
 
 [[tasks]]
 id = "P3-T4"
