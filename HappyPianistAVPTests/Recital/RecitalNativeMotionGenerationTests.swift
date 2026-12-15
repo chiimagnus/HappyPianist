@@ -228,6 +228,93 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func aHeldDigitCanMoveAcrossAClosedVelocityPairWithoutMovingTheClock() throws {
+        typealias M = RecitalEventMotion
+        let gap = 0.00008 / 1.25
+        for j in stride(from: 7, to: 27, by: 4) {
+            var a = M.State()
+            a.x[0] = 0.2
+            var b = a
+            b.x[j + 1] = 0.0001
+            b.x[j + 2] = -11.85 * gap
+            func trial(_ available: Double, target: Double = 0.002, rightTarget: Double? = nil) -> (M.State, M.State)? {
+                let w = M.Window(left: a, right: b, dl: available, dr: available,
+                                 lower: .init(repeating: -0.5), upper: .init(repeating: 0.5))
+                return M.linkedPress(a, b, axis: j, dt: gap, outer: w) { s, second in
+                    let desired = second ? (rightTarget ?? target) : target
+                    return (desired - 0.06 * s.x[j], [0.06, 0, 0, 0])
+                }
+            }
+            let (l, r) = try #require(trial(0.004))
+            #expect(l.x[j] > 0.031 && l.x[j] == r.x[j])
+            #expect(abs(l.x[j + 2] - r.x[j + 2]) <= 11.85 * gap)
+            #expect(l.x[0] == a.x[0] && r.x[0] == b.x[0] && r.x[j + 1] == b.x[j + 1])
+            #expect(trial(0.00005) == nil)
+            #expect(trial(0.004, target: 0.0002) == nil)
+            #expect(trial(0.004, rightTarget: -0.001) == nil)
+            #expect(trial(1, target: 0.1) == nil)
+        }
+    }
+
+    @Test func idleNeighboursFollowBothHandDirectionsWithoutRetargetingPlayingFingers() {
+        typealias M = RecitalEventMotion
+        let times = [0.0, 0.004, 0.025, 0.02508, 0.05, 0.054]
+        for left in [true, false] {
+            let h = M.Hand(left: left, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1,
+                           digits: [], axes: [], lower: .init(repeating: -0.2), upper: .init(repeating: 0.2))
+            for direction in [1, -1] {
+                let playing = direction == 1 ? 1 : 4
+                let j = 8 + 4 * playing
+                let k = j + direction * 4
+                let sign = (left ? 1.0 : -1.0) * Double(direction)
+                var held = Array(repeating: [false, false, false, false, false], count: times.count)
+                var x = times.map { _ in M.State() }
+                for i in 1...4 {
+                    held[i][playing] = true
+                    x[i].x[j] = -sign * (i == 2 || i == 3 ? 0.16 : 0.03)
+                    x[i].x[k - 1] = 0.02
+                }
+                let before = x
+                M.separateIdle(h, &x, times: times) { held[$0][$1] ? .playing : .idle }
+                #expect(x[0].x == before[0].x && x[5].x == before[5].x)
+                #expect(x[2].x[k] * sign < -0.12 && x[2].x[k + direction * 4] * sign < -0.10)
+                for i in 1..<x.count {
+                    #expect(x[i].x[j] == before[i].x[j] && x[i].x[k - 1] == before[i].x[k - 1])
+                    for axis in stride(from: 8, to: 27, by: 4) {
+                        let delta = hypot(x[i].x[axis] - x[i - 1].x[axis], x[i].x[axis - 1] - x[i - 1].x[axis - 1])
+                        #expect(delta <= 11.85 * ((times[i] - times[i - 1]) / 1.25))
+                    }
+                }
+                var allHeld = before
+                M.separateIdle(h, &allHeld, times: times) { _, _ in .playing }
+                #expect(allHeld.map(\.x) == before.map(\.x))
+                M.separateIdle(h, &allHeld, times: times) { i, f in
+                    if f == playing + direction { return .transition }
+                    return held[i][f] ? .playing : .idle
+                }
+                #expect(allHeld.map(\.x) == before.map(\.x))
+            }
+        }
+    }
+
+    @Test func fingerCorrectionStaysInsideTheSpeedCircleAfterRounding() {
+        typealias M = RecitalEventMotion
+        let dt = 0.00008 / 1.25
+        for sign in [-1.0, 1.0] {
+            var state = M.State()
+            state.x[11] = sign * 0.5
+            var step = M.Vars.zero
+            step[11] = sign * 0.1
+            step[13] = sign * 0.0003
+            let window = M.Window(left: state, right: state, dl: dt, dr: dt,
+                                  lower: .init(repeating: -1), upper: .init(repeating: 1))
+            window.apply(&state, step, 11)
+            #expect(window.contains(state, 11))
+            #expect(sign * state.x[11] > 0.50075)
+            #expect(state.x[13] == step[13])
+        }
+    }
+
     @Test func fingerCorrectionKeepsClosedJointLimitsAfterRounding() {
         typealias Motion = RecitalEventMotion
         // The fraction to the limit is rounded. Multiplying it back can overshoot by one ULP.
