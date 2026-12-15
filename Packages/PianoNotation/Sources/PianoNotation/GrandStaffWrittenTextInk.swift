@@ -10,9 +10,13 @@ struct GrandStaffWrittenTextInk: Equatable {
     /// Written alignment point, retained in the same coordinates through rotation.
     let alignmentPoint: CGPoint
 
+    static var empty: Self { .init(path: CGMutablePath(), advance: 0, alignmentPoint: .zero) }
+
     static func scaled(_ path: CGPath, advance: Double, by scale: Double) -> GrandStaffWrittenTextInk? {
+        guard scale.isFinite, scale >= 0 else { return nil }
+        if scale == 0 || path.isEmpty { return .empty }
         let box = path.boundingBoxOfPath
-        guard scale.isFinite, scale > 0, !path.isEmpty,
+        guard
               GrandStaffStaffGeometry.Dimensions.canRepresent(
                 [box.minX, box.minY, box.maxX, box.maxY, box.width, box.height, advance].map { $0 * scale })
         else { return nil }
@@ -28,6 +32,12 @@ struct GrandStaffWrittenTextInk: Equatable {
     ) -> Self {
         let attributes = musicFont ? local : lyricVerse.map { metrics.lyricAttributes($0, local: local) }
             ?? metrics.wordAttributes(local)
+        let ratio = musicFont ? metrics.musicFontRatio(attributes.fontSize)
+            : metrics.wordFontRatio(attributes.fontSize, referenceEmStaffSpaces: referenceEmStaffSpaces)
+        // Zero is an authored size. CoreText size zero selects its own default,
+        // so retain the reference face and produce empty ink in this shared layer.
+        guard ratio.isFinite, ratio > 0, outerScale.isFinite, outerScale > 0,
+              referenceEmStaffSpaces.isFinite, referenceEmStaffSpaces > 0 else { return .empty }
         // Shape in one reference em; explicit point/CSS sizes scale the
         // measured ink rather than selecting a second automatic fit.
         let size = 32.0
@@ -101,11 +111,14 @@ struct GrandStaffWrittenTextInk: Equatable {
            let outline = enclosurePath(shape, bounds: path.boundingBoxOfPath.insetBy(dx: -size * 0.12, dy: -size * 0.12)) {
             path.addPath(outline.copy(strokingWithWidth: thickness, lineCap: .butt, lineJoin: .round, miterLimit: 2))
         }
-        let ratio = musicFont ? metrics.musicFontRatio(attributes.fontSize)
-            : metrics.wordFontRatio(attributes.fontSize, referenceEmStaffSpaces: referenceEmStaffSpaces)
         // Composite marks apply their own outer scale. Normalize the scalar
         // before creating paths instead of undoing a rounded path transform.
         let unit = referenceEmStaffSpaces / size * (ratio / outerScale)
+        let unscaled = path.boundingBoxOfPath
+        guard unit.isFinite, GrandStaffStaffGeometry.Dimensions.canRepresent(
+            [width * unit] + (path.isEmpty ? [] :
+                [unscaled.minX, unscaled.minY, unscaled.maxX, unscaled.maxY, unscaled.width, unscaled.height].map { $0 * unit }))
+        else { return .empty }
         var transform = CGAffineTransform(scaleX: unit, y: unit)
         let scaled = path.copy(using: &transform) ?? path
         guard !scaled.isEmpty else { return .init(path: scaled, advance: width * unit, alignmentPoint: .zero) }
