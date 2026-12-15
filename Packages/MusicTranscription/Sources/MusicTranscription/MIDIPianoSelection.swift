@@ -43,7 +43,7 @@ public struct MIDIPianoSelection: Sendable {
     private let channels: [[Stream.ID?]]
     private let sharedReleases: [MIDIFileDocument.Event.ID: Set<Stream.ID>]
 
-    private struct Route: Hashable {
+    struct Route: Hashable {
         let sequence: Int
         let port: UInt8?
         let device: Data?
@@ -637,7 +637,7 @@ public struct MIDIPianoSelection: Sendable {
             if source.format == .simultaneousTracks && !hasChannel { metadataTracks.insert(track) }
         }
         if let ambiguous { throw Problem.ambiguousRelease(ambiguous.id) }
-        return try MIDIPianoTimeline(source: source, tracks: tracks, metadataTracks: metadataTracks,
+        return try MIDIPianoTimeline(source: source, tracks: tracks, channels: channels, metadataTracks: metadataTracks,
                                      selectedChannels: selectedChannels)
     }
 }

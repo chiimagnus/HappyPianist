@@ -26,7 +26,7 @@
 | MusicCore | 格式中立的音乐事实、身份及通用规则 |
 | MIDIIO | 独立实时 MIDI 端点及通信（CoreMIDI）；不链接当前欣赏 App |
 | PianoNotation | 排版、字形及绘制；仅依赖 MusicCore |
-| [MusicTranscription](../Packages/MusicTranscription/README.md) | 选择同一钢琴的 MIDI 事件并归并共同时间线，仅依赖 MIDIFile 和 MusicCore。记谱推断待接入 |
+| [MusicTranscription](../Packages/MusicTranscription/README.md) | 归并同一钢琴的 MIDI 事件，推断可审查的小节与书写节奏。仅依赖 MIDIFile 和 MusicCore。声部和产品接入待完成 |
 | ScorePerformance | 中立演奏计划、物理事实、时序与一致性校验；依赖 MusicCore |
 | PianoPerformance | 指法、机械时序、接触与连续动作求解；依赖 ScorePerformance、MusicCore 及必要数值工具 |
 | ScorePreparation | 选谱、类型化格式映射、书写及中立演奏准备；仅依赖 MusicXML、MusicCore、ScorePerformance |
