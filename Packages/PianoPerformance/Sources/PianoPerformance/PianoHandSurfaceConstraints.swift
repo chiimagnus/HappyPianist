@@ -121,36 +121,68 @@ public struct PianoHandSurfaceConstraints: Sendable {
         }
     }
 
-    public let pointIndices: [Int]
-    public let triangles: [SIMD3<Int>]
-    public let materialVertexIDs: [Int]
-    public let parts: [Part]
+    /// Validated source order and material identities for one immutable hand binding.
+    /// Posed vertices, spatial bounds and all intersections remain per-audit inputs.
+    public struct Topology: Sendable {
+        public let pointIndices: [Int]
+        public let triangles: [SIMD3<Int>]
+        public let materialVertexIDs: [Int]
+        public let parts: [Part]
+        fileprivate let skinReview: PianoSkinSurfaceReview
+        fileprivate let representatives: [Int]
+
+        public init(pointIndices: [Int], triangles: [SIMD3<Int>], materialVertexIDs: [Int], parts: [Part]) throws {
+            guard pointIndices.count == materialVertexIDs.count, !parts.isEmpty,
+                  pointIndices.allSatisfy({ $0 >= 0 }), Set(pointIndices).count == pointIndices.count,
+                  Set(parts.map(\.id)).count == parts.count, parts.allSatisfy({ !$0.id.isEmpty })
+            else { throw Failure.invalidTopology }
+            var offset = 0
+            for part in parts {
+                guard part.triangles.lowerBound == offset, !part.triangles.isEmpty else { throw Failure.invalidTopology }
+                offset = part.triangles.upperBound
+            }
+            guard offset == triangles.count else { throw Failure.invalidTopology }
+            skinReview = try .init(triangles: triangles, materialVertexIDs: materialVertexIDs)
+            var first: [Int: Int] = [:]
+            representatives = materialVertexIDs.enumerated().map { i, id in
+                if let old = first[id] { return old }; first[id] = i; return i
+            }
+            self.pointIndices = pointIndices
+            self.triangles = triangles
+            self.materialVertexIDs = materialVertexIDs
+            self.parts = parts
+        }
+    }
+
+    private let topology: Topology
+    public var pointIndices: [Int] { topology.pointIndices }
+    public var triangles: [SIMD3<Int>] { topology.triangles }
+    public var materialVertexIDs: [Int] { topology.materialVertexIDs }
+    public var parts: [Part] { topology.parts }
     public let keys: [Key]
     public let learned: Learned
-    private let skinReview: PianoSkinSurfaceReview
-    private let representatives: [Int]
     private let nativeVertices: @Sendable ([Double]) throws -> [SIMD3<Float>]
 
     public init(pointIndices: [Int], triangles: [SIMD3<Int>], materialVertexIDs: [Int],
                 parts: [Part], keys: [Key], learned: Learned = .init(),
                 nativeVertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws {
-        guard pointIndices.count == materialVertexIDs.count, !parts.isEmpty,
-              pointIndices.allSatisfy({ $0 >= 0 }), Set(pointIndices).count == pointIndices.count,
-              Set(parts.map(\.id)).count == parts.count, parts.allSatisfy({ !$0.id.isEmpty }),
-              Set(keys.map(\.surfaceIndex)).count == keys.count else { throw Failure.invalidTopology }
-        var offset = 0
-        for part in parts {
-            guard part.triangles.lowerBound == offset, !part.triangles.isEmpty else { throw Failure.invalidTopology }
-            offset = part.triangles.upperBound
-        }
-        guard offset == triangles.count else { throw Failure.invalidTopology }
-        skinReview = try .init(triangles: triangles, materialVertexIDs: materialVertexIDs)
-        var first: [Int: Int] = [:]
-        representatives = materialVertexIDs.enumerated().map { i, id in
-            if let old = first[id] { return old }; first[id] = i; return i
-        }
-        self.pointIndices = pointIndices; self.triangles = triangles; self.materialVertexIDs = materialVertexIDs
-        self.parts = parts; self.keys = keys; self.learned = learned; self.nativeVertices = nativeVertices
+        try self.init(preparing: Topology(pointIndices: pointIndices, triangles: triangles,
+                                        materialVertexIDs: materialVertexIDs, parts: parts),
+                      keys: keys, learned: learned, nativeVertices: nativeVertices)
+    }
+
+    public init(topology: Topology, keys: [Key], learned: Learned = .init(),
+                nativeVertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws {
+        try self.init(preparing: topology, keys: keys, learned: learned, nativeVertices: nativeVertices)
+    }
+
+    private init(preparing topology: @autoclosure () throws -> Topology, keys: [Key], learned: Learned,
+                 nativeVertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws {
+        guard Set(keys.map(\.surfaceIndex)).count == keys.count else { throw Failure.invalidTopology }
+        self.topology = try topology()
+        self.keys = keys
+        self.learned = learned
+        self.nativeVertices = nativeVertices
         guard Set(learned.pairs).count == learned.pairs.count,
               learned.pairs.allSatisfy({ triangles.indices.contains($0.first) && triangles.indices.contains($0.second) && $0.first < $0.second }),
               Set(learned.keys.map { RowID.key(surface: $0.surfaceIndex, support: $0.support) }).count == learned.keys.count,
@@ -159,8 +191,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
     }
 
     public func retaining(_ learned: Learned) throws -> Self {
-        try .init(pointIndices: pointIndices, triangles: triangles, materialVertexIDs: materialVertexIDs,
-            parts: parts, keys: keys, learned: learned, nativeVertices: nativeVertices)
+        try .init(topology: topology, keys: keys, learned: learned, nativeVertices: nativeVertices)
     }
 
     func validate(points: [PianoHandKinematics.MaterialPoint], surfaceCount: Int) throws {
@@ -170,7 +201,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
         }
         for vertex in pointIndices.indices {
             if vertex % 1024 == 0 { try Task.checkCancellation() }
-            let a = points[pointIndices[vertex]], b = points[pointIndices[representatives[vertex]]]
+            let a = points[pointIndices[vertex]], b = points[pointIndices[topology.representatives[vertex]]]
             guard Self.same(a, b) else { throw Failure.inconsistentMaterialIdentity }
         }
     }
@@ -193,7 +224,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
     }
     private func support(_ indices: SIMD3<Int>, _ weights: SIMD3<Double>) -> Support {
         var joined: [Int: Double] = [:]
-        for i in 0..<3 where weights[i] != 0 { joined[representatives[indices[i]], default: 0] += weights[i] }
+        for i in 0..<3 where weights[i] != 0 { joined[topology.representatives[indices[i]], default: 0] += weights[i] }
         let ids = joined.keys.sorted()
         return .init(vertices: ids, weights: ids.map { joined[$0]! })
     }
@@ -203,7 +234,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
         try Task.checkCancellation()
         let vertices = try nativeVertices(values)
         try Task.checkCancellation()
-        let report = skinReview.review(vertices: vertices)
+        let report = topology.skinReview.review(vertices: vertices)
         try Task.checkCancellation()
         let pairs = report.intersections.map {
             PairEvent(pair: .init(first: $0.firstTriangleIndex, second: $0.secondTriangleIndex), kind: $0.kind.rawValue)
