@@ -55,7 +55,9 @@ struct GrandStaffLinePoint: Equatable, Sendable {
     let y: Double
 
     func interpolated(to other: Self, fraction: Double, x: Double) -> Self {
-        .init(x: x, staffAnchor: staffAnchor.interpolated(to: other.staffAnchor, fraction: fraction),
+        if fraction == 0 { return .init(x: x, staffAnchor: staffAnchor, y: y) }
+        if fraction == 1 { return .init(x: x, staffAnchor: other.staffAnchor, y: other.y) }
+        return .init(x: x, staffAnchor: staffAnchor.interpolated(to: other.staffAnchor, fraction: fraction),
             y: y + (other.y - y) * fraction)
     }
 }
@@ -66,13 +68,61 @@ struct GrandStaffLineBody: Equatable, Sendable {
     let end: GrandStaffLinePoint
     let phase: Double
 
+    /// Coordinate-only clipping is also used after actual staff anchors have
+    /// been resolved to native points. It does not invent another staff frame.
+    struct ClippedCoordinates {
+        let start: CGPoint
+        let end: CGPoint
+        let startFraction: Double
+        let endFraction: Double
+        let leadingDistance: Double
+    }
+
+    static func clippedCoordinates(start: CGPoint, end: CGPoint, lower: Double, upper: Double) -> ClippedCoordinates? {
+        let x1 = Double(start.x), x2 = Double(end.x)
+        let y1 = Double(start.y), y2 = Double(end.y)
+        let width = x2 - x1, height = y2 - y1
+        guard lower < upper, [x1, x2, y1, y2, lower, upper, width, height].allSatisfy(\.isFinite) else { return nil }
+        if width == 0 {
+            guard (lower...upper).contains(x1) else { return nil }
+            return .init(start: start, end: end, startFraction: 0, endFraction: 1, leadingDistance: 0)
+        }
+        // Intersect in the visible coordinate domain. Two small viewport edges
+        // can otherwise round to the same fraction of a very long source line.
+        let low = max(min(x1, x2), lower), high = min(max(x1, x2), upper)
+        guard low < high else { return nil }
+        let firstX = width > 0 ? low : high, lastX = width > 0 ? high : low
+        // Form the intercept numerator from a compensated difference of
+        // products. Rounding a slope first can move a small visible crossing
+        // by whole staff spaces when the authored endpoints are very distant.
+        let product = x1 * y2
+        let productError = (-product).addingProduct(x1, y2)
+        let determinant = (-product).addingProduct(x2, y1) - productError
+        func point(_ x: Double) -> CGPoint {
+            if x == x1 { return start }
+            if x == x2 { return end }
+            return .init(x: x, y: determinant.addingProduct(height, x) / width)
+        }
+        let first = point(firstX), last = point(lastX)
+        guard [first.x, first.y, last.x, last.y].allSatisfy(\.isFinite) else { return nil }
+        return .init(start: first, end: last, startFraction: (firstX - x1) / width,
+            endFraction: (lastX - x1) / width, leadingDistance: abs(firstX - x1))
+    }
+
     func clipped(lower: Double, upper: Double, origin: Double) -> Self? {
-        let a = max(start.x, lower), b = min(end.x, upper)
-        guard a < b else { return nil }
-        let width = end.x - start.x
-        return .init(start: start.interpolated(to: end, fraction: (a - start.x) / width, x: a - origin),
-            end: start.interpolated(to: end, fraction: (b - start.x) / width, x: b - origin),
-            phase: phase + a - start.x)
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent(
+            [start.x, start.y, end.x, end.y, lower, upper, origin]), phase.isFinite,
+            let coordinates = Self.clippedCoordinates(start: .init(x: start.x, y: start.y),
+                end: .init(x: end.x, y: end.y), lower: lower, upper: upper) else { return nil }
+        let firstX = Double(coordinates.start.x) - origin, lastX = Double(coordinates.end.x) - origin
+        let nextPhase = phase + coordinates.leadingDistance
+        guard nextPhase.isFinite, GrandStaffStaffGeometry.Dimensions.canRepresent(
+            [firstX, lastX, Double(coordinates.start.y), Double(coordinates.end.y)]) else { return nil }
+        return .init(
+            start: .init(x: firstX, staffAnchor: start.staffAnchor.interpolated(to: end.staffAnchor,
+                fraction: coordinates.startFraction), y: Double(coordinates.start.y)),
+            end: .init(x: lastX, staffAnchor: start.staffAnchor.interpolated(to: end.staffAnchor,
+                fraction: coordinates.endFraction), y: Double(coordinates.end.y)), phase: nextPhase)
     }
 }
 
@@ -91,8 +141,14 @@ struct GrandStaffLineStyle: Equatable, Sendable {
         return range.contains(spaces) ? spaces : nil
     }
 
+    static func periodicPhase(_ phase: Double, period: Double) -> Double? {
+        guard phase.isFinite, period.isFinite, period > 0 else { return nil }
+        let remainder = phase.truncatingRemainder(dividingBy: period)
+        return remainder < 0 ? remainder + period : remainder
+    }
+
     static func dashLength(_ value: Double?) -> Double? {
-        guard let length = staffSpaces(value, within: 0...64), length > 0 else { return nil }
+        guard let length = staffSpaces(value), length > 0 else { return nil }
         return length
     }
 }

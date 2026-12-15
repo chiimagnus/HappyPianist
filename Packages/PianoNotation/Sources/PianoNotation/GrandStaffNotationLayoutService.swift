@@ -896,7 +896,7 @@ struct GrandStaffNotationLayoutService {
                 count: dotCount, attributes: source.appearance.dotStyles, staffStep: restStaffStep,
                 automaticStep: restStaffStep.isMultiple(of: 2) ? restStaffStep + 1 : restStaffStep,
                 referenceLeft: bounds.minX * scale, referenceRight: bounds.maxX * scale,
-                noteScale: scale, metrics: metrics, inheritedMusicSize: musicSize, inheritedARGB: noteARGB,
+                noteSizeScale: metrics.noteSizeRatio(noteSize), metrics: metrics, inheritedMusicSize: musicSize, inheritedARGB: noteARGB,
                 dimensions: dimensions
             )
             let directions: [GrandStaffStemDirection]

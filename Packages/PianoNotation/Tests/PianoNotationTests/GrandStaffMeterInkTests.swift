@@ -106,7 +106,7 @@ func meterFontSizeScalesEntireMeasuredSignatureAndPreservesCanonicalMusicGlyphs(
     let original = try #require(GrandStaffMeterInk.make(meter()))
     let sizes: [(ScoreFontSize?, Double)] = [(.relative(.xxSmall), 0.6), (.relative(.xSmall), 0.75), (.relative(.small), 0.85),
         (.relative(.medium), 1), (.relative(.large), 1.2), (.relative(.xLarge), 1.44), (.relative(.xxLarge), 1.73),
-        (.points(9), 1), (.points(18), 2), (.points(4.5), 0.5), (.points(0), 1), (.points(-3), 1), (.points(.nan), 1), (nil, 1)]
+        (.points(9), 1), (.points(18), 2), (.points(4.5), 0.5), (.points(0), 0), (.points(-3), 1), (.points(.nan), 1), (nil, 1)]
     for (token, ratio) in sizes {
         let styled = try #require(GrandStaffMeterInk.make(meter(.init(fontSize: token))))
         #expect(abs(styled.width - original.width * ratio) < 1e-8)

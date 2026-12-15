@@ -65,12 +65,14 @@ Mutopia 的拉赫玛尼诺夫 Op.3 No.2 是独奏 Piano，原参考为 Bosworth 
 三个运行前后输入不变，实际 Core 锁 SHA256 为 `799dd6ca489f41a97c719da3cdacfe743c21ff27ce3e348983e77851abd22f6c`，实际 ZIPFoundation 为 0.9.20／`22787ffb59de99e5dc1fbfe80b19c97a904ad48d`。
 [统一探针源码](../p1-scope-audit-20261214/ScopeAuditProbeTests.swift)、各 red 目录的 command／test.exit／source-before／source-after／receipt 和 [probe-summary.json](../p1-scope-audit-20261214/probe-summary.json)保存复现入口与身份；这些 Red 尚未由本次范围审查修复。
 
+后续来源数值工作包已接续上表曲线／NoteLine 的原六件，并补齐 DirectionLine／Ending、反向端点及合法零值的实际产品链对照；完整源身份与声音保持。上表原始失败和 39 issues 不改写，分版结果、独立审查及集中 Gate 边界见[最终证据](../p1-numeric-boundaries-20261214/final-evidence.json)与[验证](../p1-numeric-boundaries-20261214/verification.md)。
+
 ### 尚未核销的适用条件
 
 - 多谱表族还须区分 XML 缺省 staves=1、显式 0/1/2/3/4、单谱独奏、两 Part 各单谱的角色映射、有效属性与恢复、反复／跨谱表连线／纸面；中立手工模型的空 layout 仍可有普通钢琴默认。这里列的是后续条件，不能冒称本轮已对缺省或双 Part 新增 Red。
 - `fingernails`、`snap-pizzicato`、`string`、`stopped/open/half-muted` 及 `open-string` 的钢琴源条件已由原创 inside-piano 记谱实证，实际 SDK／准备／Canvas／paper 与具体边界见[条件技术回执](../p1-lexical-20261214/conditional-technical/verification.md)。弦号、零形空弦和明确 canonical 不产生音高或动作；全局 font-size=0 及未覆盖属性组合不因此核销。`unpitched` 留给下一独立包，含全谱仅书写的实际消费者。
 - [image](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/image/) 的原谱音乐图示归 T4，导入／交换资源身份归 P4-T1/T5；当前未验证真实资源到原生墨迹，也没有本轮 actual Red。沿现有资源所有者建立原创夹具，包含缺失、损坏、尺寸及恢复，不能与 SMuFL 名称混为一族。
-- [font-size](https://www.w3.org/2021/06/musicxml40/musicxml-reference/data-types/font-size/) 的 decimal 分支接受 0；现有正值呈现策略需要字号族的规范裁定及实际对照，归 T1/T3/T4。本轮没有 font-size=0 的 Red，也不把任意 Schema 数值范围当作可无界绘制的承诺。
+- [font-size](https://www.w3.org/2021/06/musicxml40/musicxml-reference/data-types/font-size/) 的 decimal 分支接受 0；后续来源数值工作包已实证全局 0 无墨、局部正值覆盖及缺省／零值／恢复，归 T1/T3/T4。font-size／line-width 的负值不因 renderer 边界而称 XSD 非法；保留机器可表示性与实际生成成本边界，集中 Gate 仍待执行。
 - 音符附属力度、principal-voice/staff-divide、harmony/figured-bass、明确 canonical 分支以及既有复杂组合仍按各自任务继续。只有完整源链、实际最终效果及对应边界成立才更新 verification；全包 Green、family-routed 或单例 XSD 合法均不替代这一要求。
 
 ## 冻结证据（2026-12-10 历史记录）
