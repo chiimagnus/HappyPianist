@@ -1,5 +1,6 @@
 import CoreGraphics
 import Darwin
+import Foundation
 import MusicCore
 @testable import PianoNotation
 import SwiftUI
@@ -340,11 +341,53 @@ func wedgeStylesRenderDistinctInkWithoutChangingTheWrittenNotes() throws {
     )
     #expect(try headerPixels(presentation(style: nil), largeType: false, opaque: true) == solid)
     #expect(try headerPixels(presentation(style: .solid, color: nil), largeType: false, opaque: true) == solid)
-    for invalid: Double? in [nil, -1, 0, .nan, 1e308, .infinity] {
-        #expect(try headerPixels(
-            presentation(style: .dashed, dashLength: invalid, spaceLength: invalid),
-            largeType: false, opaque: true
-        ) == defaultDashed)
+    func recordDash(_ label: String, raw: String, candidate: GrandStaffNotationPresentation,
+                    pixels: [UInt8]) throws {
+        guard let root = ProcessInfo.processInfo.environment["NOTATION_TEST_TEMP_DIRECTORY"] else { return }
+        let evidenceDirectory = URL(fileURLWithPath: root)
+            .appendingPathComponent("wedge-dash", isDirectory: true)
+        try FileManager.default.createDirectory(at: evidenceDirectory, withIntermediateDirectories: true)
+        let width = Int(ceil(candidate.viewportLayout.size.width))
+        let height = Int(ceil(candidate.viewportLayout.requiredHeight))
+        #expect(pixels.count == width * height * 4)
+        var record: [String: Any] = [
+            "case": label, "rawInput": raw, "width": width, "height": height,
+            "bytesPerRow": width * 4, "bytes": pixels.count, "bitsPerComponent": 8,
+            "byteOrder": "32Big", "alpha": "premultipliedLast", "colorSpace": "DeviceRGB",
+            "rasterizationScale": 1, "environmentDisplayScale": 2, "opaque": true,
+            "lineSpacing": Double(candidate.viewportLayout.lineSpacing),
+            "equalDefault": pixels == defaultDashed, "equalSolid": pixels == solid,
+            "equalBlank": pixels == blank, "wedgeCount": candidate.notationLayout.wedges.count,
+            "rgbaFile": label + ".rgba"
+        ]
+        if let wedge = candidate.notationLayout.wedges.first {
+            record["appearanceDashStaffSpaces"] = wedge.appearance.dashLength
+            record["appearanceGapStaffSpaces"] = wedge.appearance.spaceLength
+            record["preparedPhaseStaffSpaces"] = wedge.phase
+        }
+        let json = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
+        print("WEDGE_DASH_EVIDENCE|" + String(decoding: json, as: UTF8.self))
+        try Data(pixels).write(to: evidenceDirectory.appendingPathComponent(label + ".rgba"), options: .atomic)
+        try json.write(to: evidenceDirectory.appendingPathComponent(label + ".json"), options: .atomic)
+    }
+    try recordDash("blank", raw: "no wedge", candidate: control, pixels: blank)
+    try recordDash("solid", raw: "solid", candidate: presentation(style: .solid), pixels: solid)
+    try recordDash("default", raw: "dash=6.5, gap=4.5",
+        candidate: presentation(style: .dashed, dashLength: 6.5, spaceLength: 4.5), pixels: defaultDashed)
+    let lengths: [Double?] = [nil, -1, 0, .nan, 1e308, .infinity]
+    for (index, length) in lengths.enumerated() {
+        let candidate = presentation(style: .dashed, dashLength: length, spaceLength: length)
+        #expect(candidate.notationLayout.items == control.notationLayout.items)
+        let pixels = try headerPixels(candidate, largeType: false, opaque: true)
+        try recordDash("input-\(index)", raw: length.map { String(describing: $0) } ?? "nil",
+            candidate: candidate, pixels: pixels)
+        if length == 1e308 {
+            // A finite dash longer than this entire visible segment must retain ink.
+            #expect(pixels == solid)
+            #expect(pixels != blank)
+        } else {
+            #expect(pixels == defaultDashed)
+        }
     }
     #expect(try headerPixels(presentation(style: .solid, color: 0x00FF0000), largeType: false, opaque: true) == blank)
     #expect(try headerPixels(presentation(style: .solid, color: 0xFFFF0000), largeType: false, opaque: true) == rendered[6])

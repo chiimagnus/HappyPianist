@@ -2408,8 +2408,8 @@ struct GrandStaffNotationRenderer {
 
 // Native zero-width strokes can become hairlines. Suppress them at the shared
 // Canvas outlet while allowing labels and other components to remain visible.
-private extension GraphicsContext {
-    func strokeIfVisible(_ path: Path, with shading: Shading, lineWidth: CGFloat = 1) {
+extension GraphicsContext {
+    fileprivate func strokeIfVisible(_ path: Path, with shading: Shading, lineWidth: CGFloat = 1) {
         guard lineWidth.isFinite, lineWidth > 0, lineWidth < CGFloat(Int.max) else { return }
         stroke(path, with: shading, lineWidth: lineWidth)
     }
@@ -2420,10 +2420,88 @@ private extension GraphicsContext {
         var resolved = style
         if style.dash.isEmpty { resolved.dashPhase = 0 }
         else {
-            guard let phase = GrandStaffLineStyle.periodicPhase(Double(style.dashPhase),
-                period: Double(style.dash.reduce(0, +))) else { return }
-            resolved.dashPhase = CGFloat(phase)
+            let period = style.dash.reduce(0, +)
+            // Authored line styles supply one painted segment and one gap.
+            // Bound only the native parameters, after locating the original phase.
+            let limit = path.strokeLengthLimit(padding: style.lineWidth)
+            if style.dash.count == 2, limit.isFinite, limit > 0,
+               style.dash.contains(where: { $0 > limit }) {
+                let painted = style.dash[0], gap = style.dash[1]
+                var phase = style.dashPhase, tail: CGFloat = 0
+                if period.isFinite {
+                    guard period > 0 else { return }
+                    let recoveredGap = period - painted
+                    let periodTail = (painted - (period - recoveredGap)) + (gap - recoveredGap)
+                    if periodTail == 0 {
+                        phase = phase.truncatingRemainder(dividingBy: period)
+                    } else {
+                        // Keep the short segment when a finite sum absorbs it:
+                        // [10, H] and [H, 10] at phase H both begin with a 10pt gap.
+                        func add(_ value: CGFloat) {
+                            let sum = phase + value
+                            let recovered = sum - phase
+                            let error = (phase - (sum - recovered)) + (value - recovered)
+                            let low = tail + error
+                            phase = sum + low
+                            tail = low - (phase - sum)
+                        }
+                        while abs(phase) >= period {
+                            let quotient = (phase / period).rounded(.towardZero)
+                            guard quotient.isFinite else { return }
+                            phase = phase.addingProduct(-quotient, period)
+                            let correction = -quotient * periodTail
+                            let correctionTail = (-correction).addingProduct(-quotient, periodTail)
+                            add(correction)
+                            add(correctionTail)
+                        }
+                    }
+                }
+                let startsPainted: Bool
+                let remaining: CGFloat
+                if phase >= 0 {
+                    startsPainted = phase < painted || (phase == painted && tail < 0)
+                    remaining = startsPainted ? (painted - phase) - tail
+                        : ((max(painted, gap) - phase) + min(painted, gap)) - tail
+                } else {
+                    startsPainted = -phase > gap || (-phase == gap && tail < 0)
+                    remaining = startsPainted ? (-phase - gap) - tail : -phase - tail
+                }
+                let boundedPaint = min(painted, limit), boundedGap = min(gap, limit)
+                resolved.dash = [boundedPaint, boundedGap]
+                resolved.dashPhase = startsPainted ? max(0, boundedPaint - remaining)
+                    : boundedPaint + max(0, boundedGap - remaining)
+                guard resolved.dashPhase.isFinite, resolved.dash.reduce(0, +).isFinite else { return }
+            } else {
+                guard let phase = GrandStaffLineStyle.periodicPhase(Double(style.dashPhase),
+                    period: Double(period)) else { return }
+                resolved.dashPhase = CGFloat(phase)
+            }
         }
         stroke(path, with: shading, style: resolved)
+    }
+}
+
+private extension Path {
+    // A Bezier's control polygon bounds its arc length. This does not flatten or
+    // redraw the path; native stroke still owns curves, caps, joins and subpaths.
+    func strokeLengthLimit(padding: CGFloat) -> CGFloat {
+        var length: CGFloat = 0
+        var current = CGPoint.zero, start = CGPoint.zero
+        func advance(to point: CGPoint) {
+            length = (length + hypot(point.x - current.x, point.y - current.y)).nextUp
+            current = point
+        }
+        forEach { element in
+            switch element {
+            case let .move(to: point): current = point; start = point
+            case let .line(to: point): advance(to: point)
+            case let .quadCurve(to: point, control: control):
+                advance(to: control); advance(to: point)
+            case let .curve(to: point, control1: first, control2: second):
+                advance(to: first); advance(to: second); advance(to: point)
+            case .closeSubpath: advance(to: start)
+            }
+        }
+        return (length + padding).nextUp
     }
 }
