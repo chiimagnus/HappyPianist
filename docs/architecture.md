@@ -10,7 +10,7 @@
 共享原生运行时   Shared：PianoStage · Recital · Audio
 产品业务         HappyPianistCore：Library · ScorePreparation · RecitalAssets
 专业能力         PianoNotation · ScorePerformance · PianoPerformance
-                MusicTranscription（后续）
+                MusicTranscription
 音乐基础         MusicXML · MIDIFile · MusicCore · MIDIIO
 ```
 
@@ -26,7 +26,7 @@
 | MusicCore | 格式中立的音乐事实、身份及通用规则 |
 | MIDIIO | 独立实时 MIDI 端点及通信（CoreMIDI）；不链接当前欣赏 App |
 | PianoNotation | 排版、字形及绘制；仅依赖 MusicCore |
-| MusicTranscription（规划） | 根据演奏事件推断可审查的乐谱 |
+| [MusicTranscription](../Packages/MusicTranscription/README.md) | 选择同一钢琴的 MIDI 事件并归并共同时间线，仅依赖 MIDIFile 和 MusicCore。记谱推断待接入 |
 | ScorePerformance | 中立演奏计划、物理事实、时序与一致性校验；依赖 MusicCore |
 | PianoPerformance | 指法、机械时序、接触与连续动作求解；依赖 ScorePerformance、MusicCore 及必要数值工具 |
 | ScorePreparation | 选谱、类型化格式映射、书写及中立演奏准备；仅依赖 MusicXML、MusicCore、ScorePerformance |

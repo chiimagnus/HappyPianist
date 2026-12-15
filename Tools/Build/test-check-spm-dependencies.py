@@ -34,6 +34,10 @@ class Fixture:
         self.package("MusicXML", [], [target("MusicXML", [product("ZIPFoundation")])],
                      zip_dependency=True)
         self.package("PianoNotation", ["../MusicCore"], [target("PianoNotation", [product("MusicCore")])])
+        self.package("MusicTranscription", ["../MusicCore", "../MIDIFile"], [
+            target("MusicTranscription", [product("MusicCore"), product("MIDIFile")]),
+            target("MusicTranscriptionTests", ['"MusicTranscription"', product("MusicCore"), product("MIDIFile")], True),
+        ])
         self.package("PianoPerformance", ["../MusicCore"], [
             target("ScorePerformance", [product("MusicCore")]),
             target("ScorePerformanceTests", ['"ScorePerformance"', product("MusicCore")], True),
@@ -278,6 +282,20 @@ import Practice
         self.f.replace("PianoNotation", ', .package(path: "../MusicCore")', "")
         self.f.replace("PianoNotation", product("MusicCore"), product("MusicXML"))
         self.reject("musiccore -> pianonotation -> musicxml -> musiccore")
+
+    def test_transcription_accepts_file_and_score_facts(self):
+        self.f.write(self.f.packages / "MusicTranscription/Sources/MusicTranscription/Test.swift",
+                     "import MIDIFile\nimport MusicCore\n")
+        self.accept()
+
+    def test_transcription_rejects_notation_dependency(self):
+        self.f.add_package_edge("MusicTranscription", "../PianoNotation")
+        self.reject("package boundary: musictranscription -> pianonotation")
+
+    def test_transcription_rejects_device_import_in_tests(self):
+        self.f.write(self.f.packages / "MusicTranscription/Tests/MusicTranscriptionTests/Test.swift",
+                     "import CoreMIDI\n")
+        self.reject("transcription import boundary CoreMIDI")
 
     def test_acyclic_forbidden_package_edge(self):
         self.f.add_package_edge("MIDIFile", "../MIDIIO")
