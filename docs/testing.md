@@ -46,6 +46,17 @@
 
 对已构建的同一宿主测试二进制，独立且互斥的选择器可分为多个 `swift test --skip-build --filter` 进程并行执行；分别设置独立 `TMPDIR` 及适用证据目录，禁止同时重建或共用可写夹具，逐个核对退出状态、实际参数实例及证据。2026-12-15 同一组七个视觉测试的两轮单进程／四进程墙钟分别约 16.25–16.28／9.08–9.37 秒（含启动开销），全部测试及 168 条探针一致。仅对已确认独立的选择器使用，不代替完整阶段 Gate 或独立冷进程验收。
 
+彼此独立、受 `@MainActor` 限制的 macOS Debug 视觉测试，可使用 `Tools/Testing/test-notation-shards.py` 将 2–4 个明确的测试组在同一构建二进制上分进程并行。工具仅构建一次，核对唯一测试发现、实际定义与参数实例、退出状态及二进制哈希，每组有独立临时和证据目录；以新目录保留回执。源码及 scratch 必须由调用者独占，测试组不得依赖跨测试顺序或共享可写资源。显式证据变量通过 `--evidence` 传入，不共用外部输出路径。示例：
+
+```sh
+python3 Tools/Testing/test-notation-shards.py --scratch-path /path/to/isolated-build --cache-path /path/to/cache --output /path/to/new-run \
+  --group partGroupGraphsReachMappedColumnsAndBothNativeSurfaces partGroupNamesAndTimeFollowSelectedHiddenAndRestoredFrames \
+  --group pointCoordinatesPaperUsesTheSameGlobalTenthsForEveryDrawingPath \
+  --evidence HAPPYPIANIST_GROUP_EVIDENCE --evidence HAPPYPIANIST_POINT_COORDINATE_EVIDENCE
+```
+
+同一 Debug 二进制的 22 定义／72 实例实测墙钟 77.300→30.757 秒（2.51 倍），594 份证据逐字一致；分组工具复验全部通过。此入口只加速明确独立的选择性回归，不替代完整 Gate、首次冷绘制、进程内顺序与时序验收；Release 分组尚未实测。
+
 `GrandStaffNotationVisualGoldenIntegrationTests` 在 macOS 专属测试中保留标准视口的原始 `800×320`、谱距 `14`、滚动 tick `960`、显示倍率 `2` 和栅格倍率 `1`；另验 `640/800/1200` 点宽、明暗主题、`1×/2×` 的完整双谱表及真实纸面输出，共 14 份像素基准。原生 Canvas 直接渲染到不透明 sRGB 位图，逐字节 SHA-256、采样墨迹和同进程重绘必须完全一致；纸面仍调用实际 `GrandStaffScorePaperRenderer`。`standard-visual.musicxml` 与 AVP 原测试共享，独立 Verovio 制谱与人工审图核对音符、休止、谱号、调拍号及高亮身份。此夹具回归不代替复杂曲目覆盖或 P2 排版质量验收。
 
 从仓库根目录运行以下两条命令。独立构建目录可按实际工作区替换；重复冷进程时沿用对应配置并加 `--skip-build`，记录源码及二进制身份、实际执行实例和退出状态。纸面首次渲染另以 `--skip-build --filter writtenPaperKeepsStrictMacOSPixels` 单独启动测试进程，每次仍比较两份完整输出。
