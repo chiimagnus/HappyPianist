@@ -115,6 +115,7 @@ extension MusicXMLCoreMapping {
             mapped.distance = value.distance.map { $0 / 10 }
             mapped.label = value.label
             mapped.isImplicit = value.isImplicit
+            mapped.isNonControlling = value.isNonControlling
             mapped.newSystem = value.newSystem
             mapped.newPage = value.newPage
             mapped.blankPages = value.blankPages

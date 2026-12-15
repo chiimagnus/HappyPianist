@@ -73,7 +73,7 @@ Mutopia 的拉赫玛尼诺夫 Op.3 No.2 是独奏 Piano，原参考为 Bosworth 
 - `fingernails`、`snap-pizzicato`、`string`、`stopped/open/half-muted` 及 `open-string` 的原创 inside-piano 原件、SDK／准备／Canvas／paper 与具体限制见[条件技术回执](../p1-lexical-20261214/conditional-technical/verification.md)。弦号、零形空弦和 canonical 不产生音高或动作。`unpitched` 已保留缺省中线、明确位置和无效声明的区别，并覆盖纯书写消费者，见[无固定音高回执](../p1-lexical-20261214/unpitched/verification.md)；未声明 display position 不等于无效。
 - [image](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/image/) 的已授权字节、资源／解码失败、尺寸、恢复及实际 Canvas／paper 已由[图示回执](../p1-lexical-20261214/images/implementation-receipt.md)记录。P1 不自动访问 URI；曲库导入／交换的授权副本、资源事务和 App 提示仍归 P4-T1/T5，不以记谱测试代替产品资源验收。
 - [font-size](https://www.w3.org/2021/06/musicxml40/musicxml-reference/data-types/font-size/) 的 decimal 分支接受 0；来源数值工作包已实证全局 0 无墨、局部正值覆盖及缺省／零值／恢复。font-size／line-width 的负值不因 renderer 边界而称 XSD 非法；机器可表示性与实际生成成本仍有边界，完整组合 Gate 尚待执行。
-- 新独立静态审查确认 `non-controlling` 非共同小节边界尚仅作为原始属性保留，缺少贯穿 SDK／中立层与排版的 typed 小节布局事实。合法不同 Part 的 2:1 小节仍须先取得真实 Red 并在 P1-T4 补齐；当前不能宣称已支持，也不以 P2 的专业分页职责代替它。
+- `non-controlling` 非共同小节边界已沿 typed 小节打印布局贯通 SDK／中立层与实际排版消费者。合法不同 Part 的 2:1 原件取得真实 Red→Green，恢复共同界、零时长 owner、打印来源、前置属性、共同拍号、多小节休止及纸面编号的分版实际验证见[NC 回执](../p1-noncontrolling-20261214/verification.md)。本项归 P1-T1/T4；完整组合 Gate 仍待执行，不将定向通过或 P2 专业分页职责代替阶段核销。
 - 音符附属力度、principal-voice/staff-divide、harmony/figured-bass 及 canonical 的当前实现与有效证据入口统一见[语义工作包](../../plan-p1.md#remaining-semantics)。上列已交付语义族不等于全部属性组合通过；family-routed、单例 XSD 或全包 Green 都不自动重标 verification。
 
 本次只纠正生成源中的现行说明并同步 JSON／TSV；全部 7,070 条路径、分类、声明、枚举与历史 verification 保持不变。

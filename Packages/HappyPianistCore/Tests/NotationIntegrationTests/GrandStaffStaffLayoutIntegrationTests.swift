@@ -2920,3 +2920,966 @@ func staffLayoutMultipartLeftBarlineKeepsItsOwnEnteringStaff(timewise: Bool) asy
         "Native Canvas must paint the only red declaration inside P2's entering lower staff")
     print("STAFF_MULTIPART_BOUNDARY|\(name)|source=\(originalReference.partwiseElementPath)|lower=\(lower)|anchors=\(lowerAnchors)|redInLower=\(redInLower)|region=\(region)")
 }
+
+// Append to GrandStaffStaffLayoutIntegrationTests.swift; reuse its existing private
+// capture helper and the target's PartGroupSnapshot. No renderer is duplicated.
+private enum NonControllingControlOriginals {
+    static let inputs: [String: (xml: String, sha256: String)] = [
+        "restore-R": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+  </part-list>
+  <part id="R">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>0</fifths></key>
+        <time><beats>1</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note color="#00AA00"><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="1a" non-controlling="yes">
+      <barline location="left"><bar-style color="#FF0000">heavy</bar-style></barline>
+      <note color="#00AA00"><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <print new-system="yes"/>
+      <attributes>
+        <time><beats>2</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note color="#FF00FF"><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+  </part>
+  <part id="L">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>0</fifths></key>
+        <time><beats>2</beats><beat-type>4</beat-type></time>
+        <clef><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <note color="#00AA00"><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+    <measure number="2">
+      <print new-system="yes"/>
+      <attributes>
+        <key><fifths>2</fifths></key>
+        <time><beats>2</beats><beat-type>4</beat-type></time>
+        <clef><sign>C</sign><line>3</line></clef>
+      </attributes>
+      <note color="#FF00FF"><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""## + "\n", "14dcdaf552e15db8006881f6ca0832e31319e6f596e57b0b4c4a730ef42a7ae2"),
+        "restore-L": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+  </part-list>
+  <part id="R">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>0</fifths></key>
+        <time><beats>2</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note color="#00AA00"><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+    <measure number="2">
+      <print new-system="yes"/>
+      <attributes>
+        <key><fifths>2</fifths></key>
+        <time><beats>2</beats><beat-type>4</beat-type></time>
+        <clef><sign>C</sign><line>3</line></clef>
+      </attributes>
+      <note color="#FF00FF"><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+  </part>
+  <part id="L">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <key><fifths>0</fifths></key>
+        <time><beats>1</beats><beat-type>4</beat-type></time>
+        <clef><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <note color="#00AA00"><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="1a" non-controlling="yes">
+      <barline location="left"><bar-style color="#FF0000">heavy</bar-style></barline>
+      <note color="#00AA00"><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <print new-system="yes"/>
+      <attributes>
+        <time><beats>2</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note color="#FF00FF"><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""## + "\n", "6cd15e26573d8000149ba6d650a67c392871ff6296dbe4598a95df6917a7def5"),
+        "zero": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+  </part-list>
+  <part id="R">
+    <measure number="1">
+      <attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="1a" implicit="yes" non-controlling="yes">
+      <barline location="left"><bar-style color="#FF0000">heavy</bar-style></barline>
+    </measure>
+    <measure number="1b" implicit="yes" non-controlling="yes">
+      <barline location="left"><bar-style color="#0000FF">heavy</bar-style></barline>
+    </measure>
+    <measure number="1c" non-controlling="yes">
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+  <part id="L">
+    <measure number="1">
+      <attributes><divisions>1</divisions><clef><sign>F</sign><line>4</line></clef></attributes>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+      <note><pitch><step>D</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""## + "\n", "e9df74610ca1dca4dcaa94b410146b6ce53818c8fd5a969988c162ef89642cc4"),
+        "canvas": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+  </part-list>
+  <part id="R">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <time><beats>1</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="1a" non-controlling="yes">
+      <barline location="left"><bar-style color="#FF0000">heavy</bar-style></barline>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+  <part id="L">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <time><beats>2</beats><beat-type>4</beat-type></time>
+        <clef><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""## + "\n", "cb0118a93d04f48271d43cb4367479c3ef45628dd368ee7a5f46c9c96ba4b06b")
+    ]
+
+    static func original(_ key: String) throws -> String {
+        let input = try #require(inputs[key])
+        #expect(SHA256.hash(data: Data(input.xml.utf8))
+            .map { String(format: "%02x", $0) }.joined() == input.sha256)
+        return input.xml
+    }
+}
+
+@MainActor
+@Test(arguments: ["R", "L"])
+func writtenNonControllingRestoresCommonOwnersAndAttributes(subdividedPart: String) async throws {
+    try PianoNotationFont.register()
+    let xml = try NonControllingControlOriginals.original("restore-" + subdividedPart)
+    let name = "noncontrolling-restore-" + subdividedPart
+    let actual = try await PartGroupSnapshot(xml: xml, name: name,
+        selectedPartIDs: ["R", "L"], expectedMembers: [])
+    let control = try await PartGroupSnapshot(
+        xml: xml.replacingOccurrences(of: #" non-controlling="yes""#, with: ""),
+        name: name + "-omitted", selectedPartIDs: ["R", "L"], expectedMembers: [])
+    actual.compareSound(control)
+    #expect(actual.value.measureSpans == control.value.measureSpans)
+    #expect(actual.value.notationProjection.measureSpans == control.value.notationProjection.measureSpans)
+    #expect(actual.value.notationProjection.performedOccurrences.map(\.id)
+        == control.value.notationProjection.performedOccurrences.map(\.id))
+
+    let source = actual.value.scoreContext.sourceScore
+    let projection = actual.value.notationProjection
+    let otherPart = subdividedPart == "R" ? "L" : "R"
+    let short = source.measures.filter { $0.partID == subdividedPart }
+    let long = source.measures.filter { $0.partID == otherPart }
+    let q = ScoreTimebase.ticksPerQuarter
+    #expect(Set(actual.value.scoreContext.logicalInstrument.memberPartIDs) == ["R", "L"])
+    #expect(short.map(\.sourceMeasureNumberToken) == ["1", "1a", "2"])
+    #expect(long.map(\.sourceMeasureNumberToken) == ["1", "2"])
+    #expect(short.map(\.sourceMeasureIndex) == [1, 2, 3] && long.map(\.sourceMeasureIndex) == [1, 2])
+    #expect(short.map(\.occurrenceIndex) == [0, 1, 2] && long.map(\.occurrenceIndex) == [0, 1])
+    #expect(short.map(\.startTick) == [0, q, 2 * q] && short.map(\.endTick) == [q, 2 * q, 4 * q])
+    #expect(long.map(\.startTick) == [0, 2 * q] && long.map(\.endTick) == [2 * q, 4 * q])
+    #expect(source.notes.filter { $0.partID == subdividedPart }.map(\.tick) == [0, q, 2 * q])
+    #expect(source.notes.filter { $0.partID == otherPart }.map(\.tick) == [0, 2 * q])
+    #expect(actual.value.performancePlan.noteEvents.count == 5)
+
+    let otherStaffs = projection.staffLayout.staffNumbers(inPart: otherPart)
+    try #require(otherStaffs.count == 1)
+    let otherStaff = try #require(otherStaffs.first)
+    let during = staffPresentation(actual.value, tick: q, width: 2400)
+    let restored = staffPresentation(actual.value, tick: 2 * q, width: 2400)
+    let duringContext = try #require(during.viewportLayout.context)
+    let restoredContext = try #require(restored.viewportLayout.context)
+    #expect(duringContext.clefs[otherStaff]?.signToken == (otherPart == "R" ? "G" : "F"))
+    #expect(duringContext.clefs[otherStaff]?.line == (otherPart == "R" ? 2 : 4))
+    #expect(duringContext.keySignatures[otherStaff]?.fifths == 0)
+    #expect(restoredContext.clefs[otherStaff]?.signToken == "C")
+    #expect(restoredContext.clefs[otherStaff]?.line == 3)
+    #expect(restoredContext.keySignatures[otherStaff]?.fifths == 2)
+    #expect(during.viewportLayout.header.keys[otherStaff] == nil)
+    #expect(restored.viewportLayout.header.keys[otherStaff]?.glyphs.count == 2)
+    #expect(during.viewportLayout.header.clefs[otherStaff]?.glyph
+        != restored.viewportLayout.header.clefs[otherStaff]?.glyph)
+
+    // These are the original owners, not a range-overlap replacement for Overlay.contains.
+    let firstOwners = Set(projection.measureOccurrences.filter { $0.sourceMeasureID.sourceNumberToken != "2" })
+    let commonOwners = Set(projection.measureOccurrences.filter { $0.sourceMeasureID.sourceNumberToken == "2" })
+    #expect(firstOwners.count == 3 && commonOwners.count == 2)
+    let first = staffPresentation(actual.value, width: 2400,
+        overlay: .init(activeEventIDs: [], activeTickRange: 0..<(2 * q), activeMeasureOccurrences: firstOwners))
+    let common = staffPresentation(actual.value, tick: 2 * q, width: 2400,
+        overlay: .init(activeEventIDs: [], activeTickRange: (2 * q)..<(4 * q), activeMeasureOccurrences: commonOwners))
+    #expect(first.notationLayout.items.count == 3 && common.notationLayout.items.count == 2)
+    #expect(Set(first.notationLayout.items.compactMap { $0.sourceLocation?.measure }) == firstOwners)
+    #expect(Set(common.notationLayout.items.compactMap { $0.sourceLocation?.measure }) == commonOwners)
+    let commonX = common.notationLayout.items.map(\.xPosition)
+    try #require(commonX.count == 2)
+    #expect(abs(commonX[0] - commonX[1]) < 1e-12)
+
+    _ = try captureStaffProduct(during, name: name + "-during")
+    _ = try captureStaffProduct(restored, name: name + "-restored")
+    // Both parts request a new system at common "2". Green is the complete first
+    // region; magenta is common "2". One continuous note-ink band per actual staff.
+    #expect(actual.paperNoteRowBands == ["green": 2, "magenta": 2])
+    print("NONCONTROLLING_RESTORE|\(subdividedPart)|commonX=\(commonX)|firstOwners=\(firstOwners)|commonOwners=\(commonOwners)|paperBands=\(actual.paperNoteRowBands)")
+}
+
+@MainActor
+@Test
+func writtenNonControllingZeroOwnersKeepOrderWithoutSplittingSoundingColumn() async throws {
+    try PianoNotationFont.register()
+    let xml = try NonControllingControlOriginals.original("zero")
+    let actual = try await PartGroupSnapshot(xml: xml, name: "noncontrolling-zero",
+        selectedPartIDs: ["R", "L"], expectedMembers: [])
+    let control = try await PartGroupSnapshot(
+        xml: xml.replacingOccurrences(of: #" non-controlling="yes""#, with: ""),
+        name: "noncontrolling-zero-omitted", selectedPartIDs: ["R", "L"], expectedMembers: [])
+    actual.compareSound(control)
+    #expect(actual.value.measureSpans == control.value.measureSpans)
+    #expect(actual.value.notationProjection.measureSpans == control.value.notationProjection.measureSpans)
+    #expect(actual.value.notationProjection.performedOccurrences.map(\.id)
+        == control.value.notationProjection.performedOccurrences.map(\.id))
+
+    let source = actual.value.scoreContext.sourceScore
+    let projection = actual.value.notationProjection
+    let layout = actual.presentation.notationLayout
+    let q = ScoreTimebase.ticksPerQuarter
+    let right = source.measures.filter { $0.partID == "R" }
+    let left = source.measures.filter { $0.partID == "L" }
+    #expect(right.map(\.sourceMeasureNumberToken) == ["1", "1a", "1b", "1c", "2"])
+    #expect(right.map(\.sourceMeasureIndex) == [1, 2, 3, 4, 5] && right.map(\.occurrenceIndex) == [0, 1, 2, 3, 4])
+    #expect(left.map(\.sourceMeasureNumberToken) == ["1", "2"] && left.map(\.occurrenceIndex) == [0, 1])
+    #expect(right.map(\.startTick) == [0, q, q, q, 2 * q] && right.map(\.endTick) == [q, q, q, 2 * q, 3 * q])
+    #expect(left.map(\.startTick) == [0, 2 * q] && left.map(\.endTick) == [2 * q, 3 * q])
+    #expect(source.notes.filter { $0.partID == "R" }.map(\.tick) == [0, q, 2 * q])
+    #expect(source.notes.filter { $0.partID == "L" }.map(\.tick) == [0, q, 2 * q])
+    #expect(actual.value.performancePlan.noteEvents.count == 6)
+    let zeroMeasures = right.filter { $0.startTick == $0.endTick }
+    try #require(zeroMeasures.count == 2)
+    let zeroOwners = zeroMeasures.map { MusicXMLCoreMapping.measure($0).occurrenceID }
+    #expect(Set(zeroOwners).count == 2)
+    let rightStaff = try #require(projection.staffLayout.staffNumbers(inPart: "R").first)
+    let colors: [UInt32] = [0xFFFF0000, 0xFF0000FF]
+    let zeroX = try zip(zeroOwners, colors).map { owner, color in
+        let written = try #require(projection.writtenBarlines.first {
+            $0.measureOccurrenceID == owner && $0.location == .left && $0.color == color
+        })
+        #expect(written.tick == q)
+        let boundary = try #require(layout.barlines.first { boundary in
+            boundary.appearance.layers.contains { $0.argb == color }
+                && boundary.staffAnchors.contains { $0.staff == rightStaff && $0.sourceLocation?.measure == owner }
+        })
+        return boundary.xPosition
+    }
+    let sounding = layout.items.filter { $0.tick == q }
+    try #require(sounding.count == 2)
+    let rightNote = try #require(sounding.first { $0.sourceLocation?.measure.sourceMeasureID.partID == "R" })
+    let leftNote = try #require(sounding.first { $0.sourceLocation?.measure.sourceMeasureID.partID == "L" })
+    #expect(rightNote.sourceLocation?.measure.occurrenceIndex == 3)
+    #expect(leftNote.sourceLocation?.measure.occurrenceIndex == 0)
+    #expect(zeroX[0] < zeroX[1] && zeroX[1] < rightNote.xPosition)
+    #expect(abs(rightNote.xPosition - leftNote.xPosition) < 1e-12)
+    let next = layout.items.filter { $0.sourceLocation?.measure.sourceMeasureID.sourceNumberToken == "2" }
+    try #require(next.count == 2)
+    #expect(abs(next[0].xPosition - next[1].xPosition) < 1e-12)
+    let raster = try captureStaffProduct(actual.presentation, name: "noncontrolling-zero-roi")
+    #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+    print("NONCONTROLLING_ZERO|zeroX=\(zeroX)|soundingX=\(sounding.map(\.xPosition))|owners=\(zeroOwners)")
+}
+
+@MainActor
+@Test
+func writtenNonControllingCanvasHasContinuousLowerStaffAndRealEndInk() async throws {
+    try PianoNotationFont.register()
+    let xml = try NonControllingControlOriginals.original("canvas")
+    let actual = try await PartGroupSnapshot(xml: xml, name: "noncontrolling-canvas",
+        selectedPartIDs: ["R", "L"], expectedMembers: [])
+    let presentation = actual.presentation
+    let layout = presentation.notationLayout
+    let viewport = presentation.viewportLayout
+    let projection = actual.value.notationProjection
+    let source = actual.value.scoreContext.sourceScore
+    let q = ScoreTimebase.ticksPerQuarter
+    let upperStaff = try #require(projection.staffLayout.staffNumbers(inPart: "R").first)
+    let lowerStaff = try #require(projection.staffLayout.staffNumbers(inPart: "L").first)
+    let upperLast = try #require(source.measures.last { $0.partID == "R" })
+    let lowerLast = try #require(source.measures.last { $0.partID == "L" })
+    let upperOwner = MusicXMLCoreMapping.measure(upperLast).occurrenceID
+    let lowerOwner = MusicXMLCoreMapping.measure(lowerLast).occurrenceID
+    let middle = try #require(layout.barlines.first { boundary in
+        boundary.tick == q && boundary.appearance.layers.contains { $0.argb == 0xFFFF0000 }
+            && boundary.staffAnchors.contains { $0.staff == upperStaff && $0.sourceLocation?.measure == upperOwner }
+    })
+    let upperEnd = try #require(layout.barlines.first { boundary in
+        boundary.tick == 2 * q && boundary.staffAnchors.contains {
+            $0.staff == upperStaff && $0.sourceLocation?.measure == upperOwner
+        }
+    })
+    let lowerEnd = try #require(layout.barlines.first { boundary in
+        boundary.tick == 2 * q && boundary.staffAnchors.contains {
+            $0.staff == lowerStaff && $0.sourceLocation?.measure == lowerOwner
+        }
+    })
+    let upperNote = try #require(layout.items.first { $0.sourceLocation?.measure.sourceMeasureID.partID == "R" })
+    let lowerNote = try #require(layout.items.first { $0.sourceLocation?.measure.sourceMeasureID.partID == "L" })
+    let upper = viewport.staffGeometry.frame(atTick: upperNote.tick, atSource: upperNote.sourceLocation).staff(upperStaff)
+    let lower = viewport.staffGeometry.frame(atTick: lowerNote.tick, atSource: lowerNote.sourceLocation).staff(lowerStaff)
+    try #require(upper.prints && lower.prints && upper.lineCount == 5 && lower.lineCount == 5)
+    let raster = try captureStaffProduct(presentation, name: "noncontrolling-canvas-roi")
+    let middleX = viewport.xPosition(middle.xPosition, clamped: false) + raster.translation.x
+    // Use the actual upper terminal owner as the expected common end. An
+    // incorrectly shortened lower end must not shorten the ROI itself.
+    let endX = viewport.xPosition(upperEnd.xPosition, clamped: false) + raster.translation.x
+    try #require(endX - middleX > 8)
+    #expect(abs(upperEnd.xPosition - lowerEnd.xPosition) < 1e-12)
+
+    func ink(_ x: CGFloat, _ y: CGFloat, halfHeight: CGFloat, redOnly: Bool = false) -> Int {
+        let x0 = Int(floor(x - 2)), x1 = Int(ceil(x + 2))
+        let y0 = Int(floor(y - halfHeight)), y1 = Int(ceil(y + halfHeight))
+        #expect(x0 >= 0 && x1 < raster.width && y0 >= 0 && y1 < raster.height)
+        guard x0 >= 0, x1 < raster.width, y0 >= 0, y1 < raster.height else { return 0 }
+        var count = 0
+        for row in y0...y1 {
+            for column in x0...x1 {
+                let i = (row * raster.width + column) * 4
+                let r = Int(raster.bytes[i]), g = Int(raster.bytes[i + 1]), b = Int(raster.bytes[i + 2])
+                if redOnly ? r - max(g, b) > 20 : min(r, min(g, b)) < 245 { count += 1 }
+            }
+        }
+        return count
+    }
+    let upperMiddle = (0..<4).map { gap in
+        ink(middleX, upper.top + (CGFloat(gap) + 0.5) * upper.spacing + raster.translation.y,
+            halfHeight: upper.spacing * 0.12, redOnly: true)
+    }
+    let lowerMiddle = (0..<4).map { gap in
+        ink(middleX, lower.top + (CGFloat(gap) + 0.5) * lower.spacing + raster.translation.y,
+            halfHeight: lower.spacing * 0.12)
+    }
+    let upperTerminal = (0..<4).map { gap in
+        ink(endX, upper.top + (CGFloat(gap) + 0.5) * upper.spacing + raster.translation.y,
+            halfHeight: upper.spacing * 0.12)
+    }
+    let lowerTerminal = (0..<4).map { gap in
+        ink(endX, lower.top + (CGFloat(gap) + 0.5) * lower.spacing + raster.translation.y,
+            halfHeight: lower.spacing * 0.12)
+    }
+    let continuation = [CGFloat(0.35), CGFloat(0.70)].flatMap { fraction in
+        (0..<5).map { line in
+            ink(middleX + (endX - middleX) * fraction,
+                lower.top + CGFloat(line) * lower.spacing + raster.translation.y, halfHeight: 1.5)
+        }
+    }
+    #expect(upperMiddle.allSatisfy { $0 > 0 })
+    #expect(lowerMiddle.allSatisfy { $0 == 0 })
+    #expect(upperTerminal.allSatisfy { $0 > 0 } && lowerTerminal.allSatisfy { $0 > 0 })
+    #expect(continuation.allSatisfy { $0 > 0 })
+    let record: [String: Any] = [
+        "middleX": Double(middleX), "endX": Double(endX),
+        "upperMiddleRed": upperMiddle, "lowerMiddleDark": lowerMiddle,
+        "upperTerminalDark": upperTerminal, "lowerTerminalDark": lowerTerminal,
+        "lowerContinuationDark": continuation,
+        "upperOwner": String(describing: upperOwner), "lowerOwner": String(describing: lowerOwner)
+    ]
+    try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+        .write(to: staffEvidenceDirectory().appending(path: "noncontrolling-canvas-roi.json"))
+    print("NONCONTROLLING_CANVAS|middle=\(middleX)|end=\(endX)|lowerMiddle=\(lowerMiddle)|lowerEnd=\(lowerTerminal)|continuation=\(continuation)")
+}
+
+// Append after the existing Staff integration tests and previous NC controls.
+// Uses the existing native capture helper; the SDK test calls the public parser/resolver.
+private enum NonControllingConsumerOriginals {
+    static let inputs: [String: (xml: String, sha256: String)] = [
+        "print-partwise": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+  </part-list>
+  <part id="R">
+    <measure number="1" implicit="yes" width="240">
+      <print new-system="yes"><measure-layout><measure-distance>80</measure-distance></measure-layout></print>
+      <attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><grace/><pitch><step>C</step><octave>5</octave></pitch><type>eighth</type></note>
+    </measure>
+    <measure number="1a" non-controlling="yes">
+      <print new-system="no"><measure-layout><measure-distance>30</measure-distance></measure-layout><part-name-display><display-text>Right Internal</display-text></part-name-display></print>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+    <measure number="2" width="360">
+      <print new-system="no"><measure-layout><measure-distance>60</measure-distance></measure-layout></print>
+      <attributes><time><beats>1</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+  <part id="L">
+    <measure number="1" implicit="yes" width="240">
+      <print new-system="yes"><measure-layout><measure-distance>80</measure-distance></measure-layout></print>
+      <attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes>
+      <note><grace/><pitch><step>C</step><octave>3</octave></pitch><type>eighth</type></note>
+    </measure>
+    <measure number="2" width="360">
+      <print new-system="no"><measure-layout><measure-distance>60</measure-distance></measure-layout></print>
+      <attributes><time><beats>1</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""## + "\n", "80961baf2b742298da888798690459525a56a18ec01180867b0adc8bba97a8d9"),
+        "print-timewise": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-timewise version="4.0">
+  <part-list>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+  </part-list>
+  <measure number="1" implicit="yes" width="240">
+    <part id="R">
+      <print new-system="yes"><measure-layout><measure-distance>80</measure-distance></measure-layout></print>
+      <attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><grace/><pitch><step>C</step><octave>5</octave></pitch><type>eighth</type></note>
+    </part>
+    <part id="L">
+      <print new-system="yes"><measure-layout><measure-distance>80</measure-distance></measure-layout></print>
+      <attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes>
+      <note><grace/><pitch><step>C</step><octave>3</octave></pitch><type>eighth</type></note>
+    </part>
+  </measure>
+  <measure number="1a" non-controlling="yes">
+    <part id="R">
+      <print new-system="no"><measure-layout><measure-distance>30</measure-distance></measure-layout><part-name-display><display-text>Right Internal</display-text></part-name-display></print>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>2</duration><type>half</type></note>
+    </part>
+  </measure>
+  <measure number="2" width="360">
+    <part id="R">
+      <print new-system="no"><measure-layout><measure-distance>60</measure-distance></measure-layout></print>
+      <attributes><time><beats>1</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </part>
+    <part id="L">
+      <print new-system="no"><measure-layout><measure-distance>60</measure-distance></measure-layout></print>
+      <attributes><time><beats>1</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </part>
+  </measure>
+</score-timewise>
+"""## + "\n", "d270c57a18c8188e90138d0dcc8cf6b1e5615dae822f6f9ac5d0723fbacbdf11"),
+        "multiple-rest": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <part-group type="start" number="piano"><group-symbol>brace</group-symbol><group-barline>yes</group-barline><group-time/></part-group>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+    <part-group type="stop" number="piano"/>
+  </part-list>
+  <part id="R">
+    <measure number="1">
+      <attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note color="#FFFF00"><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="1a" non-controlling="yes">
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2" implicit="yes">
+      <print><measure-numbering>none</measure-numbering></print>
+      <attributes><time color="#AA00AA"><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <barline location="left"><bar-style color="#0000FF">heavy</bar-style></barline>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="3" implicit="yes">
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="4" implicit="yes">
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+  <part id="L">
+    <measure number="1" implicit="yes">
+      <attributes><divisions>1</divisions><key><fifths>2</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes>
+      <note><grace/><pitch><step>C</step><octave>3</octave></pitch><type>eighth</type></note>
+    </measure>
+    <measure number="2">
+      <print><measure-numbering color="#FF0000" halign="center" font-size="18">measure</measure-numbering></print>
+      <attributes>
+        <key color="#00FFFF"><cancel location="before-barline">2</cancel><fifths>0</fifths></key>
+        <time color="#AA00AA"><beats>4</beats><beat-type>4</beat-type></time>
+        <clef color="#00AA00" after-barline="no"><sign>C</sign><line>3</line></clef>
+        <measure-style><multiple-rest use-symbols="no">2</multiple-rest></measure-style>
+      </attributes>
+      <barline location="left"><bar-style color="#0000FF">heavy</bar-style></barline>
+      <note><rest measure="yes"/><duration>4</duration><type>whole</type></note>
+    </measure>
+    <measure number="3">
+      <print><measure-numbering>none</measure-numbering></print>
+      <note><rest measure="yes"/><duration>4</duration><type>whole</type></note>
+    </measure>
+    <measure number="4">
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""## + "\n", "bd013bcabf992bd0a35c5e45bdb134d643178f771db987d2b16117158534e1b2"),
+        "control": (##"""
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <part-group type="start" number="piano"><group-symbol>brace</group-symbol><group-barline>yes</group-barline><group-time/></part-group>
+    <score-part id="R"><part-name>Piano Right</part-name></score-part>
+    <score-part id="L"><part-name>Piano Left</part-name></score-part>
+    <part-group type="stop" number="piano"/>
+  </part-list>
+  <part id="R">
+    <measure number="1">
+      <attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note color="#FFFF00"><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="1a" non-controlling="yes">
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2" implicit="yes">
+      <print><measure-numbering>none</measure-numbering></print>
+      <attributes><time color="#AA00AA"><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <barline location="left"><bar-style color="#0000FF">heavy</bar-style></barline>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="3" implicit="yes">
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+    <measure number="4" implicit="yes">
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+  <part id="L">
+    <measure number="1" implicit="yes">
+      <attributes><divisions>1</divisions><key><fifths>2</fifths></key><time><beats>1</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes>
+      <note><grace/><pitch><step>C</step><octave>3</octave></pitch><type>eighth</type></note>
+    </measure>
+    <measure number="2">
+      <print><measure-numbering color="#FF0000" halign="center" font-size="18">measure</measure-numbering></print>
+      <attributes>
+        <key color="#00FFFF"><cancel location="before-barline">2</cancel><fifths>0</fifths></key>
+        <time color="#AA00AA"><beats>4</beats><beat-type>4</beat-type></time>
+        <clef color="#00AA00" after-barline="no"><sign>C</sign><line>3</line></clef>
+      </attributes>
+      <barline location="left"><bar-style color="#0000FF">heavy</bar-style></barline>
+      <note><rest measure="yes"/><duration>4</duration><type>whole</type></note>
+    </measure>
+    <measure number="3">
+      <print><measure-numbering>none</measure-numbering></print>
+      <note><rest measure="yes"/><duration>4</duration><type>whole</type></note>
+    </measure>
+    <measure number="4">
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
+"""## + "\n", "530cff556127846c315114fa1821043134bc92e2f9ac006625af7ff071f9a353")
+    ]
+
+    static func original(_ key: String) throws -> String {
+        let entry = try #require(inputs[key])
+        #expect(SHA256.hash(data: Data(entry.xml.utf8))
+            .map { String(format: "%02x", $0) }.joined() == entry.sha256)
+        return entry.xml
+    }
+}
+
+@Test(arguments: [false, true])
+func writtenNonControllingPrintResolverKeepsActualOwners(timewise: Bool) throws {
+    let xml = try NonControllingConsumerOriginals.original(timewise ? "print-timewise" : "print-partwise")
+    let q = ScoreTimebase.ticksPerQuarter
+    let source = try MusicXMLParser(ticksPerQuarter: q).parse(data: Data(xml.utf8))
+    let control = try MusicXMLParser(ticksPerQuarter: q).parse(data:
+        Data(xml.replacingOccurrences(of: #" non-controlling="yes""#, with: "").utf8))
+    #expect(source.source?.originalData == Data(xml.utf8))
+    #expect(source.notes == control.notes && source.measures == control.measures)
+    #expect(source.tempoEvents == control.tempoEvents && source.pedalEvents == control.pedalEvents)
+    #expect(source.clefEvents == control.clefEvents && source.timeSignatureEvents == control.timeSignatureEvents)
+    #expect(source.notes.compactMap(\.sourceID).count == source.notes.count)
+    #expect(Set(source.notes.compactMap(\.sourceID)).count == source.notes.count)
+    #expect(source.notes.compactMap(\.performedID).count == source.notes.count)
+    let right = source.measures.filter { $0.partID == "R" }
+    let left = source.measures.filter { $0.partID == "L" }
+    #expect(right.map(\.sourceMeasureNumberToken) == ["1", "1a", "2"])
+    #expect(left.map(\.sourceMeasureNumberToken) == ["1", "2"])
+    #expect(right.map(\.sourceMeasureIndex) == [1, 2, 3] && left.map(\.sourceMeasureIndex) == [1, 2])
+    #expect(right.map(\.occurrenceIndex) == [0, 1, 2] && left.map(\.occurrenceIndex) == [0, 1])
+    #expect(right.map(\.startTick) == [0, 0, 2 * q] && right.map(\.endTick) == [0, 2 * q, 3 * q])
+    #expect(left.map(\.startTick) == [0, 0] && left.map(\.endTick) == [0, q])
+    #expect(source.notes.filter { $0.partID == "R" }.map(\.tick) == [0, 0, 2 * q])
+    #expect(source.notes.filter { $0.partID == "L" }.map(\.tick) == [0, 0])
+    let internalMeasure = try #require(right.first { $0.sourceMeasureNumberToken == "1a" })
+    #expect(!left.contains { $0.sourceMeasureNumberToken == "1a" })
+    #expect(source.measureLayouts[internalMeasure.sourceMeasureID]?.isNonControlling == true)
+    #expect(source.sourceMeasureAttributes[internalMeasure.sourceMeasureID]?.sourceValue(for: "non-controlling") == "yes")
+    for measure in source.measures where measure.sourceMeasureID != internalMeasure.sourceMeasureID {
+        #expect((source.measureLayouts[measure.sourceMeasureID]?.isNonControlling ?? false) == false)
+    }
+
+    // Both are real public resolver selections. With timewise's shared measure
+    // width, primary L still exposes a borrowed width on R's independent 1a.
+    for primary in ["R", "L"] {
+        let printLayout = source.resolvedPrintLayout(primaryPartID: primary)
+        for measure in source.measures {
+            let value = try #require(printLayout.measures[measure.sourceMeasureID])
+            let isInternal = measure.sourceMeasureNumberToken == "1a"
+            #expect(value.isNonControlling == isInternal)
+            let rightName = value.partLabels.first { $0.partID == "R" }?.name?.runs.map(\.text).joined()
+            let leftName = value.partLabels.first { $0.partID == "L" }?.name?.runs.map(\.text).joined()
+            #expect(Set(value.partLabels.map(\.partID)) == ["R", "L"])
+            #expect(leftName == "Piano Left")
+            switch measure.sourceMeasureNumberToken {
+            case "1":
+                #expect(value.width == 240 && value.distance == 80 && value.newSystem == true)
+                #expect(rightName == "Piano Right")
+            case "1a":
+                #expect(value.width == nil && value.distance == 30 && value.newSystem == false)
+                #expect(rightName == "Right Internal")
+            case "2":
+                #expect(value.width == 360 && value.distance == 60 && value.newSystem == false)
+                #expect(rightName == "Right Internal")
+            default:
+                Issue.record("Unexpected measure in the frozen print-owner original")
+            }
+        }
+    }
+    try Data(xml.utf8).write(to: staffEvidenceDirectory().appending(path: "noncontrolling-print-\(timewise).musicxml"))
+    print("NONCONTROLLING_PRINT|timewise=\(timewise)|R=\(right.map(\.sourceMeasureID))|L=\(left.map(\.sourceMeasureID))")
+}
+
+@MainActor
+private func checkNonControllingConsumerSoundAndOwners(_ actual: PartGroupSnapshot, _ control: PartGroupSnapshot) {
+    actual.compareSound(control)
+    #expect(actual.value.measureSpans == control.value.measureSpans)
+    #expect(actual.value.notationProjection.measureSpans == control.value.notationProjection.measureSpans)
+    #expect(actual.value.notationProjection.sourceNotes.map(\.id) == control.value.notationProjection.sourceNotes.map(\.id))
+    #expect(actual.value.notationProjection.performedOccurrences.map(\.id)
+        == control.value.notationProjection.performedOccurrences.map(\.id))
+    let source = actual.value.scoreContext.sourceScore
+    let q = ScoreTimebase.ticksPerQuarter
+    let right = source.measures.filter { $0.partID == "R" }
+    let left = source.measures.filter { $0.partID == "L" }
+    #expect(Set(actual.value.scoreContext.logicalInstrument.memberPartIDs) == ["R", "L"])
+    #expect(source.partGroups.map(\.memberPartIDs) == [["R", "L"]])
+    #expect(right.map(\.sourceMeasureNumberToken) == ["1", "1a", "2", "3", "4"])
+    #expect(left.map(\.sourceMeasureNumberToken) == ["1", "2", "3", "4"])
+    #expect(right.map(\.occurrenceIndex) == [0, 1, 2, 3, 4] && left.map(\.occurrenceIndex) == [0, 1, 2, 3])
+    #expect(right.map(\.startTick) == [0, q, 2 * q, 3 * q, 4 * q])
+    #expect(right.map(\.endTick) == [q, 2 * q, 3 * q, 4 * q, 5 * q])
+    #expect(left.map(\.startTick) == [0, 0, 4 * q, 8 * q])
+    #expect(left.map(\.endTick) == [0, 4 * q, 8 * q, 9 * q])
+    #expect(source.notes.filter { $0.partID == "R" }.map(\.tick) == [0, q, 2 * q, 3 * q, 4 * q])
+    #expect(source.notes.filter { $0.partID == "L" }.map(\.tick) == [0, 0, 4 * q, 8 * q])
+}
+
+@MainActor
+@Test
+func writtenNonControllingSharedBoundaryUsesLocalClocksForGroupsAndBeforeInk() async throws {
+    try PianoNotationFont.register()
+    let xml = try NonControllingConsumerOriginals.original("control")
+    let actual = try await PartGroupSnapshot(xml: xml, name: "noncontrolling-consumer-groups",
+        selectedPartIDs: ["R", "L"])
+    let control = try await PartGroupSnapshot(
+        xml: xml.replacingOccurrences(of: #" non-controlling="yes""#, with: ""),
+        name: "noncontrolling-consumer-groups-omitted", selectedPartIDs: ["R", "L"])
+    checkNonControllingConsumerSoundAndOwners(actual, control)
+    let source = actual.value.scoreContext.sourceScore
+    let projection = actual.value.notationProjection
+    let right = try #require(source.measures.first { $0.partID == "R" && $0.sourceMeasureNumberToken == "2" })
+    let left = try #require(source.measures.first { $0.partID == "L" && $0.sourceMeasureNumberToken == "2" })
+    let rightOwner = MusicXMLCoreMapping.measure(right).occurrenceID
+    let leftOwner = MusicXMLCoreMapping.measure(left).occurrenceID
+    let owners: Set = [rightOwner, leftOwner]
+    let upperStaff = try #require(projection.staffLayout.staffNumbers(inPart: "R").first)
+    let lowerStaff = try #require(projection.staffLayout.staffNumbers(inPart: "L").first)
+    let full = staffPresentation(actual.value, width: 3200)
+    let layout = full.notationLayout, viewport = full.viewportLayout
+    let raster = try captureStaffProduct(full, name: "noncontrolling-consumer-groups-native")
+    let blueLines = layout.barlines.filter {
+        $0.appearance.layers.contains { $0.argb == 0xFF0000FF }
+    }
+    #expect(blueLines.count == 1)
+    let boundary = try #require(blueLines.first)
+    #expect(boundary.connection == .yes)
+    #expect(Set(boundary.staffAnchors.map(\.staff)) == [upperStaff, lowerStaff])
+    let rightAnchor = try #require(boundary.staffAnchors.first {
+        $0.staff == upperStaff && $0.sourceLocation?.measure == rightOwner
+    })
+    let leftAnchor = try #require(boundary.staffAnchors.first {
+        $0.staff == lowerStaff && $0.sourceLocation?.measure == leftOwner
+    })
+    #expect(rightAnchor.tick == right.startTick && leftAnchor.tick == left.startTick)
+    #expect(rightAnchor.tick == 2 * ScoreTimebase.ticksPerQuarter && leftAnchor.tick == 0)
+    #expect(rightAnchor.tick != leftAnchor.tick)
+
+    let commonChanges = layout.attributeChanges.filter {
+        $0.sourceLocation.map { owners.contains($0.measure) } == true
+    }
+    let expectedMeterIDs = Set(projection.attributeChanges.filter {
+        $0.meter != nil && $0.sourceLocation.map { owners.contains($0.measure) } == true
+    }.map(\.id))
+    #expect(expectedMeterIDs.count == 2)
+    let groupMeters = commonChanges.flatMap(\.groupMeters)
+    #expect(groupMeters.count == 1)
+    #expect(Set(groupMeters.flatMap(\.sourceIDs)) == expectedMeterIDs)
+    #expect(groupMeters.allSatisfy { Set($0.staffNumbers) == [upperStaff, lowerStaff] })
+    #expect(commonChanges.allSatisfy { $0.meterInk == nil })
+
+    let leftChanges = commonChanges.filter { $0.sourceLocation?.measure == leftOwner }
+    let clefs = leftChanges.flatMap { change in
+        change.clefPlacements.filter { $0.source.signToken == "C" }.map { (change, $0) }
+    }
+    #expect(clefs.count == 1)
+    let beforeKeys = leftChanges.compactMap { change in
+        change.keyLayout.beforeBarline.map { (change, $0) }
+    }
+    #expect(beforeKeys.count == 1)
+    #expect(leftChanges.allSatisfy { $0.keyLayout.inline.isEmpty })
+    let boundaryX = viewport.xPosition(boundary.xPosition, clamped: false) + raster.translation.x
+    for (change, clef) in clefs {
+        let rightX = viewport.xPosition(change.xPosition, clamped: false) + CGFloat(clef.maxX) * viewport.globalUnit
+        #expect(rightX + raster.translation.x < boundaryX)
+    }
+    for (change, run) in beforeKeys {
+        #expect(run.glyphs.count == 2 && run.argb == 0xFF00FFFF)
+        #expect(change.barlineXPosition.map { abs($0 - boundary.xPosition) < 1e-12 } == true)
+        #expect(run.horizontalBounds(scale: 0.82).upperBound < 0)
+    }
+
+    // Only the L2 clef is green, its cancellation is cyan, and this joined
+    // boundary is blue. Canvas does not draw the red paper measure number.
+    let green = raster.bytes.withUnsafeBytes {
+        notationPixelIndices($0, width: raster.width, height: raster.height, predicate: VectorPixelGreen).indices
+            .map { ($0 % raster.width, $0 / raster.width) }
+    }
+    let cyan = raster.cyanPixels, blue = raster.bluePixels
+    let greenMax = try #require(green.map(\.0).max()), cyanMax = try #require(cyan.map(\.0).max())
+    let blueMin = try #require(blue.map(\.0).min())
+    #expect(greenMax < blueMin && cyanMax < blueMin)
+    if let (change, clef) = clefs.first {
+        let leftX = viewport.xPosition(change.xPosition, clamped: false)
+            + CGFloat(clef.minX) * viewport.globalUnit + raster.translation.x
+        #expect(CGFloat(try #require(green.map(\.0).min())) >= leftX - 2)
+    }
+    let rightTick = try #require(rightAnchor.tick)
+    let upper = viewport.staffGeometry.frame(atTick: rightTick, atSource: rightAnchor.sourceLocation).staff(upperStaff)
+    let leftTick = try #require(leftAnchor.tick)
+    let lower = viewport.staffGeometry.frame(atTick: leftTick, atSource: leftAnchor.sourceLocation).staff(lowerStaff)
+    let gapY = (upper.bottom + lower.top) / 2 + raster.translation.y
+    #expect(blue.contains { abs(CGFloat($0.0) - boundaryX) <= 2 && abs(CGFloat($0.1) - gapY) <= 2 })
+    // The only R-G positive Canvas ink is the identical magenta 4/4 declaration.
+    let meterPixels = raster.redPixels
+    #expect(!meterPixels.isEmpty)
+    #expect(CGFloat(try #require(meterPixels.map(\.0).min())) > boundaryX)
+    let record: [String: Any] = [
+        "representativeTick": boundary.tick, "rightTick": rightTick, "leftTick": leftTick,
+        "rightOwner": String(describing: rightOwner), "leftOwner": String(describing: leftOwner),
+        "groupMeterCount": groupMeters.count, "groupMeterSourceIDs": groupMeters.flatMap(\.sourceIDs),
+        "expectedMeterSourceIDs": expectedMeterIDs.sorted(), "beforeClefCount": clefs.count,
+        "beforeKeyCount": beforeKeys.count, "blueMinX": blueMin, "greenMaxX": greenMax, "cyanMaxX": cyanMax
+    ]
+    try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+        .write(to: staffEvidenceDirectory().appending(path: "noncontrolling-consumer-groups.json"))
+}
+
+@MainActor
+@Test
+func writtenNonControllingMultipleRestAndPaperNumberUseOwningAnchors() async throws {
+    try PianoNotationFont.register()
+    let actual = try await PartGroupSnapshot(
+        xml: NonControllingConsumerOriginals.original("multiple-rest"), name: "noncontrolling-consumer-multirest",
+        selectedPartIDs: ["R", "L"])
+    let control = try await PartGroupSnapshot(
+        xml: NonControllingConsumerOriginals.original("control"), name: "noncontrolling-consumer-multirest-control",
+        selectedPartIDs: ["R", "L"])
+    checkNonControllingConsumerSoundAndOwners(actual, control)
+    let source = actual.value.scoreContext.sourceScore
+    let projection = actual.value.notationProjection
+    let right2 = try #require(source.measures.first { $0.partID == "R" && $0.sourceMeasureNumberToken == "2" })
+    let right3 = try #require(source.measures.first { $0.partID == "R" && $0.sourceMeasureNumberToken == "3" })
+    let left2 = try #require(source.measures.first { $0.partID == "L" && $0.sourceMeasureNumberToken == "2" })
+    let left3 = try #require(source.measures.first { $0.partID == "L" && $0.sourceMeasureNumberToken == "3" })
+    let right2Owner = MusicXMLCoreMapping.measure(right2).occurrenceID
+    let left2Owner = MusicXMLCoreMapping.measure(left2).occurrenceID
+    let rightSideOwners = Set([right2, right3].map { MusicXMLCoreMapping.measure($0).occurrenceID })
+    let leftSideOwners = Set([left2, left3].map { MusicXMLCoreMapping.measure($0).occurrenceID })
+    let upperStaff = try #require(projection.staffLayout.staffNumbers(inPart: "R").first)
+    let lowerStaff = try #require(projection.staffLayout.staffNumbers(inPart: "L").first)
+    let full = staffPresentation(actual.value, width: 3200)
+    let ordinary = staffPresentation(control.value, width: 3200)
+    let layout = full.notationLayout, viewport = full.viewportLayout
+    #expect(ordinary.notationLayout.barlines.contains { boundary in
+        boundary.appearance.isVisible && boundary.staffAnchors.contains { anchor in
+            anchor.staff == lowerStaff && anchor.tick == left3.startTick
+                && anchor.sourceLocation.map { leftSideOwners.contains($0.measure) } == true
+        }
+    })
+    #expect(!layout.barlines.contains { boundary in
+        boundary.appearance.isVisible && boundary.staffAnchors.contains { anchor in
+            anchor.staff == lowerStaff && anchor.tick == left3.startTick
+                && anchor.sourceLocation.map { leftSideOwners.contains($0.measure) } == true
+        }
+    })
+    let middle = try #require(layout.barlines.first { boundary in
+        boundary.appearance.isVisible && boundary.staffAnchors.contains { anchor in
+            anchor.staff == upperStaff && anchor.tick == right3.startTick
+                && anchor.sourceLocation.map { rightSideOwners.contains($0.measure) } == true
+        }
+    })
+    let rest = try #require(layout.measureStyles.map(\.symbol).first {
+        guard $0.staffNumber == lowerStaff, $0.style.measure.occurrenceID == left2Owner else { return false }
+        if case .multipleRest = $0.style.kind { return true }
+        return false
+    })
+    #expect(rest.startTick == 0 && rest.endTick == 8 * ScoreTimebase.ticksPerQuarter)
+    #expect(left2.endTick > right2.endTick)
+    let blueBoundary = try #require(layout.barlines.first {
+        $0.appearance.layers.contains { $0.argb == 0xFF0000FF }
+            && $0.staffAnchors.contains { $0.sourceLocation?.measure == right2Owner && $0.tick == right2.startTick }
+            && $0.staffAnchors.contains { $0.sourceLocation?.measure == left2Owner && $0.tick == left2.startTick }
+    })
+
+    let raster = try captureStaffProduct(full, name: "noncontrolling-consumer-multirest-native")
+    let middleX = viewport.xPosition(middle.xPosition, clamped: false) + raster.translation.x
+    let rightAnchor = try #require(middle.staffAnchors.first { $0.staff == upperStaff })
+    let leftSource = try #require(projection.sourceNotes.first {
+        $0.sourceLocation?.measure == MusicXMLCoreMapping.measure(left3).occurrenceID
+    }?.sourceLocation)
+    let rightTick = try #require(rightAnchor.tick)
+    let upper = viewport.staffGeometry.frame(atTick: rightTick, atSource: rightAnchor.sourceLocation).staff(upperStaff)
+    let lower = viewport.staffGeometry.frame(atTick: left3.startTick, atSource: leftSource).staff(lowerStaff)
+    try #require(upper.prints && lower.prints && upper.lineCount == 5 && lower.lineCount == 5)
+    func gapInk(_ y: CGFloat, spacing: CGFloat) -> Int {
+        let x0 = Int(floor(middleX - 2)), x1 = Int(ceil(middleX + 2))
+        let y0 = Int(floor(y - spacing * 0.10)), y1 = Int(ceil(y + spacing * 0.10))
+        #expect(x0 >= 0 && x1 < raster.width && y0 >= 0 && y1 < raster.height)
+        guard x0 >= 0, x1 < raster.width, y0 >= 0, y1 < raster.height else { return 0 }
+        var count = 0
+        for row in y0...y1 {
+            for column in x0...x1 {
+                let i = (row * raster.width + column) * 4
+                if min(raster.bytes[i], min(raster.bytes[i + 1], raster.bytes[i + 2])) < 245 { count += 1 }
+            }
+        }
+        return count
+    }
+    // The H-rest and its caps occupy the center, away from these outer gaps.
+    let upperGaps = [CGFloat(0.5), CGFloat(3.5)].map {
+        gapInk(upper.top + $0 * upper.spacing + raster.translation.y, spacing: upper.spacing)
+    }
+    let lowerGaps = [CGFloat(0.5), CGFloat(3.5)].map {
+        gapInk(lower.top + $0 * lower.spacing + raster.translation.y, spacing: lower.spacing)
+    }
+    #expect(upperGaps.allSatisfy { $0 > 0 })
+    #expect(lowerGaps.allSatisfy { $0 == 0 })
+
+    // Read the real production paper. Unique colors supply an independent
+    // position oracle: yellow R1 note, blue common-2 boundary, red L2 number.
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(
+        projection: actual.value.writtenNotationProjection, measureSpans: actual.value.writtenMeasureSpans,
+        attributeTimeline: try #require(actual.value.attributeTimeline), title: "NC owner anchors", composer: "",
+        size: .init(width: 2200, height: 1200), maximumPages: 1)
+    let page = try #require(pages.first)
+    #expect(pages.count == 1)
+    try #require(page.bitsPerComponent == 8 && page.bitsPerPixel == 32 && page.bytesPerRow == page.width * 4)
+    try #require(page.alphaInfo == .noneSkipLast && page.bitmapInfo.intersection(.byteOrderMask).isEmpty)
+    let pixels = try #require(page.dataProvider?.data) as Data
+    try #require(pixels.count == page.bytesPerRow * page.height)
+    func positions(_ predicate: VectorPixelPredicate) -> [(Int, Int)] {
+        pixels.withUnsafeBytes {
+            notationPixelIndices($0, width: page.width, height: page.height, predicate: predicate).indices
+                .map { ($0 % page.width, $0 / page.width) }
+        }
+    }
+    let number = positions(VectorPixelRedDominant)
+    let line = positions(VectorPixelBlue)
+    let firstNote = positions(VectorPixelYellow)
+    let numberLeft = try #require(number.map(\.0).min()), numberRight = try #require(number.map(\.0).max())
+    let lineLeft = try #require(line.map(\.0).min()), lineRight = try #require(line.map(\.0).max())
+    let lineTop = try #require(line.map(\.1).min()), lineBottom = try #require(line.map(\.1).max())
+    let firstRight = try #require(firstNote.map(\.0).max())
+    let firstTop = try #require(firstNote.map(\.1).min()), firstBottom = try #require(firstNote.map(\.1).max())
+    // Prove common 2 is internal to the same rendered system, not its left edge.
+    #expect(firstRight < lineLeft && firstTop <= lineBottom && firstBottom >= lineTop)
+    let numberCenter = Double(numberLeft + numberRight) / 2
+    let lineCenter = Double(lineLeft + lineRight) / 2
+    let tolerance = max(3, Double(numberRight - numberLeft + 1) * 0.15)
+    #expect(abs(numberCenter - lineCenter) <= tolerance)
+    let evidence = try staffEvidenceDirectory()
+    let destination = try #require(CGImageDestinationCreateWithURL(
+        evidence.appending(path: "noncontrolling-consumer-number-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, page, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    let record: [String: Any] = [
+        "paperRawSHA256": SHA256.hash(data: pixels).map { String(format: "%02x", $0) }.joined(),
+        "numberLeft": numberLeft, "numberRight": numberRight, "blueLeft": lineLeft, "blueRight": lineRight,
+        "yellowRight": firstRight, "yellowTop": firstTop, "yellowBottom": firstBottom,
+        "blueTop": lineTop, "blueBottom": lineBottom, "numberCenter": numberCenter,
+        "lineCenter": lineCenter, "tolerance": tolerance, "upperInternalInk": upperGaps, "lowerInternalInk": lowerGaps,
+        "barlineRepresentativeTick": blueBoundary.tick, "rightActualTick": right2.startTick,
+        "leftActualTick": left2.startTick, "leftOwner": String(describing: left2Owner)
+    ]
+    try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+        .write(to: evidence.appending(path: "noncontrolling-consumer-number-paper.json"))
+}

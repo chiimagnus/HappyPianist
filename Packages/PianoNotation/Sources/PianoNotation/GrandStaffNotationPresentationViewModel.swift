@@ -78,7 +78,7 @@ struct GrandStaffNotationPresentationViewModel {
         } else {
             let related = prepared.relatedExtentReferences(overlapping: overlay)
             states = GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, overlay: overlay,
-                measures: prepared.input.notationMeasures, related: related)
+                measures: prepared.input.notationMeasures, writtenMeasures: prepared.input.writtenMeasures, related: related)
             staffStepBounds = .resolve(states: states, extents: prepared.staffExtentSteps, overlay: overlay, related: related)
             contentStaffNumbers = Set(prepared.contentExtentSteps.filter {
                 overlay.contains(tick: $0.tick, source: $0.sourceLocation) || related.contains($0.reference)
@@ -122,6 +122,7 @@ struct GrandStaffNotationPresentationViewModel {
             measuredHeader: header,
             staffState: staffState,
             staffLayout: prepared.input.projection.staffLayout,
+            writtenMeasures: prepared.input.writtenMeasures,
             staffRegions: notationLayout.staffRegions,
             allStaffStates: notationLayout.staffRegions.isEmpty ? [] : states,
             writtenStaffDistances: writtenStaffDistances, contentStaffNumbers: contentStaffNumbers,

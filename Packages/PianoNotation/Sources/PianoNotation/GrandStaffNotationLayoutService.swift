@@ -6,6 +6,7 @@ struct GrandStaffNotationLayoutService {
         let projection: ScoreNotationProjection
         let measureSpans: [ScoreMeasureSpan]
         let usesWrittenPrintLayout: Bool
+        let writtenMeasures: GrandStaffWrittenMeasureLayout
 
         var notationMeasures: [ScoreMeasureSpan] {
             projection.measureSpans.isEmpty ? measureSpans : projection.measureSpans
@@ -28,6 +29,8 @@ struct GrandStaffNotationLayoutService {
             self.projection = projection
             self.measureSpans = measureSpans
             self.usesWrittenPrintLayout = usesWrittenPrintLayout
+            writtenMeasures = .init(measures: projection.measureSpans.isEmpty ? measureSpans : projection.measureSpans,
+                printLayout: projection.printLayout)
             var sources: [ContentAddress: ScoreSourceLocation] = [:]
             func include(tick: Int, source: ScoreSourceLocation?) {
                 guard let source else { return }
@@ -156,6 +159,11 @@ struct GrandStaffNotationLayoutService {
         }
     }
 
+    private struct BarlineExtents {
+        var byTick: [Int: Double]
+        var byPosition: [GrandStaffHorizontalSpacingService.BoundaryPosition: Double] = [:]
+    }
+
     fileprivate struct MeasuredAttributeChange: Sendable {
         let source: ScoreNotationProjection.AttributeChange
         let clefPlacements: [GrandStaffClefInk.Placement]
@@ -168,6 +176,7 @@ struct GrandStaffNotationLayoutService {
         var groupMeters: [GrandStaffGroupMeterInk] = []
         var meterOrigin: Double = 0
         var inlineOffset: Double = 0
+        var boundaryPosition: GrandStaffHorizontalSpacingService.BoundaryPosition? = nil
     }
 
     private struct ChordKey: Hashable {
@@ -533,7 +542,8 @@ struct GrandStaffNotationLayoutService {
         let (barlinesByTick, measuredAttributes, barlineExtents) =
             prepareBoundaries(measureSpans: measureSpans, writtenBarlines: input.projection.writtenBarlines,
                 sourceMarks: sourceMarks, sourceAttributeChanges: sourceAttributeChanges, rawMarks: rawMarks,
-                measureStyles: measureStyles, staffLayout: staffLayout, firstContentSource: input.firstContentSource)
+                measureStyles: measureStyles, staffLayout: staffLayout, writtenMeasures: input.writtenMeasures,
+                firstContentSource: input.firstContentSource)
         return prepareScoreLayout(input: input, occurrences: occurrences, spacingOccurrences: spacingOccurrences,
             measureStyles: measureStyles, sourceMarks: sourceMarks, sourceAttributeChanges: sourceAttributeChanges,
             chordBuild: chordBuild, beamChords: beamChords, doubleTremoloVisits: doubleTremoloVisits,
@@ -550,7 +560,7 @@ struct GrandStaffNotationLayoutService {
         rawMarks: [GrandStaffNotationMark], bodyItems: [GrandStaffNotationItem],
         imageFailures: [String: GrandStaffImageInk.Failure], symbolFailures: [String: GrandStaffSymbolInk.Failure],
         barlinesByTick: [Int: [GrandStaffBarlineLayout.Boundary]], measuredAttributes: [MeasuredAttributeChange],
-        barlineExtents: [Int: Double]
+        barlineExtents: BarlineExtents
     ) -> Prepared {
         let staffLayout = input.projection.staffLayout
         let measureSpans = input.notationMeasures
@@ -576,7 +586,8 @@ struct GrandStaffNotationLayoutService {
             staffExtents: staffExtents, contentExtents: contentExtents)
         var measuredAttributes = measuredAttributes
         measureGroupMeters(&measuredAttributes, input: input, staffExtents: staffExtents, contentExtents: contentExtents)
-        let (attributeGroups, barlineLeftExtents, barlineRightExtents) = positionAttributeColumns(&measuredAttributes, barlineExtents: barlineExtents)
+        let (attributeGroups, barlineLeftExtents, barlineRightExtents) = positionAttributeColumns(&measuredAttributes,
+            barlineExtents: barlineExtents, writtenMeasures: input.writtenMeasures)
         let naturalSpacing = horizontalSpacingService.makeLayout(
             rhythmicColumns: rhythmicColumns(
                 items: chordBuild.items,
@@ -588,16 +599,20 @@ struct GrandStaffNotationLayoutService {
                 staffLayout: staffLayout) + measureStyles.columns + GrandStaffLyricLayout.columns(lyricAnchors),
             barlineTicks: Set(barlinesByTick.keys),
             attributeTicks: Set(attributeGroups.keys),
-            barlineExtentsByTick: barlineRightExtents,
-            barlineLeftExtentsByTick: barlineLeftExtents,
+            barlineExtentsByTick: barlineRightExtents.byTick,
+            barlineLeftExtentsByTick: barlineLeftExtents.byTick,
             attributeLeftExtentsByTick: attributeGroups.mapValues { $0.map(\.leftExtent).max() ?? 1.1 },
             attributeRightExtentsByTick: attributeGroups.mapValues { $0.map { $0.rightExtent + $0.inlineOffset }.max() ?? 1.1 },
             boundaryColumns: barlinesByTick.keys.sorted().flatMap { tick in
                 (barlinesByTick[tick] ?? []).map { boundary in
                     .init(position: boundary.position ?? .init(tick: tick),
                         sourceLocation: boundary.staffAnchors.first?.sourceLocation,
-                        leftExtent: barlineLeftExtents[tick] ?? boundary.appearance.horizontalExtent,
-                        rightExtent: barlineRightExtents[tick] ?? boundary.appearance.horizontalExtent)
+                        leftExtent: boundary.position.flatMap { barlineLeftExtents.byPosition[$0] }
+                            ?? (input.writtenMeasures.hasIndependentBoundaries ? boundary.appearance.horizontalExtent
+                                : barlineLeftExtents.byTick[tick] ?? boundary.appearance.horizontalExtent),
+                        rightExtent: boundary.position.flatMap { barlineRightExtents.byPosition[$0] }
+                            ?? (input.writtenMeasures.hasIndependentBoundaries ? boundary.appearance.horizontalExtent
+                                : barlineRightExtents.byTick[tick] ?? boundary.appearance.horizontalExtent))
                 }
             },
             attributeColumns: measuredAttributes.filter(\.hasInline).map {
@@ -605,7 +620,7 @@ struct GrandStaffNotationLayoutService {
                     leftExtent: $0.leftExtent, rightExtent: $0.rightExtent + $0.inlineOffset)
             },
             measureSpans: input.projection.measureSpans,
-            structuralPartID: input.measureSpans.first?.partID
+            structuralPartID: input.measureSpans.first?.partID, writtenMeasures: input.writtenMeasures
         )
         let spacing = if input.usesWrittenPrintLayout {
             naturalSpacing.applyingWrittenMeasures(writtenMeasureSpacings(input))
@@ -631,16 +646,18 @@ struct GrandStaffNotationLayoutService {
                     staffStep: step, sourceLocation: occurrence.sourceLocation))
             })
         let fullStaffStates = GrandStaffStaffGeometry.verticalStates(
-            GrandStaffStaffGeometry.allStates(staffLayout, measures: measureSpans))
+            GrandStaffStaffGeometry.allStates(staffLayout, measures: input.notationMeasures,
+                writtenMeasures: input.writtenMeasures))
         return Prepared(
             input: input, metrics: metrics,
             staffExtentSteps: staffExtents,
             fullStaffStates: fullStaffStates,
             fullStaffStepBounds: .resolve(states: fullStaffStates, extents: staffExtents),
             fullContentStaffNumbers: Set(contentExtents.map(\.staffNumber)),
-            fullRegionPoints: GrandStaffStaffGeometry.regionPoints(staffLayout, measures: measureSpans) { tick, source in
-                spacing.statePosition(atTick: tick, atSource: source)
-            },
+            fullRegionPoints: GrandStaffStaffGeometry.regionPoints(staffLayout,
+                measures: input.notationMeasures, writtenMeasures: input.writtenMeasures) { tick, source in
+                    spacing.statePosition(atTick: tick, atSource: source)
+                },
             tremoloHeadroomStaffSpaces: tremoloHeadroom,
             defaultTick: Double([occurrences.first?.tick, measureStyles.symbols.map(\.startTick).min()]
                 .compactMap { $0 }.min() ?? sourceMarks.first?.tick ?? sourceAttributeChanges.first?.tick ?? 0),
@@ -1050,14 +1067,16 @@ struct GrandStaffNotationLayoutService {
         measureSpans: [ScoreMeasureSpan], writtenBarlines: [ScoreWrittenBarline],
         sourceMarks: [ScoreNotationProjection.Mark], sourceAttributeChanges: [ScoreNotationProjection.AttributeChange],
         rawMarks: [GrandStaffNotationMark], measureStyles: GrandStaffMeasureStyleLayout.Prepared,
-        staffLayout: ScoreStaffLayout,
+        staffLayout: ScoreStaffLayout, writtenMeasures: GrandStaffWrittenMeasureLayout,
         firstContentSource: (Int, ScoreMeasureOccurrenceID) -> ScoreSourceLocation?
-    ) -> (barlines: [Int: [GrandStaffBarlineLayout.Boundary]], attributes: [MeasuredAttributeChange], extents: [Int: Double]) {
+    ) -> (barlines: [Int: [GrandStaffBarlineLayout.Boundary]], attributes: [MeasuredAttributeChange], extents: BarlineExtents) {
         let (barlinesByTick, barlineExtents) = prepareBarlines(measureSpans: measureSpans,
             writtenBarlines: writtenBarlines, sourceMarks: sourceMarks, rawMarks: rawMarks,
-            measureStyles: measureStyles, staffLayout: staffLayout, firstContentSource: firstContentSource)
+            measureStyles: measureStyles, staffLayout: staffLayout, writtenMeasures: writtenMeasures,
+            firstContentSource: firstContentSource)
         let measuredAttributes = measureAttributeChanges(sourceAttributeChanges, barlineExtents: barlineExtents,
-            measureStartTicks: Set(measureSpans.map(\.startTick)), staffLayout: staffLayout)
+            measureStartTicks: Set(measureSpans.map(\.startTick)), staffLayout: staffLayout,
+            measures: measureSpans, writtenBarlines: writtenBarlines, writtenMeasures: writtenMeasures)
         return (barlinesByTick, measuredAttributes, barlineExtents)
     }
 
@@ -1065,48 +1084,119 @@ struct GrandStaffNotationLayoutService {
         measureSpans: [ScoreMeasureSpan], writtenBarlines: [ScoreWrittenBarline],
         sourceMarks: [ScoreNotationProjection.Mark], rawMarks: [GrandStaffNotationMark],
         measureStyles: GrandStaffMeasureStyleLayout.Prepared, staffLayout: ScoreStaffLayout,
+        writtenMeasures: GrandStaffWrittenMeasureLayout,
         firstContentSource: (Int, ScoreMeasureOccurrenceID) -> ScoreSourceLocation?
-    ) -> (barlines: [Int: [GrandStaffBarlineLayout.Boundary]], extents: [Int: Double]) {
+    ) -> (barlines: [Int: [GrandStaffBarlineLayout.Boundary]], extents: BarlineExtents) {
         let structuralMarkTicks = Set(rawMarks.compactMap { mark in
             isBarlineMark(mark.kind) ? mark.tick : nil
         })
+        let writtenByOwner = writtenMeasures.hasIndependentBoundaries
+            ? Dictionary(grouping: writtenBarlines, by: \.measureOccurrenceID) : [:]
         var barlinesByTick = GrandStaffBarlineLayout.prepare(
             implicitTicks: makeBarlineTicks(measureSpans: measureSpans).union(structuralMarkTicks),
             written: writtenBarlines, marks: sourceMarks, metrics: metrics, staffLayout: staffLayout, measures: measureSpans,
-            firstContentSource: firstContentSource)
+            writtenMeasures: writtenMeasures, firstContentSource: firstContentSource)
         // A multimeasure rest owns the internal barlines only on its own staff.
         // Explicit structural boundaries still belong to their source declarations.
         let protectedTicks = structuralMarkTicks.union(writtenBarlines.compactMap {
             $0.repeatDirection != nil || ($0.hasExplicitStyle && $0.style != .regular) ? $0.tick : nil
         })
-        for (tick, hiddenStaves) in measureStyles.hiddenBarlineStaffs where !protectedTicks.contains(tick) {
-            let remaining = (barlinesByTick[tick] ?? []).flatMap { boundary -> [GrandStaffBarlineLayout.Boundary] in
-                let anchors = boundary.staffAnchors.filter { !hiddenStaves.contains($0.staff) }
-                return anchors.isEmpty ? [] : [.init(staffAnchors: anchors, appearance: boundary.appearance,
-                    connection: boundary.connection, xOffset: boundary.xOffset, position: boundary.position)]
+        if writtenMeasures.hasIndependentBoundaries {
+            let protectedWritten = Dictionary(grouping: writtenBarlines.filter {
+                $0.repeatDirection != nil || ($0.hasExplicitStyle && $0.style != .regular)
+            }, by: {
+                GrandStaffHorizontalSpacingService.BoundaryPosition(tick: $0.tick, source: $0.sourceLocation,
+                    location: $0.location, writtenMeasures: writtenMeasures)
+            })
+            let protectedMarks = Dictionary(grouping: rawMarks.filter { isBarlineMark($0.kind) }, by: \.tick)
+            for (tick, boundaries) in barlinesByTick {
+                let remaining = boundaries.flatMap { boundary -> [GrandStaffBarlineLayout.Boundary] in
+                    let anchors = boundary.staffAnchors.filter { anchor in
+                        let actualTick = anchor.tick ?? tick
+                        guard measureStyles.hiddenBarlineStaffs[actualTick]?.contains(anchor.staff) == true else { return true }
+                        guard let source = anchor.sourceLocation else { return protectedTicks.contains(actualTick) }
+                        let part = source.measure.sourceMeasureID.partID
+                        let written = (boundary.position.flatMap { protectedWritten[$0] } ?? []).contains {
+                            $0.measureOccurrenceID.sourceMeasureID.partID == part
+                                && ($0.staff == nil || $0.staff == anchor.staff)
+                        }
+                        let marked = (protectedMarks[actualTick] ?? []).contains {
+                            $0.staffNumber == anchor.staff && $0.sourceLocation?.measure.sourceMeasureID.partID == part
+                        }
+                        return written || marked
+                    }
+                    if anchors.count == boundary.staffAnchors.count { return [boundary] }
+                    return anchors.isEmpty ? [] : [.init(staffAnchors: anchors, appearance: boundary.appearance,
+                        connection: boundary.connection, xOffset: boundary.xOffset, position: boundary.position)]
+                }
+                barlinesByTick[tick] = remaining.isEmpty ? nil : remaining
             }
-            barlinesByTick[tick] = remaining.isEmpty ? nil : remaining
+        } else {
+            for (tick, hiddenStaves) in measureStyles.hiddenBarlineStaffs where !protectedTicks.contains(tick) {
+                let remaining = (barlinesByTick[tick] ?? []).flatMap { boundary -> [GrandStaffBarlineLayout.Boundary] in
+                    let anchors = boundary.staffAnchors.filter { !hiddenStaves.contains($0.staff) }
+                    return anchors.isEmpty ? [] : [.init(staffAnchors: anchors, appearance: boundary.appearance,
+                        connection: boundary.connection, xOffset: boundary.xOffset, position: boundary.position)]
+                }
+                barlinesByTick[tick] = remaining.isEmpty ? nil : remaining
+            }
         }
-        var barlineExtents = barlinesByTick.mapValues { boundaries in
+        var extents = BarlineExtents(byTick: barlinesByTick.mapValues { boundaries in
             max(0.12, boundaries.map { $0.appearance.horizontalExtent + abs($0.xOffset) }.max() ?? 0)
+        })
+        if writtenMeasures.hasIndependentBoundaries {
+            for boundary in barlinesByTick.values.flatMap({ $0 }) {
+                if let position = boundary.position {
+                    extents.byPosition[position] = max(extents.byPosition[position] ?? 0.12,
+                        boundary.appearance.horizontalExtent + abs(boundary.xOffset))
+                }
+            }
         }
         let pointMetrics = metrics
-        for mark in rawMarks where mark.pointInk?.source.owner.isBarline == true {
-            let extents = markHorizontalExtents(mark, metrics: pointMetrics)
-            barlineExtents[mark.tick] = max(barlineExtents[mark.tick] ?? 0, max(extents.left, extents.right))
+        for mark in rawMarks {
+            let isPoint = mark.pointInk?.source.owner.isBarline == true
+            let structural = isBarlineMark(mark.kind)
+            guard isPoint || structural else { continue }
+            let body = isPoint ? markHorizontalExtents(mark, metrics: pointMetrics) : (left: 0, right: 0)
+            let width = max(structural ? 0.8 : 0, max(body.left, body.right))
+            extents.byTick[mark.tick] = max(extents.byTick[mark.tick] ?? 0, width)
+            guard writtenMeasures.hasIndependentBoundaries else { continue }
+            let source: ScoreSourceLocation?
+            let location: ScoreWrittenBarline.Location
+            if case let .barline(measure, ordinal) = mark.pointInk?.source.owner {
+                guard let declaration = writtenByOwner[measure]?.first(where: { $0.sourceOrdinal == ordinal }) else { continue }
+                source = declaration.sourceLocation
+                location = declaration.location
+            } else {
+                source = mark.sourceLocation
+                let declarations = source.flatMap { source in
+                    writtenByOwner[source.measure]?.filter { $0.sourceLocation == source }
+                } ?? []
+                let explicit = (declarations.first?.location).flatMap { side in
+                    declarations.allSatisfy { $0.location == side } ? side : nil
+                }
+                let fallback: ScoreWrittenBarline.Location = switch mark.kind {
+                case .repeatBackward, .endingStop, .endingDiscontinue: .right
+                default: .left
+                }
+                location = explicit ?? fallback
+            }
+            let position = GrandStaffHorizontalSpacingService.BoundaryPosition(tick: mark.tick,
+                source: source, location: location, writtenMeasures: writtenMeasures)
+            extents.byPosition[position] = max(extents.byPosition[position] ?? 0, width)
         }
-        barlineExtents.merge(Dictionary(uniqueKeysWithValues: structuralMarkTicks.map { ($0, 0.8) }), uniquingKeysWith: max)
-        return (barlinesByTick, barlineExtents)
+        return (barlinesByTick, extents)
     }
 
     private func positionAttributeColumns(
-        _ measuredAttributes: inout [MeasuredAttributeChange], barlineExtents: [Int: Double]
-    ) -> (groups: [Int: [MeasuredAttributeChange]], left: [Int: Double], right: [Int: Double]) {
+        _ measuredAttributes: inout [MeasuredAttributeChange], barlineExtents: BarlineExtents,
+        writtenMeasures: GrandStaffWrittenMeasureLayout
+    ) -> (groups: [Int: [MeasuredAttributeChange]], left: BarlineExtents, right: BarlineExtents) {
         // The effective attribute group and original reference groups may
         // share a tick and staff. Their inline ink must occupy distinct columns.
-        let byTick = Dictionary(grouping: measuredAttributes.indices.filter { measuredAttributes[$0].hasInline },
-            by: { measuredAttributes[$0].source.tick })
-        for indices in byTick.values {
+        let byPosition = Dictionary(grouping: measuredAttributes.indices.filter { measuredAttributes[$0].hasInline },
+            by: { attributeAddress(measuredAttributes[$0].source, writtenMeasures: writtenMeasures) })
+        for indices in byPosition.values {
             let byStaff = Dictionary(grouping: indices, by: { measuredAttributes[$0].source.staff })
             for local in byStaff.values {
                 guard local.count > 1, local.contains(where: { measuredAttributes[$0].source.editorial?.isReference == true }) else { continue }
@@ -1127,14 +1217,21 @@ struct GrandStaffNotationLayoutService {
         var barlineRightExtents = barlineExtents
         for change in measuredAttributes {
             let tick = change.source.tick
+            func reserve(left: Double, right: Double) {
+                if let position = change.boundaryPosition {
+                    barlineLeftExtents.byPosition[position] = max(barlineLeftExtents.byPosition[position] ?? 0, left)
+                    barlineRightExtents.byPosition[position] = max(barlineRightExtents.byPosition[position] ?? 0, right)
+                } else {
+                    barlineLeftExtents.byTick[tick] = max(barlineLeftExtents.byTick[tick] ?? 0, left)
+                    barlineRightExtents.byTick[tick] = max(barlineRightExtents.byTick[tick] ?? 0, right)
+                }
+            }
             if let run = change.keyLayout.beforeBarline {
                 let bounds = run.horizontalBounds(scale: 0.82)
-                barlineLeftExtents[tick] = max(barlineLeftExtents[tick] ?? 0, -bounds.lowerBound + 0.1)
-                barlineRightExtents[tick] = max(barlineRightExtents[tick] ?? 0, bounds.upperBound + 0.1)
+                reserve(left: -bounds.lowerBound + 0.1, right: bounds.upperBound + 0.1)
             }
             for clef in change.clefsBeforeBarline {
-                barlineLeftExtents[tick] = max(barlineLeftExtents[tick] ?? 0, -clef.minX + 0.1)
-                barlineRightExtents[tick] = max(barlineRightExtents[tick] ?? 0, clef.maxX + 0.1)
+                reserve(left: -clef.minX + 0.1, right: clef.maxX + 0.1)
             }
         }
         return (attributeGroups, barlineLeftExtents, barlineRightExtents)
@@ -1327,7 +1424,8 @@ struct GrandStaffNotationLayoutService {
                     scrollTick: Double?) -> GrandStaffStaffGeometry.State {
         let tick = overlay.activeTickRange?.lowerBound ?? Int((scrollTick ?? prepared.defaultTick).rounded(.down))
         return .init(prepared.input.projection.staffLayout, at: tick,
-            atSource: headerSource(prepared: prepared, overlay: overlay, atTick: tick))
+            atSource: headerSource(prepared: prepared, overlay: overlay, atTick: tick),
+            writtenMeasures: prepared.input.writtenMeasures)
     }
 
     private func headerSource(prepared: Prepared, overlay: ScoreNotationProjection.Overlay, atTick tick: Int) -> ScoreSourceLocation? {
@@ -1345,7 +1443,8 @@ struct GrandStaffNotationLayoutService {
     func context(_ context: GrandStaffNotationContext?, prepared: Prepared,
                  overlay: ScoreNotationProjection.Overlay, scrollTick: Double?) -> GrandStaffNotationContext? {
         let tick = overlay.activeTickRange?.lowerBound ?? Int((scrollTick ?? prepared.defaultTick).rounded(.down))
-        return context?.resolved(atTick: tick, atSource: headerSource(prepared: prepared, overlay: overlay, atTick: tick))
+        return context?.resolved(atTick: tick, atSource: headerSource(prepared: prepared, overlay: overlay, atTick: tick),
+            writtenMeasures: prepared.input.writtenMeasures)
     }
 
     func makeLayout(
@@ -1498,7 +1597,8 @@ struct GrandStaffNotationLayoutService {
             let scoped = GrandStaffBarlineLayout.prepare(implicitTicks: [],
                 written: prepared.input.projection.writtenBarlines, marks: prepared.input.projection.marks,
                 metrics: prepared.metrics, staffLayout: prepared.input.projection.staffLayout,
-                measures: prepared.input.notationMeasures, activeMeasureOccurrences: owners,
+                measures: prepared.input.notationMeasures, writtenMeasures: prepared.input.writtenMeasures,
+                activeMeasureOccurrences: owners,
                 firstContentSource: prepared.input.firstContentSource)
             let printedStaves = Dictionary(grouping: prepared.barlinesByTick.values.flatMap { $0 }, by: \.position)
                 .mapValues { Set($0.flatMap(\.staffNumbers)) }
@@ -1603,7 +1703,9 @@ struct GrandStaffNotationLayoutService {
         let positionedAttributeChanges = prepared.visibleAttributeChanges.compactMap { measured -> GrandStaffNotationAttributeChange? in
             let change = measured.source
             guard overlay.contains(tick: change.tick, source: change.sourceLocation) else { return nil }
-            let barlinePosition = spacing.barlinePosition(atTick: change.tick, atSource: change.sourceLocation)
+            let barlinePosition = prepared.input.writtenMeasures.hasIndependentBoundaries && change.sourceLocation != nil
+                ? measured.boundaryPosition.flatMap { spacing.barlinePositions[$0] }
+                : spacing.barlinePosition(atTick: change.tick, atSource: change.sourceLocation)
             guard let position = spacing.attributePosition(atTick: change.tick, atSource: change.sourceLocation) ?? barlinePosition else { return nil }
             let inlinePosition = position + measured.inlineOffset
             let xPosition = normalized(inlinePosition)
@@ -1677,7 +1779,8 @@ struct GrandStaffNotationLayoutService {
             prepared.fullRegionPoints
         } else {
             GrandStaffStaffGeometry.regionPoints(prepared.input.projection.staffLayout,
-                overlay: overlay, measures: prepared.input.notationMeasures) { tick, source in
+                overlay: overlay, measures: prepared.input.notationMeasures,
+                writtenMeasures: prepared.input.writtenMeasures) { tick, source in
                     spacing.statePosition(atTick: tick, atSource: source)
                 }
         }
@@ -2862,6 +2965,34 @@ struct GrandStaffNotationLayoutService {
     }
 
     private func writtenMeasureSpacings(_ input: Input) -> [GrandStaffHorizontalSpacingService.WrittenMeasureSpacing] {
+        if input.writtenMeasures.hasIndependentBoundaries {
+            let measures = input.notationMeasures.filter { $0.startTick <= $0.endTick }.sorted {
+                ($0.partID, $0.occurrenceIndex) < ($1.partID, $1.occurrenceIndex)
+            }
+            let firstByPart = Dictionary(grouping: measures, by: \.partID).compactMapValues { $0.first?.occurrenceID }
+            let candidates = measures.map { measure -> GrandStaffHorizontalSpacingService.WrittenMeasureSpacing in
+                let print = input.projection.printLayout.measure(measure.sourceMeasureID)
+                let distance = firstByPart[measure.partID] == measure.occurrenceID
+                    || print.newSystem == true || print.newPage == true ? 0 : min(4096, print.distance ?? 0)
+                return .init(startTick: measure.startTick, endTick: measure.endTick,
+                    minimumWidth: print.width.map { min(4096, $0) }, leadingDistance: distance,
+                    sourceLocation: .init(measure: measure.occurrenceID))
+            }
+            let openings = Dictionary(grouping: candidates.indices) {
+                input.writtenMeasures.boundary(at: candidates[$0].startTick,
+                    source: candidates[$0].sourceLocation, location: .left)
+            }
+            var distances: [Int: Double] = [:]
+            for indices in openings.values {
+                if let first = indices.first {
+                    distances[first] = indices.map { candidates[$0].leadingDistance }.max() ?? 0
+                }
+            }
+            return candidates.enumerated().map { index, value in
+                .init(startTick: value.startTick, endTick: value.endTick, minimumWidth: value.minimumWidth,
+                    leadingDistance: distances[index] ?? 0, sourceLocation: value.sourceLocation)
+            }
+        }
         let measures = Dictionary(grouping: input.notationMeasures, by: \.occurrenceIndex).values.compactMap { group in
             group.sorted {
                 if $0.endTick != $1.endTick { return $0.endTick > $1.endTick }
@@ -2878,15 +3009,49 @@ struct GrandStaffNotationLayoutService {
         }
     }
 
+    private func attributeAddress(_ change: ScoreNotationProjection.AttributeChange,
+                                  writtenMeasures: GrandStaffWrittenMeasureLayout) -> GrandStaffWrittenMeasureLayout.Address {
+        if writtenMeasures.hasIndependentBoundaries, let source = change.sourceLocation,
+           let address = writtenMeasures.address(at: change.tick, source: source) { return address }
+        return .init(segment: 0, offset: .init(tick: change.tick, relativeTo: 0), zeroOrder: 0)
+    }
+
     private func measureAttributeChanges(
         _ changes: [ScoreNotationProjection.AttributeChange],
-        barlineExtents: [Int: Double], measureStartTicks: Set<Int>, staffLayout: ScoreStaffLayout
+        barlineExtents: BarlineExtents, measureStartTicks: Set<Int>, staffLayout: ScoreStaffLayout,
+        measures: [ScoreMeasureSpan], writtenBarlines: [ScoreWrittenBarline],
+        writtenMeasures: GrandStaffWrittenMeasureLayout
     ) -> [MeasuredAttributeChange] {
-        changes.compactMap { change in
+        let owners = Dictionary(measures.map { ($0.occurrenceID, $0) }, uniquingKeysWith: { first, _ in first })
+        let writtenByOwner = writtenMeasures.hasIndependentBoundaries
+            ? Dictionary(grouping: writtenBarlines, by: \.measureOccurrenceID) : [:]
+        func boundary(_ change: ScoreNotationProjection.AttributeChange) -> GrandStaffHorizontalSpacingService.BoundaryPosition? {
+            guard let source = change.sourceLocation, let owner = owners[source.measure] else { return nil }
+            let position: GrandStaffHorizontalSpacingService.BoundaryPosition
+            if owner.startTick == change.tick {
+                position = .init(tick: change.tick, source: source, location: .left, writtenMeasures: writtenMeasures)
+            } else if owner.endTick == change.tick {
+                position = .init(tick: change.tick, source: source, location: .right, writtenMeasures: writtenMeasures)
+            } else {
+                let middle = (writtenByOwner[source.measure] ?? []).filter {
+                    $0.tick == change.tick && $0.location == .middle
+                }
+                guard middle.count == 1, let declaration = middle.first else { return nil }
+                position = .init(tick: change.tick, source: declaration.sourceLocation,
+                    location: .middle, writtenMeasures: writtenMeasures)
+            }
+            return barlineExtents.byPosition[position] == nil ? nil : position
+        }
+        return changes.compactMap { change in
             let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: change.staff, atTick: change.tick, atSource: change.sourceLocation))
-            let boundaryExtent = measureStartTicks.contains(change.tick) ? barlineExtents[change.tick] : nil
+            let mapped = writtenMeasures.hasIndependentBoundaries && change.sourceLocation != nil
+            let position = mapped ? boundary(change) : nil
+            let extent = mapped ? position.flatMap { barlineExtents.byPosition[$0] } : barlineExtents.byTick[change.tick]
+            // Another Part's left boundary cannot turn this owner's interior
+            // attribute into a preceding clef or cancellation.
+            let boundaryExtent = mapped ? extent : (measureStartTicks.contains(change.tick) ? extent : nil)
             let (clefPlacements, origin) = measureInlineClefs(change, boundaryExtent: boundaryExtent, dimensions: dimensions)
-            let key = measureAttributeKey(change, origin: origin, barlineExtent: barlineExtents[change.tick], dimensions: dimensions)
+            let key = measureAttributeKey(change, origin: origin, barlineExtent: extent, dimensions: dimensions)
             let automaticX = max(origin + key.advance, key.inlineMaxX.map { $0 + 0.4 } ?? origin)
             let placed = measureAttributeMeter(change.meter, automaticX: automaticX, dimensions: dimensions)
             let clefsBeforeBarline = measurePrecedingClefs(change, boundaryExtent: boundaryExtent, key: key, dimensions: dimensions)
@@ -2901,7 +3066,7 @@ struct GrandStaffNotationLayoutService {
                     -(key.inlineMinX ?? 0) + 0.1),
                 rightExtent: max(1.1, precedingWidth + meterExtent + 0.8,
                     (clefPlacements.map(\.maxX).max() ?? 0) + 0.1, (placed?.bounds.maxX ?? 0) + 0.1),
-                meterOrigin: automaticX)
+                meterOrigin: automaticX, boundaryPosition: position)
         }
     }
 
@@ -2910,7 +3075,8 @@ struct GrandStaffNotationLayoutService {
                                     contentExtents: [GrandStaffStaffGeometry.Extent]) {
         let staffLayout = input.projection.staffLayout
         guard staffLayout.groupSpans.contains(where: \.hasGroupTime) else { return }
-        let states = GrandStaffStaffGeometry.allStates(staffLayout)
+        let states = GrandStaffStaffGeometry.allStates(staffLayout,
+            measures: input.notationMeasures, writtenMeasures: input.writtenMeasures)
         let bounds = GrandStaffNotationViewportLayoutService.StaffStepBounds.resolve(
             states: states, extents: staffExtents)
         var distances = input.projection.printLayout.system.staffDistances
@@ -2919,9 +3085,16 @@ struct GrandStaffNotationLayoutService {
         }
         let gaps = GrandStaffStaffGeometry.gaps(states: states, ranges: bounds.ranges,
             contentStaffNumbers: Set(contentExtents.map(\.staffNumber)), writtenStaffDistances: distances)
-        let byTick = Dictionary(grouping: measured.indices, by: { measured[$0].source.tick })
-        for (tick, indices) in byTick {
-            let frame = GrandStaffStaffGeometry.Frame(state: .init(staffLayout, at: tick), origin: 0,
+        let byPosition = Dictionary(grouping: measured.indices, by: {
+            attributeAddress(measured[$0].source, writtenMeasures: input.writtenMeasures)
+        })
+        for indices in byPosition.values {
+            guard let first = indices.first else { continue }
+            let source = measured[first].source
+            let state = GrandStaffStaffGeometry.State(staffLayout, at: source.tick,
+                atSource: input.writtenMeasures.hasIndependentBoundaries ? source.sourceLocation : nil,
+                writtenMeasures: input.writtenMeasures)
+            let frame = GrandStaffStaffGeometry.Frame(state: state, origin: 0,
                 gap: GrandStaffStaffGeometry.minimumGap, unit: 1, gaps: gaps.mapValues { CGFloat($0) })
             let declarations = indices.compactMap { index -> GrandStaffGroupMeterInk.Declaration? in
                 let value = measured[index]
