@@ -252,3 +252,44 @@ VectorLayerComparison vector_compare_layers(const uint8_t *blank, const uint8_t 
     }
     return result;
 }
+
+VectorPrintPaperInk vector_print_paper(const uint8_t *bytes, size_t width, size_t height, size_t *lineStarts) {
+    VectorPrintPaperInk result = {0};
+    const uint8_t lanes[16] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+    uint8x16_t indices = vld1q_u8(lanes);
+    uint8x16_t even = vceqq_u8(vandq_u8(indices, vdupq_n_u8(1)), vdupq_n_u8(0));
+    uint8x16_t threshold = vdupq_n_u8(30);
+    int previousLine = 0;
+    for (size_t y = 0; y < height; y++) {
+        const uint8_t *row = bytes + y * width * 4;
+        size_t x = 0, lineInk = 0;
+        for (; width - x >= 16; x += 16) {
+            uint8x16x4_t p = vld4q_u8(row + x * 4);
+            uint8x16_t r = p.val[0], g = p.val[1], b = p.val[2];
+            uint8x16_t red = vandq_u8(even, vcgtq_u8(vqsubq_u8(r, vmaxq_u8(g,b)), threshold));
+            uint8x16_t blue = vandq_u8(even, vcgtq_u8(vqsubq_u8(b, vmaxq_u8(r,g)), threshold));
+            uint8x16_t dark = vandq_u8(even, vcltq_u8(vmaxq_u8(r, vmaxq_u8(g,b)), vdupq_n_u8(245)));
+            size_t rc = vaddlvq_u8(vshrq_n_u8(red,7));
+            size_t bc = vaddlvq_u8(vshrq_n_u8(blue,7));
+            lineInk += vaddlvq_u8(vshrq_n_u8(dark,7));
+            result.red += rc;
+            result.blue += bc;
+            result.redX += rc*x + vaddlvq_u8(vandq_u8(red, indices));
+            result.redY += rc*y;
+            result.blueX += bc*x + vaddlvq_u8(vandq_u8(blue, indices));
+            result.blueY += bc*y;
+        }
+        for (; x < width; x += 2) {
+            const uint8_t *p = row + x*4;
+            int r = p[0], g = p[1], b = p[2];
+            if (r < 245 && g < 245 && b < 245) lineInk++;
+            if (r > g+30 && r > b+30) { result.red++; result.redX += x; result.redY += y; }
+            if (b > r+30 && b > g+30) { result.blue++; result.blueX += x; result.blueY += y; }
+        }
+        result.dark += lineInk;
+        int isLine = lineInk > width / 10;
+        if (isLine && !previousLine) lineStarts[result.lineCount++] = y;
+        previousLine = isLine;
+    }
+    return result;
+}

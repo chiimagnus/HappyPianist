@@ -1746,13 +1746,15 @@ func zeroDurationSplitPartsRemainTogetherInSelectedSystemsAndPaper(timewise: Boo
         staffEvidenceDirectory().appending(path: name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
     CGImageDestinationAddImage(destination, page, nil)
     #expect(CGImageDestinationFinalize(destination))
-    let bytes = Array(try #require(page.dataProvider?.data) as Data)
-    var red = 0, blue = 0
-    for y in 0..<page.height { for x in 0..<page.width {
-        let i = y * page.bytesPerRow + x * 4
-        if Int(bytes[i]) - Int(bytes[i + 1]) > 20 { red += 1 }
-        if Int(bytes[i + 2]) - max(Int(bytes[i]), Int(bytes[i + 1])) > 20 { blue += 1 }
-    } }
+    let bytes = try #require(page.dataProvider?.data) as Data
+    let red = bytes.withUnsafeBytes {
+        notationPixelMatches($0, width: page.width, height: page.height,
+            bytesPerRow: page.bytesPerRow, predicate: VectorPixelRedOverGreen).count
+    }
+    let blue = bytes.withUnsafeBytes {
+        notationPixelMatches($0, width: page.width, height: page.height,
+            bytesPerRow: page.bytesPerRow, predicate: VectorPixelBlue).count
+    }
     #expect(red > 0 && blue > 0, "The positive-duration and locally zero-duration Parts both reach actual paper ink")
     print("ZERO_SPLIT_PRODUCT|\(name)|visits=\(visits.count)|items=\(projection.performedOccurrences.count)|paperRed=\(red)|paperBlue=\(blue)")
 }
