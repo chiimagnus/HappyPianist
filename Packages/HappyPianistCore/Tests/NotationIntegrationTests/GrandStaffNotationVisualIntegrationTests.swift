@@ -231,7 +231,13 @@ func notationProfessionalReferenceProbe() async throws {
     let samples = try frozenScoreDigests.map { digest in
         try #require(frozen[digest], "Missing frozen reference input")
     } + [originalSatie] + publicFiles.map { testFixtureURL("NotationFidelity/ReferenceScores/\($0)") }
-    let output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
+    let output: URL
+    if let directory = ProcessInfo.processInfo.environment["NOTATION_REFERENCE_OUTPUT_DIRECTORY"] {
+        try #require(directory.hasPrefix("/"), "Reference output directory must be absolute")
+        output = URL(fileURLWithPath: directory, isDirectory: true)
+    } else {
+        output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
+    }
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
     let service = ScorePreparationService()
