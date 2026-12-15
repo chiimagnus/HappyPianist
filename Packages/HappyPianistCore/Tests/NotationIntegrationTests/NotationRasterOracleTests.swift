@@ -37,6 +37,67 @@ struct NotationRasterOracleTests {
         check(random, width: width, height: height)
     }
 
+    @Test(arguments: [1, 3, 4, 5, 15, 16, 17, 33, 1100], [1, 5])
+    func layerComparisonMatchesScalarOracle(width: Int, height: Int) {
+        var state: UInt64 = 0xB945D
+        let pixelCount = width * height
+        let blank = (0..<(pixelCount * 4)).map { _ -> UInt8 in
+            state = state &* 6364136223846793005 &+ 1
+            return UInt8(truncatingIfNeeded: state >> 32)
+        }
+        for mode in 0..<6 {
+            var dots = blank, ledger = blank, combined = blank
+            for i in 0..<pixelCount {
+                let x = i % width, y = i / width
+                // Include alpha-only changes, touching/disjoint bands, overlap,
+                // unchanged images, and a combined image that contains extra ink.
+                let channel = (mode + x) % 4
+                if mode != 0 && (x + y) % 3 == 0 { dots[i * 4 + channel] ^= 0xFF }
+                if mode >= 2 && y % 3 != 1 && (mode == 2 ? (x + y) % 3 == 1 : x % 2 == 0) {
+                    ledger[i * 4 + (channel + 1) % 4] ^= 0xFF
+                }
+                let range = i * 4..<i * 4 + 4
+                combined.replaceSubrange(range, with: dots[range] != blank[range] ? dots[range] : ledger[range])
+                if mode == 5 && i % 7 == 0 { combined[i * 4 + 3] ^= 1 }
+            }
+            var dotBounds = CGRect.null, dotCount = 0, ledgerCount = 0, unexpected = 0
+            var rows = Set<Int>()
+            for i in 0..<pixelCount {
+                let range = i * 4..<i * 4 + 4
+                let dot = dots[range] != blank[range], line = ledger[range] != blank[range]
+                if dot { dotCount += 1; dotBounds = dotBounds.union(CGRect(x: i % width, y: i / width, width: 1, height: 1)) }
+                if line { ledgerCount += 1; rows.insert(i / width) }
+                if (dot && line) || combined[range] != (dot ? dots[range] : ledger[range]) { unexpected += 1 }
+            }
+            let result = blank.withUnsafeBufferPointer { a in
+                dots.withUnsafeBufferPointer { b in
+                    ledger.withUnsafeBufferPointer { c in
+                        combined.withUnsafeBufferPointer { d in
+                            vector_compare_layers(a.baseAddress, b.baseAddress, c.baseAddress, d.baseAddress, width, height)
+                        }
+                    }
+                }
+            }
+            #expect(result.dots.count == dotCount)
+            #expect((result.dots.bounds ?? .null) == dotBounds)
+            #expect(result.ledgerCount == ledgerCount && result.ledgerRows == rows.count)
+            #expect(result.ledgerBands == rows.filter { !rows.contains($0 - 1) }.count)
+            #expect(result.unexpectedPixels == unexpected)
+        }
+        for contrast: UInt8 in [0, 8, 20, 255] {
+            for (predicate, red) in [(VectorPixelRedDominant, true), (VectorPixelBlue, false)] {
+                let expected = (0..<pixelCount).filter { i in
+                    let r = Int(blank[i*4]), g = Int(blank[i*4+1]), b = Int(blank[i*4+2])
+                    return (red ? r - max(g,b) : b - max(r,g)) > Int(contrast)
+                }
+                let result = blank.withUnsafeBytes {
+                    notationPixelIndices($0, width: width, height: height, predicate: predicate, contrast: contrast)
+                }
+                #expect(result.indices == expected)
+            }
+        }
+    }
+
     private func check(_ pixels: [UInt8], width: Int, height: Int) {
         var red = 0, blue = 0, coverage = 0
         var greenCoverage = 0, blueCoverage = 0, blueOverGreen = 0, yellow = 0, cyan = 0, sampled = 0
