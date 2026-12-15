@@ -9,18 +9,57 @@ struct GrandStaffArpeggioInk: Equatable {
         let yStaffSpaces: Double
     }
 
+    /// Local x travels from the tip into the chord. Local y runs left to right.
+    /// SMuFL places the up arrow after the last wave and the down arrow before
+    /// the first. Align the tip by its ink edge, keeping all overhangs at joins.
+    struct Run: Equatable {
+        let down: Bool
+        let arrow: Path?
+        let tile: Path
+        let waveStart: Double
+        let period: Double
+        let width: Double
+
+        init?(_ token: GrandStaffGlyphToken, metrics: GrandStaffEngravingMetrics) {
+            let isDown = token == .arpeggiatoDown
+            let wave: GrandStaffGlyphToken = isDown ? .wiggleArpeggiatoDown : .wiggleArpeggiatoUp
+            let cap: GrandStaffGlyphToken = isDown ? .wiggleArpeggiatoDownArrow : .wiggleArpeggiatoUpArrow
+            guard let waveMetrics = metrics.lineGlyphMetrics(for: wave) else { return nil }
+            let capMetrics = token == .arpeggiato ? nil : metrics.lineGlyphMetrics(for: cap)
+            let bounds = capMetrics?.bounds ?? waveMetrics.bounds
+            func path(_ glyph: GrandStaffGlyphToken, pen: Double) -> Path {
+                let outline = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: .init(), musicFont: true,
+                    referenceEmStaffSpaces: 4, metrics: metrics.withMusicSizeRatio(1)).path
+                let transform = CGAffineTransform(a: isDown ? 1 : -1, b: 0, c: 0, d: -1,
+                    tx: pen, ty: bounds.maxY)
+                return Path(outline).applying(transform)
+            }
+            tile = path(wave, pen: isDown ? 0 : waveMetrics.advance)
+            down = isDown
+            width = bounds.height
+            period = waveMetrics.advance
+            if let capMetrics {
+                // Catalog x bounds are advance-centered, Core Text paths are not.
+                let tip = (isDown ? capMetrics.bounds.minX : capMetrics.bounds.maxX) + capMetrics.advance / 2
+                arrow = path(cap, pen: isDown ? -tip : tip)
+                waveStart = isDown ? capMetrics.advance - tip : tip
+            } else {
+                arrow = nil
+                waveStart = 0
+            }
+        }
+    }
+
     struct Geometry: Equatable {
-        let x: Double
-        let baselineY: Double
+        let body: CGRect
         let scale: Double
-        let widthScale: Double
         let bounds: GrandStaffGlyphBounds
         let enclosure: Path
     }
 
     let upper: Endpoint
     let lower: Endpoint
-    let glyphBounds: GrandStaffGlyphBounds
+    let run: Run
     var automaticRight: Double
     let absoluteX: Double?
     let relativeX: Double
@@ -36,32 +75,24 @@ struct GrandStaffArpeggioInk: Equatable {
         }
         let requestedTop = y(upper)
         let requestedBottom = y(lower)
-        guard inkScale > 0 else { return nil }
-        let height = max(2.2 * inkScale, requestedBottom - requestedTop)
+        let scale = editorial.scale * inkScale
+        guard scale > 0 else { return nil }
+        // Leave room for an unscaled arrow even on a second or a single note.
+        let height = max(2.2 * inkScale, (run.arrow?.boundingRect.width ?? 0) * scale,
+                         requestedBottom - requestedTop)
         let center = (requestedTop + requestedBottom) / 2
-        let bottom = center + height / 2
-        let scale = height / glyphBounds.height
-        guard GrandStaffStaffGeometry.Dimensions.canRepresent([requestedTop, requestedBottom, height,
-            scale, (absoluteX ?? automaticRight) + relativeX]) else { return nil }
-        // The arpeggiation must continue to cover all owning pitches.
-        // Change the transverse ink size, not its written pitch extent.
-        let widthScale = editorial.scale * inkScale
-        let left = glyphBounds.minX * widthScale
-        let right = glyphBounds.maxX * widthScale
-        guard GrandStaffStaffGeometry.Dimensions.canRepresent([left, right, right - left, widthScale]) else { return nil }
-        let body = CGRect(x: left, y: -height / 2, width: right - left, height: height)
+        let width = run.width * scale
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([requestedTop, requestedBottom,
+            width, height, scale, (absoluteX ?? automaticRight) + relativeX]) else { return nil }
+        let body = CGRect(x: 0, y: -height / 2, width: width, height: height)
         let surround = editorial.enclosures.isEmpty ? Path()
             : editorial.enclosure(bounds: body, metrics: .init())
         let extent = surround.isEmpty ? body : body.union(surround.boundingRect)
-        let x = (absoluteX ?? (automaticRight - (surround.isEmpty ? right : extent.maxX))) + relativeX
-        let baseline = bottom + glyphBounds.minY * scale
-        return Geometry(x: x, baselineY: baseline, scale: scale, widthScale: widthScale,
-            bounds: .init(minX: x + (surround.isEmpty ? left : extent.minX),
-                          minY: surround.isEmpty ? bottom - height : center - extent.maxY,
-                          maxX: x + (surround.isEmpty ? right : extent.maxX),
-                          maxY: surround.isEmpty ? bottom : center - extent.minY),
+        let x = (absoluteX ?? (automaticRight - extent.maxX)) + relativeX
+        return Geometry(body: body.offsetBy(dx: x, dy: center), scale: scale,
+            bounds: .init(minX: x + extent.minX, minY: center - extent.maxY,
+                          maxX: x + extent.maxX, maxY: center - extent.minY),
             enclosure: surround.isEmpty ? Path()
                 : surround.applying(.init(a: 1, b: 0, c: 0, d: -1, tx: x, ty: center)))
     }
-
 }

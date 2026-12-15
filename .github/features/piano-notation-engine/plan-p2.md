@@ -12,7 +12,9 @@
 
 ## 并行依赖
 
-P1 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推进。T1 先建立真实字体与共同度量契约；完成独立度量、字形对照或夹具即可交接，其他代理可同时准备 T2–T4 的真实失败样本，不在契约稳定前各自重写度量。
+按 2026-12-16 的并行授权，可提前实施不依赖 P1 未决语义的独立工作包，本轮先做 T1 的琶音拼接。
+P2 整体集成仍待 P1 Gate Go，沿用[共用并行执行约定](plan-p1.md#parallel-execution)。
+T1 先建立真实字体与共同度量契约；完成独立度量、字形对照或夹具即可交接，其他代理可同时准备 T2–T4 的真实失败样本，不在契约稳定前各自重写度量。
 
 - T1 的度量接口稳定后，T2 的和弦／符杠／节奏间距与 T3 的点记号／长记号障碍分派独立实现。T3 依赖 T2 的实际障碍几何；共享 `GrandStaffNotationLayoutService`、renderer 和 viewport 由同一集成者接入。T4 的曲线研究、独立几何测试可提前并行，正式接入使用 T2/T3 稳定的障碍契约。
 - T6 的换行、分页算法及夹具可并行准备；正式实现以 T1–T4 验收后的共同几何为输入，不复制排版。T5 在 T6 及其他几何任务接入后核验离屏实际画面、专业视觉和同机性能，负责阶段集成回归，不用自己的局部优化结果替代全谱证据。
@@ -25,7 +27,12 @@ P1 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推
 
 - **位置**：`GrandStaffEngravingMetrics.swift`、`GrandStaffGlyphToken.swift`、`GrandStaffNotationRenderer.drawGlyph`、`GrandStaffChordLayoutService`；`Packages/PianoNotation/Sources/PianoNotation/Resources/Bravura.otf`、`GrandStaffGlyphCatalogTests.swift`。
 - 核实实际字体版本、许可证、SMuFL glyph metadata、bbox、stem/flag/accidental/augmentation 锚点、advance 与 baseline；用相同度量驱动布局和渲染，避免多处手写不一致值。优先使用同版元数据及原生字体度量；仅在确认缺口时补最少的规则。统一线宽、字形缩放、符号位置、前景对比及 staff-space 坐标。
-- **琶音横宽已修，纵向整字形缩放仍待完善**。第 43 批 `8ee6a45b` 记录了跨度同时放大横宽与箭头的缺陷；`c76945d2` 已分离横向字号与纵向长度，布局保留实际横宽，旧几何 oracle 的独立修正见 [P1 工作包](plan-p1.md#remaining-semantics)。当前仍沿用旧整字形纵向缩放，波浪周期与箭头纵向尺寸尚未独立。按 SMuFL 1.4 [琶音实现说明](https://www.w3.org/2021/03/smufl14/tables/plucked-techniques.html#implementation-notes) 使用[可拼接线段](https://www.w3.org/2021/03/smufl14/tables/multi-segment-lines.html)，保持固定 staff-space 字形度量，以线段组合实现可变长度，箭头与端点独立定位，共用真实墨迹边界驱动占位、避让与裁切；检查其他按跨度整体缩放的长记号。第 43 批[四张原生图及来源](research/p1-notehead-text/ArpeggioIdentity-native-preview/provenance.txt)和历史 SMuFL 1.3 回执原样保留，不重写为当前结果；固定周期拼接／独立箭头仍归本任务，P2 尚未实施或完成。
+- **琶音独立工作包**。第 43 批 `8ee6a45b` 记录了跨度同时放大横宽与箭头的缺陷，`c76945d2` 修正横向字号。
+  旧几何校正见 [P1 工作包](plan-p1.md#remaining-semantics)，[四张原生图及来源](research/p1-notehead-text/ArpeggioIdentity-native-preview/provenance.txt)和历史 SMuFL 1.3 回执保留原样。
+  当前按 SMuFL 1.4 [琶音实现说明](https://www.w3.org/2021/03/smufl14/tables/plucked-techniques.html#implementation-notes)使用[可拼接线段](https://www.w3.org/2021/03/smufl14/tables/multi-segment-lines.html)。
+  `GrandStaffArpeggioInk` 按同版 Bravura 的 advance、墨迹边界和 Core Text 轮廓固定波纹与箭头大小。
+  绘制从可见端恢复波纹相位，布局、避让和裁切共用端点与实际横宽。源字号取乐谱 music-font、所属谱表的记谱比例及校订尺寸。
+  [琶音回执](research/p2-arpeggio-20261216/README.md)只覆盖该独立工作包，其他长记号及全目录度量、专业审图仍按本阶段判据核销。
 - **验证**：全量支持 glyph 在真实字体中存在，源码映射与字形一致；像素边界和布局 bbox 对照，核对五线、符头、符干/符尾连接、加线、谱号、数字、附点、grace/cue、特殊记号；不同尺寸、显示比例及主题无错位、断裂或裁切。不得因 glyph fallback 或缩放而把缺失符号误判为支持。琶音专项先复现失败，再对无箭头、向上/向下箭头、单谱表长短和弦、跨谱表不同间距及显式端点组合，在相同 staff-space 下量测波浪线宽、振幅、周期和箭头尺寸；跨度只改变线段数量与必要端部衔接，不整体缩放字形。核对端点、颜色、显隐、编号、反复身份、避让及视口裁切不退化；保留同源修复前后实际渲染图，并与支持相同语义的成熟制谱引擎或专业谱例对照。仅方向正确、像素不同或 bbox 一致不足以通过该项。
 
 <a id="p2-t2"></a>
