@@ -505,6 +505,7 @@ enum RecitalEventMotion {
         let anchor: Bool
         let seed: State
         let nominal: V
+        let relaxed: Bool
     }
 
     private static func goals(
@@ -568,7 +569,7 @@ enum RecitalEventMotion {
             seed.limit(h)
             return Goal(
                 t: t, blackFront: blackFront, whiteTop: whiteTop, blackTop: blackTop, targets: targets,
-                anchor: primary, seed: seed, nominal: nominal)
+                anchor: primary, seed: seed, nominal: nominal, relaxed: hold == 0)
         }
     }
 
@@ -686,6 +687,8 @@ enum RecitalEventMotion {
         }
         var keyStates = knots.map { i in fit(h, goals[i], goals[i].seed, goals[i].seed, steps: 10, &u)
         }
+        var finalPriors = [Vars]()
+        finalPriors.reserveCapacity(knots.count)
         for pass in 0..<2 {
             try Task.checkCancellation()
             let old = keyStates
@@ -708,6 +711,7 @@ enum RecitalEventMotion {
                     j += 1
                 }
                 let prior = State(x: mean / den)
+                if pass == 1 { finalPriors.append(prior.x) }
                 keyStates[k] = fit(h, goals[i], prior, prior, steps: 7, &u)
             }
         }
@@ -720,6 +724,14 @@ enum RecitalEventMotion {
             states[i] = keyStates[k - 1]
             for m in (i + 1)..<j {
                 let fraction = (goals[m].t - t0) / (t1 - t0)
+                if goals[m].relaxed {
+                    // Use the same prior and iteration count as the surrounding knots.
+                    // Fitting an already fitted hand again makes a stationary rest oscillate.
+                    let a = finalPriors[k - 1]
+                    let prior = State(x: a + (finalPriors[k] - a) * fraction)
+                    states[m] = fit(h, goals[m], prior, prior, steps: 7, &u)
+                    continue
+                }
                 let prior = State(x: keyStates[k - 1].x * (1 - fraction) + keyStates[k].x * fraction)
                 states[m] = fit(h, goals[m], prior, prior, steps: 3, &u)
             }
