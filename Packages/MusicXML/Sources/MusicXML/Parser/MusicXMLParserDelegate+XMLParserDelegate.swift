@@ -8,7 +8,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     private static let writtenPartNames: Set<String> = [
         "part-name", "part-name-display", "part-abbreviation", "part-abbreviation-display"
     ]
-    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print", "lyric", "part-group"])
+    private static let writtenLayoutRoots = writtenAttributeNames.union(writtenPartNames).union(["defaults", "print", "lyric", "part-group", "unpitched"])
 
     func parser(
         _ parser: XMLParser,
@@ -39,7 +39,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true
             || (Self.writtenAttributeNames.contains(elementName) && parent == "attributes")
             || (elementName == "print" && parent == "measure")
-            || (elementName == "lyric" && parent == "note" && state.isInNote)
+            || (["lyric", "unpitched"].contains(elementName) && parent == "note" && state.isInNote)
             || (elementName == "defaults" && state.elementPath.count == 2)
             || (elementName == "part-group" && parent == "part-list")
             || (Self.writtenPartNames.contains(elementName) && parent == "score-part"
@@ -91,6 +91,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             guard let element = state.writtenElementStack.popLast() else { return }
             if let index = state.writtenElementStack.indices.last {
                 state.writtenElementStack[index].children.append(element)
+            } else if element.name == "unpitched" {
+                state.noteUnpitched = .init(element: element, sourceReference: state.writtenElementRootSourceReference)
             } else if element.name == "lyric" {
                 state.noteLyrics.append(.init(attributes: element.attributes,
                     components: element.children.map {

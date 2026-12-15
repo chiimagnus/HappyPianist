@@ -91,7 +91,8 @@ enum GrandStaffStemDirection: Equatable {
 struct GrandStaffAccidental: Equatable {
     let written: ScoreWrittenAccidental
     let sourceToken: String?
-    let alter: Double
+    /// Present only when this glyph also describes an actual written pitch.
+    let alter: Double?
     let ink: GrandStaffAccidentalInk
     let argb: UInt32?
     let style: GrandStaffAccidentalStyle

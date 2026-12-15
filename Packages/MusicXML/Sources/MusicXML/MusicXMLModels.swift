@@ -485,6 +485,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
     /// Raw declaration presence is separately available as writtenRhythm.duration.isPresent.
     public let hasExplicitDuration: Bool
     public let writtenPitch: MusicXMLPitch?
+    public let unpitched: MusicXMLUnpitched?
     public let writtenRhythm: MusicXMLRhythm?
     public let noteheadToken: String?
     public let appearance: MusicXMLNoteAppearance
@@ -551,6 +552,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         durationTicks: Int,
         hasExplicitDuration: Bool? = nil,
         writtenPitch: MusicXMLPitch? = nil,
+        unpitched: MusicXMLUnpitched? = nil,
         writtenRhythm: MusicXMLRhythm? = nil,
         noteheadToken: String? = nil,
         appearance: MusicXMLNoteAppearance = .init(),
@@ -584,6 +586,7 @@ public struct MusicXMLNoteEvent: Equatable, Identifiable, Sendable {
         self.durationTicks = durationTicks
         self.hasExplicitDuration = hasExplicitDuration ?? writtenRhythm.map { $0.duration.units != nil } ?? true
         self.writtenPitch = writtenPitch
+        self.unpitched = unpitched
         self.writtenRhythm = writtenRhythm
         self.noteheadToken = noteheadToken
         self.appearance = appearance

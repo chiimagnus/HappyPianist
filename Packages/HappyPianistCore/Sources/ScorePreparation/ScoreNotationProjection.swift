@@ -52,6 +52,7 @@ extension ScoreNotationProjection {
                 id: canonical.sourceID, chordID: canonical.chordID,
                 writtenOnTick: note.tick, writtenDurationTicks: note.durationTicks,
                 writtenPitch: note.writtenPitch.flatMap(MusicXMLCoreMapping.pitch),
+                unpitched: note.unpitched.map(MusicXMLCoreMapping.unpitched),
                 writtenRhythm: MusicXMLCoreMapping.rhythm(note),
                 noteheadToken: note.noteheadToken,
                 appearance: MusicXMLCoreMapping.noteAppearance(note.appearance),
@@ -381,6 +382,11 @@ extension ScoreNotationProjection {
                 result.append(.init(sourceID: source.sourceID, kind: .pitch, sourceKindToken: pitch.step,
                     reason: .unsupportedPitchStep, placeholderPolicy: .reserveRhythmicSpace))
             }
+            if let unpitched = note.unpitched, unpitched.position == nil {
+                result.append(.init(sourceID: source.sourceID, kind: .unpitched,
+                    sourceKindToken: "display-step/display-octave", reason: .invalidUnpitchedDisplayPosition,
+                    placeholderPolicy: .reserveRhythmicSpace))
+            }
             if source.sourceID == source.chordID, let members = fanSourcesByChordID[source.chordID] {
                 let fans = Set(members.flatMap { notes[$0.noteIndex].beams }
                     .filter { $0.value == .begin || $0.value == .continue }.compactMap(\.fan))
@@ -410,22 +416,22 @@ extension ScoreNotationProjection {
                 result.append(.init(sourceID: source.sourceID, kind: .rest, sourceKindToken: "display-step/display-octave",
                     reason: .invalidRestDisplayPosition, placeholderPolicy: .omit))
             }
-            if let pitch = note.writtenPitch {
+            if note.writtenPitch != nil || (note.unpitched != nil && note.appearance.accidental.isExplicit) {
                 let symbol: ScoreWrittenAccidental? = switch appearance.accidental {
-                case .absent: .init(kind: ScoreAccidentalKind(alter: pitch.alter))
+                case .absent: note.writtenPitch.flatMap { .init(kind: ScoreAccidentalKind(alter: $0.alter)) }
                 case let .symbol(value): value
                 case .unsupported: nil
                 }
                 let declared = note.appearance.accidental
                 if declared.hasUnsupportedToken || symbol == nil {
                     let reason: Fallback.Reason
-                    if declared.hasUnsupportedToken || pitch.accidentalToken != nil || declared.smuflName != nil {
+                    if declared.hasUnsupportedToken || note.writtenPitch?.accidentalToken != nil || declared.smuflName != nil {
                         reason = .unsupportedAccidentalToken
-                    } else if pitch.alter.isFinite && pitch.alter.rounded() != pitch.alter {
+                    } else if let pitch = note.writtenPitch, pitch.alter.isFinite && pitch.alter.rounded() != pitch.alter {
                         reason = .microtonalAccidental
                     } else { reason = .unsupportedAccidentalValue }
                     result.append(.init(sourceID: source.sourceID, kind: .accidental,
-                        sourceKindToken: declared.hasUnsupportedToken ? declared.rawToken : declared.smuflName ?? pitch.accidentalToken,
+                        sourceKindToken: declared.hasUnsupportedToken ? declared.rawToken : declared.smuflName ?? note.writtenPitch?.accidentalToken,
                         reason: reason, placeholderPolicy: .omit))
                 }
             }

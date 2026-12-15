@@ -193,6 +193,7 @@ extension MusicXMLParserDelegate {
             state.noteAttributes = attributeDict
             state.noteSourceReference = state.currentSourceReference
             state.noteIsRest = false
+            state.noteUnpitched = nil
             state.noteIsMeasureRest = false
             state.restDisplayStepToken = nil
             state.restDisplayOctaveToken = nil

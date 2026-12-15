@@ -296,7 +296,6 @@ struct GrandStaffNotationLayoutService {
         let unresolvedNotes = occurrences.compactMap { occurrence -> LayoutNote? in
             let source = occurrence.source
             guard source.isRest == false,
-                  let writtenPitch = source.writtenPitch,
                   let noteType = source.writtenRhythm?.resolvedNoteType
             else {
                 return nil
@@ -307,8 +306,8 @@ struct GrandStaffNotationLayoutService {
             let definition = staffLayout.pianoDefinition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick)
             let dimensions = GrandStaffStaffGeometry.Dimensions(definition)
             guard dimensions.hasStaffCoordinates, dimensions.hasInkCoordinates,
-                  let pitchStep = staffStep(for: writtenPitch, staffNumber: occurrence.staffNumber,
-                    clef: source.clef, lineCount: definition.lineCount) else { return nil }
+                  let pitchStep = noteStaffStep(source, staffNumber: occurrence.staffNumber,
+                    lineCount: definition.lineCount) else { return nil }
             guard source.isPrintObjectVisible || dotCount > 0 || (printsLedgerLines
                 && !ledgerStaffSteps(for: pitchStep, lineCount: definition.lineCount).isEmpty) else { return nil }
             let noteSize = source.appearance.effectiveSize(isGrace: source.isGrace, isCue: source.isCue)
@@ -335,7 +334,8 @@ struct GrandStaffNotationLayoutService {
                 noteheadInk: baseInk,
                 appearance: source.appearance,
                 durationTicks: source.writtenDurationTicks,
-                writtenPitch: writtenPitch,
+                writtenPitch: source.writtenPitch,
+                staffStep: pitchStep,
                 clef: source.clef,
                 keySignature: source.keySignature,
                 displayedAccidental: nil,
@@ -392,7 +392,8 @@ struct GrandStaffNotationLayoutService {
         let noteheadInk: GrandStaffNoteheadInk?
         let appearance: ScoreNoteAppearance
         let durationTicks: Int
-        let writtenPitch: ScoreWrittenPitch
+        let writtenPitch: ScoreWrittenPitch?
+        let staffStep: Int
         let clef: ScoreClef?
         let keySignature: ScoreKeySignature?
         var displayedAccidental: GrandStaffAccidental?
@@ -506,10 +507,9 @@ struct GrandStaffNotationLayoutService {
         }.max() ?? 0
         let noteLineAnchors = input.projection.noteLinePairing.occurrences.isEmpty ? [:] :
             Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence -> (ScoreNoteOccurrenceID, GrandStaffNoteLineLayout.Anchor)? in
-                guard let pitch = occurrence.source.writtenPitch,
-                      let step = measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil
+                guard let step = measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil
                         ? staffCenter(occurrence.staffNumber, occurrence.tick, staffLayout: staffLayout)
-                        : staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef,
+                        : noteStaffStep(occurrence.source, staffNumber: occurrence.staffNumber,
                             lineCount: staffLayout.pianoDefinition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick).lineCount) else { return nil }
                 return (occurrence.performedID, .init(tick: occurrence.tick, staff: occurrence.staffNumber, staffStep: step))
             })
@@ -709,9 +709,8 @@ struct GrandStaffNotationLayoutService {
         notes: [LayoutNote], staffLayout: ScoreStaffLayout
     ) -> [GrandStaffNotationItem] {
         let rawItems = notes.compactMap { note -> GrandStaffNotationItem? in
-            guard let step = note.measureStyle != nil ? staffCenter(note.staffNumber, note.tick, staffLayout: staffLayout)
-                : staffStep(for: note.writtenPitch, staffNumber: note.staffNumber, clef: note.clef,
-                    lineCount: staffLayout.pianoDefinition(staffNumber: note.staffNumber, atTick: note.tick).lineCount) else { return nil }
+            let step = note.measureStyle != nil
+                ? staffCenter(note.staffNumber, note.tick, staffLayout: staffLayout) : note.staffStep
             return GrandStaffNotationItem(
                 occurrenceID: note.occurrenceID,
                 staffNumber: note.staffNumber,
@@ -781,7 +780,7 @@ struct GrandStaffNotationLayoutService {
             let restStaffStep: Int
             if let position = source.appearance.restDisplayPosition,
                let step = position.step, let octave = position.octave {
-                guard let value = staffStep(step: step, octave: octave, staffNumber: occurrence.staffNumber, clef: source.clef,
+                guard let value = displayStaffStep(step: step, octave: octave, staffNumber: occurrence.staffNumber, clef: source.clef,
                     lineCount: dimensions.lineCount) else { return nil }
                 restStaffStep = value
             } else {
@@ -1005,10 +1004,9 @@ struct GrandStaffNotationLayoutService {
         let explicitCurveExtents = writtenCurveStaffExtents(segments: spanners, items: items)
         let tupletExtents = tupletStaffExtents(segments: spanners, items: items, staffLayout: staffLayout)
         return occurrences.compactMap { occurrence in
-                guard let pitch = occurrence.source.writtenPitch,
-                      let step = measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil
+                guard let step = measureStyles.rhythmicSlashes[occurrence.occurrenceID] != nil
                         ? staffCenter(occurrence.staffNumber, occurrence.tick, staffLayout: staffLayout)
-                        : staffStep(for: pitch, staffNumber: occurrence.staffNumber, clef: occurrence.source.clef,
+                        : noteStaffStep(occurrence.source, staffNumber: occurrence.staffNumber,
                             lineCount: staffLayout.pianoDefinition(staffNumber: occurrence.staffNumber, atTick: occurrence.tick).lineCount) else { return nil }
                 return (occurrence.tick, occurrence.staffNumber, step)
             } + measureStyles.staffExtents + rests.map { ($0.tick, $0.staffNumber, $0.staffStep) }
@@ -1782,6 +1780,35 @@ struct GrandStaffNotationLayoutService {
         "\(segment.kind.rawValue):\(segment.start?.id ?? "boundary"):\(segment.end?.id ?? "boundary")"
     }
 
+    private func noteStaffStep(_ source: ScoreNotationProjection.SourceNote,
+                               staffNumber: Int, lineCount: Int) -> Int? {
+        guard !source.isRest else { return nil }
+        if let unpitched = source.unpitched {
+            switch unpitched {
+            case .staffMiddle: return max(1, lineCount) - 1
+            case let .display(step, octave):
+                return displayStaffStep(step: step, octave: octave, staffNumber: staffNumber,
+                    clef: source.clef, lineCount: lineCount)
+            case .unsupported: return nil
+            }
+        }
+        return source.writtenPitch.flatMap {
+            staffStep(for: $0, staffNumber: staffNumber, clef: source.clef, lineCount: lineCount)
+        }
+    }
+
+    /// Display coordinates share the current clef; percussion uses G4 on line 2.
+    /// This calculation supplies geometry only, never a pitched note.
+    private func displayStaffStep(step: String, octave: Int, staffNumber: Int,
+                                  clef: ScoreClef?, lineCount: Int) -> Int? {
+        guard ["C", "D", "E", "F", "G", "A", "B"].contains(step) else { return nil }
+        if clef?.signToken == "percussion" {
+            return GrandStaffClefPlacement(signToken: "G", line: 2, staffNumber: staffNumber,
+                lineCount: lineCount)?.staffStep(step: step, octave: octave)
+        }
+        return staffStep(step: step, octave: octave, staffNumber: staffNumber, clef: clef, lineCount: lineCount)
+    }
+
     func staffStep(
         for writtenPitch: ScoreWrittenPitch,
         staffNumber: Int,
@@ -1811,7 +1838,11 @@ struct GrandStaffNotationLayoutService {
             return lhs.occurrenceID < rhs.occurrenceID
         }.map { note in
             guard note.isBodyVisible, note.measureStyle == nil else { return note }
-            let writtenPitch = note.writtenPitch
+            guard let writtenPitch = note.writtenPitch else {
+                var resolved = note
+                resolved.displayedAccidental = accidental(alter: nil, sourceToken: nil, appearance: note.appearance)
+                return resolved
+            }
             let performedID = note.performedID
             let measureKey = AccidentalMeasureKey(
                 partID: performedID.sourceID.partID,
@@ -1842,11 +1873,11 @@ struct GrandStaffNotationLayoutService {
     }
 
     private func accidental(
-        alter: Double, sourceToken: String?, appearance: ScoreNoteAppearance
+        alter: Double?, sourceToken: String?, appearance: ScoreNoteAppearance
     ) -> GrandStaffAccidental? {
         let written: ScoreWrittenAccidental?
         switch appearance.accidental {
-        case .absent: written = .init(kind: .init(alter: alter))
+        case .absent: written = alter.flatMap { .init(kind: .init(alter: $0)) }
         case let .symbol(symbol): written = symbol
         case .unsupported: written = nil
         }

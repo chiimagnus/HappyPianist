@@ -297,7 +297,7 @@ extension MusicXMLParserDelegate {
         }
 
         guard let noteEndTick = checkedTickSum(startTick, duration) else { return }
-        let writtenPitch: MusicXMLPitch? = if state.noteIsRest {
+        let writtenPitch: MusicXMLPitch? = if state.noteIsRest || state.noteUnpitched != nil {
             nil
         } else if let step = state.noteStep, let octave = state.noteOctave {
             MusicXMLPitch(
@@ -403,6 +403,7 @@ extension MusicXMLParserDelegate {
                 durationTicks: duration,
                 hasExplicitDuration: state.noteDuration != nil,
                 writtenPitch: writtenPitch,
+                unpitched: state.noteUnpitched,
                 writtenRhythm: writtenRhythm,
                 noteheadToken: state.noteNoteheadToken,
                 appearance: .init(

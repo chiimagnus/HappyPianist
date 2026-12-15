@@ -258,6 +258,7 @@ struct MusicXMLParserDelegateState {
 
     var isInNote = false
     var noteIsRest = false
+    var noteUnpitched: MusicXMLUnpitched?
     var noteIsMeasureRest = false
     var restDisplayStepToken: String?
     var restDisplayOctaveToken: String?
