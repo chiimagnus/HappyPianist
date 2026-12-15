@@ -23,7 +23,8 @@ struct GrandStaffPointInk: Equatable {
                      fermataAppearance: ScoreFermataAppearance? = nil,
                      metrics: GrandStaffEngravingMetrics = .init(),
                      dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
-                     imageResolution: Result<GrandStaffImageInk, GrandStaffImageInk.Failure>? = nil) -> Self? {
+                     imageResolution: Result<GrandStaffImageInk, GrandStaffImageInk.Failure>? = nil,
+                     onSymbolFailure: ((GrandStaffSymbolInk.Failure) -> Void)? = nil) -> Self? {
         if case let .image(value) = source.runs.first {
             guard source.runs.count == 1,
                   case let .success(image) = imageResolution ?? GrandStaffImageInk.resolve(value,
@@ -92,13 +93,18 @@ struct GrandStaffPointInk: Equatable {
                 guard let ink = GrandStaffMetronomeInk.arrow(isLeading: isLeading, attributes: attributes, metrics: metrics) else { return nil }
                 shaped = ink
             case let .technicalArrow(value):
-                guard let ink = GrandStaffSymbolInk.arrow(value, attributes: attributes, metrics: metrics) else { return nil }
+                guard let ink = GrandStaffSymbolInk.arrow(value, attributes: attributes, metrics: metrics,
+                    onFailure: onSymbolFailure) else { return nil }
                 shaped = ink
-            case .symbol, .harmonic, .principalVoice, .staffDivide:
-                guard let name = GrandStaffSymbolInk.canonicalName(run),
-                      let character = PianoNotationSMuFL.character(named: name) else { return nil }
-                shaped = GrandStaffWrittenTextInk.measure(character, attributes: attributes,
-                    musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88, metrics: metrics)
+            case .symbol, .harmonic, .principalVoice, .staffDivide, .technicalSign:
+                if let name = GrandStaffSymbolInk.canonicalName(run, placement: attributes.placement) {
+                    guard let ink = GrandStaffSymbolInk.glyph(name, attributes: attributes, metrics: metrics,
+                        referenceEmStaffSpaces: pedal ? 3 : 2.88, onFailure: onSymbolFailure) else { return nil }
+                    shaped = ink
+                } else if case let .technicalSign(.stringNumber(digits)) = run,
+                          let ink = GrandStaffSymbolInk.stringNumber(digits, attributes: attributes, metrics: metrics) {
+                    shaped = ink
+                } else { return nil }
             case let .octaveShift(size, direction, continuation):
                 guard let glyph = metrics.octaveGlyph(size: size, direction: direction, continuation: continuation) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,

@@ -83,8 +83,11 @@ private func writtenSymbolSDKPreservesCanonicalOtherRolesAndRejectsInvalidValues
         try WrittenSymbolFixture.save(xml, name: "canonical-other-name-\(index)")
         let score = try MusicXMLParser(ticksPerQuarter: 480).parse(data: Data(xml.utf8))
         let value = try #require(score.notes.first?.appearance.articulationAppearances.first)
-        if index < 2 { #expect(value.pointContent == nil) }
+        // NMTOKEN excludes NBSP; valid names remain independent of font availability.
+        if index < 2 || index == 4 { #expect(value.pointContent == nil) }
         else { #expect(value.pointContent?.runs == [.symbol(name)]) }
+        #expect(value.sourceID != nil && value.rawElementToken == "other-articulation")
+        #expect(score.source?.originalData == Data(xml.utf8))
     }
 }
 

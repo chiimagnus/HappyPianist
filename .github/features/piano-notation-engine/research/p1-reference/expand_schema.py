@@ -104,7 +104,7 @@ assert not unresolved, unresolved
 # a string-only bow symbol. Do not classify by the bare type alone.
 NON_PIANO_ELEMENTS = {
     "harp-pedals", "accordion-registration", "percussion", "string-mute",
-    "scordatura", "up-bow", "down-bow", "open-string", "thumb-position",
+    "scordatura", "up-bow", "down-bow", "thumb-position",
     "double-tongue", "triple-tongue", "fret",
     "hammer-on", "pull-off", "bend", "heel", "toe", "hole", "handbell",
     "brass-bend", "flip", "harmon-mute", "golpe", "staff-tuning", "capo",
@@ -151,6 +151,7 @@ SCOPE_REVIEW = {
     "symbol": ("conditional", "P1-T4", "NMTOKEN canonical symbol source is typed; canonical glyph name must be resolved independently of internal enum spelling; actual font/native branch coverage pending"),
     "fingernails": ("conditional", "P1-T1/T3", "W3C assigns the sign to harp and other plucked strings; inside-piano use needs an authored piano indication, not inference from the element name; retain explicit reusable glyph/text path"),
     "snap-pizzicato": ("conditional", "P1-T1/T3", "distinct circular snap-pizzicato sign; establish authored piano string use before claiming a piano performance meaning; shared written sign must not be confused with thumb-position"),
+    "open-string": ("conditional", "P1-T1/T3", "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded"),
     "string": ("conditional", "P1-T1/T3", "numbered string indication belongs to tablature/regular string notation and chord diagrams; keyboard key number is not equivalent; explicit inside-piano source condition remains to verify"),
     "stopped": ("conditional", "P1-T1/T3", "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping"),
     "half-muted": ("conditional", "P1-T1/T3", "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition"),

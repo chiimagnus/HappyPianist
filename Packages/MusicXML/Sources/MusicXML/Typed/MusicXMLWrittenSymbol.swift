@@ -1,3 +1,45 @@
+/// A written playing sign. String numbering follows the score author's instrument,
+/// independently of keyboard fingering and sounding pitch.
+public enum MusicXMLTechnicalSign: Equatable, Sendable {
+    case fingernails, snapPizzicato, openString
+    /// Canonical positive decimal digits; XML positiveInteger has no machine-word maximum.
+    case stringNumber(String)
+    case stopped(smuflName: String?)
+    case open(smuflName: String?)
+    case halfMuted(smuflName: String?)
+
+    static let elementNames: Set<String> = [
+        "fingernails", "snap-pizzicato", "open-string", "string", "stopped", "open", "half-muted"
+    ]
+
+    init?(_ element: MusicXMLWrittenElement) {
+        guard element.children.isEmpty, MusicXMLWrittenSymbol.validPlacement(element) else { return nil }
+        if element.name == "string" {
+            guard element.attributes["smufl"] == nil,
+                  let token = MusicXMLLexical.xmlToken(element.text) else { return nil }
+            let digits = token.first == "+" ? token.dropFirst() : token[...]
+            guard !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+            let significant = digits.drop(while: { $0 == "0" })
+            guard !significant.isEmpty else { return nil }
+            self = .stringNumber(String(significant))
+            return
+        }
+        guard MusicXMLWrittenSymbol.empty(element) else { return nil }
+        switch element.name {
+        case "fingernails", "snap-pizzicato", "open-string":
+            guard element.attributes["smufl"] == nil else { return nil }
+            self = element.name == "fingernails" ? .fingernails
+                : element.name == "snap-pizzicato" ? .snapPizzicato : .openString
+        case "stopped", "open", "half-muted":
+            let name = MusicXMLWrittenSymbol.glyphName(element.attributes["smufl"])
+            guard element.attributes["smufl"] == nil || name != nil else { return nil }
+            self = element.name == "stopped" ? .stopped(smuflName: name)
+                : element.name == "open" ? .open(smuflName: name) : .halfMuted(smuflName: name)
+        default: return nil
+        }
+    }
+}
+
 public struct MusicXMLHarmonic: Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable { case natural, artificial }
     public enum Pitch: String, Equatable, Sendable {
@@ -45,8 +87,8 @@ public struct MusicXMLTechnicalArrow: Equatable, Sendable {
         guard MusicXMLWrittenSymbol.validPlacement(element), MusicXMLWrittenSymbol.whitespace(element.text),
               let first = element.children.first,
               element.children.allSatisfy({ $0.children.isEmpty && $0.attributes.isEmpty }) else { return nil }
-        smuflName = MusicXMLLexical.xmlToken(element.attributes["smufl"])
-        guard element.attributes["smufl"] == nil || smuflName?.isEmpty == false else { return nil }
+        smuflName = MusicXMLWrittenSymbol.glyphName(element.attributes["smufl"])
+        guard element.attributes["smufl"] == nil || smuflName != nil else { return nil }
         if first.name == "circular-arrow" {
             guard element.children.count == 1, let rotation = Rotation(rawValue: first.text) else { return nil }
             shape = .circular(rotation)
@@ -100,8 +142,24 @@ enum MusicXMLWrittenSymbol {
     }
     static func emptyLeaf(_ element: MusicXMLWrittenElement) -> Bool { element.attributes.isEmpty && empty(element) }
     static func empty(_ element: MusicXMLWrittenElement) -> Bool {
-        element.children.isEmpty && whitespace(element.text)
+        element.children.isEmpty && element.text.isEmpty
     }
+    /// XML Schema smufl-glyph-name is NMTOKEN. Font availability is a native concern.
+    static func glyphName(_ raw: String?) -> String? {
+        guard let token = MusicXMLLexical.xmlToken(raw), !token.isEmpty,
+              token.unicodeScalars.allSatisfy({ scalar in
+                  switch scalar.value {
+                  case 0x2D...0x2E, 0x30...0x3A, 0x41...0x5A, 0x5F, 0x61...0x7A, 0xB7,
+                       0xC0...0xD6, 0xD8...0xF6, 0xF8...0x2FF, 0x300...0x37D,
+                       0x37F...0x1FFF, 0x200C...0x200D, 0x203F...0x2040, 0x2070...0x218F,
+                       0x2C00...0x2FEF, 0x3001...0xD7FF, 0xF900...0xFDCF, 0xFDF0...0xFFFD,
+                       0x10000...0xEFFFF: true
+                  default: false
+                  }
+              }) else { return nil }
+        return token
+    }
+
     static func validPlacement(_ element: MusicXMLWrittenElement) -> Bool {
         guard let raw = element.attributes["placement"] else { return true }
         let placement = MusicXMLLexical.xmlToken(raw)
@@ -109,7 +167,7 @@ enum MusicXMLWrittenSymbol {
     }
     static func explicitSMuFL(_ rawName: String?, text: String,
                               origin: MusicXMLPointContent.HorizontalOrigin) -> MusicXMLPointContent? {
-        guard let name = MusicXMLLexical.xmlToken(rawName), !name.isEmpty else { return nil }
+        guard let name = glyphName(rawName) else { return nil }
         return .init(kind: .symbol, text: text, runs: [.symbol(name)], horizontalOrigin: origin)
     }
     static func direction(_ element: MusicXMLWrittenElement) -> MusicXMLPointContent? {
@@ -143,6 +201,9 @@ enum MusicXMLWrittenSymbol {
                 else { return nil }
             }
             return explicitSMuFL(element.attributes["smufl"], text: element.text, origin: .musicalPosition)
+        case let name where MusicXMLTechnicalSign.elementNames.contains(name):
+            guard let value = MusicXMLTechnicalSign(element) else { return nil }
+            run = .technicalSign(value)
         case "harmonic":
             guard let value = MusicXMLHarmonic(element) else { return nil }
             run = .harmonic(value)

@@ -74,7 +74,7 @@ plan = "plan-p1.md#p1-t1"
 commit = ""
 note = """
 2026-12-14：7,070 contextual 路径、类型/声明/枚举及全部 verification 原文保留；修复旧生成源遗漏的 796 条历史说明，JSON/TSV 一致且再生成无差异。\
-范围为 applicable 3812、metadata/layout 1542、conditional 694、non-target 776、format/performance 246；\
+范围为 applicable 3812、metadata/layout 1542、conditional 716、non-target 754、format/performance 246；\
 family-routed 5851 仍非通过。原谱四谱表有许可原件及实际审图；原创多谱表、独立坐标 caps、技术/canonical、非法 accidental 诊断和有限谱表尺寸实际 Red \
 共 6 定义/23 实例/39 issues 原件保留；其中非法 accidental token+canonical 的 note/accidental-mark/notehead-text \
 边界由本轮词法57路径闭合，其他缺口未据此核销。已有、候选、待合流及所有缺口归属见 plan-p1.md#remaining-semantics 和 \
@@ -89,7 +89,9 @@ canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 
 1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
 原谱image独立17路径本轮接入：资源身份、中立声明、真实重复关联和原生Canvas／paper闭合；实际失败、编辑括号／尺寸裁定、编码能力与16 Mi像素边界见plan对应行及images回执。\
 准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。
-钢琴逻辑乐器选择的两源修复已接入；多钢琴歧义、明确左右手合同及实际曲谱证据见 plan 对应行，T1 仍未完成。\
+钢琴逻辑乐器选择的两源修复已接入；多钢琴歧义、明确左右手合同及实际曲谱证据见 plan 对应行，T1 仍未完成。
+CA01／CA03 的七类技术书写已接入；open-string 的 22 条范围改为明确 inside-piano 条件，原 verification 不改。职责、证据及未完边界见 plan \
+条件技术工作包和 research/p1-lexical-20261214/conditional-technical/verification.md，T1／P1 未完成。\
 """
 
 [[tasks]]
@@ -125,7 +127,9 @@ source01历史全量与最终专项分开归属，原件、闭包及实际输出
 旧 fidelity 几何 oracle 的 19 行横向压缩预期经单因子与独立审查后独立修正；其余 89 行及严格比较不变。原 633 闭包加该单文件的 Debug 定向 4 定义／17 实例、\
 84 PNG 全过，保留原 Red 与 Harmony 历史退出 1；证据及 P2 固定波浪周期／独立箭头未完边界见 plan 对应行。
 canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
-1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。\
+1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
+本包闭合技术声明、原始 owner／反复关联、实际 Canvas／paper 及 note-owned 符号共同默认定位，保留显式位置和演奏事实。分版证据与 CA02 等未完边界见 plan \
+条件技术工作包及 research/p1-lexical-20261214/conditional-technical/verification.md。\
 """
 
 [[tasks]]
@@ -161,7 +165,9 @@ issue、退出 1，不能称整轮全绿。270 个产品 XML／PNG 跨配置逐�
 canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
 1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
 原谱image独立17路径本轮接入：资源身份、中立声明、真实重复关联和原生Canvas／paper闭合；实际失败、编辑括号／尺寸裁定、编码能力与16 Mi像素边界见plan对应行及images回执。\
-准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。\
+准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。
+共用 SMuFL 名称／empty 内容词法及未知字形的原 mark ID 失败出口已收口，沿用同一原生绘制链。合流及显隐／恢复证据见 plan 条件技术工作包和 \
+research/p1-lexical-20261214/conditional-technical/verification.md；T4 与集中 Gate 未完成。\
 """
 
 [[tasks]]

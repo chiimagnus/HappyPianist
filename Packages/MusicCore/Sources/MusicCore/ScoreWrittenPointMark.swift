@@ -30,6 +30,7 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
         case image(ScoreWrittenImage)
         case harmonic(ScoreHarmonic)
         case technicalArrow(ScoreTechnicalArrow)
+        case technicalSign(ScoreTechnicalSign)
         case principalVoice(ScorePrincipalVoice)
         case staffDivide(ScoreStaffDivide)
         case octaveShift(size: Int, direction: OctaveDirection, continuation: Bool)

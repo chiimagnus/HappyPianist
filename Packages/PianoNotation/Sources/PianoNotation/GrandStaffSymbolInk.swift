@@ -3,10 +3,36 @@ import Foundation
 import MusicCore
 
 enum GrandStaffSymbolInk {
-    static func canonicalName(_ run: ScoreWrittenPointMark.Run) -> String? {
+    enum Failure: Equatable, Sendable {
+        case unavailableGlyph(String)
+    }
+
+    static func glyph(_ name: String, attributes: ScoreWrittenStyle,
+                      metrics: GrandStaffEngravingMetrics, referenceEmStaffSpaces: Double = 2.88,
+                      onFailure: ((Failure) -> Void)? = nil) -> GrandStaffWrittenTextInk? {
+        guard let character = PianoNotationSMuFL.character(named: name) else {
+            onFailure?(.unavailableGlyph(name))
+            return nil
+        }
+        return GrandStaffWrittenTextInk.measure(character, attributes: attributes,
+            musicFont: true, referenceEmStaffSpaces: referenceEmStaffSpaces, metrics: metrics)
+    }
+
+    static func canonicalName(_ run: ScoreWrittenPointMark.Run, placement: ScorePlacement? = nil) -> String? {
         switch run {
         case let .symbol(name): name
         case .harmonic: "stringsHarmonic"
+        case let .technicalSign(value):
+            switch value {
+            case .fingernails: "pluckedWithFingernails"
+            case .snapPizzicato: placement == .below ? "pluckedSnapPizzicatoBelow" : "pluckedSnapPizzicatoAbove"
+            case .openString: "fingering0"
+            case let .stringNumber(digits):
+                (1...13).contains(Int(digits) ?? 0) ? "guitarString" + digits : nil
+            case let .stopped(name): name ?? "brassMuteClosed"
+            case let .open(name): name ?? "brassMuteOpen"
+            case let .halfMuted(name): name ?? "brassMuteHalfClosed"
+            }
         case let .staffDivide(value):
             switch value { case .down: "staffDivideArrowDown"; case .up: "staffDivideArrowUp"; case .upDown: "staffDivideArrowUpDown" }
         case let .principalVoice(value):
@@ -22,8 +48,25 @@ enum GrandStaffSymbolInk {
         }
     }
 
+    static func stringNumber(_ digits: String, attributes: ScoreWrittenStyle,
+                             metrics: GrandStaffEngravingMetrics) -> GrandStaffWrittenTextInk? {
+        guard digits.first.map({ ("1"..."9").contains($0) }) == true,
+              digits.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        let ratio = metrics.musicFontRatio(attributes.fontSize)
+        let ink = GrandStaffWrittenTextInk.measure(digits, attributes: metrics.wordAttributes(attributes),
+            referenceEmStaffSpaces: 0.92, metrics: metrics)
+        guard !ink.path.isEmpty, let circle = GrandStaffWrittenTextInk.enclosurePath(.circle,
+            bounds: ink.path.boundingBoxOfPath.insetBy(dx: -0.18 * ratio, dy: -0.18 * ratio)) else { return nil }
+        let path = CGMutablePath()
+        path.addPath(ink.path)
+        path.addPath(circle.copy(strokingWithWidth: metrics.lineWidth(.enclosure, fallback: 0.065 * ratio),
+            lineCap: .butt, lineJoin: .round, miterLimit: 2))
+        return GrandStaffWrittenTextInk.scaled(path, advance: path.boundingBoxOfPath.width, by: 1)
+    }
+
     static func arrow(_ value: ScoreTechnicalArrow, attributes: ScoreWrittenStyle,
-                      metrics: GrandStaffEngravingMetrics) -> GrandStaffWrittenTextInk? {
+                      metrics: GrandStaffEngravingMetrics,
+                      onFailure: ((Failure) -> Void)? = nil) -> GrandStaffWrittenTextInk? {
         let scale = metrics.musicFontRatio(attributes.fontSize)
         guard scale.isFinite, scale > 0,
               GrandStaffStaffGeometry.Dimensions.canRepresent([metrics.stemThickness]) else { return nil }
@@ -31,9 +74,8 @@ enum GrandStaffSymbolInk {
         style.fontSize = nil
         let shapingMetrics = metrics.withMusicSizeRatio(1)
         func glyph(_ name: String) -> CGPath? {
-            guard let character = PianoNotationSMuFL.character(named: name) else { return nil }
-            let ink = GrandStaffWrittenTextInk.measure(character, attributes: style,
-                musicFont: true, referenceEmStaffSpaces: 2.88, metrics: shapingMetrics)
+            guard let ink = Self.glyph(name, attributes: style, metrics: shapingMetrics,
+                onFailure: onFailure) else { return nil }
             return ink.path.isEmpty ? nil : ink.path
         }
         if let name = value.smuflName {

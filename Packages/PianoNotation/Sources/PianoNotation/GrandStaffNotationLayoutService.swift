@@ -31,6 +31,9 @@ struct GrandStaffNotationLayoutService {
         /// Image decode and extent failures keyed by the original projection mark ID.
         /// The same input retains its owner, element ordinal, locator, and bytes.
         let imageFailures: [String: GrandStaffImageInk.Failure]
+        /// Canonical glyph availability failures keyed by the original projection mark ID.
+        /// XML/source validity remains the format adapter's responsibility.
+        let symbolFailures: [String: GrandStaffSymbolInk.Failure]
         fileprivate let barlinesByTick: [Int: [GrandStaffBarlineLayout.Boundary]]
         fileprivate let spacing: GrandStaffHorizontalSpacingService.Layout
         fileprivate let spanners: [SpannerSegment]
@@ -424,7 +427,7 @@ struct GrandStaffNotationLayoutService {
             beamOccurrences: input.projection.beamOccurrences, doubleTremoloPairing: input.projection.doubleTremoloPairing)
         let rests = prepareRests(occurrences: occurrences, staffLayout: staffLayout,
             beamChords: beamChords, beams: chordBuild.beams, chords: chordBuild.chords)
-        let (rawMarks, bodyItems, imageFailures) = prepareMarks(occurrences: occurrences, sourceMarks: sourceMarks,
+        let (rawMarks, bodyItems, imageFailures, symbolFailures) = prepareMarks(occurrences: occurrences, sourceMarks: sourceMarks,
             items: chordBuild.items, chords: chordBuild.chords, beams: chordBuild.beams, rests: rests,
             nonArpeggiatePairing: input.projection.nonArpeggiatePairing, staffLayout: staffLayout)
         let (barlinesByTick, measuredAttributes, barlineExtents) =
@@ -434,7 +437,7 @@ struct GrandStaffNotationLayoutService {
         return prepareScoreLayout(input: input, occurrences: occurrences, spacingOccurrences: spacingOccurrences,
             measureStyles: measureStyles, sourceMarks: sourceMarks, sourceAttributeChanges: sourceAttributeChanges,
             chordBuild: chordBuild, beamChords: beamChords, doubleTremoloVisits: doubleTremoloVisits,
-            rests: rests, rawMarks: rawMarks, bodyItems: bodyItems, imageFailures: imageFailures,
+            rests: rests, rawMarks: rawMarks, bodyItems: bodyItems, imageFailures: imageFailures, symbolFailures: symbolFailures,
             barlinesByTick: barlinesByTick, measuredAttributes: measuredAttributes, barlineExtents: barlineExtents)
     }
 
@@ -445,7 +448,7 @@ struct GrandStaffNotationLayoutService {
         chordBuild: ChordBuild, beamChords: [String: BeamChord],
         doubleTremoloVisits: [ScoreDoubleTremoloPairing.Occurrence], rests: [GrandStaffNotationRest],
         rawMarks: [GrandStaffNotationMark], bodyItems: [GrandStaffNotationItem],
-        imageFailures: [String: GrandStaffImageInk.Failure],
+        imageFailures: [String: GrandStaffImageInk.Failure], symbolFailures: [String: GrandStaffSymbolInk.Failure],
         barlinesByTick: [Int: [GrandStaffBarlineLayout.Boundary]], measuredAttributes: [MeasuredAttributeChange],
         barlineExtents: [Int: Double]
     ) -> Prepared {
@@ -524,7 +527,7 @@ struct GrandStaffNotationLayoutService {
             marks: resolvedMarks,
             visibleAttributeChanges: measuredAttributes,
             writtenPointMarks: resolvedMarks.filter { $0.hasWrittenPointGeometry(metrics: metrics) || $0.verticalMarkHorizontalBounds != nil },
-            imageFailures: imageFailures,
+            imageFailures: imageFailures, symbolFailures: symbolFailures,
             barlinesByTick: barlinesByTick,
             spacing: spacing,
             spanners: spanners,
@@ -855,7 +858,8 @@ struct GrandStaffNotationLayoutService {
         occurrences: [LayoutOccurrence], sourceMarks: [ScoreNotationProjection.Mark],
         items: [GrandStaffNotationItem], chords: [GrandStaffNotationChord], beams: [GrandStaffNotationBeam],
         rests: [GrandStaffNotationRest], nonArpeggiatePairing: ScoreNonArpeggiatePairing, staffLayout: ScoreStaffLayout
-    ) -> (marks: [GrandStaffNotationMark], bodyItems: [GrandStaffNotationItem], imageFailures: [String: GrandStaffImageInk.Failure]) {
+    ) -> (marks: [GrandStaffNotationMark], bodyItems: [GrandStaffNotationItem],
+          imageFailures: [String: GrandStaffImageInk.Failure], symbolFailures: [String: GrandStaffSymbolInk.Failure]) {
         let ornamentsByOccurrenceID = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
             let ornaments = occurrence.source.performanceNotations.filter {
                 $0.isPrintObjectVisible && $0.writtenOrnament != nil
@@ -882,9 +886,10 @@ struct GrandStaffNotationLayoutService {
         })
         let bodyRests = rests.filter(\.isBodyVisible)
         var imageFailures: [String: GrandStaffImageInk.Failure] = [:]
+        var symbolFailures: [String: GrandStaffSymbolInk.Failure] = [:]
         let assembledMarks = notationMarks(
                                      writtenMarks: writtenPointMarks(sourceMarks, items: bodyItems, rests: bodyRests,
-                                         staffLayout: staffLayout, imageFailures: &imageFailures),
+                                         staffLayout: staffLayout, imageFailures: &imageFailures, symbolFailures: &symbolFailures),
                                      items: bodyItems,
                                      fingeringSources: fingeringSources,
                                      rests: bodyRests,
@@ -896,7 +901,7 @@ struct GrandStaffNotationLayoutService {
                                          occurrences: occurrences, items: bodyItems, staffLayout: staffLayout), staffLayout: staffLayout)
         let rawMarks = positionMarks(assembledMarks, items: bodyItems, chords: chords,
             beamedChordIDs: Set(beams.flatMap(\.chordIDs)), rests: bodyRests)
-        return (rawMarks, bodyItems, imageFailures)
+        return (rawMarks, bodyItems, imageFailures, symbolFailures)
     }
 
     private func prepareBoundaries(
@@ -1900,7 +1905,8 @@ struct GrandStaffNotationLayoutService {
     private func writtenPointMarks(_ sourceMarks: [ScoreNotationProjection.Mark],
                                    items: [GrandStaffNotationItem],
                                    rests: [GrandStaffNotationRest], staffLayout: ScoreStaffLayout,
-                                   imageFailures: inout [String: GrandStaffImageInk.Failure]) -> [GrandStaffNotationMark] {
+                                   imageFailures: inout [String: GrandStaffImageInk.Failure],
+                                   symbolFailures: inout [String: GrandStaffSymbolInk.Failure]) -> [GrandStaffNotationMark] {
         let restsByID = Dictionary(uniqueKeysWithValues: rests.map { ($0.id, $0) })
         return sourceMarks.compactMap { source -> GrandStaffNotationMark? in
             guard source.kind != .pedalContinue,
@@ -1948,9 +1954,11 @@ struct GrandStaffNotationLayoutService {
             } else {
                 imageResolution = nil
             }
+            var symbolFailure: GrandStaffSymbolInk.Failure?
             let pointInk = source.writtenPoint.flatMap { GrandStaffPointInk.make(source: $0, kind: kind,
                 fermataAppearance: source.fermataAppearance, metrics: metrics, dimensions: dimensions,
-                imageResolution: imageResolution) }
+                imageResolution: imageResolution, onSymbolFailure: { symbolFailure = $0 }) }
+            if let symbolFailure { symbolFailures[source.id] = symbolFailure }
             guard source.writtenPoint == nil || pointInk != nil else { return nil }
             let placement: GrandStaffNotationPlacement
             if source.placement == .above {
@@ -1963,9 +1971,18 @@ struct GrandStaffNotationLayoutService {
                 placement = resolvedMarkPlacement(placement: source.placement, kind: kind, voice: voice)
             }
             let barlineAttached = source.writtenPoint?.owner.isBarline == true
-            let anchorsToNote = kind == .fermata && !barlineAttached
+            let noteOwnedSymbol: Bool
+            if kind == .symbol, case .note = source.writtenPoint?.owner {
+                noteOwnedSymbol = true
+            } else {
+                noteOwnedSymbol = false
+            }
+            let anchorsToNote = (kind == .fermata && !barlineAttached) || noteOwnedSymbol
             let anchorsToStaff = kind == .harmony || kind == .figuredBass
-            let anchors = if let attachedItem {
+            // A note-owned symbol follows its actual owner, not another chord member.
+            let anchors: [GrandStaffNotationItem] = if noteOwnedSymbol {
+                attachedItem.map { [$0] } ?? []
+            } else if let attachedItem {
                 matchingItems.filter { $0.staffNumber == staffNumber && $0.chordID == attachedItem.chordID }
             } else {
                 matchingItems
