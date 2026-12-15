@@ -18,11 +18,12 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 
 2026-12-16 用户授权各阶段独立工作并行，按[共用并行执行约定](plan-p1.md#parallel-execution)提前实施不依赖排版的 T1 路线核实、T2 独立 MIDIFile SDK 及 T6 钢琴音轨选择和共同时间线。正式组合接入及 P3 阶段验收仍以前置契约稳定、P2 独立审计 Go 为条件。T1 的文件解析候选实测、记谱推断参考研究、配对曲谱及极端夹具可分别派发，统一决定公共输入输出与损失边界后接入正式代码。
 
-- [T1 读取路线与 T2 独立验证](research/p3-smf-reader/verification.md) 记录 Apple API 的顺序与精度损失、独立参考逐事件差分及容量和取消实测。T1 的推断算法与 AI／DAW 对照仍待核验。
+- [T1 读取路线与 T2 独立验证](research/p3-smf-reader/verification.md) 记录 Apple API 的顺序与精度损失、独立参考逐事件差分及容量和取消实测。T1 的书写路线与配对差异见下文，AI／DAW 真实来源仍待核验。
 - T2 负责 MIDIFile reader 及独立格式测试；T6 的轨道归并研究与测试可同时准备，实际集成依赖 T2 已验证的事件、时基及身份契约。T2 不承担钢琴归并，T6 不修改 reader 的原始事件。
-- [T1 配对与 T6 时间线验证](research/p3-track-timeline/verification.md) 记录原始时间、配对谱面和参考算法之间的实际差异。独立 [MusicTranscription](../../../Packages/MusicTranscription/README.md) 只接入了钢琴选择与共同时间线，书写推断和产品接入仍待完成。
+- [T1 配对与 T6 时间线验证](research/p3-track-timeline/verification.md) 记录原始时间、配对谱面和参考算法之间的实际差异。独立 [MusicTranscription](../../../Packages/MusicTranscription/README.md) 已接入钢琴选择、共同时间线与可修订的节奏读取，声部和产品接入仍待完成。
   [首次复核](research/p3-track-timeline/independent-review.md)的四组反例已通过[第二次复核](research/p3-track-timeline/review-02.md)。
   第二次发现的通道声明覆盖、同刻重按与松键、跨轨 bank 写入三组问题已通过[实现方复验](research/p3-track-timeline/revision-02/verification.md)和[第三次独立复核](research/p3-track-timeline/review-03.md)。结论仅适用于 T6 的独立包，不涵盖 T1 配对差异、产品导入或 P3 阶段验收。
+- [T1 配对残差与 T3 独立节奏实测](research/p3-rhythm-20261216/verification.md) 记录相同来源与 music21 对照、歧义、错误分布、取消及容量边界。原始 MIDI 事实与推断书写坐标分离，不能用物理松键替代名义时值。
 - T6 稳定共同时间线后，T3 节奏／小节推断与 T4 的声部、谱表、等音研究及独立夹具并行；T4 正式接入须消费 T3 的真实书写节奏输出，两者不分别建立候选事实模型。共同模型与 module manifest 由指定集成者维护。
 - T5 在 T2/T6/T3/T4 的实际接口和结果满足判据后集成唯一演奏与记谱出口；独立测试代理并行核对原始事件守恒、真实曲目、MusicXML 回归及精度，不提前修改 P4 曲库事务。全阶段实际验收和独立 Gate 不因局部任务提前完成而跳过。
 
@@ -56,10 +57,13 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 <a id="p3-t3"></a>
 ### P3-T3 推断小节、节奏和书写音符而保留原演奏
 
-- **位置**：`ScorePreparationService` 的现有准备入口，现有 `ScoreMeasureSpan`、`ScoreMeter`、`ScoreAttributeTimeline`、`ScoreTimingSchedule`、`ScoreNotationProjection` 及 P3-T2 输出。
+- **位置**：先在 [MusicTranscription](../../../Packages/MusicTranscription/README.md) 通过 `MIDIPianoRhythm.infer` 消费 T6 的 `MIDIPianoTimeline`，复用 `ScoreMeasureSpan`、`ScoreMeter`、`ScoreWrittenRhythm` 与 `ScoreTuplet`。T4 补声部后，T5 在 `ScorePreparationService`、`ScoreAttributeTimeline`、`ScoreTimingSchedule` 与 `ScoreNotationProjection` 接入正式投影，显式处理书写单位换算与来源关联。
 - 使用 P3-T6 已选的逻辑钢琴与共同时间线，优先利用实际 meta、可靠节拍网格和明确的用户输入；缺失拍号/调号/速度时按可解释规则推断或明确采用用户确认的假设，不能将默认 4/4、C 大调当作来源事实。支持弱起、拍号变化、复合节拍、休止、附点、切分、跨小节延音、三连音/复杂连音、自由速度与提前/滞后触键。对不可可靠恢复的自由拍子、装饰音、重复结构或演奏指示保留不确定性而非捏造。
 - 在独立记谱推断模块中，用同一个 MIDI event identity 映射一个或多个 written occurrence；对展示量化与实际 onset/off 分开处理，分开判定音符名义持续、物理 note-off 与 sustain。节奏推断可反复修改，但不改变实际音高、力度、tempo/CC 及事件排序。用有限候选比较可读性与原事件吻合度，停止条件由实际样本与预算确定。
 - **验证**：与配对参考谱对比小节/时值/休止/连线/连音组和可读性，度量非等价节奏错误、推断覆盖、歧义与时间偏差；原 MIDI 事件级、时钟级核对无损（若目标时基存在精度上限，量化误差必须实测、有界、可声明，不能改变原数据）。对强 rubato、人工和弦微错位、超短重复、同音 tie/reattack、尾休止及非常规节拍逐项验证；每个推断结果可复现，失败输入不伪造合法小节。
+- 独立节奏推断已通过[第二次独立复核](research/p3-rhythm-20261216/independent-review-02/review.md)。
+  首次复核发现的跨轨同刻松键丢失与误补休止已[修复并验证](research/p3-rhythm-20261216/revision-03/verification.md)。
+  推断仍可能偏离作者谱，未决起音靠近小节线时可能保守留空。真实 AI／DAW 来源待 T1 补验，声部、投影与产品接入仍待完成。
 
 <a id="p3-t4"></a>
 ### P3-T4 推断声部、谱表与音高拼写
