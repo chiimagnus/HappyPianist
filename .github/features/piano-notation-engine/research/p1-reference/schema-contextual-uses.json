@@ -17558,7 +17558,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/barline/wavy-line/@beats",
@@ -17576,7 +17576,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/barline/wavy-line/@color",
@@ -17648,7 +17648,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/barline/wavy-line/@number",
@@ -17741,7 +17741,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/barline/wavy-line/@smufl",
@@ -17781,7 +17781,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/barline/wavy-line/@trill-step",
@@ -17803,7 +17803,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/barline/wavy-line/@two-note-turn",
@@ -17825,7 +17825,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/barline/wavy-line/@type",
@@ -48211,7 +48211,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-inverted-turn/@beats",
@@ -48229,7 +48229,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-inverted-turn/@color",
@@ -48379,7 +48379,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-inverted-turn/@placement",
@@ -48454,7 +48454,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-inverted-turn/@slash",
@@ -48497,7 +48497,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-inverted-turn/@trill-step",
@@ -48519,7 +48519,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-inverted-turn/@two-note-turn",
@@ -48541,7 +48541,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-turn",
@@ -48580,7 +48580,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-turn/@beats",
@@ -48598,7 +48598,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-turn/@color",
@@ -48748,7 +48748,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-turn/@placement",
@@ -48823,7 +48823,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-turn/@slash",
@@ -48866,7 +48866,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-turn/@trill-step",
@@ -48888,7 +48888,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-turn/@two-note-turn",
@@ -48910,7 +48910,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn",
@@ -48949,7 +48949,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn/@beats",
@@ -48967,7 +48967,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn/@color",
@@ -49117,7 +49117,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn/@placement",
@@ -49192,7 +49192,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn/@start-note",
@@ -49214,7 +49214,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn/@trill-step",
@@ -49236,7 +49236,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn/@two-note-turn",
@@ -49258,7 +49258,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent",
@@ -49297,7 +49297,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent/@approach",
@@ -49336,7 +49336,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent/@color",
@@ -49507,7 +49507,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent/@long",
@@ -49603,7 +49603,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent/@start-note",
@@ -49625,7 +49625,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent/@trill-step",
@@ -49647,7 +49647,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent/@two-note-turn",
@@ -49669,7 +49669,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn",
@@ -49708,7 +49708,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn/@beats",
@@ -49726,7 +49726,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn/@color",
@@ -49876,7 +49876,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn/@placement",
@@ -49951,7 +49951,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn/@slash",
@@ -49994,7 +49994,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn/@trill-step",
@@ -50016,7 +50016,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn/@two-note-turn",
@@ -50038,7 +50038,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn",
@@ -50077,7 +50077,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn/@beats",
@@ -50095,7 +50095,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn/@color",
@@ -50245,7 +50245,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn/@placement",
@@ -50320,7 +50320,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn/@start-note",
@@ -50342,7 +50342,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn/@trill-step",
@@ -50364,7 +50364,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn/@two-note-turn",
@@ -50386,7 +50386,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/mordent",
@@ -50425,7 +50425,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/mordent/@approach",
@@ -50464,7 +50464,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/mordent/@color",
@@ -50635,7 +50635,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/mordent/@long",
@@ -50731,7 +50731,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/mordent/@start-note",
@@ -50753,7 +50753,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/mordent/@trill-step",
@@ -50775,7 +50775,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/mordent/@two-note-turn",
@@ -50797,7 +50797,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/other-ornament",
@@ -51268,7 +51268,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/shake/@beats",
@@ -51286,7 +51286,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/shake/@color",
@@ -51436,7 +51436,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/shake/@placement",
@@ -51511,7 +51511,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/shake/@start-note",
@@ -51533,7 +51533,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/shake/@trill-step",
@@ -51555,7 +51555,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/shake/@two-note-turn",
@@ -51577,7 +51577,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/tremolo",
@@ -51865,7 +51865,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/trill-mark/@beats",
@@ -51883,7 +51883,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/trill-mark/@color",
@@ -52033,7 +52033,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/trill-mark/@placement",
@@ -52108,7 +52108,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/trill-mark/@start-note",
@@ -52130,7 +52130,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/trill-mark/@trill-step",
@@ -52152,7 +52152,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/trill-mark/@two-note-turn",
@@ -52174,7 +52174,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/turn",
@@ -52213,7 +52213,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/turn/@beats",
@@ -52231,7 +52231,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/turn/@color",
@@ -52381,7 +52381,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/turn/@placement",
@@ -52456,7 +52456,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/turn/@slash",
@@ -52499,7 +52499,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/turn/@trill-step",
@@ -52521,7 +52521,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/turn/@two-note-turn",
@@ -52543,7 +52543,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn",
@@ -52582,7 +52582,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn/@beats",
@@ -52600,7 +52600,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn/@color",
@@ -52750,7 +52750,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn/@placement",
@@ -52825,7 +52825,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn/@start-note",
@@ -52847,7 +52847,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn/@trill-step",
@@ -52869,7 +52869,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn/@two-note-turn",
@@ -52891,7 +52891,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line",
@@ -52930,7 +52930,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line/@beats",
@@ -52948,7 +52948,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line/@color",
@@ -53020,7 +53020,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line/@number",
@@ -53113,7 +53113,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line/@smufl",
@@ -53153,7 +53153,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line/@trill-step",
@@ -53175,7 +53175,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line/@two-note-turn",
@@ -53197,7 +53197,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/wavy-line/@type",
@@ -79736,7 +79736,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/barline/wavy-line/@beats",
@@ -79754,7 +79754,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/barline/wavy-line/@color",
@@ -79826,7 +79826,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/barline/wavy-line/@number",
@@ -79919,7 +79919,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/barline/wavy-line/@smufl",
@@ -79959,7 +79959,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/barline/wavy-line/@trill-step",
@@ -79981,7 +79981,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/barline/wavy-line/@two-note-turn",
@@ -80003,7 +80003,7 @@
       "scope": "applicable",
       "task": "P1-T4",
       "evidence_group": "direction-semantics; existing format/attribute tests; per-use evidence pending",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/barline/wavy-line/@type",
@@ -110389,7 +110389,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-inverted-turn/@beats",
@@ -110407,7 +110407,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-inverted-turn/@color",
@@ -110557,7 +110557,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-inverted-turn/@placement",
@@ -110632,7 +110632,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-inverted-turn/@slash",
@@ -110675,7 +110675,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-inverted-turn/@trill-step",
@@ -110697,7 +110697,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-inverted-turn/@two-note-turn",
@@ -110719,7 +110719,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn",
@@ -110758,7 +110758,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn/@beats",
@@ -110776,7 +110776,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn/@color",
@@ -110926,7 +110926,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn/@placement",
@@ -111001,7 +111001,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn/@slash",
@@ -111044,7 +111044,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn/@trill-step",
@@ -111066,7 +111066,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn/@two-note-turn",
@@ -111088,7 +111088,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn",
@@ -111127,7 +111127,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn/@beats",
@@ -111145,7 +111145,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn/@color",
@@ -111295,7 +111295,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn/@placement",
@@ -111370,7 +111370,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn/@start-note",
@@ -111392,7 +111392,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn/@trill-step",
@@ -111414,7 +111414,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn/@two-note-turn",
@@ -111436,7 +111436,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent",
@@ -111475,7 +111475,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent/@approach",
@@ -111514,7 +111514,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent/@color",
@@ -111685,7 +111685,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent/@long",
@@ -111781,7 +111781,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent/@start-note",
@@ -111803,7 +111803,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent/@trill-step",
@@ -111825,7 +111825,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent/@two-note-turn",
@@ -111847,7 +111847,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn",
@@ -111886,7 +111886,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn/@beats",
@@ -111904,7 +111904,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn/@color",
@@ -112054,7 +112054,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn/@placement",
@@ -112129,7 +112129,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn/@slash",
@@ -112172,7 +112172,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn/@trill-step",
@@ -112194,7 +112194,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn/@two-note-turn",
@@ -112216,7 +112216,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn",
@@ -112255,7 +112255,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn/@beats",
@@ -112273,7 +112273,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn/@color",
@@ -112423,7 +112423,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn/@placement",
@@ -112498,7 +112498,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn/@start-note",
@@ -112520,7 +112520,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn/@trill-step",
@@ -112542,7 +112542,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn/@two-note-turn",
@@ -112564,7 +112564,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent",
@@ -112603,7 +112603,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent/@approach",
@@ -112642,7 +112642,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent/@color",
@@ -112813,7 +112813,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent/@long",
@@ -112909,7 +112909,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent/@start-note",
@@ -112931,7 +112931,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent/@trill-step",
@@ -112953,7 +112953,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent/@two-note-turn",
@@ -112975,7 +112975,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/other-ornament",
@@ -113446,7 +113446,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/shake/@beats",
@@ -113464,7 +113464,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/shake/@color",
@@ -113614,7 +113614,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/shake/@placement",
@@ -113689,7 +113689,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/shake/@start-note",
@@ -113711,7 +113711,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/shake/@trill-step",
@@ -113733,7 +113733,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/shake/@two-note-turn",
@@ -113755,7 +113755,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/tremolo",
@@ -114043,7 +114043,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/trill-mark/@beats",
@@ -114061,7 +114061,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/trill-mark/@color",
@@ -114211,7 +114211,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/trill-mark/@placement",
@@ -114286,7 +114286,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/trill-mark/@start-note",
@@ -114308,7 +114308,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/trill-mark/@trill-step",
@@ -114330,7 +114330,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/trill-mark/@two-note-turn",
@@ -114352,7 +114352,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/turn",
@@ -114391,7 +114391,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/turn/@beats",
@@ -114409,7 +114409,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/turn/@color",
@@ -114559,7 +114559,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/turn/@placement",
@@ -114634,7 +114634,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/turn/@slash",
@@ -114677,7 +114677,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/turn/@trill-step",
@@ -114699,7 +114699,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/turn/@two-note-turn",
@@ -114721,7 +114721,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn",
@@ -114760,7 +114760,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn/@beats",
@@ -114778,7 +114778,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn/@color",
@@ -114928,7 +114928,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn/@placement",
@@ -115003,7 +115003,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn/@start-note",
@@ -115025,7 +115025,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn/@trill-step",
@@ -115047,7 +115047,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn/@two-note-turn",
@@ -115069,7 +115069,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line",
@@ -115108,7 +115108,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line/@beats",
@@ -115126,7 +115126,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line/@color",
@@ -115198,7 +115198,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line/@number",
@@ -115291,7 +115291,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line/@smufl",
@@ -115331,7 +115331,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line/@trill-step",
@@ -115353,7 +115353,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line/@two-note-turn",
@@ -115375,7 +115375,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; MusicXML 4.0 trill-sound is playback-only. Exact authored attributes retained on actual note or barline owner through SDK and product prepareWritten; 3 explicit bundles, absent attributes and omitted-mark controls, same visible Canvas/paper pixels for sound-only changes, both document forms; actual Debug/Release trillSoundDeclarationsPreserveSourceAndWrittenInk (26 cases each); paired 130 XSD-valid fixtures and exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json; playback interpretation not implemented/verified, no scope change"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/wavy-line/@type",
