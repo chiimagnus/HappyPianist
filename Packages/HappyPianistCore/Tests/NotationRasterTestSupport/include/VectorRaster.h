@@ -22,5 +22,25 @@ VectorChromaticInk vector_chromatic(const uint8_t *bytes, size_t pixelCount);
 size_t vector_sampled_ink(const uint8_t *bytes, size_t pixelCount);
 VectorCanvasInk vector_canvas(const uint8_t *bytes, size_t width, size_t height);
 VectorPaperInk vector_paper(const uint8_t *bytes, size_t width, size_t height);
+typedef enum {
+    VectorPixelRedDominant,
+    VectorPixelRedOverGreen,
+    VectorPixelBlue,
+    VectorPixelGreen,
+    VectorPixelYellow,
+    VectorPixelCyan,
+    VectorPixelNeutralLight,
+    VectorPixelNeutralDark
+} VectorPixelPredicate;
+
+typedef struct {
+    size_t count, minX, minY;
+    ptrdiff_t maxX, maxY;
+} VectorPixelMatches;
+
+// Scans only the logical pixels (not row padding). Optional indices have
+// space for count entries and are returned in exact row-major pixel order.
+VectorPixelMatches vector_pixel_matches(const uint8_t *bytes, size_t width,
+    size_t height, size_t bytesPerRow, VectorPixelPredicate predicate, size_t *indices);
 #include "MetronomeRaster.h"
 #endif

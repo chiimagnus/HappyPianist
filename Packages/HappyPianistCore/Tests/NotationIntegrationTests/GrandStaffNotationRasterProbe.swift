@@ -67,3 +67,28 @@ func notationRasterSHA256(_ bytes: UnsafeRawBufferPointer) -> String {
     hash.update(bufferPointer: bytes)
     return hash.finalize().map { String(format: "%02x", $0) }.joined()
 }
+
+// A single exact predicate is shared by all pixel-coordinate probes. Count
+// first so sparse ink never allocates a full-image-sized coordinate array.
+func notationPixelMatches(_ bytes: UnsafeRawBufferPointer, width: Int, height: Int,
+                          bytesPerRow: Int? = nil, predicate: VectorPixelPredicate) -> VectorPixelMatches {
+    vector_pixel_matches(bytes.baseAddress?.assumingMemoryBound(to: UInt8.self),
+        width, height, bytesPerRow ?? width * 4, predicate, nil)
+}
+
+extension VectorPixelMatches {
+    var bounds: CGRect? {
+        count > 0 ? CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1) : nil
+    }
+}
+
+func notationPixelIndices(_ bytes: UnsafeRawBufferPointer, width: Int, height: Int,
+                          predicate: VectorPixelPredicate) -> (matches: VectorPixelMatches, indices: [Int]) {
+    let matches = notationPixelMatches(bytes, width: width, height: height, predicate: predicate)
+    let indices = Array<Int>(unsafeUninitializedCapacity: matches.count) { buffer, count in
+        let filled = vector_pixel_matches(bytes.baseAddress?.assumingMemoryBound(to: UInt8.self),
+            width, height, width * 4, predicate, buffer.baseAddress)
+        count = filled.count
+    }
+    return (matches, indices)
+}
