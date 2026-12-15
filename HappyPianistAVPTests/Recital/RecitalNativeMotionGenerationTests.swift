@@ -12,6 +12,65 @@ import simd
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
+    @Test func concurrentAuditsCommitOnlyTheAdmittedOrderedPrefix() async throws {
+        enum Probe: Error { case failed }
+        for width in [1, 3, 16] {
+            var pending = [Int]()
+            var committed = [Int]()
+            try await Generation.Engine.orderedAudits(Array(0..<10), width: width) { i in
+                if i == 2 { throw Probe.failed }
+                return i * i
+            } begin: { i in
+                #expect(pending.isEmpty)
+                guard i < 6 else { return false }
+                pending.append(i)
+                return true
+            } commit: { i, result in
+                #expect(pending == [i])
+                pending.removeAll()
+                committed.append((try? result.get()) ?? -1)
+            }
+            #expect(pending.isEmpty)
+            #expect(committed == [0, 1, -1, 9, 16, 25])
+        }
+    }
+
+    @Test func cancellationInCommitStopsBeforeAnotherAttemptOrSuccess() async throws {
+        for count in [1, 3] {
+            let attempts = try await Task.detached {
+                var trace = [Int]()
+                do {
+                    try await Generation.Engine.orderedAudits(Array(0..<count), width: 2) { $0 } begin: { i in
+                        trace.append(i)
+                        return true
+                    } commit: { _, _ in
+                        withUnsafeCurrentTask { $0?.cancel() }
+                    }
+                    Issue.record("A cancelled final commit must not produce a successful ending")
+                } catch is CancellationError {}
+                return trace
+            }.value
+            #expect(attempts == [0])
+        }
+    }
+
+    @Test func checkpointWriteFailureStopsLaterAuditCommits() async {
+        enum Probe: Error { case writeFailed }
+        var attempts = [Int]()
+        do {
+            try await Generation.Engine.orderedAudits(Array(0..<12), width: 4) { $0 } begin: { i in
+                attempts.append(i)
+                return true
+            } commit: { i, _ in
+                if i == 1 { throw Probe.writeFailed }
+            }
+            Issue.record("Missing checkpoint error")
+        } catch {
+            #expect(error is Probe)
+        }
+        #expect(attempts == [0, 1])
+    }
+
     @Test func skinReviewReuseRequiresIdenticalDeformationInputs() {
         let identity = matrix_identity_float4x4
         func pose(names: [String] = ["a", "b"], joint: simd_float4x4 = matrix_identity_float4x4,
@@ -772,7 +831,7 @@ struct RecitalNativeMotionGenerationTests {
                     }
                     result = Self.replayReport(source, samples: samples, failures: failures)
                 } else {
-                    result = try engine.generate(request: request, stage: stage, budget: explorationBudget, checkpoint: writer.append)
+                    result = try await engine.generate(request: request, stage: stage, budget: explorationBudget, checkpoint: writer.append)
                 }
                 try writer.append(.end(.returned))
                 return result

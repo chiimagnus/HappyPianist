@@ -782,6 +782,9 @@ enum RecitalNativeMotionGeneration {
         struct EventContext: Codable, Sendable {
             let duration: Double
             let solveSeconds: Double
+            /// Endpoint wall time through ordered checkpoint writes; not summed worker durations.
+            var endpointAuditSeconds: Double?
+            var intervalAuditSeconds: Double?
         }
         var eventContext: EventContext? = nil
     }
@@ -1146,8 +1149,45 @@ enum RecitalNativeMotionGeneration {
                           samples: samples, failures: failures, interpolation: [])
         }
 
+        // Workers read only the captured rig. Announce and commit one frame at a
+        // time in clock order, keeping at most one window of speculative results.
+        static func orderedAudits<Input: Sendable, Output: Sendable>(
+            _ frames: [Input], width: Int, evaluate: @escaping @Sendable (Input) throws -> Output,
+            begin: (Input) throws -> Bool, commit: (Input, Result<Output, any Error>) throws -> Void
+        ) async throws {
+            try Task.checkCancellation()
+            guard let first = frames.first, try begin(first) else { return }
+            let count = min(frames.count, max(1, width))
+            typealias Outcome = Result<Output, any Error>
+            try await withThrowingTaskGroup(of: (Int, Outcome).self) { group in
+                @Sendable func review(_ i: Int) throws -> (Int, Outcome) {
+                    try Task.checkCancellation()
+                    return (i, Result { try evaluate(frames[i]) })
+                }
+                for i in 0..<count { group.addTask { try review(i) } }
+                var ready: [Int: Outcome] = [:]
+                var next = 0
+                while let (i, result) = try await group.next() {
+                    ready[i] = result
+                    while let output = ready.removeValue(forKey: next) {
+                        try Task.checkCancellation()
+                        try commit(frames[next], output)
+                        try Task.checkCancellation()
+                        next += 1
+                        guard next < frames.count else { return }
+                        guard try begin(frames[next]) else {
+                            group.cancelAll()
+                            return
+                        }
+                        let j = next + count - 1
+                        if j < frames.count { group.addTask { try review(j) } }
+                    }
+                }
+            }
+        }
+
         func generate(request: Request, stage: LoadedRecitalStage, budget: Budget,
-                      checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) throws -> Report {
+                      checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) async throws -> Report {
             try budget.validate()
             let kind = "native-event/v2"
             guard stage.configuration.physicalIdentity == request.identities.physicalConfiguration,
@@ -1163,7 +1203,7 @@ enum RecitalNativeMotionGeneration {
             let times = path.map(\.time)
             guard let first = path.first, first.time == request.window.lowerBound,
                   times.last == request.window.upperBound else { throw Failure.input("Incomplete event grid") }
-            let context = Report.EventContext(duration: request.duration,
+            var context = Report.EventContext(duration: request.duration,
                                               solveSeconds: Self.seconds(started.duration(to: .now)))
             let scheduledPositions = Dictionary(uniqueKeysWithValues: times.enumerated().map { ($0.element, $0.offset) })
             var samples: [Sample] = [], failures: [FailedSample] = []
@@ -1171,7 +1211,7 @@ enum RecitalNativeMotionGeneration {
                 report: report(kind: kind, request: request, budget: budget, samples: [], failures: [], interpolation: [],
                                context: context),
                 scheduledTimes: times, initialValues: first.values)))
-            func eventSample(_ frame: RecitalEventMotion.Sample) throws -> Sample {
+            @Sendable func eventSample(_ frame: RecitalEventMotion.Sample) throws -> Sample {
                 let instant = ContinuousClock.now
                 let (native, original, encoded, timings) = try inspect(
                     frame.values, request: request, at: frame.time, prepared: instant, solved: instant, started: instant)
@@ -1183,29 +1223,30 @@ enum RecitalNativeMotionGeneration {
                     solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: native,
                     preconversionMeasurement: original, encodedPoseMeasurement: encoded)
             }
-            for frame in path {
-                try Task.checkCancellation()
-                let time = frame.time
+            let auditStart = ContinuousClock.now
+            let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
+            try await Self.orderedAudits(path, width: width, evaluate: eventSample) { frame in
                 if Self.seconds(started.duration(to: .now)) >= budget.maximumSeconds {
-                    failures.append(.init(time: time, reason: "Generation budget exhausted; remaining window has no output"))
+                    failures.append(.init(time: frame.time, reason: "Generation budget exhausted; remaining window has no output"))
                     try checkpoint?(.failure(failures.last!))
-                    break
+                    return false
                 }
-                try checkpoint?(.attempt(.init(time: time, role: "event-pose-audit", initialValues: frame.values)))
-                let sample: Sample
-                do {
-                    sample = try eventSample(frame)
-                } catch is CancellationError { throw CancellationError() }
-                catch {
-                    let failure = FailedSample(time: time, reason: String(describing: error))
+                try checkpoint?(.attempt(.init(time: frame.time, role: "event-pose-audit", initialValues: frame.values)))
+                return true
+            } commit: { frame, result in
+                switch result {
+                case .success(let sample):
+                    samples.append(sample)
+                    try checkpoint?(.sample(sample))
+                case .failure(let error):
+                    if error is CancellationError { throw error }
+                    let failure = FailedSample(time: frame.time, reason: String(describing: error))
                     failures.append(failure)
                     try checkpoint?(.failure(failure))
-                    continue
                 }
-                samples.append(sample)
-                try checkpoint?(.sample(sample))
             }
-            func midpoint(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
+            context.endpointAuditSeconds = Self.seconds(auditStart.duration(to: .now))
+            @Sendable func midpoint(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
                 try Task.checkCancellation()
                 guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
                 let time = (lower + upper) / 2
@@ -1222,8 +1263,8 @@ enum RecitalNativeMotionGeneration {
             }
             var capacity = 30_000 - path.count
             var withinBudget: Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
-            func auditedInterval(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
-                var original = try midpoint(a, b)
+            func auditedInterval(_ a: Sample, _ b: Sample, checking value: InterpolationSample) throws -> InterpolationSample {
+                var original = value
                 guard original.measurement?.passesGeometry == false else { return original }
                 let start = RecitalEventMotion.Sample(time: original.lowerTime, values: a.values)
                 let end = RecitalEventMotion.Sample(time: original.upperTime, values: b.values)
@@ -1261,26 +1302,36 @@ enum RecitalNativeMotionGeneration {
             }
             var interpolated: [InterpolationSample] = []
             let timed = samples.filter(\.isTimedCandidate)
-            for (a, b) in zip(timed, timed.dropFirst()) {
-                try Task.checkCancellation()
+            typealias Edge = (a: Sample, b: Sample, lower: Double, upper: Double, time: Double)
+            let edges = zip(timed, timed.dropFirst()).compactMap { a, b -> Edge? in
                 guard let lower = a.time, let upper = b.time,
-                      Self.consecutiveSamples(lower, upper, scheduledPositions: scheduledPositions) else { continue }
+                      Self.consecutiveSamples(lower, upper, scheduledPositions: scheduledPositions)
+                else { return nil }
                 let time = (lower + upper) / 2
-                if time == lower || time == upper { continue }
-                if Self.seconds(started.duration(to: .now)) >= budget.maximumSeconds {
-                    failures.append(.init(time: time, reason: "Interpolation audit budget exhausted"))
-                    try checkpoint?(.failure(failures.last!))
-                    break
-                }
+                return lower < time && time < upper ? (a, b, lower, upper, time) : nil
+            }
+            let midStart = ContinuousClock.now
+            try await Self.orderedAudits(edges, width: width) { edge in
+                try midpoint(edge.a, edge.b)
+            } begin: { edge in
+                if withinBudget { return true }
+                failures.append(.init(time: edge.time, reason: "Interpolation audit budget exhausted"))
+                try checkpoint?(.failure(failures.last!))
+                return false
+            } commit: { edge, result in
+                // Only the serial owner proposes repairs and spends the knot budget.
+                let checked: InterpolationSample
                 do {
-                    interpolated.append(try auditedInterval(a, b))
+                    checked = try auditedInterval(edge.a, edge.b, checking: result.get())
                 } catch is CancellationError { throw CancellationError() }
                 catch {
-                    interpolated.append(.init(time: time, lowerTime: lower, upperTime: upper,
-                                              measurement: nil, failure: String(describing: error)))
+                    checked = .init(time: edge.time, lowerTime: edge.lower, upperTime: edge.upper,
+                                    measurement: nil, failure: String(describing: error))
                 }
-                try checkpoint?(.interpolation(interpolated.last!))
+                interpolated.append(checked)
+                try checkpoint?(.interpolation(checked))
             }
+            context.intervalAuditSeconds = Self.seconds(midStart.duration(to: .now))
             return report(kind: kind, request: request, budget: budget, samples: samples,
                           failures: failures, interpolation: interpolated, context: context)
         }

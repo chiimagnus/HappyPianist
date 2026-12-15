@@ -65,7 +65,8 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | source-export | `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE` 与 `RAIN_NATIVE_RESEARCH_CLIPS`；原报告逐字一致，来源、范围、拒绝与新增数可追溯，不执行新 solve |
 
 `generate` 使用整曲上下文，按机械边界、按下／抬起各八等分及相邻准备点布置关节目标，余隙最多 100 ms。
-`eventContext.solveSeconds` 计入手部标定与整曲关节拟合，不含舞台捕获、验证、导出；`budget` 只适用总时限。
+`eventContext.solveSeconds` 计入手部标定与整曲关节拟合，不含舞台捕获、验证、导出；`budget` 为协作式时限，已开始的单次几何检查可能延迟退出。
+首窗端点与原始中点分批并行，按乐谱顺序单写检查点、补验及扣减预算。`endpointAuditSeconds`、`intervalAuditSeconds` 是最终报告两阶段各自的墙钟时长；逐样本耗时之和不是墙钟。
 仅对请求窗口复验原生表面与局部 TRS 回读，端点均通过后再测同版播放器插值中点。
 同一姿态须先解码回读。关节名、局部矩阵、模型变换与命名形变权重逐位一致时，记录 `reusedPreconversionReview`，同一帧只算一次相同蒙皮和几何；其余重新测量。
 原中点几何失败时，只在同段内试 1–3 个等分结点；保留原失败，新增姿势的双路校核、子段中点及事件身份必须全过。
