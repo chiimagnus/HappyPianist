@@ -74,7 +74,7 @@ plan = "plan-p1.md#p1-t1"
 commit = ""
 note = """
 完整语义族的范围、当前裁定与证据统一见 plan-p1.md#remaining-semantics；CA01/02/03 与来源／边界收口已接入，历史 verification 保留。\
-non-controlling 非共同小节边界仍须独立补齐，再执行最终组合 Gate，T1 保持进行中。\
+non-controlling 非共同小节边界已贯通 typed 来源与实际消费者，并取得原件 Red→Green；最终合流定向证据见对应 verification，完整组合 Gate 前 T1 保持进行中。\
 """
 
 [[tasks]]
@@ -104,8 +104,8 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
 note = """
-方向、属性、谱表／分组、结构与书写布局的当前实现见 plan-p1.md#remaining-semantics；默认边界回归已修复并定向闭合。non-controlling 非共同小节边界仍属 \
-P1-T4 待补，其后集中 Debug/Release、Reference 与依赖 Gate 再核销；P2 排版和 P4 产品资源另行交付。\
+方向、属性、谱表／分组、结构与书写布局的当前实现见 plan-p1.md#remaining-semantics；默认边界及 non-controlling 非共同小节边界已根修并定向闭合。\
+最终组合仍须集中 Debug/Release、Reference 与依赖 Gate 再核销；P2 排版和 P4 产品资源另行交付。\
 """
 
 [[tasks]]

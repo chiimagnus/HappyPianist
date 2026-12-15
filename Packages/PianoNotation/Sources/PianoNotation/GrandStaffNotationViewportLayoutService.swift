@@ -199,6 +199,7 @@ struct GrandStaffNotationViewportLayoutService {
         measuredHeader: Header? = nil,
         staffState: GrandStaffStaffGeometry.State = .standard,
         staffLayout: ScoreStaffLayout = .init(),
+        writtenMeasures: GrandStaffWrittenMeasureLayout = .init(),
         staffRegions: [GrandStaffStaffGeometry.Region] = [],
         allStaffStates: [GrandStaffStaffGeometry.State] = [],
         writtenStaffDistances: [Int: Double] = [:],
@@ -261,7 +262,8 @@ struct GrandStaffNotationViewportLayoutService {
         let header = measuredHeader ?? Header(context: context, staffState: staffState,
             metrics: engravingMetrics, frame: headerFrame)
         let geometry = GrandStaffStaffGeometry(header: headerFrame, scoreLayout: staffLayout,
-            regions: staffRegions, origin: origin, gap: minimumGap * unit, unit: unit, gaps: gaps)
+            regions: staffRegions, origin: origin, gap: minimumGap * unit, unit: unit, gaps: gaps,
+            writtenMeasures: writtenMeasures)
         let frames = states.map(frame).filter(\.isRepresentable)
         let totalHeightUnits = states.compactMap { state -> CGFloat? in
             let unitFrame = GrandStaffStaffGeometry.Frame(state: state, origin: topPadding + topExtra,

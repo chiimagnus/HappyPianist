@@ -190,12 +190,17 @@ public struct MusicXMLMeasureLayout: Equatable, Sendable {
     public var width: Double?
     public var label: String?
     public var isImplicit: Bool
-    public init(width: Double? = nil, label: String? = nil, isImplicit: Bool = false) {
+    /// Whether this measure's left boundary is independent of other Parts.
+    public var isNonControlling: Bool
+    public init(width: Double? = nil, label: String? = nil, isImplicit: Bool = false,
+                isNonControlling: Bool = false) {
         self.width = width; self.label = label; self.isImplicit = isImplicit
+        self.isNonControlling = isNonControlling
     }
     init(attributes: [String: String]) {
         self.init(width: MusicXMLLayoutDecoder.positive(MusicXMLLayoutDecoder.number(attributes["width"])),
-            label: MusicXMLLexical.xmlToken(attributes["text"]), isImplicit: MusicXMLLexical.yesNo(attributes["implicit"]) == true)
+            label: MusicXMLLexical.xmlToken(attributes["text"]), isImplicit: MusicXMLLexical.yesNo(attributes["implicit"]) == true,
+            isNonControlling: MusicXMLLexical.yesNo(attributes["non-controlling"]) == true)
     }
 }
 
@@ -359,6 +364,7 @@ public struct MusicXMLPrintLayout: Equatable, Sendable {
         public var distance: Double?
         public var label: String?
         public var isImplicit = false
+        public var isNonControlling = false
         public var newSystem: Bool?
         public var newPage: Bool?
         public var blankPages: Int?
@@ -381,25 +387,91 @@ public struct MusicXMLPrintLayout: Equatable, Sendable {
         guard !prints.isEmpty || !measureLayouts.isEmpty || defaults.page != .init()
                 || defaults.system != .init() || partNames.contains(where: { $0.name != nil || $0.abbreviation != nil })
         else { return .init(defaults: defaults) }
+        // Printing state is shared at actual common source boundaries. With
+        // independent measures, equal Part-local ticks do not identify one.
+        struct BoundaryKey: Hashable {
+            let visit: Int
+            var negative = false
+            var offset: UInt = 0
+            var zeroOrder = 0
+            var owner: MusicXMLMeasureID?
+            var number: String?
+        }
         let byMeasure = Dictionary(grouping: prints, by: \.sourceMeasureID)
         let parts = Dictionary(grouping: measures, by: \.partID)
+        var keys: [MusicXMLMeasureID: BoundaryKey] = [:]
+        if measureLayouts.values.contains(where: \.isNonControlling) {
+            var commonOrders: [Int: Int] = [:]
+            for spans in parts.values {
+                let local = Dictionary(spans.map { ($0.sourceMeasureID, $0) }, uniquingKeysWith: { first, _ in first })
+                    .values.sorted { $0.sourceMeasureIndex < $1.sourceMeasureIndex }
+                var visit = -1
+                var anchor: Int?
+                for span in local {
+                    let id = span.sourceMeasureID
+                    let independent = measureLayouts[id]?.isNonControlling == true
+                    if !independent { visit += 1; anchor = span.startTick }
+                    if anchor == nil { anchor = span.startTick }
+                    let negative = span.startTick < anchor!
+                    let magnitude = negative ? UInt(bitPattern: anchor!) &- UInt(bitPattern: span.startTick)
+                        : UInt(bitPattern: span.startTick) &- UInt(bitPattern: anchor!)
+                    keys[id] = .init(visit: visit, negative: negative, offset: magnitude,
+                        owner: independent ? id : nil, number: independent ? nil : id.sourceNumberToken)
+                }
+                for indices in Dictionary(grouping: local.indices, by: { keys[local[$0].sourceMeasureID]!.visit }).values {
+                    guard indices.contains(where: { keys[local[$0].sourceMeasureID]?.owner != nil }) else { continue }
+                    let zeros = Dictionary(grouping: indices.filter { local[$0].startTick == local[$0].endTick }) { index in
+                        let value = keys[local[index].sourceMeasureID]!
+                        return BoundaryKey(visit: value.visit, negative: value.negative, offset: value.offset)
+                    }
+                    for (position, orders) in zeros {
+                        for (ordinal, index) in orders.enumerated() {
+                            keys[local[index].sourceMeasureID]?.zeroOrder = ordinal - orders.count
+                        }
+                        if !position.negative, position.offset == 0 {
+                            commonOrders[position.visit] = min(commonOrders[position.visit] ?? 0, -orders.count)
+                        }
+                    }
+                }
+            }
+            for (id, key) in keys where key.owner == nil {
+                keys[id]?.zeroOrder = commonOrders[key.visit] ?? 0
+            }
+        }
+        func boundary(_ span: MusicXMLMeasure) -> BoundaryKey {
+            keys[span.sourceMeasureID] ?? .init(visit: span.startTick)
+        }
+        func precedes(_ a: BoundaryKey, _ b: BoundaryKey) -> Bool {
+            if a.visit != b.visit { return a.visit < b.visit }
+            if a.negative != b.negative { return a.negative }
+            if a.offset != b.offset { return a.negative ? a.offset > b.offset : a.offset < b.offset }
+            if a.zeroOrder != b.zeroOrder { return a.zeroOrder < b.zeroOrder }
+            if (a.owner == nil) != (b.owner == nil) { return a.owner == nil }
+            if let left = a.owner, let right = b.owner {
+                return (left.partID, left.sourceMeasureIndex) < (right.partID, right.sourceMeasureIndex)
+            }
+            return (a.number ?? "") < (b.number ?? "")
+        }
         let order = partNames.map(\.partID) + parts.keys.sorted()
         let first = primaryPartID.flatMap { parts[$0] == nil ? nil : $0 } ?? order.first { parts[$0] != nil }
         var result: [MusicXMLMeasureID: Measure] = [:]
-        var firstByTick: [Int: Measure] = [:]
-        var labelsByTick: [Int: [MusicXMLPartNames]] = [:]
+        var firstByBoundary: [BoundaryKey: Measure] = [:]
+        var labelsByBoundary: [BoundaryKey: [MusicXMLPartNames]] = [:]
         for part in ([first].compactMap { $0 } + parts.keys.sorted().filter { $0 != first }) {
             var numbering: ScopedNumbering?
             var label = partNames.first { $0.partID == part } ?? .init(partID: part)
             for span in (parts[part] ?? []).sorted(by: { $0.sourceMeasureIndex < $1.sourceMeasureIndex }) {
                 let id = span.sourceMeasureID
                 let attributes = measureLayouts[id] ?? .init()
-                var value = part == first ? Measure() : (firstByTick[span.startTick] ?? .init())
+                let position = boundary(span)
+                var value = part == first ? Measure() : (firstByBoundary[position] ?? .init())
                 value.width = attributes.width ?? value.width
                 value.label = attributes.label ?? id.sourceNumberToken
                 value.isImplicit = attributes.isImplicit
+                // A primary Part's printing defaults never confer its boundary ownership.
+                value.isNonControlling = attributes.isNonControlling
                 for print in (byMeasure[id] ?? []).sorted(by: { $0.sourceOrdinal < $1.sourceOrdinal }) {
-                    if part == first || firstByTick[span.startTick] == nil {
+                    if part == first || firstByBoundary[position] == nil {
                         value.newPage = print.newPage ?? value.newPage
                         value.newSystem = print.newSystem ?? value.newSystem
                         if value.newPage == true { value.pageNumber = print.pageNumber; value.blankPages = print.blankPages }
@@ -418,22 +490,22 @@ public struct MusicXMLPrintLayout: Equatable, Sendable {
                     }
                 }
                 value.numbering = numbering ?? value.numbering
-                labelsByTick[span.startTick, default: []].append(label)
+                labelsByBoundary[position, default: []].append(label)
                 result[id] = value
-                if part == first { firstByTick[span.startTick] = value }
-                else if var owner = firstByTick[span.startTick] {
+                if part == first { firstByBoundary[position] = value }
+                else if var owner = firstByBoundary[position] {
                     owner.system.mergeStaffDistances(value.system.staffDistances)
-                    firstByTick[span.startTick] = owner
+                    firstByBoundary[position] = owner
                 }
             }
         }
         var activeLabels: [String: MusicXMLPartNames] = [:]
-        let measuresByTick = Dictionary(grouping: measures, by: \.startTick)
-        for tick in measuresByTick.keys.sorted() {
-            for label in labelsByTick[tick] ?? [] { activeLabels[label.partID] = label }
+        let measuresByBoundary = Dictionary(grouping: measures, by: boundary)
+        for position in measuresByBoundary.keys.sorted(by: precedes) {
+            for label in labelsByBoundary[position] ?? [] { activeLabels[label.partID] = label }
             let labels = activeLabels.values.sorted { $0.partID < $1.partID }
-            for span in measuresByTick[tick] ?? [] {
-                if let owner = firstByTick[tick] { result[span.sourceMeasureID]?.system = owner.system }
+            for span in measuresByBoundary[position] ?? [] {
+                if let owner = firstByBoundary[position] { result[span.sourceMeasureID]?.system = owner.system }
                 result[span.sourceMeasureID]?.partLabels = labels
             }
         }

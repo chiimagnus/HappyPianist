@@ -16,7 +16,7 @@ public enum GrandStaffScorePaperRenderer {
         let presentation: GrandStaffNotationPresentation
         let scale: CGFloat
         let origin: CGPoint
-        let measures: ArraySlice<ScoreMeasureSpan>
+        let measures: [ScoreMeasureSpan]
         let style: ScorePrintLayout.System
         let names: [GrandStaffNameDisplayInk]
 
@@ -76,28 +76,70 @@ public enum GrandStaffScorePaperRenderer {
               (1...2).contains(maximumPages) else { throw Failure.invalidPageSize }
         try Task.checkCancellation()
         try PianoNotationFont.register()
+        guard !measureSpans.isEmpty, !projection.sourceNotes.isEmpty else { throw Failure.emptyScore }
+        let model = GrandStaffNotationPresentationViewModel()
+        let prepared = try await model.prepareOffMain(input: .init(projection: projection, measureSpans: measureSpans, usesWrittenPrintLayout: true))
+        let writtenMeasures = prepared.input.writtenMeasures
         let hasSourceOwners = !projection.measureOccurrences.isEmpty
-        let measures = Dictionary(grouping: measureSpans, by: {
-            hasSourceOwners ? $0.occurrenceIndex : $0.startTick
-        }).values.compactMap { group in
-            group.sorted {
+        let independent = hasSourceOwners && writtenMeasures.hasIndependentBoundaries
+        func groupKey(_ measure: ScoreMeasureSpan) -> Int {
+            hasSourceOwners ? writtenMeasures.segment(of: measure.occurrenceID) : measure.startTick
+        }
+        let sourceMeasures = independent ? prepared.input.notationMeasures : measureSpans
+        let groups = Dictionary(grouping: sourceMeasures, by: groupKey)
+        let measures = groups.values.compactMap { group in
+            let controlling = independent ? group.filter { !writtenMeasures.isIndependent($0.occurrenceID) } : group
+            return (controlling.isEmpty ? group : controlling).sorted {
                 if $0.endTick != $1.endTick { return $0.endTick > $1.endTick }
                 return $0.partID < $1.partID
             }.first
         }.sorted {
+            if independent { return groupKey($0) < groupKey($1) }
             if $0.startTick != $1.startTick { return $0.startTick < $1.startTick }
             return $0.occurrenceIndex < $1.occurrenceIndex
         }
-        guard !measures.isEmpty, !projection.sourceNotes.isEmpty else { throw Failure.emptyScore }
-        let model = GrandStaffNotationPresentationViewModel()
-        let prepared = try await model.prepareOffMain(input: .init(projection: projection, measureSpans: measureSpans, usesWrittenPrintLayout: true))
+        guard !measures.isEmpty else { throw Failure.emptyScore }
+        func groupStart(_ measure: ScoreMeasureSpan) -> Int {
+            independent ? groups[groupKey(measure)]?.map(\.startTick).min() ?? measure.startTick : measure.startTick
+        }
+        func groupEnd(_ measure: ScoreMeasureSpan) -> Int {
+            independent ? groups[groupKey(measure)]?.map(\.endTick).max() ?? measure.endTick : measure.endTick
+        }
+        func numberedMeasures(_ selected: ArraySlice<ScoreMeasureSpan>) -> [ScoreMeasureSpan] {
+            guard independent else { return Array(selected) }
+            return selected.flatMap { representative in
+                let local = (groups[groupKey(representative)] ?? []).filter { writtenMeasures.isIndependent($0.occurrenceID) }
+                    .sorted { a, b in
+                        let aa = writtenMeasures.address(at: a.startTick, source: .init(measure: a.occurrenceID))
+                        let bb = writtenMeasures.address(at: b.startTick, source: .init(measure: b.occurrenceID))
+                        if let aa, let bb {
+                            if aa.offset != bb.offset { return aa.offset < bb.offset }
+                            if aa.zeroOrder != bb.zeroOrder { return aa.zeroOrder < bb.zeroOrder }
+                        }
+                        return a.partID < b.partID
+                    }
+                return [representative] + local.filter { $0.occurrenceID != representative.occurrenceID }
+            }
+        }
         // Obtain the actual positioned ink anchors, not a guess based on a fixed number of beats.
         // This layout is measured only, never allocated as a bitmap.
         let reference = GrandStaffNotationLayoutService().makeLayout(prepared: prepared,
             viewportWidthStaffSpaces: 1_000_000_000, scrollTick: Double(measures[0].startTick))
         let indivisible = reference.measureStyles.map(\.symbol).filter(\.isMeasureCentered)
+        let groupIndices = independent
+            ? Dictionary(uniqueKeysWithValues: measures.enumerated().map { (groupKey($0.element), $0.offset) }) : [:]
+        let indivisibleGroups: [ClosedRange<Int>] = independent ? indivisible.compactMap { symbol in
+            let members = symbol.spans.compactMap { groupIndices[writtenMeasures.segment(of: $0.measure.occurrenceID)] }
+            guard let first = members.min(), let last = members.max() else { return nil }
+            return first...last
+        } : []
         let legalEnds = measures.indices.map { $0 + 1 }.filter { end in
-            let tick = measures[end - 1].endTick
+            if independent {
+                // A cut is inside an indivisible group only when its actual
+                // written owners occupy paper groups on both sides.
+                return !indivisibleGroups.contains { $0.lowerBound < end && end <= $0.upperBound }
+            }
+            let tick = groupEnd(measures[end - 1])
             return !indivisible.contains { $0.startTick < tick && tick < $0.endTick }
         }
         let printLayout = projection.printLayout
@@ -157,12 +199,14 @@ public enum GrandStaffScorePaperRenderer {
                 var count = (availableEnds.last(where: { $0 <= desiredEnd }) ?? firstEnd) - cursor
                 var system: System?
                 while count > 0 {
-                    let lower = measures[cursor].startTick
-                    let upper = measures[cursor + count - 1].endTick
+                    let lower = groupStart(measures[cursor])
+                    let upper = groupEnd(measures[cursor + count - 1])
                     guard upper >= lower else { throw Failure.emptyScore }
                     let range = lower..<upper
-                    let visits = Set(measures[cursor..<(cursor + count)].map(\.occurrenceIndex))
-                    let selected = hasSourceOwners ? Set(projection.measureOccurrences.filter { visits.contains($0.occurrenceIndex) }) : nil
+                    let visits = Set(measures[cursor..<(cursor + count)].map { writtenMeasures.segment(of: $0.occurrenceID) })
+                    let selected = hasSourceOwners ? Set(projection.measureOccurrences.filter {
+                        visits.contains(writtenMeasures.segment(of: $0))
+                    }) : nil
                     let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range,
                         activeMeasureOccurrences: selected)
                     let expectedItems = Set(reference.items.filter { overlay.contains(tick: $0.tick, source: $0.sourceLocation) }.map(\.id))
@@ -219,7 +263,7 @@ public enum GrandStaffScorePaperRenderer {
                                 y = max(headerEnd, style.topDistance.map { frame.content.minY + $0 * frame.unit - topLine } ?? headerEnd)
                             }
                             system = System(presentation: bounded, scale: scale, origin: CGPoint(x: x, y: y),
-                                measures: measures[cursor..<(cursor + count)], style: style, names: names)
+                                measures: numberedMeasures(measures[cursor..<(cursor + count)]), style: style, names: names)
                             break
                         }
                         // Keep indivisible written groups intact; reflow before shrinking a single group.
@@ -338,8 +382,8 @@ public enum GrandStaffScorePaperRenderer {
             }
             guard layout.prints(atTick: measure.startTick, staffNumber: staff, atSource: source) else { continue }
             let barline = notation.barlines.first { barline in
-                barline.tick == measure.startTick && barline.staffAnchors.contains {
-                    $0.sourceLocation?.measure == measure.occurrenceID
+                barline.staffAnchors.contains {
+                    ($0.tick ?? barline.tick) == measure.startTick && $0.sourceLocation?.measure == measure.occurrenceID
                 }
             }
             let x = barline.map { layout.xPosition($0.xPosition, clamped: false) } ?? layout.contentMinX

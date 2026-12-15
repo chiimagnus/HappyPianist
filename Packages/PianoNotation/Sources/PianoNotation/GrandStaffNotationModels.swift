@@ -553,26 +553,36 @@ public struct GrandStaffNotationContext: Equatable {
     /// Projects the prepared score's current attributes for both practice and recital.
     public init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int,
                 atSource source: ScoreSourceLocation? = nil) {
+        self.init(attributeTimeline: attributeTimeline, atTick: tick, atSource: source, writtenMeasures: .init())
+    }
+
+    private init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int, atSource source: ScoreSourceLocation?,
+                 writtenMeasures: GrandStaffWrittenMeasureLayout) {
         func clef(for staff: Int) -> ScoreClefEvent? {
             guard let scope = attributeTimeline.displayStaffScopes[staff], let sourceStaff = scope.staff else { return nil }
-            return attributeTimeline.clef(atTick: tick, partID: scope.partID, staffNumber: sourceStaff, atSource: source)
+            guard let query = writtenMeasures.query(at: tick, source: source, in: scope.partID) else { return nil }
+            return attributeTimeline.clef(atTick: query.tick, partID: scope.partID, staffNumber: sourceStaff, atSource: query.source)
         }
         self.init(
             clefs: Dictionary(uniqueKeysWithValues: attributeTimeline.displayStaffScopes.keys.compactMap { staff in
                 clef(for: staff).map { (staff, $0.clef) }
             }),
-            keySignatures: attributeTimeline.displayStaffScopes.compactMapValues { scope in
-                attributeTimeline.keySignature(atTick: tick, partID: scope.partID, staffNumber: scope.staff, atSource: source)?.signature
+            keySignatures: attributeTimeline.displayStaffScopes.compactMapValues { scope -> ScoreKeySignature? in
+                guard let query = writtenMeasures.query(at: tick, source: source, in: scope.partID) else { return nil }
+                return attributeTimeline.keySignature(atTick: query.tick, partID: scope.partID, staffNumber: scope.staff,
+                    atSource: query.source)?.signature
             },
-            meters: attributeTimeline.displayStaffScopes.compactMapValues { scope in
-                attributeTimeline.meter(atTick: tick, partID: scope.partID, staffNumber: scope.staff, atSource: source)
+            meters: attributeTimeline.displayStaffScopes.compactMapValues { scope -> ScoreMeter? in
+                guard let query = writtenMeasures.query(at: tick, source: source, in: scope.partID) else { return nil }
+                return attributeTimeline.meter(atTick: query.tick, partID: scope.partID, staffNumber: scope.staff, atSource: query.source)
             }
         )
         self.attributeTimeline = attributeTimeline
     }
 
-    func resolved(atTick tick: Int, atSource source: ScoreSourceLocation?) -> Self {
-        attributeTimeline.map { .init(attributeTimeline: $0, atTick: tick, atSource: source) } ?? self
+    func resolved(atTick tick: Int, atSource source: ScoreSourceLocation?,
+                  writtenMeasures: GrandStaffWrittenMeasureLayout = .init()) -> Self {
+        attributeTimeline.map { .init(attributeTimeline: $0, atTick: tick, atSource: source, writtenMeasures: writtenMeasures) } ?? self
     }
 
 }

@@ -74,6 +74,7 @@ MusicXML/MXL → MusicXML → ScorePreparation → MusicCore 书写事实 → Pi
 
 源谱保留 part、staff、voice、原始时值及元素顺序；反复后的 occurrence 不替代原书写身份。
 同 tick 的不同小节、作用域及端点保留实际来源；属性进入、退出及恢复由真实结构决定。
+非共同小节边界沿 typed 小节打印布局传递；排版从实际来源派生共同书写段，保留各 Part 的原 tick 和零时长小节顺序。
 准备使用 3840 ticks/quarter，不能精确推断的书写时值保留诊断。
 
 ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；静态谱面不要求可播放音符。

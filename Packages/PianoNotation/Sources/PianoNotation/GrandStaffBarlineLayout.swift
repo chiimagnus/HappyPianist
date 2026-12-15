@@ -69,6 +69,7 @@ enum GrandStaffBarlineLayout {
         metrics: GrandStaffEngravingMetrics = .init(),
         staffLayout: ScoreStaffLayout = .init(),
         measures: [ScoreMeasureSpan] = [],
+        writtenMeasures: GrandStaffWrittenMeasureLayout = .init(),
         activeMeasureOccurrences: Set<ScoreMeasureOccurrenceID>? = nil,
         firstContentSource: (Int, ScoreMeasureOccurrenceID) -> ScoreSourceLocation? = { _, _ in nil }
     ) -> [Int: [Boundary]] {
@@ -78,10 +79,13 @@ enum GrandStaffBarlineLayout {
             let source: ScoreSourceLocation?
             let location: ScoreWrittenBarline.Location
             let implicit: Bool
-            var position: Position { .init(tick: tick, source: source, location: location) }
+            func position(_ writtenMeasures: GrandStaffWrittenMeasureLayout) -> Position {
+                .init(tick: tick, source: source, location: location, writtenMeasures: writtenMeasures)
+            }
         }
         struct BoundaryContext {
             let beforeTick: Int
+            let afterTick: Int
             let beforeSource: ScoreSourceLocation?
             let afterSource: ScoreSourceLocation?
             let before: GrandStaffStaffGeometry.State
@@ -109,11 +113,11 @@ enum GrandStaffBarlineLayout {
             ($0.kind == .repeatForward || $0.kind == .repeatBackward) && includes($0.sourceLocation)
         }
         let writtenByPosition = Dictionary(grouping: written) {
-            Position(tick: $0.tick, source: $0.sourceLocation, location: $0.location)
+            Position(tick: $0.tick, source: $0.sourceLocation, location: $0.location, writtenMeasures: writtenMeasures)
         }
         let repeatsByPosition = Dictionary(grouping: repeats) {
             Position(tick: $0.tick, source: $0.sourceLocation,
-                location: $0.kind == .repeatBackward ? .right : .left)
+                location: $0.kind == .repeatBackward ? .right : .left, writtenMeasures: writtenMeasures)
         }
         var sources = measures.flatMap { measure in
             let right = SourceBoundary(tick: measure.endTick, source: .init(measure: measure.occurrenceID), location: .right, implicit: true)
@@ -130,10 +134,19 @@ enum GrandStaffBarlineLayout {
             sources += implicitTicks.subtracting(ownedTicks).subtracting(initialTicks)
                 .map { .init(tick: $0, source: nil, location: .right, implicit: true) }
         }
-        let byPosition = Dictionary(grouping: sources, by: \.position)
+        let byPosition = Dictionary(grouping: sources) { $0.position(writtenMeasures) }
         let ordered = byPosition.keys.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
             if $0.visit != $1.visit { return ($0.visit ?? Int.min) < ($1.visit ?? Int.min) }
+            if let a = $0.writtenAddress, let b = $1.writtenAddress {
+                if a.offset != b.offset { return a.offset < b.offset }
+                if a.zeroOrder != b.zeroOrder { return a.zeroOrder < b.zeroOrder }
+            }
+            if let a = $0.independentOwner, let b = $1.independentOwner, a != b {
+                let left = a.sourceMeasureID, right = b.sourceMeasureID
+                return (a.occurrenceIndex, left.sourceMeasureIndex, left.partID)
+                    < (b.occurrenceIndex, right.sourceMeasureIndex, right.partID)
+            }
             return !$0.isMiddle && $1.isMiddle
         }
         let resolved = ordered.map { position -> (Int, [Boundary]) in
@@ -162,12 +175,21 @@ enum GrandStaffBarlineLayout {
                 return states.last ?? source
             }
             func resolve(_ values: [SourceBoundary]) -> BoundaryContext {
-                let beforeSource = values.filter { $0.location == .right }.compactMap(context).max { $1.isAfter($0) }
-                let afterSource = values.filter { $0.location != .right }.compactMap(context).min { $1.isAfter($0) }
-                let beforeTick = beforeSource == nil && tick > .min ? tick - 1 : tick
-                return .init(beforeTick: beforeTick, beforeSource: beforeSource, afterSource: afterSource,
-                    before: .init(staffLayout, at: beforeTick, atSource: beforeSource),
-                    after: .init(staffLayout, at: tick, atSource: afterSource))
+                let before = values.filter { $0.location == .right }.compactMap { owner in
+                    context(owner).map { (tick: owner.tick, source: $0) }
+                }.max { $1.source.isAfter($0.source) }
+                let after = values.filter { $0.location != .right }.compactMap { owner in
+                    context(owner).map { (tick: owner.tick, source: $0) }
+                }.min { $1.source.isAfter($0.source) }
+                // A common boundary may join unequal Part-local clocks.
+                // Resolve each side using its own actual source and tick.
+                let localTick = after?.tick ?? before?.tick ?? tick
+                let beforeTick = before?.tick ?? (localTick > .min ? localTick - 1 : localTick)
+                let afterTick = after?.tick ?? before?.tick ?? tick
+                return .init(beforeTick: beforeTick, afterTick: afterTick,
+                    beforeSource: before?.source, afterSource: after?.source,
+                    before: .init(staffLayout, at: beforeTick, atSource: before?.source, writtenMeasures: writtenMeasures),
+                    after: .init(staffLayout, at: afterTick, atSource: after?.source, writtenMeasures: writtenMeasures))
             }
             let shared = resolve(owners)
             var ownersByPart: [String: [SourceBoundary]] = [:]
@@ -313,17 +335,28 @@ enum GrandStaffBarlineLayout {
             func localBoundaries(_ staff: Int) -> [Boundary] {
                 let value = context(for: staff)
                 let before = value.before, after = value.after
-                let beforeTick = value.beforeTick
+                let beforeTick = value.beforeTick, afterTick = value.afterTick
                 let beforeSource = value.beforeSource, afterSource = value.afterSource
                 let local = declarations.filter { sourceStaves($0).contains(staff) }
-                let localMarks = repeatMarks.filter { $0.staff == nil || $0.staff == staff }
+                let localMarks = repeatMarks.filter { mark in
+                    guard mark.staff == nil || mark.staff == staff else { return false }
+                    guard writtenMeasures.hasIndependentBoundaries, let part = partByStaff[staff],
+                          let source = mark.sourceLocation else { return true }
+                    return source.measure.sourceMeasureID.partID == part
+                }
+                // Only this Part's real boundary can confer implicit ink.
+                // Presence in the complete staff frame does not create a boundary.
+                let owned = writtenMeasures.hasIndependentBoundaries && !validMeasures.isEmpty
+                    ? partByStaff[staff].map { ownersByPart[$0] ?? [] } : nil
+                let localBefore = owned.map { $0.contains { $0.implicit && $0.location == .right } } ?? implicitBefore
+                let localAfter = owned.map { $0.contains { $0.implicit && $0.location != .right } } ?? implicitAfter
                 if before == after {
                     let usesBefore = before.definition(staff).isPresent
                         && (local.isEmpty || local.contains { $0.location == .right })
                         && (activeMeasureOccurrences == nil || beforeSource != nil)
                     return makeBoundaries(staff, local: local, localMarks: localMarks,
-                        at: usesBefore ? beforeTick : tick, source: usesBefore ? beforeSource : afterSource,
-                        implicit: usesBefore ? implicitBefore : implicitAfter)
+                        at: usesBefore ? beforeTick : afterTick, source: usesBefore ? beforeSource : afterSource,
+                        implicit: usesBefore ? localBefore : localAfter)
                 }
                 // A changed staff system can have two different sides at one
                 // time boundary. Each declaration keeps its own source geometry.
@@ -337,14 +370,14 @@ enum GrandStaffBarlineLayout {
                 if before.definition(staff).isPresent {
                     result += makeBoundaries(staff, local: local.filter { $0.location == .right },
                         localMarks: unownedMarks.filter { $0.kind == .repeatBackward },
-                        at: beforeTick, source: beforeSource, implicit: implicitBefore)
+                        at: beforeTick, source: beforeSource, implicit: localBefore)
                 }
                 if after.definition(staff).isPresent {
                     let opening = !before.staffNumbers.contains { before.definition($0).isPresent }
                         || (activeMeasureOccurrences != nil && beforeSource == nil)
                     result += makeBoundaries(staff, local: local.filter { $0.location != .right },
                         localMarks: unownedMarks.filter { $0.kind == .repeatForward },
-                        at: tick, source: afterSource, implicit: opening && implicitAfter)
+                        at: afterTick, source: afterSource, implicit: opening && localAfter)
                 }
                 return result
             }
@@ -390,7 +423,7 @@ enum GrandStaffBarlineLayout {
                 let selected = boundaries.indices.filter {
                     boundaries[$0].staffAnchors.allSatisfy { anchor in
                         let own = context(for: anchor.staff)
-                        return anchor.tick == (side.isBefore ? own.beforeTick : tick)
+                        return anchor.tick == (side.isBefore ? own.beforeTick : own.afterTick)
                             && anchor.sourceLocation == (side.isBefore ? own.beforeSource : own.afterSource)
                     }
                         && !Set(boundaries[$0].staffNumbers).isDisjoint(with: members)
