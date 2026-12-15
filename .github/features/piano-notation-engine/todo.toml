@@ -236,10 +236,10 @@ note = ""
 [[tasks]]
 id = "P4-T6"
 title = "完成标准 MIDI 演奏文件导出"
-status = "pending"
+status = "in_progress"
 plan = "plan-p4.md#p4-t6"
 commit = ""
-note = ""
+note = "先实现独立 MIDIFile 标准编码及互操作验证，产品演奏导出与原件分享尚待 P3 及 P4-T5 正式接入。"
 
 [[tasks]]
 id = "P4-T7"
