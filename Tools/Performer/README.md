@@ -67,5 +67,5 @@ xcrun --sdk macosx swiftc -parse-as-library \
 原生原始静止 TRS 与合同源值逐 Float32 位一致；序列化往返没有固定通道或所测原始手部材料顶点的位置差异。
 这些检查只验绑定与写出，不证明触键、解剖关节域或完整演奏；命令、回执与限制见[运行与验收](../../docs/testing.md)。
 模型、rig 或验证 SDK 改变后须重新捕获与复验。
-补偿平移与共享采样语义见[演奏质量](../../docs/piano-performance-quality.md#原生绑定与入场)；
+补偿平移与共享采样语义见[演奏质量](../../docs/testing.md#原生绑定与入场)；
 曲目动作的生成与注册见 [PerformanceExport](../PerformanceExport/README.md#register-a-research-motion-candidate)。

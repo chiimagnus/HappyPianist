@@ -22,7 +22,7 @@
 
 正式谱面事实仍来自原生 MusicXML / MXL 准备链。
 MIDI 记录表演事件，不能替代原谱声部、写谱节奏、连音线和排版；历史 PDF 仅作为 OMR 研究来源，不再参与原生谱架生成。
-完整输入边界由[数据流](../../../docs/data-flow.md#曲谱与参考演奏)维护。
+完整输入边界由[数据流](../../../docs/architecture.md#曲谱与参考演奏)维护。
 
 2026-12-06 使用 [Audiveris 5.11.0](https://github.com/Audiveris/audiveris/releases)
 对同一来源的两页 CC0 PDF 进行了真实本地批处理。引擎成功导出 MXL，但不能直接演出：

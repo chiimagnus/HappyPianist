@@ -179,4 +179,4 @@ link/bookmark/grouping 归来源／分析元数据；不自动生成可见记号
 - 覆盖 partwise/timewise、XML/MXL、UTF-8/UTF-16、不同 divisions、空/缺失/非法/超限输入、正常与极端音区/时值/密度、多声部/跨谱表、反复与切换、隐藏标记和显式覆盖；验证所有适用单项、边界及最大可行组合。稳定问题 Red→Green，并复跑同一 helper 的全部实际入口。
 - 按[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)运行所有受影响独立 package 及产品 package 的 macOS 完整测试，核对 MusicXMLTests、ScorePreparationTests、ScorePerformanceTests、PianoNotationTests、NotationIntegrationTests。现有 Host 中不依赖宿主的记谱断言按实际职责迁入上述测试层，保留夹具、参数、严格断言和实际像素；不复制实现或以纯几何替代绘制。真正依赖 AVP 宿主的断言留在原测试目标交 R1 集成验收，不把运行 App、`make test:simulator`、Roamer 或真机设为本阶段门禁。核对实际执行数、完整退出状态和未覆盖边界。
 - P1-T6 的 macOS 标准夹具基准与 Host 共享断言迁移均已交付；父任务继续核销长曲、密集组合与同根因适用入口。`1173ec74`、`9336d6aa` 及各独占候选的回执分别绑定自身输入，正式合流后按新组合复验；旧 852 定义或迁移 475 定义通过不代替这些实际视觉条件。原 visionOS oracle 的补验归 R1。
-- 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/data-flow.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。
+- 本阶段记录精确的现有视觉不足，允许排版问题进入 P2，但不得把记谱语义遗漏留给 P2；同步 `docs/architecture.md` 与实际测试说明。未测项说明环境、原因、影响、替代证据、补验及是否阻塞。

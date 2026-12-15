@@ -13,7 +13,7 @@ Development and acceptance currently target visionOS 27.2 only; compatibility wi
 2. Select “欣赏” to enter the native recital volume, with playback, pause, seek, notation and keyboard highlights.
 3. Pieces with matching music archives support audio and key motion. Others show a static preview. A complete performer has not yet passed acceptance.
 
-See [configuration](docs/configuration.md#r1-欣赏资源) and [quality boundaries](docs/piano-performance-quality.md).
+The waveform button toggles note beams (off by default; blue for the left hand, green for the right). They appear up to 3.2 seconds before a strike and disappear on release, indicating planned keys rather than actual fingertip contact. See [configuration](docs/configuration.md#r1-欣赏资源) for research builds.
 
 ## Development
 
@@ -25,7 +25,7 @@ xcrun simctl list devices available
 make run:simulator SIMULATOR_ID='<27.2 Simulator UDID>'
 ```
 
-[Project documentation](docs/overview.md) · [Testing](docs/testing.md) · [Development rules](AGENTS.md)
+[Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [Testing](docs/testing.md) · [Development rules](AGENTS.md)
 
 ## Acknowledgements
 
