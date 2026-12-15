@@ -65,7 +65,10 @@ func schemaLexicalParserDoesNotEraseNonXMLWhitespace(timewise: Bool, padding: St
     #expect(meter.isPrintObjectVisible && meter.printObjectToken == raw)
     #expect(meter.style.sourceAttributes.sourceValue(for: "print-object") == raw)
     let symbol = try #require(source.writtenDirections.first)
-    #expect(symbol.content.resolvedPoint()?.runs == [.symbol(padding + "gClef" + padding)])
+    // Preserve non-XML whitespace in the source; it is not a legal NMTOKEN glyph name.
+    #expect(symbol.content.payload == .unsupported("symbol"))
+    #expect(symbol.content.resolvedPoint() == nil)
+    #expect(MusicXMLLexical.xmlToken(symbol.sourceElement?.text) == padding + "gClef" + padding)
     #expect(symbol.sourceElement?.text == padding + "gClef" + padding)
 }
 
