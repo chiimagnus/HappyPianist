@@ -2,6 +2,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import NotationRasterTestSupport
 @testable import PianoNotation
 import SwiftUI
 import Testing
@@ -51,26 +52,18 @@ func notationRasterInk(_ presentation: GrandStaffNotationPresentation,
         }
         guard let data = bitmap.data else { return }
         let bytes = UnsafeRawBufferPointer(start: data, count: width * height * 4)
-        var red = 0
-        var minX = width, minY = height, maxX = -1, maxY = -1
-        var redCoverage = 0
-        var blue = 0
-        for i in stride(from: 0, to: bytes.count, by: 4) {
-            let r = Int(bytes[i]), g = Int(bytes[i+1]), b = Int(bytes[i+2])
-            redCoverage += max(0, r - max(g, b))
-            if r > g + 20 && r > b + 20 {
-                red += 1
-                let pixel = i / 4
-                let x = pixel % width, y = pixel / width
-                minX = min(minX, x); minY = min(minY, y)
-                maxX = max(maxX, x); maxY = max(maxY, y)
-            }
-            if b > r + 20 && b > g + 20 { blue += 1 }
-        }
-        let hash = SHA256.hash(data: Data(bytes)).map { String(format: "%02x", $0) }.joined()
-        let redBounds = red > 0 ? CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1) : nil
-        ink = .init(red: red, redBounds: redBounds, redCoverage: redCoverage, blue: blue, hash: hash)
+        let result = vector_canvas(data.assumingMemoryBound(to: UInt8.self), width, height)
+        let redBounds = result.red > 0 ? CGRect(x: result.minX, y: result.minY,
+            width: result.maxX - result.minX + 1, height: result.maxY - result.minY + 1) : nil
+        ink = .init(red: result.red, redBounds: redBounds, redCoverage: result.redCoverage,
+                    blue: result.blue, hash: notationRasterSHA256(bytes))
     }
     #expect(exported)
     return try #require(ink)
+}
+
+func notationRasterSHA256(_ bytes: UnsafeRawBufferPointer) -> String {
+    var hash = SHA256()
+    hash.update(bufferPointer: bytes)
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
 }
