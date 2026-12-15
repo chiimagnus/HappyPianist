@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import MusicCore
 import MusicXML
+import NotationRasterTestSupport
 import PianoPerformance
 import ScorePerformance
 @testable import PianoNotation
@@ -92,35 +93,20 @@ struct PartGroupSnapshot {
             let bitmap = try #require(CGContext(data: nil, width: paper.width, height: paper.height, bitsPerComponent: 8,
                 bytesPerRow: paper.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
             bitmap.draw(paper, in: CGRect(x: 0, y: 0, width: paper.width, height: paper.height))
-            let pixels = Data(bytes: try #require(bitmap.data), count: paper.width * paper.height * 4)
-            let colors = pixels.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> (Int, [String: Int]) in
-                var red = 0, greenRows: Set<Int> = [], magentaRows: Set<Int> = []
-                for offset in stride(from: 0, to: bytes.count, by: 4) {
-                    let r = Int(bytes[offset]), g = Int(bytes[offset + 1]), b = Int(bytes[offset + 2])
-                    if r > g + 20 && r > b + 20 { red += 1 }
-                    if g > r + 40 && g > b + 40 { greenRows.insert(offset / (paper.width * 4)) }
-                    if r > g + 40 && b > g + 40 { magentaRows.insert(offset / (paper.width * 4)) }
-                }
-                func bands(_ rows: Set<Int>) -> Int {
-                    var previous = -2
-                    return rows.sorted().reduce(0) { count, row in
-                        let result = count + (row > previous + 1 ? 1 : 0)
-                        previous = row
-                        return result
-                    }
-                }
-                return (red, ["green": bands(greenRows), "magenta": bands(magentaRows)])
-            }
-            redCount += colors.0
-            for (color, count) in colors.1 { noteBands[color, default: 0] += count }
-            let hash = SHA256.hash(data: pixels).map { String(format: "%02x", $0) }.joined()
+            let data = try #require(bitmap.data)
+            let pixels = UnsafeRawBufferPointer(start: data, count: paper.width * paper.height * 4)
+            let colors = vector_paper(data.assumingMemoryBound(to: UInt8.self), paper.width, paper.height)
+            let bands = ["green": colors.greenBands, "magenta": colors.magentaBands]
+            redCount += colors.red
+            for (color, count) in bands { noteBands[color, default: 0] += count }
+            let hash = notationRasterSHA256(pixels)
             hashes.append(hash)
             let suffix = index == 0 ? "-paper.png" : "-paper-\(index + 1).png"
             let destination = try #require(CGImageDestinationCreateWithURL(directory.appendingPathComponent(name + suffix) as CFURL,
                 "public.png" as CFString, 1, nil))
             CGImageDestinationAddImage(destination, paper, nil)
             #expect(CGImageDestinationFinalize(destination))
-            pageRecords.append(["page": index + 1, "rawSHA256": hash, "noteRowBands": colors.1])
+            pageRecords.append(["page": index + 1, "rawSHA256": hash, "noteRowBands": bands])
         }
         paperRed = redCount
         paperHash = hashes.count == 1 ? hashes[0]
