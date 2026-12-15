@@ -137,8 +137,13 @@ actor RecitalAudioPlayer {
         guard range.lowerBound.isFinite, range.upperBound.isFinite,
               range.lowerBound >= 0, range.lowerBound < range.upperBound,
               range.upperBound <= duration else { throw RecitalAudioError.invalidPosition }
-        let start = Int64((range.lowerBound * format.sampleRate).rounded(.up))
-        let end = min(format.frameCount, Int64((range.upperBound * format.sampleRate).rounded(.down)))
+        // A product can round onto an integer even when the decoded sample
+        // lies outside the authored range. Round inward in the player's clock.
+        let rate = format.sampleRate
+        let first = Int64((range.lowerBound * rate).rounded())
+        let last = Int64((range.upperBound * rate).rounded())
+        let start = Double(first) / rate < range.lowerBound ? first + 1 : first
+        let end = Double(last) / rate > range.upperBound ? last - 1 : last
         guard start < end else { throw RecitalAudioError.invalidPosition }
         playbackFrames = start...end
         releaseOutputGraph()
