@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Run explicitly independent notation test groups on one built SwiftPM binary."""
+"""Run independent notation groups or the complete shared package on one build."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 import hashlib
 import json
@@ -30,20 +30,113 @@ def save(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def actual_results(log):
-    text = log.read_text(errors="replace")
-    started = Counter(re.findall(r"Test (\w+)\([^\n]*?\) started\.", text))
-    cases = Counter(re.findall(r"Test case passing .*? to (\w+)\([^\n]*?\) started\.", text))
+def discover_tests(text):
+    tests = {}
+    for line in text.splitlines():
+        match = re.fullmatch(r"([A-Za-z_]\w*)\.((?:[A-Za-z_]\w*/)*)([A-Za-z_]\w*)\([^()]*\)", line)
+        if match:
+            module, suite, name = match.groups()
+            if name in tests:
+                raise ValueError(f"ambiguous test function: {name}")
+            tests[name] = (module, suite, line)
+    return tests
+
+
+def partition(tests, workers):
+    # Keep suites (including serialized and strict golden suites) together.
+    # Non-notation targets run as a separate control; their tests are cheap.
+    units = defaultdict(list)
+    control = []
+    for name, (module, suite, _) in tests.items():
+        if module == "NotationIntegrationTests":
+            units[suite or name].append(name)
+        else:
+            control.append(name)
+    groups = [[] for _ in range(workers)]
+    for _, unit in sorted(units.items(), key=lambda item: (-len(item[1]), item[0])):
+        min(groups, key=len).extend(sorted(unit))
+    if any(not group for group in groups):
+        raise ValueError("not enough independent notation groups")
+    return groups + ([sorted(control)] if control else [])
+
+
+def actual_results(path, expected):
+    """Verify native Swift Testing events, not lossy concurrent console output."""
+    declared = {}
+    suites = set()
+    events = []
+    with path.open() as stream:
+        for line in stream:
+            record = json.loads(line)
+            payload = record["payload"]
+            if record["kind"] == "test":
+                identity = payload["id"]
+                if payload["kind"] == "function":
+                    if identity in declared:
+                        raise ValueError(f"duplicate declaration: {identity}")
+                    declared[identity] = payload["isParameterized"]
+                elif payload["kind"] == "suite":
+                    suites.add(identity)
+            elif record["kind"] == "event":
+                events.append(payload)
+    identities = {identity: identity.rsplit("/", 1)[0] for identity in declared}
+    if Counter(identities.values()) != Counter(expected):
+        raise ValueError("event declarations differ from discovered selection")
+    started, ended, cases, case_ends, skipped = (Counter() for _ in range(5))
     finished = {}
-    for name, count, outcome in re.findall(
-        r"Test (\w+)\([^\n]*?\)(?: with (\d+) test cases?)? (passed|failed) after ", text
-    ):
-        if name in finished:
-            raise ValueError(f"duplicate completed test: {name}")
-        finished[name] = {"instances": int(count or 1), "outcome": outcome}
-    summaries = re.findall(
-        r"Test run with (\d+) tests? in \d+ suites? (passed|failed) after ([\d.]+) seconds", text)
-    return started, cases, finished, summaries
+    summaries = []
+    runs = Counter()
+    issues = Counter()
+    for event in events:
+        kind = event["kind"]
+        if kind == "runStarted":
+            runs["started"] += 1
+        elif kind == "runEnded":
+            runs["ended"] += 1
+            message = event["messages"][0]
+            match = re.fullmatch(r"Test run with (\d+) tests? in \d+ suites? (passed|failed) after ([\d.]+) seconds(?:.*)", message["text"])
+            if not match:
+                raise ValueError(f"invalid run summary: {message}")
+            summaries.append(match.groups())
+        elif kind in {"testStarted", "testEnded", "testCaseStarted", "testCaseEnded", "testSkipped", "issueRecorded"}:
+            identity = event.get("testID")
+            if identity in suites:
+                continue
+            if identity not in identities:
+                raise ValueError(f"unexpected event identity: {identity}")
+            name = identities[identity]
+            if kind == "testStarted":
+                started[name] += 1
+            elif kind == "testCaseStarted":
+                cases[name] += 1
+            elif kind == "testCaseEnded":
+                case_ends[name] += 1
+            elif kind == "testSkipped":
+                skipped[name] += 1
+            elif kind == "issueRecorded":
+                if event["issue"]["isFailure"]:
+                    issues[name] += 1
+            elif kind == "testEnded":
+                ended[name] += 1
+                if not event["messages"] and not declared[identity]:
+                    finished[name] = {"instances": 1, "outcome": "failed" if issues[name] else "passed"}
+                    continue
+                message = event["messages"][0]
+                match = re.search(r"(?: with (\d+) test cases?)? (passed|failed) after ", message["text"])
+                if not match or message["symbol"] not in {"pass", "fail"}:
+                    raise ValueError(f"invalid test completion: {message}")
+                finished[name] = {"instances": int(match[1] or 1), "outcome": match[2]}
+    exact = (started == ended == Counter(expected) and not skipped
+             and runs["started"] == runs["ended"] > 0
+             and sum(int(row[0]) for row in summaries) == len(expected)
+             and cases == case_ends
+             and all(cases[name] == (finished[name]["instances"] if parameterized else 0)
+                     for identity, parameterized in declared.items()
+                     if (name := identities[identity]) in finished))
+    return {"exact_selection": exact, "started": dict(started), "ended": dict(ended),
+            "parameter_instances": dict(cases), "parameter_ends": dict(case_ends),
+            "skipped": dict(skipped), "finished": finished, "summary": summaries,
+            "failure_issues": dict(issues), "runs": dict(runs)}
 
 
 def main():
@@ -53,16 +146,24 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="new receipt and evidence directory")
     parser.add_argument("--configuration", choices=("debug", "release"), default="debug")
     parser.add_argument("--jobs", type=int, default=4, help="build jobs (one incremental build)")
-    parser.add_argument("--group", nargs="+", action="append", required=True, metavar="TEST",
-                        help="exact, unique test function names; repeat for independent groups")
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--group", nargs="+", action="append", metavar="TEST",
+                           help="exact, unique test function names; repeat for independent groups")
+    selection.add_argument("--all", action="store_true",
+                           help="partition every discovered shared package test; keep named suites together")
+    parser.add_argument("--workers", type=int, choices=range(2, 5), default=4,
+                        help="notation process count for --all (2–4)")
     parser.add_argument("--evidence", action="append", default=[], metavar="ENV",
                         help="enable this evidence environment variable within each shard")
     args = parser.parse_args()
-    names = [name for group in args.group for name in group]
-    if not 2 <= len(args.group) <= 4 or args.jobs < 1:
-        parser.error("use 2–4 independent groups and at least one build job")
-    if len(names) != len(set(names)) or any(not re.fullmatch(r"[A-Za-z_]\w*", n) for n in names):
-        parser.error("test names must be unique exact function names (no regular expressions)")
+    if args.jobs < 1:
+        parser.error("use at least one build job")
+    if args.group:
+        names = [name for group in args.group for name in group]
+        if not 2 <= len(args.group) <= 4:
+            parser.error("use 2–4 independent groups")
+        if len(names) != len(set(names)) or any(not re.fullmatch(r"[A-Za-z_]\w*", n) for n in names):
+            parser.error("test names must be unique exact function names (no regular expressions)")
     if any(not evidence_variable(n) for n in args.evidence):
         parser.error("unsupported evidence environment variable")
     inherited = sorted(k for k in os.environ if evidence_variable(k) or k == "NOTATION_TEST_TEMP_DIRECTORY")
@@ -85,29 +186,36 @@ def main():
     list_command = ["xcrun", "swift", "test", "--skip-build", *common, "list"]
     discovered = subprocess.run(list_command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     (output / "discovered.log").write_bytes(discovered.stdout)
-    available = {}
-    for line in discovered.stdout.decode(errors="replace").splitlines():
-        match = re.fullmatch(r"([A-Za-z_]\w*)\..*?([A-Za-z_]\w*)\([^()]*\)", line)
-        if match:
-            available.setdefault(match[2], []).append(match[1])
-    unavailable = [name for name in names if available.get(name) != ["NotationIntegrationTests"]
-                   or any(other != name and other.endswith(name) for other in available)]
-    if discovered.returncode or unavailable:
-        print("Test discovery failed or ambiguous names: " + ", ".join(unavailable))
+    try:
+        available = discover_tests(discovered.stdout.decode(errors="replace"))
+        if discovered.returncode or not available:
+            raise ValueError("test discovery failed")
+        groups = partition(available, args.workers) if args.all else args.group
+        names = [name for group in groups for name in group]
+        unavailable = [name for name in names if name not in available
+                       or (not args.all and available[name][0] != "NotationIntegrationTests")]
+        if unavailable or (args.all and Counter(names) != Counter(available.keys())):
+            raise ValueError("incomplete or ambiguous test selection: " + ", ".join(unavailable))
+    except ValueError as error:
+        print(error)
         return 1
 
-    # The current Xcode SwiftPM backend produces a single test executable.
-    executables = list(scratch.glob("out/Products/*/NotationIntegrationTests.xctest/Contents/MacOS/NotationIntegrationTests"))
-    executable = next((p for p in executables if p.parents[3].name.lower() == args.configuration), None)
-    if executable is None:
-        print("Cannot identify the built NotationIntegrationTests binary")
-        return 1
-    binary_hash = digest(executable)
+    # The current Xcode SwiftPM backend emits a test executable per target.
+    binaries = {}
+    for module in sorted({available[name][0] for name in names}):
+        paths = list(scratch.glob(f"out/Products/*/{module}.xctest/Contents/MacOS/{module}"))
+        executable = next((p for p in paths if p.parents[3].name.lower() == args.configuration), None)
+        if executable is None:
+            print(f"Cannot identify the built {module} binary")
+            return 1
+        binaries[str(executable)] = digest(executable)
+    save(output / "selection.json", {"all": args.all, "discovered": len(available),
+         "groups": [[available[name][2] for name in group] for group in groups]})
     processes = []
     results = []
     start = time.monotonic()
     try:
-        for index, group in enumerate(args.group, 1):
+        for index, group in enumerate(groups, 1):
             directory = output / f"shard-{index:02d}"
             directory.mkdir()
             temp = directory / "tmp"
@@ -117,23 +225,29 @@ def main():
                 destination = directory / "evidence" / key
                 destination.mkdir(parents=True, exist_ok=True)
                 env[key] = str(destination)
-            selector = "(" + "|".join(re.escape(name) + r"\(" for name in group) + ")"
-            command = ["xcrun", "swift", "test", "--skip-build", *common, "--filter", selector]
+            # SwiftPM filters omit discovery argument labels. Anchor the unique
+            # function component and verify every actual result against discovery.
+            selector = r"(^|[./])(" + "|".join(re.escape(name) for name in group) + r")\("
+            command = ["xcrun", "swift", "test", "--skip-build", *common, "--filter", selector,
+                       "--event-stream-output-path", str(directory / "events.jsonl")]
             with (directory / "test.log").open("wb") as log:
                 process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log,
                                            stderr=subprocess.STDOUT, start_new_session=True)
             processes.append((process, directory, group, command))
         for process, directory, group, command in processes:
             code = process.wait()
-            started, cases, finished, summaries = actual_results(directory / "test.log")
-            exact = (started == Counter(group) and set(finished) == set(group) and
-                     all(cases.get(name, 0) == finished[name]["instances"] or
-                         (cases.get(name, 0) == 0 and finished[name]["instances"] == 1) for name in finished)
-                     and len(summaries) == 1 and int(summaries[0][0]) == len(group))
-            passed = exact and code == 0 and all(item["outcome"] == "passed" for item in finished.values()) and summaries[0][1] == "passed"
-            receipt = {"command": command, "selected": group, "exit": code, "exact_selection": exact,
-                       "passed": passed, "started": dict(started), "parameter_instances": dict(cases),
-                       "finished": finished, "summary": summaries, "log_sha256": digest(directory / "test.log")}
+            event_path = directory / "events.jsonl"
+            try:
+                result = actual_results(event_path, [available[name][2] for name in group])
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+                result = {"exact_selection": False, "finished": {}, "verification_error": str(error)}
+            finished = result["finished"]
+            passed = (result["exact_selection"] and code == 0
+                      and all(item["outcome"] == "passed" for item in finished.values())
+                      and all(row[1] == "passed" for row in result["summary"]))
+            receipt = {"command": command, "selected": group, "exit": code, "passed": passed,
+                       **result, "log_sha256": digest(directory / "test.log"),
+                       "event_sha256": digest(event_path) if event_path.exists() else None}
             save(directory / "receipt.json", receipt)
             results.append(receipt)
             print(directory.name, "PASS" if passed else "FAIL", len(finished), "definitions",
@@ -143,11 +257,12 @@ def main():
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGTERM)
                 process.wait()
-    stable = digest(executable) == binary_hash
-    passed = stable and len(results) == len(args.group) and all(r["passed"] for r in results)
+    stable = all(digest(Path(path)) == expected for path, expected in binaries.items())
+    exact = stable and len(results) == len(groups) and all(r["exact_selection"] for r in results)
+    passed = exact and all(r["passed"] for r in results)
     save(output / "receipt.json", {"build_command": build, "list_command": list_command,
-         "configuration": args.configuration, "binary": str(executable), "binary_sha256": binary_hash,
-         "binary_stable": stable, "seconds": time.monotonic() - start, "passed": passed, "shards": results})
+         "configuration": args.configuration, "binaries": binaries, "binary_stable": stable,
+         "exact_selection": exact, "seconds": time.monotonic() - start, "passed": passed, "shards": results})
     print("Results:", output / "receipt.json")
     return 0 if passed else 1
 
