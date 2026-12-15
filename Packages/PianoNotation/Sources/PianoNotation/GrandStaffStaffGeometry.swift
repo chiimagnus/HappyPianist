@@ -47,7 +47,7 @@ struct GrandStaffStaffGeometry: Equatable {
         }
     }
 
-    struct State: Equatable {
+    struct State: Equatable, Sendable {
         let staves: [Int: ScoreStaffLayout.Definition]
         let groups: [ScoreStaffLayout.GroupSpan]
         var symbols: [ScoreStaffLayout.GroupSymbol] { groups.compactMap(\.symbol) }
@@ -316,13 +316,28 @@ struct GrandStaffStaffGeometry: Equatable {
         return result
     }
 
-    static func regions(_ layout: ScoreStaffLayout, overlay: ScoreNotationProjection.Overlay,
-                        measures: [ScoreMeasureSpan],
-                        normalized: (Int, ScoreSourceLocation?) -> Double) -> [Region] {
+    // Absolute staff-state anchors belong to immutable score preparation.
+    // A selected paper range can introduce additional boundary states.
+    struct RegionPoint: Sendable {
+        let x: Double
+        let tick: Int
+        let source: ScoreSourceLocation?
+        let state: State
+    }
+
+    static func regionPoints(_ layout: ScoreStaffLayout, overlay: ScoreNotationProjection.Overlay = .empty,
+                             measures: [ScoreMeasureSpan],
+                             position: (Int, ScoreSourceLocation?) -> Double) -> [RegionPoint] {
         guard !layout.staves.isEmpty || !layout.groupSpans.isEmpty else { return [] }
-        let states = positions(layout, overlay: overlay, measures: measures).map { position in
-            (x: normalized(position.tick, position.source), tick: position.tick, source: position.source,
-             state: State(layout, at: position.tick, atSource: position.source))
+        return positions(layout, overlay: overlay, measures: measures).map {
+            .init(x: position($0.tick, $0.source), tick: $0.tick, source: $0.source,
+                  state: State(layout, at: $0.tick, atSource: $0.source))
+        }
+    }
+
+    static func regions(_ points: [RegionPoint], normalized: (Double) -> Double) -> [Region] {
+        let states = points.map { point in
+            RegionPoint(x: normalized(point.x), tick: point.tick, source: point.source, state: point.state)
         }.sorted { lhs, rhs in
             if lhs.x != rhs.x { return lhs.x < rhs.x }
             if let a = lhs.source, let b = rhs.source {
@@ -354,6 +369,36 @@ struct GrandStaffStaffGeometry: Equatable {
             let end = index + 1 == distinct.count ? Double.infinity : distinct[index + 1].x
             guard end >= -0.2, start <= 1.2, start < end else { return nil }
             return .init(startX: start, endX: end, phaseOriginX: distinct[index].x, state: distinct[index].state)
+        }
+    }
+
+    private struct VerticalStaff: Hashable {
+        let number: Int
+        let lineCount: Int
+        let staffScale: Double
+        let inkScale: Double
+        let printsStaff: Bool
+        let occupiesSpace: Bool
+
+        init(number: Int, definition: ScoreStaffLayout.Definition) {
+            let dimensions = Dimensions(definition)
+            self.number = number
+            lineCount = dimensions.lineCount
+            staffScale = dimensions.staffScale
+            inkScale = dimensions.inkScale
+            printsStaff = definition.printsStaff
+            occupiesSpace = definition.occupiesSpace
+        }
+    }
+
+    // Repeated measures with the same vertical geometry contribute the same
+    // extrema. Actual source/group states remain intact in regionPoints.
+    static func verticalStates(_ states: [State]) -> [State] {
+        var seen: Set<[VerticalStaff]> = []
+        return states.filter { state in
+            seen.insert(state.staffNumbers.map {
+                VerticalStaff(number: $0, definition: state.definition($0))
+            }).inserted
         }
     }
 
