@@ -4,7 +4,7 @@
 
 ## 方案
 
-当前 `ScorePreparationService.readScore` 调用独立 MusicXML SDK 解析 XML/MXL；`preparePerformanceSource` 保留源身份并组合类型化选择、筛选与结构结果。`ScorePreparationInput.preparePerformance` 生成中立演奏计划，`ScorePerformancePreparation.project` 形成书写/演奏投影及 measure spans，专业手别与物理规划归 PianoPerformance。独立 MIDIIO 不参与欣赏或文件导入；`Shared/Audio/RecitalMIDISequenceBuilder.swift` 消费 ScorePerformance 的事件并调用 MIDIFile 编码 SMF，现有出口仍不提供 MIDI 文件读取或记谱推断。
+当前 `ScorePreparationService.readScore` 调用独立 MusicXML SDK 解析 XML/MXL；`preparePerformanceSource` 保留源身份并组合类型化选择、筛选与结构结果。`ScorePreparationInput.preparePerformance` 生成中立演奏计划，`ScorePerformancePreparation.project` 形成书写/演奏投影及 measure spans，专业手别与物理规划归 PianoPerformance。独立 MIDIIO 不参与欣赏或文件导入；`Shared/Audio/RecitalMIDISequenceBuilder.swift` 消费 ScorePerformance 的事件并调用 MIDIFile 编码 SMF，该编码出口仍不承担原始文件解析或记谱推断。独立 [MIDIFile](../../../Packages/MIDIFile/README.md) 已实现原始文件读取，尚未接入产品。
 
 MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 
@@ -16,8 +16,9 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 
 ## 并行依赖
 
-P2 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推进。T1 的文件解析候选实测、记谱推断参考研究、配对曲谱及极端夹具可分别派发，统一决定公共输入输出与损失边界后接入正式代码。
+2026-12-16 用户授权各阶段独立工作并行，按[共用并行执行约定](plan-p1.md#parallel-execution)提前实施不依赖排版的 T1 格式路线核实和 T2 独立 MIDIFile SDK。正式组合接入及 P3 阶段验收仍以前置契约稳定、P2 独立审计 Go 为条件。T1 的文件解析候选实测、记谱推断参考研究、配对曲谱及极端夹具可分别派发，统一决定公共输入输出与损失边界后接入正式代码。
 
+- [T1 读取路线与 T2 独立验证](research/p3-smf-reader/verification.md) 记录 Apple API 的顺序与精度损失、独立参考逐事件差分及容量和取消实测。T1 的推断算法与 AI／DAW 对照仍待核验。
 - T2 负责 MIDIFile reader 及独立格式测试；T6 的轨道归并研究与测试可同时准备，实际集成依赖 T2 已验证的事件、时基及身份契约。T2 不承担钢琴归并，T6 不修改 reader 的原始事件。
 - T6 稳定共同时间线后，T3 节奏／小节推断与 T4 的声部、谱表、等音研究及独立夹具并行；T4 正式接入须消费 T3 的真实书写节奏输出，两者不分别建立候选事实模型。共同模型与 module manifest 由指定集成者维护。
 - T5 在 T2/T6/T3/T4 的实际接口和结果满足判据后集成唯一演奏与记谱出口；独立测试代理并行核对原始事件守恒、真实曲目、MusicXML 回归及精度，不提前修改 P4 曲库事务。全阶段实际验收和独立 Gate 不因局部任务提前完成而跳过。
