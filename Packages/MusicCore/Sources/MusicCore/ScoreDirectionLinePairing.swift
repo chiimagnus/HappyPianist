@@ -34,6 +34,7 @@ public struct ScoreDirectionLineEndpoint: Equatable, Sendable {
     public let lineEnd: LineEnd?
     public let endLength: Double?
     public let editorial: ScoreEditorial?
+    public let sourceLocation: ScoreSourceLocation?
 
     public init(occurrenceID: ScoreDirectionOccurrenceID, elementOrdinal: Int,
                 family: Family, role: Role?, tick: Int, measureStartTick: Int, scope: ScoreEventScope,
@@ -41,7 +42,7 @@ public struct ScoreDirectionLineEndpoint: Equatable, Sendable {
                 appearance: ScoreLineAppearance = .init(), pedalAction: PedalAction? = nil,
                 octaveDirection: ScoreWrittenPointMark.OctaveDirection? = nil,
                 printsLine: Bool? = nil, lineEnd: LineEnd? = nil, endLength: Double? = nil,
-                editorial: ScoreEditorial? = nil) {
+                editorial: ScoreEditorial? = nil, sourceLocation: ScoreSourceLocation? = nil) {
         self.occurrenceID = occurrenceID
         self.elementOrdinal = elementOrdinal
         self.family = family
@@ -58,6 +59,7 @@ public struct ScoreDirectionLineEndpoint: Equatable, Sendable {
         self.lineEnd = lineEnd
         self.endLength = endLength
         self.editorial = editorial
+        self.sourceLocation = sourceLocation
     }
 
     public var sourceKey: SourceKey {

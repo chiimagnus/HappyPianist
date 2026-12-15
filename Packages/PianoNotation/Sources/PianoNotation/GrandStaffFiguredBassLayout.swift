@@ -28,7 +28,7 @@ struct GrandStaffFiguredBassLayout: Equatable, Sendable {
             let automaticX = hasText ? anchor.originX + row.bounds.maxX + 0.15 : anchor.noteRightX
             let x = position?.x(automatic: automaticX, origin: anchor.musicalX) ?? automaticX
             guard GrandStaffStaffGeometry.Dimensions.canRepresent([x, y]) else { return nil }
-            return .init(x: x, staffAnchor: .init(mark.staffNumber, atTick: mark.tick), y: y)
+            return .init(x: x, staffAnchor: .init(mark.staffNumber, atTick: mark.tick, atSource: mark.sourceLocation), y: y)
         }
     }
     private struct MeasuredSegment {
@@ -103,9 +103,10 @@ struct GrandStaffFiguredBassLayout: Equatable, Sendable {
                 guard let point = endpoint.point() else { return nil }
                 end = point
             } else {
-                end = .init(x: spacing.rhythmicPositionsByTick[line.endTick]
-                    ?? spacing.position(at: Double(line.endTick)),
-                    staffAnchor: .init(line.start.mark.staffNumber, atTick: line.endTick), y: start.y)
+                end = .init(x: spacing.rhythmicPosition(atTick: line.endTick, atSource: line.start.mark.sourceLocation)
+                    ?? spacing.position(at: Double(line.endTick), atSource: line.start.mark.sourceLocation),
+                    staffAnchor: .init(line.start.mark.staffNumber, atTick: line.endTick,
+                        atSource: line.start.mark.sourceLocation), y: start.y)
             }
             guard start.x < end.x,
                   GrandStaffStaffGeometry.Dimensions.canRepresent([end.x, end.y, end.x - start.x, line.width]) else { return nil }
@@ -118,29 +119,38 @@ struct GrandStaffFiguredBassLayout: Equatable, Sendable {
     /// Resolve the same vertical endpoints before horizontal spacing, so the
     /// shared staff gaps and the vertical marks use one conservative envelope.
     static func measuredExtentSteps(marks: [GrandStaffNotationMark], staffLayout: ScoreStaffLayout,
-                                    metrics: GrandStaffEngravingMetrics) -> [(tick: Int, staffNumber: Int, step: Int)] {
+                                    metrics: GrandStaffEngravingMetrics) -> [GrandStaffStaffGeometry.Extent] {
         measure(marks, metrics: metrics).flatMap { line in
             let endStaff = line.end?.mark.staffNumber ?? line.start.mark.staffNumber
-            let endpoints = [(line.start.mark.tick, line.start.mark.staffNumber, line.start.y),
-                             (line.endTick, endStaff, line.end?.y ?? line.start.y)]
-            return endpoints.flatMap { tick, staff, y in
-                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
+            let endpoints = [(line.start.mark.tick, line.start.mark.staffNumber, line.start.y, line.start.mark.sourceLocation),
+                             (line.endTick, endStaff, line.end?.y ?? line.start.y,
+                              line.end?.mark.sourceLocation ?? line.start.mark.sourceLocation)]
+            return endpoints.flatMap { tick, staff, y, source in
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(
+                    staffNumber: staff, atTick: tick, atSource: source))
                 return dimensions.staffSteps(lower: dimensions.height - y - line.width / 2,
-                    upper: dimensions.height - y + line.width / 2).map { (tick, staff, $0) }
+                    upper: dimensions.height - y + line.width / 2).map {
+                        GrandStaffStaffGeometry.Extent(tick: tick, staffNumber: staff, step: $0, sourceLocation: source)
+                    }
             }
         }
     }
 
     func visible(spacing: GrandStaffHorizontalSpacingService.Layout, scrollPosition: Double,
-                 viewportWidth: Double, activeRange: Range<Int>?) -> Self {
+                 viewportWidth: Double, overlay: ScoreNotationProjection.Overlay,
+                 activePositionRange: ClosedRange<Double>?) -> Self {
+        let activeRange = overlay.activeTickRange
         let origin = scrollPosition - viewportWidth / 2
         let lower = origin - viewportWidth * 0.18, upper = origin + viewportWidth * 1.18
-        let clipLower = max(lower, activeRange.map { spacing.barlinePositionsByTick[$0.lowerBound]
-            ?? spacing.position(at: Double($0.lowerBound)) } ?? lower)
-        let clipUpper = min(upper, activeRange.map { spacing.barlinePositionsByTick[$0.upperBound]
-            ?? spacing.position(at: Double($0.upperBound)) } ?? upper)
+        let clipLower = max(lower, activePositionRange?.lowerBound ?? activeRange.map {
+            spacing.barlinePosition(atTick: $0.lowerBound) ?? spacing.position(at: Double($0.lowerBound))
+        } ?? lower)
+        let clipUpper = min(upper, activePositionRange?.upperBound ?? activeRange.map {
+            spacing.barlinePosition(atTick: $0.upperBound) ?? spacing.position(at: Double($0.upperBound))
+        } ?? upper)
         return .init(segments: segments.compactMap { line in
-            if let range = activeRange, line.ticks.lowerBound >= range.upperBound || line.ticks.upperBound < range.lowerBound { return nil }
+            if overlay.activeMeasureOccurrences == nil, let range = activeRange,
+               line.ticks.lowerBound >= range.upperBound || line.ticks.upperBound < range.lowerBound { return nil }
             guard let body = line.body.clipped(lower: clipLower, upper: clipUpper, origin: origin) else { return nil }
             return .init(startOwner: line.startOwner, endOwner: line.endOwner, row: line.row, ticks: line.ticks,
                 staff: line.staff, body: body, width: line.width, argb: line.argb)

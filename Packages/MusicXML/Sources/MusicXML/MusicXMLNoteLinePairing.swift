@@ -8,6 +8,8 @@ public struct MusicXMLNoteLinePairing: Equatable, Sendable {
         public let tick: Int
         public let isVisible: Bool
         public let isEditorialReference: Bool
+        public let isGrace: Bool
+        public let sourceReference: MusicXMLSourceReference?
     }
     public struct Span: Equatable, Sendable {
         public let kind: Kind
@@ -40,7 +42,8 @@ public struct MusicXMLNoteLinePairing: Equatable, Sendable {
             for notation in note.performanceNotations where notation.noteLineKind != nil {
                 let endpoint = Endpoint(sourceNoteID: noteID, notation: notation,
                     tick: note.tick, isVisible: note.isPrintObjectVisible && notation.isPrintObjectVisible,
-                    isEditorialReference: note.appearance.isReferenceNotation(notation.sourceID?.sourceOrdinal))
+                    isEditorialReference: note.appearance.isReferenceNotation(notation.sourceID?.sourceOrdinal),
+                    isGrace: note.isGrace, sourceReference: note.sourceReference)
                 let index = endpoints.count
                 endpoints.append(endpoint)
                 guard let kind = notation.noteLineKind,
@@ -58,22 +61,31 @@ public struct MusicXMLNoteLinePairing: Equatable, Sendable {
             if lhs.sourceNoteID.sourceMeasureIndex != rhs.sourceNoteID.sourceMeasureIndex {
                 return lhs.sourceNoteID.sourceMeasureIndex < rhs.sourceNoteID.sourceMeasureIndex
             }
+            if let a = lhs.sourceReference?.partwiseElementPath,
+               let b = rhs.sourceReference?.partwiseElementPath, a != b {
+                return a.lexicographicallyPrecedes(b)
+            }
             if lhs.sourceNoteID.sourceOrdinal != rhs.sourceNoteID.sourceOrdinal {
                 return lhs.sourceNoteID.sourceOrdinal < rhs.sourceNoteID.sourceOrdinal
             }
             return (lhs.notation.sourceID?.sourceOrdinal ?? 0) < (rhs.notation.sourceID?.sourceOrdinal ?? 0)
         }
+        func musicalOrder(_ a: Int, _ b: Int) -> Bool {
+            if endpoints[a].tick != endpoints[b].tick { return endpoints[a].tick < endpoints[b].tick }
+            guard endpoints[a].isGrace || endpoints[b].isGrace else { return false }
+            return documentOrder(a, b)
+        }
         func complete(_ indices: [Int]) -> [Int]? {
             let starts = indices.filter { endpoints[$0].notation.role == .start }
             let stops = indices.filter { endpoints[$0].notation.role == .stop }
             guard starts.count == 1, stops.count == 1, let start = starts.first, let stop = stops.first,
-                  endpoints[start].tick < endpoints[stop].tick else { return nil }
+                  musicalOrder(start, stop) else { return nil }
             let continuations = indices.filter { endpoints[$0].notation.role == .continuation }.sorted {
                 if endpoints[$0].tick != endpoints[$1].tick { return endpoints[$0].tick < endpoints[$1].tick }
                 return documentOrder($0, $1)
             }
             let ordered = [start] + continuations + [stop]
-            guard zip(ordered, ordered.dropFirst()).allSatisfy({ endpoints[$0].tick < endpoints[$1].tick })
+            guard zip(ordered, ordered.dropFirst()).allSatisfy({ musicalOrder($0, $1) })
             else { return nil }
             return ordered
         }
@@ -116,6 +128,18 @@ public struct MusicXMLNoteLinePairing: Equatable, Sendable {
         // MusicXML barlines can continue an existing wavy line, but cannot
         // establish its start/stop pairing. Resolve against original spans
         // before matching actual traversal occurrences.
+        func endpointIsBefore(_ endpoint: Endpoint, _ boundary: MusicXMLBarlineLineContinuation) -> Bool? {
+            if endpoint.tick != boundary.tick { return endpoint.tick < boundary.tick }
+            let a = endpoint.sourceNoteID.sourceMeasureIndex, b = boundary.sourceID.measure.sourceMeasureIndex
+            if a != b { return a < b }
+            if let a = endpoint.sourceReference?.partwiseElementPath,
+               let b = boundary.sourceReference?.partwiseElementPath {
+                return a.lexicographicallyPrecedes(b)
+            }
+            // A barline ordinal and a note ordinal use different namespaces.
+            // Without an element path their order at one tick is unknown.
+            return nil
+        }
         let byBoundaryID = Dictionary(grouping: sourceBarlineContinuations, by: \.sourceID)
         var unresolved: [MusicXMLBarlineLineContinuation] = []
         for boundary in sourceBarlineContinuations {
@@ -126,7 +150,8 @@ public struct MusicXMLNoteLinePairing: Equatable, Sendable {
                     && start.sourceNoteID.partID == boundary.sourceID.measure.partID
                     && start.notation.numberLevel.effective(default: 1) == boundary.number
                     && start.isEditorialReference == (boundary.editorial?.isReference == true)
-                    && start.tick < boundary.tick && boundary.tick <= end.tick
+                    && endpointIsBefore(start, boundary) == true
+                    && (boundary.tick < end.tick || (boundary.tick == end.tick && endpointIsBefore(end, boundary) == false))
             }
             guard boundary.isValid, byBoundaryID[boundary.sourceID]?.count == 1,
                   candidates.count == 1, let index = candidates.first else {
@@ -137,10 +162,32 @@ public struct MusicXMLNoteLinePairing: Equatable, Sendable {
         }
         for index in sourceSpans.indices {
             let boundaries = sourceSpans[index].barlineContinuations
-            let byTick = Dictionary(grouping: boundaries, by: \.tick)
-            unresolved += boundaries.filter { byTick[$0.tick]?.count != 1 }
-            sourceSpans[index].barlineContinuations = boundaries
-                .filter { byTick[$0.tick]?.count == 1 }.sorted { $0.tick < $1.tick }
+            var ambiguous = Set<MusicXMLBarlineLineContinuation.SourceID>()
+            for sameTick in Dictionary(grouping: boundaries, by: \.tick).values {
+                for sameMeasure in Dictionary(grouping: sameTick, by: { $0.sourceID.measure }).values where sameMeasure.count > 1 {
+                    if sameMeasure.contains(where: { $0.sourceReference == nil }) {
+                        ambiguous.formUnion(sameMeasure.map(\.sourceID))
+                    } else {
+                        for samePath in Dictionary(grouping: sameMeasure, by: { $0.sourceReference?.partwiseElementPath }).values where samePath.count > 1 {
+                            ambiguous.formUnion(samePath.map(\.sourceID))
+                        }
+                    }
+                }
+            }
+            unresolved += boundaries.filter { ambiguous.contains($0.sourceID) }
+            sourceSpans[index].barlineContinuations = boundaries.filter { !ambiguous.contains($0.sourceID) }
+            sourceSpans[index].barlineContinuations.sort {
+                if $0.tick != $1.tick { return $0.tick < $1.tick }
+                if $0.sourceID.measure.sourceMeasureIndex != $1.sourceID.measure.sourceMeasureIndex {
+                    return $0.sourceID.measure.sourceMeasureIndex < $1.sourceID.measure.sourceMeasureIndex
+                }
+                if let a = $0.sourceReference?.partwiseElementPath,
+                   let b = $1.sourceReference?.partwiseElementPath, a != b {
+                    return a.lexicographicallyPrecedes(b)
+                }
+                if $0.barlineOrdinal != $1.barlineOrdinal { return $0.barlineOrdinal < $1.barlineOrdinal }
+                return $0.elementOrdinal < $1.elementOrdinal
+            }
         }
         unresolvedBarlineContinuations = unresolved
         let orderedSpans = sourceSpans.sorted(by: spanOrder)

@@ -46,8 +46,11 @@ extension ScoreNotationProjection {
             after: canonicalSources.map { sourceScore.notes[$0.noteIndex].tick }.min() ?? 0, staves: staves
         ) + (try Self.referenceAttributeChanges(from: sourceScore,
             timeline: sourceAttributeTimeline, staves: staves))
+        let sourceMeasures = Dictionary(grouping: sourceScore.measures, by: \.partID)
+            .mapValues { Dictionary(grouping: $0, by: \.measureNumber) }
         let sourceNotes = try canonicalSources.map { canonical in
             let note = sourceScore.notes[canonical.noteIndex]
+            let location = MusicXMLCoreMapping.sourceLocation(note, measures: sourceMeasures)
             return try SourceNote(
                 id: canonical.sourceID, chordID: canonical.chordID,
                 writtenOnTick: note.tick, writtenDurationTicks: note.durationTicks,
@@ -68,9 +71,11 @@ extension ScoreNotationProjection {
                 performanceNotations: note.performanceNotations.map(MusicXMLCoreMapping.performanceNotation),
                 fingerings: note.fingerings.map(MusicXMLCoreMapping.writtenFingering),
                 keySignature: sourceAttributeTimeline.keySignature(
-                    atTick: note.tick, partID: note.partID, staffNumber: note.staff ?? 1)?.signature,
-                meter: sourceAttributeTimeline.meter(atTick: note.tick, partID: note.partID, staffNumber: note.staff ?? 1),
-                clef: sourceAttributeTimeline.clef(atTick: note.tick, partID: note.partID, staffNumber: note.staff ?? 1)?.clef,
+                    atTick: note.tick, partID: note.partID, staffNumber: note.staff ?? 1, atSource: location)?.signature,
+                meter: sourceAttributeTimeline.meter(atTick: note.tick, partID: note.partID,
+                    staffNumber: note.staff ?? 1, atSource: location),
+                clef: sourceAttributeTimeline.clef(atTick: note.tick, partID: note.partID,
+                    staffNumber: note.staff ?? 1, atSource: location)?.clef,
                 transpose: sourceScore.effectiveTranspose(for: note).map {
                     .init(diatonic: $0.diatonic, chromatic: $0.chromatic, octaveChange: $0.octaveChange, isDouble: $0.isDouble)
                 },
@@ -79,7 +84,8 @@ extension ScoreNotationProjection {
                     case .up: .up; case .down: .down; case .stop: .stop; case .continue: .continue
                     }
                     return .init(kind: kind, size: $0.size, numberToken: $0.numberToken)
-                }
+                },
+                sourceLocation: location
             )
         }
         let fallbacks = Self.fallbacks(from: canonicalSources, notes: sourceScore.notes, mappedNotes: sourceNotes)
@@ -91,9 +97,7 @@ extension ScoreNotationProjection {
             }
         try self.init(
             sourceNotes: sourceNotes, marks: marks,
-            wedgeEndpoints: sourceScore.writtenWedgeEvents.map {
-                .init(source: MusicXMLCoreMapping.wedge($0), staff: try projectedStaff($0.scope))
-            },
+            wedgeEndpoints: Self.wedgeEndpoints(from: sourceScore, displayStaff: projectedStaff),
             wedgePairing: MusicXMLCoreMapping.wedgePairing(.init(events: sourceScore.writtenWedgeEvents)),
             nonArpeggiatePairing: MusicXMLCoreMapping.nonArpeggiatePairing(associations.nonArpeggiates),
             curveSpans: curves.spans.map(MusicXMLCoreMapping.curveSpan),
@@ -119,7 +123,8 @@ extension ScoreNotationProjection {
             performedBarlineContinuations: sourceScore.writtenBarlines.flatMap(\.lineContinuations).map {
                 MusicXMLCoreMapping.barlineContinuation($0, displayStaff: staves.singleDisplayStaff(in: $0.sourceID.measure.partID))
             },
-            attributeChanges: attributeChanges, fallbacks: fallbacks
+            attributeChanges: attributeChanges, fallbacks: fallbacks,
+            measureSpans: sourceScore.measures.map(MusicXMLCoreMapping.measure)
         )
     }
 
@@ -156,24 +161,29 @@ extension ScoreNotationProjection {
             + (try Self.referenceAttributeChanges(from: performedScore,
                 timeline: performedAttributeTimeline, staves: staves))
         let sourceNoteIDs = Set(sourceNotes.map(\.id))
-        let writtenTicksByPerformedID = Dictionary(uniqueKeysWithValues: performedScore.notes.compactMap { note in
-            note.performedID.map { (MusicXMLCoreMapping.noteOccurrence($0), note.tick) }
+        let performedMeasures = Dictionary(grouping: performedScore.measures, by: \.partID)
+            .mapValues { Dictionary(grouping: $0, by: \.measureNumber) }
+        let writtenPositionsByPerformedID = Dictionary(uniqueKeysWithValues: performedScore.notes.compactMap { note in
+            note.performedID.map { (MusicXMLCoreMapping.noteOccurrence($0),
+                (tick: note.tick, source: MusicXMLCoreMapping.sourceLocation(note, measures: performedMeasures))) }
         })
         var occurrencesByID: [ScoreNoteOccurrenceID: PerformedOccurrence] = [:]
         for event in plan.noteEvents {
             for performedNoteID in event.contributingPerformedNoteIDs {
                 let sourceNoteID = performedNoteID.sourceID
                 guard sourceNoteIDs.contains(sourceNoteID) else { continue }
-                let writtenOnTick = writtenTicksByPerformedID[performedNoteID] ?? event.writtenOnTick
+                let position = writtenPositionsByPerformedID[performedNoteID]
+                let writtenOnTick = position?.tick ?? event.writtenOnTick
                 if let existing = occurrencesByID[performedNoteID] {
                     let eventIDs = existing.performanceEventIDs.contains(event.id)
                         ? existing.performanceEventIDs : existing.performanceEventIDs + [event.id]
                     occurrencesByID[performedNoteID] = .init(id: existing.id, sourceNoteID: existing.sourceNoteID,
                         performanceEventIDs: eventIDs, writtenOnTick: min(existing.writtenOnTick, writtenOnTick),
-                        handAssignment: existing.handAssignment)
+                        handAssignment: existing.handAssignment, sourceLocation: existing.sourceLocation)
                 } else {
                     occurrencesByID[performedNoteID] = .init(id: performedNoteID, sourceNoteID: sourceNoteID,
-                        performanceEventIDs: [event.id], writtenOnTick: writtenOnTick, handAssignment: event.handAssignment)
+                        performanceEventIDs: [event.id], writtenOnTick: writtenOnTick, handAssignment: event.handAssignment,
+                        sourceLocation: position?.source)
                 }
             }
         }
@@ -183,7 +193,8 @@ extension ScoreNotationProjection {
             let performedID = MusicXMLCoreMapping.noteOccurrence(nativePerformedID)
             guard occurrencesByID[performedID] == nil else { continue }
             occurrencesByID[performedID] = .init(id: performedID, sourceNoteID: sourceID,
-                performanceEventIDs: [], writtenOnTick: note.tick, handAssignment: .unknown)
+                performanceEventIDs: [], writtenOnTick: note.tick, handAssignment: .unknown,
+                sourceLocation: writtenPositionsByPerformedID[performedID]?.source)
         }
         let performedOccurrences = occurrencesByID.values.sorted {
             $0.writtenOnTick == $1.writtenOnTick
@@ -191,9 +202,7 @@ extension ScoreNotationProjection {
         }
         return try ScoreNotationProjection(
             written: self, performedOccurrences: performedOccurrences, marks: marks,
-            wedgeEndpoints: performedScore.writtenWedgeEvents.map {
-                .init(source: MusicXMLCoreMapping.wedge($0), staff: try projectedStaff($0.scope))
-            },
+            wedgeEndpoints: Self.wedgeEndpoints(from: performedScore, displayStaff: projectedStaff),
             wedgePairing: MusicXMLCoreMapping.wedgePairing(.init(events: performedScore.writtenWedgeEvents)),
             directionLinePairing: MusicXMLCoreMapping.directionLinePairing(directionLines, displayStaff: projectedStaff),
             writtenBarlines: performedScore.writtenBarlines.map {
@@ -208,7 +217,20 @@ extension ScoreNotationProjection {
             performedBarlineContinuations: performedScore.writtenBarlines.flatMap(\.lineContinuations).map {
                 MusicXMLCoreMapping.barlineContinuation($0, displayStaff: staves.singleDisplayStaff(in: $0.sourceID.measure.partID))
             },
-            attributeChanges: attributeChanges)
+            attributeChanges: attributeChanges,
+            measureSpans: performedScore.measures.map(MusicXMLCoreMapping.measure))
+    }
+
+    private static func wedgeEndpoints(from score: MusicXMLScore,
+                                       displayStaff: (MusicXMLScope) throws -> Int) throws -> [WedgeEndpoint] {
+        let measures = Dictionary(grouping: score.measures, by: \.sourceMeasureID)
+        return try score.writtenWedgeEvents.map { event in
+            let visits = event.sourceID.flatMap { measures[$0.measureID] } ?? []
+            let owner = visits.first { $0.occurrenceIndex == event.performedOccurrenceIndex }
+                ?? (visits.count == 1 ? visits.first : nil)
+            return .init(source: MusicXMLCoreMapping.wedge(event), staff: try displayStaff(event.scope),
+                sourceLocation: MusicXMLCoreMapping.sourceLocation(owner?.occurrenceID, event.sourceReference))
+        }
     }
 
     private static func marks(
@@ -218,8 +240,18 @@ extension ScoreNotationProjection {
         func projectedStaff(_ scope: MusicXMLScope) throws -> Int {
             try staves.display(scope)
         }
-        var marks = try score.resolvedPointDirections(linePairing: directionLines).map {
-            MusicXMLCoreMapping.pointMark($0, displayStaff: try projectedStaff($0.declaration.scope))
+        let measures = Dictionary(grouping: score.measures, by: \.sourceMeasureID)
+        let noteMeasures = Dictionary(grouping: score.measures, by: \.partID)
+            .mapValues { Dictionary(grouping: $0, by: \.measureNumber) }
+        let noteLocations = Dictionary(uniqueKeysWithValues: score.notes.compactMap { note in
+            note.performedID.flatMap { id in
+                MusicXMLCoreMapping.sourceLocation(note, measures: noteMeasures).map { (MusicXMLCoreMapping.noteOccurrence(id), $0) }
+            }
+        })
+        var marks = try score.resolvedPointDirections(linePairing: directionLines).map { value in
+            let event = value.declaration
+            return MusicXMLCoreMapping.pointMark(value, displayStaff: try projectedStaff(event.scope),
+                sourceLocation: MusicXMLCoreMapping.sourceLocation(event, measures: measures))
         }
         marks.append(contentsOf: try score.resolvedHarmonicNotations().map {
             MusicXMLCoreMapping.harmonicMark($0, displayStaff: try projectedStaff($0.scope))
@@ -255,6 +287,17 @@ extension ScoreNotationProjection {
         marks.append(contentsOf: score.writtenBarlines.flatMap {
             MusicXMLCoreMapping.barlineMarks($0, displayStaff: staves.singleDisplayStaff(in: $0.sourceMeasureID.partID))
         })
+        let barlineLocations = Dictionary(uniqueKeysWithValues: score.writtenBarlines.flatMap { barline in
+            MusicXMLCoreMapping.barlineMarks(barline, displayStaff: nil).compactMap { mark in
+                MusicXMLCoreMapping.sourceLocation(barline.measureOccurrenceID, barline.sourceReference).map { (mark.id, $0) }
+            }
+        })
+        for index in marks.indices {
+            if marks[index].sourceLocation == nil, let note = marks[index].attachedNoteID {
+                marks[index].sourceLocation = noteLocations[note]
+            }
+            else if let location = barlineLocations[marks[index].id] { marks[index].sourceLocation = location }
+        }
         return marks.sorted {
             if $0.tick != $1.tick { return $0.tick < $1.tick }
             if let a = $0.writtenPoint, let b = $1.writtenPoint, a.owner == b.owner {
@@ -273,6 +316,7 @@ extension ScoreNotationProjection {
             let partID: String
             let sourceStaff: Int
             let displayStaff: Int
+            let group: ScoreSourceLocation?
         }
         struct ChangedKinds: OptionSet {
             let rawValue: Int
@@ -283,52 +327,96 @@ extension ScoreNotationProjection {
         struct Changes {
             var kinds: ChangedKinds = []
             var additionalClefs: [ScoreClef] = []
+            var source: ScoreSourceLocation?
+        }
+        let measures = Dictionary(grouping: score.measures, by: \.partID)
+            .mapValues { Dictionary(grouping: $0, by: \.measureNumber) }
+        let firstSources = Dictionary(grouping: score.notes.filter { $0.tick == initialTick }, by: \.partID)
+            .mapValues { $0.compactMap { MusicXMLCoreMapping.sourceLocation($0, measures: measures) }.min { $1.isAfter($0) } }
+        let written = Dictionary(grouping: score.writtenAttributes, by: \.sourceMeasureID)
+        func group(_ source: ScoreSourceLocation?) -> ScoreSourceLocation? {
+            source.map { .init(measure: $0.measure, elementPath: $0.elementPath.map { Array($0.dropLast()) }) }
+        }
+        func context(_ source: ScoreSourceLocation?) -> ScoreSourceLocation? {
+            guard let source, let path = source.elementPath else { return source }
+            let parent = Array(path.dropLast())
+            let sourceID = source.measure.sourceMeasureID
+            let paths = written.first { id, _ in
+                id.partID == sourceID.partID && id.sourceMeasureIndex == sourceID.sourceMeasureIndex
+                    && id.sourceNumberToken == sourceID.sourceNumberToken
+            }?.value.compactMap(\.sourceReference).map(\.partwiseElementPath).filter {
+                Array($0.dropLast()) == parent
+            } ?? []
+            return .init(measure: source.measure, elementPath: (paths + [path]).max { $0.lexicographicallyPrecedes($1) })
         }
         var changesByKey: [Key: Changes] = [:]
-        func record(tick: Int, partID: String, staff: Int?, kind: ChangedKinds) throws {
-            guard tick > initialTick else { return }
+        func record(tick: Int, partID: String, staff: Int?, kind: ChangedKinds,
+                    source: ScoreSourceLocation?, additionalClef: ScoreClef? = nil) throws {
+            let source = context(source)
+            let followsHeader = source.flatMap { source in
+                (firstSources[partID] ?? nil).map(source.isAfter)
+            } ?? false
+            guard tick > initialTick || followsHeader || additionalClef != nil else { return }
             let sourceStaves = staff.map { [$0] } ?? staves.sourceStaffNumbers[partID] ?? [1]
             for sourceStaff in sourceStaves {
-                let display = try staves.display(partID, sourceStaff)
-                changesByKey[.init(tick: tick, partID: partID, sourceStaff: sourceStaff, displayStaff: display),
-                             default: .init()].kinds.formUnion(kind)
+                let key = Key(tick: tick, partID: partID, sourceStaff: sourceStaff,
+                    displayStaff: try staves.display(partID, sourceStaff), group: group(source))
+                changesByKey[key, default: .init()].kinds.formUnion(kind)
+                changesByKey[key, default: .init()].source = source
+                if let additionalClef { changesByKey[key, default: .init()].additionalClefs.append(additionalClef) }
             }
         }
         for event in score.clefEvents {
-            let staff = event.scope.staff ?? event.clef.staffNumber
-            if event.clef.isAdditional {
-                let key = Key(tick: event.tick, partID: event.scope.partID, sourceStaff: staff,
-                    displayStaff: try staves.display(event.scope.partID, staff))
-                changesByKey[key, default: .init()].additionalClefs.append(MusicXMLCoreMapping.clef(event.clef))
-            } else {
-                try record(tick: event.tick, partID: event.scope.partID, staff: staff, kind: .clef)
-            }
+            try record(tick: event.tick, partID: event.scope.partID,
+                staff: event.scope.staff ?? event.clef.staffNumber,
+                kind: event.clef.isAdditional ? [] : .clef,
+                source: MusicXMLCoreMapping.sourceLocation(event.measureOccurrenceID, event.sourceReference),
+                additionalClef: event.clef.isAdditional ? MusicXMLCoreMapping.clef(event.clef) : nil)
         }
         for event in score.keySignatureEvents {
-            try record(tick: event.tick, partID: event.scope.partID, staff: event.scope.staff, kind: .key)
+            try record(tick: event.tick, partID: event.scope.partID, staff: event.scope.staff, kind: .key,
+                source: MusicXMLCoreMapping.sourceLocation(event.measureOccurrenceID, event.sourceReference))
         }
         for event in score.timeSignatureEvents {
-            try record(tick: event.tick, partID: event.scope.partID, staff: event.scope.staff, kind: .meter)
+            try record(tick: event.tick, partID: event.scope.partID, staff: event.scope.staff, kind: .meter,
+                source: MusicXMLCoreMapping.sourceLocation(event.measureOccurrenceID, event.sourceReference))
         }
+        func legacyID(_ key: Key) -> String { "attribute-\(key.partID)-\(key.tick)-staff-\(key.displayStaff)" }
+        let counts = Dictionary(grouping: changesByKey.keys, by: legacyID).mapValues(\.count)
         return changesByKey.map { key, changes in
             let kinds = changes.kinds
             let clefEvent = kinds.contains(.clef)
-                ? timeline.clef(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff) : nil
+                ? timeline.clef(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff, atSource: changes.source) : nil
             let keyEvent = kinds.contains(.key)
-                ? timeline.keySignature(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff) : nil
-            // A recorded change is strictly after initialTick, so this predecessor cannot underflow.
+                ? timeline.keySignature(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff, atSource: changes.source) : nil
+            // The real attributes parent precedes its child declarations.
+            // Neutral hand-built events retain their previous tick semantics.
+            let previousTick = key.group == nil && key.tick > Int.min ? key.tick - 1 : key.tick
             let previousKeyEvent = kinds.contains(.key)
-                ? timeline.keySignature(atTick: key.tick - 1, partID: key.partID, staffNumber: key.sourceStaff) : nil
+                ? timeline.keySignature(atTick: previousTick, partID: key.partID,
+                    staffNumber: key.sourceStaff, atSource: key.group) : nil
             let precedingClef = keyEvent.flatMap { _ in
-                timeline.clef(atTick: key.tick - 1, partID: key.partID, staffNumber: key.sourceStaff)
+                timeline.clef(atTick: previousTick, partID: key.partID, staffNumber: key.sourceStaff, atSource: key.group)
             }
-            return .init(id: "attribute-\(key.partID)-\(key.tick)-staff-\(key.displayStaff)",
+            let baseID = legacyID(key)
+            let suffix = key.group.map {
+                "-\($0.measure.occurrenceIndex)-" + ($0.elementPath ?? []).map(String.init).joined(separator: ".")
+            } ?? ""
+            return .init(id: counts[baseID, default: 0] > 1 ? baseID + suffix : baseID,
                 tick: key.tick, staff: key.displayStaff, clef: clefEvent?.clef, additionalClefs: changes.additionalClefs,
                 precedingClef: precedingClef?.clef, keySignature: keyEvent?.signature,
                 previousKeySignature: previousKeyEvent?.signature, keyCancellation: keyEvent?.cancellation,
                 meter: kinds.contains(.meter)
-                    ? timeline.meter(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff) : nil)
-        }.sorted { $0.tick == $1.tick ? $0.staff < $1.staff : $0.tick < $1.tick }
+                    ? timeline.meter(atTick: key.tick, partID: key.partID, staffNumber: key.sourceStaff, atSource: changes.source) : nil,
+                sourceLocation: changes.source)
+        }.sorted {
+            if $0.tick != $1.tick { return $0.tick < $1.tick }
+            if let a = $0.sourceLocation, let b = $1.sourceLocation {
+                if a.isAfter(b) { return false }
+                if b.isAfter(a) { return true }
+            }
+            return $0.staff < $1.staff
+        }
     }
 
     private static func referenceAttributeChanges(
@@ -338,6 +426,10 @@ extension ScoreNotationProjection {
         var changes: [AttributeChange] = []
         for reference in try score.referenceAttributeVisits() {
             let group = reference.group
+            let ownerPath = (group.clefs.compactMap(\.sourceReference) + group.keys.compactMap(\.sourceReference)
+                + group.meters.compactMap(\.sourceReference)).first.map { Array($0.partwiseElementPath.dropLast()) }
+            let location = ScoreSourceLocation(measure: MusicXMLCoreMapping.measure(reference.measure).occurrenceID,
+                elementPath: ownerPath)
             let part = group.sourceMeasureID.partID
             let defaultStaves = staves.sourceStaffNumbers[part] ?? [1]
             func sourceStaff(_ event: MusicXMLClefEvent) -> Int { event.scope.staff ?? event.clef.staffNumber }
@@ -356,13 +448,21 @@ extension ScoreNotationProjection {
                     id: "reference-attribute-\(MusicXMLCoreMapping.measure(reference.measure).id)-\(group.sourceOrdinal)-\(display)",
                     tick: tick, staff: display, clef: primary.map(MusicXMLCoreMapping.clef),
                     additionalClefs: additional.map(MusicXMLCoreMapping.clef),
-                    precedingClef: timeline.clef(atTick: tick, partID: part, staffNumber: staff)?.clef,
+                    precedingClef: timeline.clef(atTick: tick, partID: part, staffNumber: staff, atSource: location)?.clef,
                     keySignature: key.map { MusicXMLCoreMapping.keySignature($0.signature) },
                     previousKeySignature: nil, keyCancellation: key?.cancellation.map(MusicXMLCoreMapping.keyCancellation),
-                    meter: meter.map { MusicXMLCoreMapping.meter($0.meter) }, editorial: MusicXMLCoreMapping.editorial(group.editorial)))
+                    meter: meter.map { MusicXMLCoreMapping.meter($0.meter) }, editorial: MusicXMLCoreMapping.editorial(group.editorial),
+                    sourceLocation: location))
             }
         }
-        return changes.sorted { $0.tick == $1.tick ? $0.id < $1.id : $0.tick < $1.tick }
+        return changes.sorted {
+            if $0.tick != $1.tick { return $0.tick < $1.tick }
+            if let a = $0.sourceLocation, let b = $1.sourceLocation {
+                if a.isAfter(b) { return false }
+                if b.isAfter(a) { return true }
+            }
+            return $0.id < $1.id
+        }
     }
 
     private struct CanonicalSource {

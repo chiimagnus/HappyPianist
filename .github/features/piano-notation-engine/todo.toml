@@ -81,7 +81,7 @@ family-routed 5851 仍非通过。原谱四谱表有许可原件及实际审图�
 research/p1-reference/coverage-baseline.md#current-scope-review；T1 与 P1 均未完成。 key-accidental \
 非法声明状态的独立 3 路径已接入，原件 Red→Green 与适用边界见 plan 的对应行；不核销其他缺口。 多谱表／附加 ossia 与有限谱表尺寸的 85 路径本轮接入，实际产品链及 633 \
 输入选择性证据见 plan 对应行；原 3／4 谱表、900%／65 线 Red 已闭合。group-name／display／abbreviation、group-time、\
-嵌套／交叠／合法组号复用由本轮 GROUP 17 路径接入；现行审查的 242 条 group 路径仅表示路由，不因源码保留或代表样例批量核销；零时长来源顺序、其余 caps／font-size=0 \
+嵌套／交叠／合法组号复用由本轮 GROUP 17 路径接入；现行审查的 242 条 group 路径仅表示路由，不因源码保留或代表样例批量核销；其余 caps／font-size=0 \
 及阶段门禁仍未完成。
 和弦标记／数字低音的 33 路径本轮接入；严格 typed／源关联、九组原始 Red、实际 Canvas／paper 与独立参考限制见 plan 对应行。基于 c769 的 641 输入，\
 本族及歌词适用专项双配置通过；既有 geometry 失败的基底／单因子证据单列，旧预期未改，其余适用规则与 T1 仍未核销。
@@ -94,6 +94,8 @@ CA01／CA03 的七类技术书写已接入；open-string 的 22 条范围改为�
 条件技术工作包和 research/p1-lexical-20261214/conditional-technical/verification.md，T1／P1 未完成。
 CA02 的原始审计、纯书写及显式临时记号 Red→Green 已闭环；条件、分版证据与未完边界见 plan 无固定音高工作包及 \
 research/p1-lexical-20261214/unpitched/verification.md，其他规则与 P1 门禁仍未完成。
+
+ZERO 来源位置工作包本轮接入；原始失败、分版选择性证据与集中门禁边界见 plan 对应行，T1／P1 不改完成状态。
 \
 """
 
@@ -135,6 +137,8 @@ canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 
 条件技术工作包及 research/p1-lexical-20261214/conditional-technical/verification.md。
 CA02 接入独立无音高显示位置和既有符头／节奏／附属记号，纯谱使用 prepareWritten，不创建音高或声音事件。显式 accidental 不污染后续 F4 natural；证据见 \
 plan 无固定音高工作包，T3 保持进行中。
+
+ZERO 统一音符及附属记号的实际 measure owner、书写列与连接端点，保留当前 typed 编辑优先及源 tick；隐式左界与同列状态已闭合。分版验证见 plan 对应行，T3 仍进行中。
 \
 """
 
@@ -163,7 +167,7 @@ DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现
 音符附属力度独立13路径已接入；dynamics／symbol／segno／coda原点由SDK typed事实承载，mixed offset与实际纸面列宽原件已闭合。\
 最新组合全量／Reference留给集中合流，不完成T4。 多谱表／附加 ossia 与谱表尺寸 85 路径本轮接入：实际 part/staff 路由、0／1／2／3／4 谱表及恢复、900%／65 \
 线、跨谱连接／括号／纸面沿同一事实链。7cd898d8 基底的最终 633 输入，选择性 19 定义／126 实例、0 skip／issue，162 PNG，14 条旧 golden 原 hash \
-均通过；完整证据见 research/p1-staff-layout-20261214/verification.md。零时长来源顺序原件 2 issues、独立 caps／font-size=0 \
+均通过；完整证据见 research/p1-staff-layout-20261214/verification.md。零时长原件由下述 ZERO 工作包闭合；独立 caps／font-size=0 \
 仍 pending；最新组合完整 Debug／Release、Reference 与阶段门禁待集中执行，P1／T4 继续进行。
 和弦标记／数字低音独立 33 路径本轮接入：SDK／中立 measure 声明／实际重复关联／原生墨迹闭合，duration 不推进主音乐游标，3／4 谱表延长线与共同范围沿 Point 实际锚点。\
 最终 641 输入的 SDK 双配置各 12／42 退出 0；Core 各 33／169、0 skip，本族 19／87 与歌词 10／78 全过，但均保留既有 geometry golden 1 \
@@ -173,7 +177,11 @@ canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 
 原谱image独立17路径本轮接入：资源身份、中立声明、真实重复关联和原生Canvas／paper闭合；实际失败、编辑括号／尺寸裁定、编码能力与16 Mi像素边界见plan对应行及images回执。\
 准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。
 共用 SMuFL 名称／empty 内容词法及未知字形的原 mark ID 失败出口已收口，沿用同一原生绘制链。合流及显隐／恢复证据见 plan 条件技术工作包和 \
-research/p1-lexical-20261214/conditional-technical/verification.md；T4 与集中 Gate 未完成。\
+research/p1-lexical-20261214/conditional-technical/verification.md；T4 与集中 Gate 未完成。
+ZERO 本轮以真实来源小节／元素顺序和 Part 局部偏移统一属性、谱表、连接与纸面选择；无来源查询沿实际结构时钟。source01 四 target 选择性与 source02 最后小修分别留证，\
+完整回执见 plan 对应行及 research/p1-staff-layout-20261214/zero-duration/verification.md。集中 Gate、P2 \
+续系统重复谱号与全曲分页仍未完成。
+\
 """
 
 [[tasks]]

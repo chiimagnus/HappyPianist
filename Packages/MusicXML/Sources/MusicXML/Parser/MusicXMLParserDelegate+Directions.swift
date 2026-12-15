@@ -28,7 +28,7 @@ extension MusicXMLParserDelegate {
 
     func recordWedgeEvent(attributes: [String: String]) {
         guard state.isInDirection else { return }
-        state.pendingWedgeAttributes.append(attributes)
+        state.pendingWedgeAttributes.append((attributes, state.currentSourceReference))
     }
 
     /// A direction's voice, staff and offset follow direction-type in MusicXML.
@@ -45,7 +45,8 @@ extension MusicXMLParserDelegate {
             directionStartTick: baseTick,
             offsetTicks: state.currentDirectionWrittenOffsetTicks
         )
-        for (ordinal, attributes) in state.pendingWedgeAttributes.enumerated() {
+        for (ordinal, pending) in state.pendingWedgeAttributes.enumerated() {
+            let attributes = pending.attributes
             let rawType = MusicXMLLexical.xmlToken(attributes["type"])
             let kind: MusicXMLWedgeKind = switch rawType {
             case "crescendo": .crescendoStart
@@ -77,7 +78,8 @@ extension MusicXMLParserDelegate {
                     colorToken: attributes["color"],
                     sourceElementID: attributes["id"]
                 ),
-                editorial: state.editorial.editorial(for: "direction")
+                editorial: state.editorial.editorial(for: "direction"),
+                sourceReference: pending.sourceReference
             ))
         }
     }

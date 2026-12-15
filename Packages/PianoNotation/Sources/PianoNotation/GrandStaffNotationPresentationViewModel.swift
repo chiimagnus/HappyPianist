@@ -65,21 +65,22 @@ struct GrandStaffNotationPresentationViewModel {
         writtenStaffDistances: [Int: Double] = [:],
         useAbbreviatedGroupNames: Bool? = nil
     ) -> GrandStaffNotationPresentation {
+        let context = layoutService.context(context, prepared: prepared, overlay: overlay, scrollTick: scrollTick)
         let staffState = layoutService.staffState(prepared: prepared, overlay: overlay, scrollTick: scrollTick)
-        let relatedTicks = overlay.activeTickRange.map { prepared.relatedExtentTicks(overlapping: $0) } ?? []
+        let related = prepared.relatedExtentReferences(overlapping: overlay)
+        let states = GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, overlay: overlay,
+            measures: prepared.input.notationMeasures, related: related)
         let staffStepBounds = GrandStaffNotationViewportLayoutService.StaffStepBounds.resolve(
-            staffLayout: prepared.input.projection.staffLayout, extents: prepared.staffExtentSteps,
-            activeTickRange: overlay.activeTickRange, relatedTicks: relatedTicks)
+            states: states, extents: prepared.staffExtentSteps, overlay: overlay, related: related)
 
         let contentStaffNumbers = Set(prepared.contentExtentSteps.filter {
-            (overlay.activeTickRange?.contains($0.tick) ?? true) || relatedTicks.contains($0.tick)
+            overlay.contains(tick: $0.tick, source: $0.sourceLocation) || related.contains($0.reference)
         }.map(\.staffNumber))
-        let allStates = GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange)
-        let gaps = GrandStaffStaffGeometry.gaps(states: [staffState] + allStates, ranges: staffStepBounds.ranges,
+        let gaps = GrandStaffStaffGeometry.gaps(states: [staffState] + states, ranges: staffStepBounds.ranges,
             contentStaffNumbers: contentStaffNumbers, writtenStaffDistances: writtenStaffDistances)
         let frame = GrandStaffStaffGeometry.Frame(state: staffState, origin: 0,
             gap: GrandStaffStaffGeometry.minimumGap, unit: 1, gaps: gaps.mapValues { CGFloat($0) })
-        let firstEnd = prepared.input.measureSpans.first(where: { $0.endTick > $0.startTick })?.endTick ?? Int.max
+        let firstEnd = prepared.input.notationMeasures.first(where: { $0.endTick > $0.startTick })?.endTick ?? Int.max
         let abbreviations = useAbbreviatedGroupNames ?? ((scrollTick ?? 0) >= Double(firstEnd))
         let header = GrandStaffNotationViewportLayoutService.Header(context: context, staffState: staffState,
             metrics: prepared.metrics, frame: frame, abbreviations: abbreviations)
@@ -101,12 +102,12 @@ struct GrandStaffNotationPresentationViewModel {
             chords: notationLayout.chords,
             beams: notationLayout.beams,
             marks: notationLayout.marks,
-            writtenPointMarks: prepared.writtenPointMarks.filter { overlay.activeTickRange?.contains($0.tick) ?? true },
+            writtenPointMarks: prepared.writtenPointMarks.filter { overlay.contains(tick: $0.tick, source: $0.sourceLocation) },
             attributeChanges: notationLayout.attributeChanges,
-            wedges: prepared.wedges,
-            noteLines: prepared.noteLines,
-            directionLines: prepared.directionLines,
-            endings: prepared.endings,
+            wedges: overlay.activeMeasureOccurrences == nil ? prepared.wedges : notationLayout.wedges,
+            noteLines: overlay.activeMeasureOccurrences == nil ? prepared.noteLines : notationLayout.noteLines,
+            directionLines: overlay.activeMeasureOccurrences == nil ? prepared.directionLines : notationLayout.directionLines,
+            endings: overlay.activeMeasureOccurrences == nil ? prepared.endings : notationLayout.endings,
             context: notationLayout.context,
             staffStepBounds: staffStepBounds,
             tremoloHeadroomStaffSpaces: prepared.tremoloHeadroomStaffSpaces,
@@ -114,8 +115,7 @@ struct GrandStaffNotationPresentationViewModel {
             staffState: staffState,
             staffLayout: prepared.input.projection.staffLayout,
             staffRegions: notationLayout.staffRegions,
-            allStaffStates: notationLayout.staffRegions.isEmpty ? [] :
-                GrandStaffStaffGeometry.allStates(prepared.input.projection.staffLayout, range: overlay.activeTickRange),
+            allStaffStates: notationLayout.staffRegions.isEmpty ? [] : states,
             writtenStaffDistances: writtenStaffDistances, contentStaffNumbers: contentStaffNumbers,
             engravingMetrics: prepared.metrics
         )

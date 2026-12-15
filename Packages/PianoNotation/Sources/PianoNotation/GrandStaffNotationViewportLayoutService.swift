@@ -9,11 +9,12 @@ struct GrandStaffNotationViewportLayoutService {
         static let `default` = Self(ranges: [1: 0...8, 2: 0...8])
         func range(_ staff: Int) -> ClosedRange<Int> { ranges[staff] ?? 0...0 }
 
-        static func resolve(staffLayout: ScoreStaffLayout,
-                            extents: [(tick: Int, staffNumber: Int, step: Int)],
-                            activeTickRange: Range<Int>? = nil, relatedTicks: Set<Int> = []) -> Self {
+        static func resolve(states: [GrandStaffStaffGeometry.State],
+                            extents: [GrandStaffStaffGeometry.Extent],
+                            overlay: ScoreNotationProjection.Overlay = .empty,
+                            related: Set<GrandStaffStaffAnchor.Reference> = []) -> Self {
             var ranges: [Int: ClosedRange<Int>] = [:]
-            for state in GrandStaffStaffGeometry.allStates(staffLayout, range: activeTickRange) {
+            for state in states {
                 for number in state.staffNumbers {
                     let dimensions = GrandStaffStaffGeometry.Dimensions(state.definition(number))
                     guard dimensions.hasStaffCoordinates else { continue }
@@ -21,7 +22,8 @@ struct GrandStaffNotationViewportLayoutService {
                     ranges[number] = previous.lowerBound...max(previous.upperBound, dimensions.centerStep * 2)
                 }
             }
-            for entry in extents where (activeTickRange?.contains(entry.tick) ?? true) || relatedTicks.contains(entry.tick) {
+            for entry in extents where overlay.contains(tick: entry.tick, source: entry.sourceLocation)
+                || related.contains(entry.reference) {
                 let previous = ranges[entry.staffNumber] ?? 0...0
                 ranges[entry.staffNumber] = min(previous.lowerBound, entry.step)...max(previous.upperBound, entry.step)
             }
@@ -131,9 +133,9 @@ struct GrandStaffNotationViewportLayoutService {
             return scoped(to: staffGeometry.frame(at: x), staffNumber: staffNumber)
         }
 
-        func scoped(atTick tick: Int, staffNumber: Int) -> Self {
+        func scoped(atTick tick: Int, staffNumber: Int, atSource source: ScoreSourceLocation? = nil) -> Self {
             guard scopedFrame == nil else { return self }
-            return scoped(to: staffGeometry.frame(atTick: tick), staffNumber: staffNumber)
+            return scoped(to: staffGeometry.frame(atTick: tick, atSource: source), staffNumber: staffNumber)
         }
 
         func scoped(to frame: GrandStaffStaffGeometry.Frame, staffNumber: Int) -> Self {
@@ -156,8 +158,8 @@ struct GrandStaffNotationViewportLayoutService {
             currentFrame.staff(staffNumber).y(step)
         }
 
-        func prints(atTick tick: Int, staffNumber: Int) -> Bool {
-            staffGeometry.frame(atTick: tick).staff(staffNumber).prints
+        func prints(atTick tick: Int, staffNumber: Int, atSource source: ScoreSourceLocation? = nil) -> Bool {
+            staffGeometry.frame(atTick: tick, atSource: source).staff(staffNumber).prints
         }
 
         func staffLinePoint(x: Double, staffAnchor: GrandStaffStaffAnchor, y: Double) -> CGPoint {
@@ -312,7 +314,7 @@ struct GrandStaffNotationViewportLayoutService {
             return (physical.y(Double(high)), physical.y(Double(low)))
         }
         let measuredMarkBounds = boundsMarks.compactMap { mark -> (CGFloat, CGFloat)? in
-            let frame = geometry.frame(atTick: mark.tick)
+            let frame = geometry.frame(atTick: mark.tick, atSource: mark.sourceLocation)
             guard frame.isRepresentable, frame.staff(mark.staffNumber).prints else { return nil }
             if let bounds = mark.verticalMarkBounds(staffBottom: { Double(frame.staff($0).bottom / unit) }) {
                 return (bounds.minY * unit, bounds.maxY * unit)

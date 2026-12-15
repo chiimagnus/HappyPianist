@@ -86,6 +86,7 @@ struct GrandStaffNoteLineLayout {
         let tick: Int
         let staff: Int
         let staffStep: Int
+        var sourceLocation: ScoreSourceLocation? = nil
     }
 
     private enum WrittenEndpoint {
@@ -156,8 +157,9 @@ struct GrandStaffNoteLineLayout {
         let horizontalRange = -horizontalLimit...horizontalLimit
         let verticalRange = -64.0...64.0
 
-        func position(at tick: Int) -> Double {
-            spacing.rhythmicPositionsByTick[tick] ?? spacing.position(at: Double(tick))
+        func position(at tick: Int, source: ScoreSourceLocation? = nil) -> Double {
+            spacing.rhythmicPosition(atTick: tick, atSource: source)
+                ?? spacing.position(at: Double(tick), atSource: source)
         }
 
         func point(
@@ -167,7 +169,7 @@ struct GrandStaffNoteLineLayout {
         ) -> GrandStaffNoteLineSegment.Point? {
             guard let anchor = anchors[visit.noteID] else { return nil }
             let item = itemsByID[visit.noteID.description]
-            let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: anchor.staff, atTick: anchor.tick))
+            let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: anchor.staff, atTick: anchor.tick, atSource: anchor.sourceLocation))
             let scale = (item.map { $0.glyphScale(metrics: metrics) } ?? 1) * dimensions.inkScale
             let noteBounds = item?.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
             let center = item.map { $0.noteheadXOffset * metrics.noteheadColumnWidth * scale } ?? 0
@@ -177,7 +179,7 @@ struct GrandStaffNoteLineLayout {
             let attributes = endpoint.notation.style
             let below = (endpoint.notation.style.placement ?? inheritedPlacement) == .below
             let noteY = dimensions.height - dimensions.baseline(anchor.staffStep)
-            var x = position(at: anchor.tick)
+            var x = position(at: anchor.tick, source: anchor.sourceLocation)
             var y = noteY
             if kind == .wavyLine {
                 // Use the actual owning ornament's ink edge when present;
@@ -196,7 +198,7 @@ struct GrandStaffNoteLineLayout {
                     else { continue }
                     let centerY = mark.dimensions.height + baseline - (ink.minY + ink.maxY) / 2
                     if mark.ornamentInk != nil, ordinal == 0 {
-                        let ornamentX = mark.writtenXOffset.map { position(at: mark.tick) + $0 } ?? position(at: anchor.tick)
+                        let ornamentX = mark.writtenXOffset.map { position(at: mark.tick, source: mark.sourceLocation) + $0 } ?? position(at: anchor.tick, source: anchor.sourceLocation)
                         x = max(x, ornamentX + ink.maxX + 0.25)
                         y = below ? max(y, centerY) : min(y, centerY)
                     } else {
@@ -211,14 +213,14 @@ struct GrandStaffNoteLineLayout {
 
             if explicit {
                 if let defaultX = GrandStaffLineStyle.staffSpaces(attributes.position.defaultX, within: horizontalRange) {
-                    x = position(at: anchor.tick) + noteLeft + defaultX
+                    x = position(at: anchor.tick, source: anchor.sourceLocation) + noteLeft + defaultX
                 }
                 x += GrandStaffLineStyle.staffSpaces(attributes.position.relativeX, within: horizontalRange) ?? 0
                 y = GrandStaffLineStyle.staffSpaces(attributes.position.defaultY, within: verticalRange).map { -$0 } ?? y
                 let adjustedY = y - (GrandStaffLineStyle.staffSpaces(attributes.position.relativeY, within: verticalRange) ?? 0)
                 if verticalRange.contains(adjustedY) { y = adjustedY }
             }
-            return .init(x: x, staffAnchor: .init(anchor.staff, atTick: anchor.tick), y: y)
+            return .init(x: x, staffAnchor: .init(anchor.staff, atTick: anchor.tick, atSource: anchor.sourceLocation), y: y)
         }
 
         func lineGlyph(_ name: ScoreNoteLineGlyph) -> GrandStaffGlyphToken? {
@@ -247,10 +249,20 @@ struct GrandStaffNoteLineLayout {
             let span = occurrence.span
             guard span.isVisible, span.endpoints.count == occurrence.visits.count else { return [] }
             let notes = zip(span.endpoints, occurrence.visits).map { WrittenEndpoint.note($0, $1) }
-            // At the same tick a barline column precedes the rhythmic column.
+            func source(_ endpoint: WrittenEndpoint) -> ScoreSourceLocation? {
+                switch endpoint {
+                case .note(_, let visit): anchors[visit.noteID]?.sourceLocation
+                case .barline(let boundary): boundary.sourceLocation
+                }
+            }
+            // Coincident-time endpoints retain their real measure and source order.
             let endpoints = (notes + occurrence.barlineVisits.map(WrittenEndpoint.barline))
                 .enumerated().sorted {
                     if $0.element.tick != $1.element.tick { return $0.element.tick < $1.element.tick }
+                    if let a = source($0.element), let b = source($1.element) {
+                        if a.isAfter(b) { return false }
+                        if b.isAfter(a) { return true }
+                    }
                     if case .barline = $0.element, case .note = $1.element { return true }
                     if case .note = $0.element, case .barline = $1.element { return false }
                     return $0.offset < $1.offset
@@ -308,16 +320,16 @@ struct GrandStaffNoteLineLayout {
                         inheritedStaff = anchor.staff
                         resolved = notePoint
                     case .barline(let boundary):
-                        guard let origin = spacing.barlinePositionsByTick[boundary.tick] else { return [] }
+                        let location = barlinesByMeasure[boundary.measureOccurrenceID]?.first {
+                            $0.sourceOrdinal == boundary.barlineOrdinal
+                        }?.location ?? boundary.location
+                        guard let origin = spacing.barlinePosition(atTick: boundary.tick,
+                            atSource: boundary.sourceLocation, location: location) else { return [] }
                         let staff = boundary.displayStaff ?? inheritedStaff
                         let below = (endpoint.placement ?? inheritedPlacement) == .below
                         let clearance = waveHeight + metrics.accidentalNoteheadGap
-                        let location = barlinesByMeasure[boundary.measureOccurrenceID]?.first {
-                            $0.sourceOrdinal == boundary.barlineOrdinal
-                        }?.location
-                        let geometryTick = location == .right && boundary.tick > Int.min ? boundary.tick - 1 : boundary.tick
                         let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(
-                            staffNumber: staff, atTick: geometryTick))
+                            staffNumber: staff, atTick: boundary.tick, atSource: boundary.sourceLocation))
                         var x = origin
                         var y = below ? dimensions.height + max(1.5, clearance) : min(-1.5, -clearance)
                         if explicit {
@@ -328,7 +340,7 @@ struct GrandStaffNoteLineLayout {
                             if verticalRange.contains(adjustedY) { y = adjustedY }
                         }
                         inheritedStaff = staff
-                        resolved = .init(x: x, staffAnchor: .init(staff, atTick: geometryTick), y: y)
+                        resolved = .init(x: x, staffAnchor: .init(staff, atTick: boundary.tick, atSource: boundary.sourceLocation), y: y)
                     }
                     inheritedPlacement = endpoint.placement ?? inheritedPlacement
                     result.append(resolved)
@@ -377,17 +389,21 @@ struct GrandStaffNoteLineLayout {
 
     static func visible(
         _ lines: [GrandStaffNoteLineSegment], spacing: GrandStaffHorizontalSpacingService.Layout,
-        scrollPosition: Double, viewportWidth: Double, activeTickRange: Range<Int>?
+        scrollPosition: Double, viewportWidth: Double, activeTickRange: Range<Int>?, activePositionRange: ClosedRange<Double>? = nil
     ) -> [GrandStaffNoteLineSegment] {
         let origin = scrollPosition - viewportWidth / 2
-        let lower = max(origin, activeTickRange.map { spacing.position(at: Double($0.lowerBound)) } ?? origin)
+        let lower = max(origin, activePositionRange?.lowerBound ?? activeTickRange.map { spacing.position(at: Double($0.lowerBound)) } ?? origin)
         let upper = min(origin + viewportWidth,
-            activeTickRange.map { spacing.position(at: Double($0.upperBound)) } ?? origin + viewportWidth)
+            activePositionRange?.upperBound ?? activeTickRange.map { spacing.position(at: Double($0.upperBound)) } ?? origin + viewportWidth)
         guard lower < upper else { return [] }
         return lines.compactMap { line in
             guard line.start.x < upper, line.end.x > lower else { return nil }
             let source: GrandStaffNoteLineSegment
-            if let activeTickRange {
+            if let activePositionRange {
+                guard let clipped = line.clipped(lower: activePositionRange.lowerBound,
+                    upper: activePositionRange.upperBound, origin: 0) else { return nil }
+                source = clipped
+            } else if let activeTickRange {
                 guard let clipped = line.clipped(
                     lower: spacing.position(at: Double(activeTickRange.lowerBound)),
                     upper: spacing.position(at: Double(activeTickRange.upperBound)), origin: 0) else { return nil }

@@ -47,13 +47,16 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         public let startTick: Int
         public let endTick: Int
         public let definition: Definition
+        public let sourceLocation: ScoreSourceLocation?
 
-        public init(staffNumber: Int, partID: String? = nil, startTick: Int, endTick: Int, definition: Definition) {
+        public init(staffNumber: Int, partID: String? = nil, startTick: Int, endTick: Int,
+                    definition: Definition, sourceLocation: ScoreSourceLocation? = nil) {
             self.staffNumber = staffNumber
             self.partID = partID
             self.startTick = startTick
             self.endTick = endTick
             self.definition = definition
+            self.sourceLocation = sourceLocation
         }
     }
 
@@ -95,12 +98,14 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         public let name: ScorePrintLayout.NameDisplay?
         public let abbreviation: ScorePrintLayout.NameDisplay?
         public let hasGroupTime: Bool
+        public let sourceLocation: ScoreSourceLocation?
 
         public init(identity: Identity, memberPartIDs: [String], staffNumbers: [Int],
                     startTick: Int, endTick: Int, symbol: GroupSymbol?,
                     barline: Barline? = .yes, barlineColor: UInt32? = nil,
                     name: ScorePrintLayout.NameDisplay? = nil,
-                    abbreviation: ScorePrintLayout.NameDisplay? = nil, hasGroupTime: Bool = false) {
+                    abbreviation: ScorePrintLayout.NameDisplay? = nil, hasGroupTime: Bool = false,
+                    sourceLocation: ScoreSourceLocation? = nil) {
             self.identity = identity
             self.memberPartIDs = memberPartIDs
             self.staffNumbers = staffNumbers.sorted()
@@ -112,14 +117,17 @@ public struct ScoreStaffLayout: Equatable, Sendable {
             self.name = name
             self.abbreviation = abbreviation
             self.hasGroupTime = hasGroupTime
+            self.sourceLocation = sourceLocation
         }
 
     }
 
     public let staves: [Int: [StaffSpan]]
     public let groupSpans: [GroupSpan]
+    private let measuresByID: [ScoreMeasureOccurrenceID: ScoreMeasureSpan]
 
-    public init(staffSpans: [StaffSpan] = [], groupSpans: [GroupSpan] = []) {
+    public init(staffSpans: [StaffSpan] = [], groupSpans: [GroupSpan] = [], measureSpans: [ScoreMeasureSpan] = []) {
+        measuresByID = Dictionary(measureSpans.map { ($0.occurrenceID, $0) }, uniquingKeysWith: { first, _ in first })
         staves = Dictionary(grouping: staffSpans, by: \.staffNumber).mapValues {
             $0.sorted { $0.startTick < $1.startTick }
         }
@@ -129,8 +137,15 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         }.map(\.element)
     }
 
-    public func definition(staffNumber: Int, atTick tick: Int) -> Definition? {
+    public func definition(staffNumber: Int, atTick tick: Int,
+                           atSource source: ScoreSourceLocation? = nil) -> Definition? {
         guard let spans = staves[staffNumber], !spans.isEmpty else { return nil }
+        if let source {
+            return spans.last {
+                contains(tick, source: source, start: $0.startTick, end: $0.endTick,
+                              location: $0.sourceLocation)
+            }?.definition
+        }
         var lower = 0, upper = spans.count
         while lower < upper {
             let middle = lower + (upper - lower) / 2
@@ -142,13 +157,65 @@ public struct ScoreStaffLayout: Equatable, Sendable {
             ? span.definition : nil
     }
 
-    public func groups(atTick tick: Int) -> [GroupSpan] {
+    public func groups(atTick tick: Int, atSource source: ScoreSourceLocation? = nil) -> [GroupSpan] {
+        if let source {
+            let active = groupSpans.filter {
+                contains(tick, source: source, start: $0.startTick, end: $0.endTick,
+                              location: $0.sourceLocation)
+            }
+            return presentMembers(active.enumerated().filter { index, span in
+                !active.dropFirst(index + 1).contains { $0.identity == span.identity }
+            }.map(\.element), atTick: tick, atSource: source)
+        }
         let active = groupSpans.filter { $0.startTick <= tick && tick < $0.endTick }
-        if !active.isEmpty { return active }
+        if !active.isEmpty { return presentMembers(active, atTick: tick, atSource: nil) }
         if tick == groupSpans.map(\.endTick).max() {
-            return groupSpans.filter { $0.endTick == tick }
+            return presentMembers(groupSpans.filter { $0.endTick == tick }, atTick: tick, atSource: nil)
         }
         return []
+    }
+
+    private func presentMembers(_ groups: [GroupSpan], atTick tick: Int,
+                                atSource source: ScoreSourceLocation?) -> [GroupSpan] {
+        groups.compactMap { group in
+            guard case .partGroup = group.identity, !staves.isEmpty else { return group }
+            // A part-list group keeps its declared candidates. Effective member
+            // presence comes from the same staff state used by notes and lines.
+            let numbers = group.staffNumbers.filter {
+                definition(staffNumber: $0, atTick: tick, atSource: source)?.isPresent == true
+            }
+            guard let first = numbers.first, let last = numbers.last else { return nil }
+            return .init(identity: group.identity, memberPartIDs: group.memberPartIDs, staffNumbers: numbers,
+                startTick: group.startTick, endTick: group.endTick,
+                symbol: group.symbol.map { .init(kind: $0.kind, topStaff: first, bottomStaff: last, style: $0.style) },
+                barline: group.barline, barlineColor: group.barlineColor, name: group.name,
+                abbreviation: group.abbreviation, hasGroupTime: group.hasGroupTime, sourceLocation: group.sourceLocation)
+        }
+    }
+
+    private func contains(_ tick: Int, source: ScoreSourceLocation, start: Int, end: Int,
+                          location: ScoreSourceLocation?) -> Bool {
+        if !measuresByID.isEmpty, let location {
+            guard let queryMeasure = measuresByID[source.measure],
+                  let spanMeasure = measuresByID[location.measure] else { return false }
+            let query = queryMeasure.position(atTick: tick)
+            let lower = spanMeasure.position(atTick: start)
+            guard query.occurrenceIndex == lower.occurrenceIndex, lower <= query else { return false }
+            if query == lower, location.measure.sourceMeasureID.partID == source.measure.sourceMeasureID.partID,
+               location.isAfter(source) { return false }
+            // A locally short/empty Part still owns its final state throughout
+            // this structural visit; another Part's clock cannot hide its staff.
+            return end == spanMeasure.endTick || query <= spanMeasure.position(atTick: end)
+        }
+        guard start <= tick else { return false }
+        if start == tick, let location, location.isAfter(source) { return false }
+        if tick < end { return true }
+        // The right edge, including a zero-length measure, belongs to its
+        // actual visit. A later visit at the same tick must not replace it.
+        return tick == end && location.map {
+            $0.measure.occurrenceIndex == source.measure.occurrenceIndex
+                && $0.measure.sourceMeasureID.sourceMeasureIndex == source.measure.sourceMeasureID.sourceMeasureIndex
+        } == true
     }
 
     public func symbols(atTick tick: Int) -> [GroupSymbol] { groups(atTick: tick).compactMap(\.symbol) }
