@@ -36,4 +36,6 @@
 - `note-line-notation.musicxml`：滑奏、滑音与延伸波形线，编号复用、跨谱表、线型、颜色、文字和整段反复。
 - `ornament-accidental-notation.musicxml`：装饰音上下辅助临时记号、同一音符的不同装饰音归属、独立临时记号、尺寸和括号、隐藏及反复。
 
-萨蒂原版从仓库现有的 `Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.original.musicxml` 直接作为 Host Test 资源引用，不复制或加入产品曲库；演奏版保持独立版本身份。上述测试夹具与合法控制变体用于 Red→Green，不覆盖或放宽旧 golden。
+萨蒂原版与演奏版分别冻结为 `satie-gymnopedie-1.original.musicxml` 和 `satie-gymnopedie-1.performance.musicxml`，逐字复制同源 `Resources/Music/satie-gymnopedie-1/` 文件以供独立记谱测试；沿用[来源与 CC0 声明](../../../../../../../../Resources/Music/satie-gymnopedie-1/README.md)，保留两种版本的身份。原版 SHA-256 为 `d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60`，演奏版为 `9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085`。它们不加入产品曲库，也不替代产品的演奏源文件。
+
+完整 `NOTATION_REFERENCE_PROBE=1` 还需要四份原有私有冻结输入；通过 `NOTATION_FROZEN_SCORE_DIRECTORY` 指向实际数据目录，以原 SHA-256 查找。私有输入不复制到仓库夹具，缺少数据时按原断言失败，不当作跳过或通过。`NOTATION_SEMANTIC_RED=1` 中的两版萨蒂发夹比较仅用上述公共冻结夹具，可独立执行。原 source/control 参数、断言及研究产图开关保持；这些夹具不覆盖或放宽旧 golden。

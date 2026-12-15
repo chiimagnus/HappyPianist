@@ -22,6 +22,27 @@
 
 格式边界的具体输入、原断言对应及已批准字段差异由[架构 P2-T1](../.github/features/architecture-refactoring/plan-p2.md#p2-t1)持有；准备边界归 [P2-T4](../.github/features/architecture-refactoring/plan-p2.md#p2-t4)。准备迁移须逐字段比较既有完整结果及错误优先级，类型所有权变化逐名声明；静态入口新增允许的输入与来源诊断丢失修复分别验收，不能整体忽略 fallback。普通 import 的静态消费者使用实际 manifest 和新建构建缓存，执行真实纸面渲染并核验无 PianoPerformance/CPianoContactQP 的 target 与最终链接闭包。保留首次冷渲染失败及真实调用顺序，不通过预热或放宽像素断言覆盖旧 Red。长期文档不另建一套实验状态表。
 
+<a id="notation-engine-acceptance"></a>
+## 专业钢琴记谱引擎验收
+
+记谱引擎的研发与阶段验收在 macOS 独立闭环执行，不启动 Vision Pro Simulator 或真机，不以 App 启动为前提。此约定只适用于 `piano-notation-engine`，不改变 R1 的 visionOS 产品验收、部署目标或已有失败记录。
+
+- 独立格式、事实与排版模块运行对应 `swift test --package-path Packages/<包名>`；PianoNotation 仅依赖 MusicCore。用实际字体、布局、Canvas / ImageRenderer 和纸面输出验证真实像素，不只断言中间模型。
+- `swift test --package-path Packages/HappyPianistCore` 核对 MusicXML、ScorePreparation、演奏事实与实际谱面渲染；执行受影响包完整回归及 `make check:dependencies`。历史 Host 断言若仅验证共享引擎，则按职责迁入现有包测试，保持原夹具、参数、严格像素/事件判据与实际执行数；不新建平行渲染器。确需原平台的 golden 单独保留，不直接用 macOS 哈希覆盖。
+- Debug/Release 的语义、几何、实际像素、完整曲谱、导出文件、取消/恢复与性能按对应阶段核销，参考成熟制谱输出并进行专业视觉审查。macOS 离屏结果不证明 visionOS 帧率、空间交互或显示一致性；这些专属条件交 R1 补验。
+- 仅当共享测试不能验证且现有 [macOS App](configuration.md#mac-recital) 已提供真实选曲、乐谱、导航、无障碍或播放等入口时，使用该 App 核验，优先隔离测试数据。当前 Mac 欣赏入口没有 AVP 曲库导入/修订 UI；真实文件事务和编码输出在隔离测试中执行，AVP 独有文件选择、导出、导航与空间交互归 R1。不得为测试新增 Mac 产品入口、专用 App 或 GUI 框架。未覆盖的 macOS 产品条件及专业引擎条件仍如实记录；独立引擎阶段不以 AVP Host、Roamer 或真机为门禁。
+
+`GrandStaffNotationVisualGoldenIntegrationTests` 在 macOS 专属测试中保留标准视口的原始 `800×320`、谱距 `14`、滚动 tick `960`、显示倍率 `2` 和栅格倍率 `1`；另验 `640/800/1200` 点宽、明暗主题、`1×/2×` 的完整双谱表及真实纸面输出，共 14 份像素基准。原生 Canvas 直接渲染到不透明 sRGB 位图，逐字节 SHA-256、采样墨迹和同进程重绘必须完全一致；纸面仍调用实际 `GrandStaffScorePaperRenderer`。`standard-visual.musicxml` 与 AVP 原测试共享，独立 Verovio 制谱与人工审图核对音符、休止、谱号、调拍号及高亮身份。此夹具回归不代替复杂曲目覆盖或 P2 排版质量验收。
+
+从仓库根目录运行以下两条命令。独立构建目录可按实际工作区替换；重复冷进程时沿用对应配置并加 `--skip-build`，记录源码及二进制身份、实际执行实例和退出状态。纸面首次渲染另以 `--skip-build --filter writtenPaperKeepsStrictMacOSPixels` 单独启动测试进程，每次仍比较两份完整输出。
+
+```sh
+swift test --package-path Packages/HappyPianistCore --scratch-path /Volumes/CRH/HappyPianist-NotationBuilds/p1-golden-macos-20261214/live --jobs 2 --filter GrandStaffNotationVisualGoldenIntegrationTests
+swift test --package-path Packages/HappyPianistCore --scratch-path /Volumes/CRH/HappyPianist-NotationBuilds/p1-golden-macos-20261214/live --configuration release --jobs 2 --filter GrandStaffNotationVisualGoldenIntegrationTests
+```
+
+`visual-macos.golden.txt` 固定当前 macOS 27.3／Xcode 27.2／Bravura 的严格结果；不自动重录、不按 OS 版本跳过失败、不放宽差异阈值。原 visionOS `visual.golden.txt` 及标准图断言仍保留，历史失败交 R1 原平台补验。相同字体和曲谱的历史源码重放、真实几何变化、跨平台语义颜色差异及独立审图依据见[本地标准图调查与复验](../.github/features/piano-notation-engine/research/p1-golden/verification.md)。当前 macOS 通过只证明该环境的共享引擎结果，不声称复原旧 visionOS 首次出图环境。
+
 ## 运行入口
 
 | 范围 | 命令 |
@@ -119,16 +140,26 @@ ScorePerformance 的生产与纯值测试 target 闭包只允许自身和 MusicC
 
 ## 专业记谱对照
 
-曲谱基线、规范核销和待修复的语义断言位于 Feature `piano-notation-engine`。在专用 visionOS 27.2 Simulator 上，以 `HappyPianistAVP` scheme 定向运行 Host Tests：
+曲谱基线、规范核销和语义断言位于 Feature `piano-notation-engine`。58 个原 Host 共享视觉定义已迁入现有 `NotationIntegrationTests/GrandStaffNotationVisualIntegrationTests.swift`，保留原参数、source/control、严格像素与演奏判据，以及实际 Canvas / ImageRenderer 捕获路径。默认执行其中 54 个定义／56 个参数实例，4 个 opt-in 定义未执行；全部适用开关开启后为 58 个定义／66 个实例。仅写出研究 PNG 的条件分支不属于测试启用 gate。
 
-| 环境变量（传给 xcodebuild 的 TEST_RUNNER_ 前缀） | 测试 |
+| 环境变量 | 独立测试 |
 | --- | --- |
-| `TEST_RUNNER_NOTATION_REFERENCE_PROBE=1` | `notationProfessionalReferenceProbe()`：原谱身份、产品准备链与原生画面 |
-| 同上，并设 `TEST_RUNNER_NOTATION_REFERENCE_SWEEP=1` | 同一测试：480/800/1200 pt 视口、全部小节起点、三次布局计时及同谱表异起点符头候选重叠 |
-| `TEST_RUNNER_NOTATION_BASELINE_PROBE=1` | `notationRealScoreBaseline()`：五首冻结曲目、两种演奏模式的 40 组指纹 |
-| `TEST_RUNNER_NOTATION_SEMANTIC_RED=1` | `notationSourceRuleChangesPixels(_:)`、`notationLegalSostenutoFactsAreNotOmitted()`：待修复的规范断言，仍有预期失败，不能算通过；`notationSatieWedgeSpansChangePixels()` 独立核对两版各 12 个发夹区间的身份、几何和实际墨迹 |
+| `NOTATION_REFERENCE_PROBE=1` | `notationProfessionalReferenceProbe()`：13 份原谱的身份、真实准备链与原生画面 |
+| 同上，并设 `NOTATION_REFERENCE_SWEEP=1` | 同一测试：480/800/1200 pt 视口、全部小节起点、三次布局计时及同谱表异起点符头候选重叠 |
+| `NOTATION_SEMANTIC_RED=1` | `notationSourceRuleChangesPixels(_:)` 的 7 组原规范判据、`notationLegalSostenutoFactsAreNotOmitted()`，以及两版萨蒂各 12 个发夹区间的身份、几何和实际墨迹；原断言失败仍须调查，不能按历史开关名称视为允许失败 |
 
-常规 App Host 回归覆盖矩形与音簇的实心／空心、括号、透明度和共享播放高亮，在三种视口及明暗主题核对实际墨迹；Core 检查书写和弦内共享边界、混合样式避碰、反复身份和演奏不变性。命名音簇回归核对 40 个规范名称及字体边界、8 类完整片段组、固定音程匹配、源成员和组合高亮。常规 App Host 回归包含 `notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight()`，以三种视口及明暗主题核对符头／临时记号独立 RGB/ARGB 墨迹、透明度、非法值回退及播放高亮；Core 验证反复展开时源样式、演奏和几何不变性。`notationExtendedHeadsAndCanonicalNamesRenderActualInk()`，验证十种扩展标准符头的时值／填充及 158 种独立命名符头的三视口实际墨迹、等价名称、无符头控制和演奏不变性；Core 验证反复及未知名称诊断，PianoNotation 验证全部时值与填充组合映射。常规 App Host 回归还包含 `notationLegalNoteSymbolsAreNotOmitted()`，核对菱形符头、四分之一音临时记号、提示记号括号及填充／括号组合的投影与实际绘制。独立 MusicXML 验证八种格式编码组合、分谱及反复展开的源属性，PianoNotation 验证符号映射和共享包围几何。 延长记号的 `notationFermataSourceRuleChangesPixels(_:)` 与 `notationEveryFermataShapeAndOrientationUsesDistinctInkAndStablePlayback()` 核对两条原 Red、八类形状/两种朝向/三种视口、源附着、隐藏和异常记号及演奏不变性。 `notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPlayback()` 核对常用八类局部装饰音的原谱身份、上下位置、三种视口、隐藏、反复与演奏不变性。 `notationRestDisplayPositionChangesVisibleInkWithoutSoundingPitch()` 核对原休止位置 Red、三种视口及演奏不变性；Core 集成覆盖七音级、十个八度与三种谱号的 210 组位置及反复后整小节休止附着。`notationGraceSlashUsesActualStemDirectionWithoutInventingDuration()` 核对倚音斜杠原 Red、上下符干、独立／连杠及三种视口；Core 集成核对反复后的源身份、隐藏音符、无符干及未标记倚音。`notationCueSizeIsIndependentOfCueSilence()` 核对显式／缺省尺寸等价、提示音与发声音的尺寸差异、倚音及休止三种视口的实际墨迹；MusicXML 覆盖八种导入组合与反复，Core 验证 cue 静音、乐器选择、演奏时序和装饰音隔离，PianoNotation 验证混合尺寸和弦共享符干。`notationTupletDisplayIsIndependentOfPerformedRatio()` 核对原比例 Red、隐藏数字、显式比例与单位、附点、直／曲括号的三视口墨迹；Core 验证反复后的原谱身份及演奏比例独立，PianoNotation 核对 9 种数字／时值显示组合和 14 种时值字形。 `notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences()` 核对同侧嵌套、异侧及隐藏外层在两次反复和三种视口的墨迹；Core 验证层级与书写编号、裁切及演奏无关，PianoNotation 核对多层、同端点顺序、交叉区间及无墨迹标记。`notationNonArpeggiateBracketsPreserveWrittenEndpoints()` 核对原非琶音 Red、同谱表及跨谱表三种视口；Core 验证同编号复用、孤端诊断、隐藏、反复身份及演奏不变性。`notationFingeringSubstitutionAndAlternateMarksUseVisibleInk()` 核对替换、备选和隐藏指法的三视口实际墨迹；Core 与 PianoNotation 验证书写属性、源顺序、异侧标记及反复身份。`notationFeatheredBeamsPreserveWrittenFanAndTiming()` 核对多级符杠展开、收拢、转向、恢复平行及单级不虚构墨迹；Core 验证完整组与裁切间距、反复及演奏独立，PianoNotation 核对物理跨度和方向组合。`notationCrossMeasureBeamOccurrencesKeepHiddenFanAndContinuousInk()` 验证跨小节、跨谱表、隐藏首成员与整段反复，三视口分别对比无 fan 及人为断组控制；MusicCore 核对连续、重复、跳转、截断、同一和弦成员及静态谱面。 `notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs()` 核对 0–8 道斜杠、上下符干、无定量、隐藏、连杠、无符干与反复的三视口实际墨迹；MusicCore 与 PianoNotation 验证 21 种合法字形、斜杠数量与和弦来源身份。 `notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences()` 核对双音震音 0–8 道、五种时值/符干组合、跨谱表/反复及隐藏控制的三视口实际墨迹；MusicCore 验证源端点配对及截断诊断，PianoNotation 验证墨迹间距、坡度、符干延伸与裁剪一致性。
+完整 ReferenceProbe 通过 `NOTATION_FROZEN_SCORE_DIRECTORY` 指定本地数据目录，按原 SHA-256 选择四份私有冻结输入；缺失输入仍按原断言失败。两版公共萨蒂使用与原件逐字相等的包测试夹具，不需要 App bundle。私有谱不复制进包、Release 资源或外部服务。
+
+从仓库根目录执行完整独立验收；以下本地数据路径可替换为具有相同冻结输入的目录。普通回归可不设置 opt-in，但不能据此宣称所有 58 个定义均已执行。配置之间分别记录源码身份、实际执行／跳过数和退出状态。
+
+```sh
+NOTATION_SEMANTIC_RED=1 NOTATION_REFERENCE_PROBE=1 NOTATION_REFERENCE_SWEEP=1 NOTATION_FROZEN_SCORE_DIRECTORY="$PWD/Resources/Music" swift test --package-path Packages/HappyPianistCore --scratch-path /Volumes/CRH/HappyPianist-NotationBuilds/p1-golden-macos-20261214/live --jobs 2
+NOTATION_SEMANTIC_RED=1 NOTATION_REFERENCE_PROBE=1 NOTATION_REFERENCE_SWEEP=1 NOTATION_FROZEN_SCORE_DIRECTORY="$PWD/Resources/Music" swift test --package-path Packages/HappyPianistCore --scratch-path /Volumes/CRH/HappyPianist-NotationBuilds/p1-golden-macos-20261214/live --configuration release --jobs 2
+```
+
+原 visionOS 标准图断言和包含真实 `RecitalMIDISequenceBuilder` 的 `notationRealScoreBaseline()` 继续留在 Host。后者保留 `TEST_RUNNER_NOTATION_BASELINE_PROBE=1`，验证五首冻结曲目、两种演奏模式的 40 组指纹；二者交 R1 原平台复验，本 Feature 不运行 App 或 Simulator。逐测试迁移保全与实际回执见[本地迁移记录](../.github/features/piano-notation-engine/research/host-visual-migration-candidate/verification.md)。
+
+独立记谱视觉回归覆盖矩形与音簇的实心／空心、括号、透明度和共享播放高亮，在三种视口及明暗主题核对实际墨迹；Core 检查书写和弦内共享边界、混合样式避碰、反复身份和演奏不变性。命名音簇回归核对 40 个规范名称及字体边界、8 类完整片段组、固定音程匹配、源成员和组合高亮。独立记谱视觉回归包含 `notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight()`，以三种视口及明暗主题核对符头／临时记号独立 RGB/ARGB 墨迹、透明度、非法值回退及播放高亮；Core 验证反复展开时源样式、演奏和几何不变性。`notationExtendedHeadsAndCanonicalNamesRenderActualInk()`，验证十种扩展标准符头的时值／填充及 158 种独立命名符头的三视口实际墨迹、等价名称、无符头控制和演奏不变性；Core 验证反复及未知名称诊断，PianoNotation 验证全部时值与填充组合映射。独立记谱视觉回归还包含 `notationLegalNoteSymbolsAreNotOmitted()`，核对菱形符头、四分之一音临时记号、提示记号括号及填充／括号组合的投影与实际绘制。独立 MusicXML 验证八种格式编码组合、分谱及反复展开的源属性，PianoNotation 验证符号映射和共享包围几何。 延长记号的 `notationFermataSourceRuleChangesPixels(_:)` 与 `notationEveryFermataShapeAndOrientationUsesDistinctInkAndStablePlayback()` 核对两条原 Red、八类形状/两种朝向/三种视口、源附着、隐藏和异常记号及演奏不变性。 `notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPlayback()` 核对常用八类局部装饰音的原谱身份、上下位置、三种视口、隐藏、反复与演奏不变性。 `notationRestDisplayPositionChangesVisibleInkWithoutSoundingPitch()` 核对原休止位置 Red、三种视口及演奏不变性；Core 集成覆盖七音级、十个八度与三种谱号的 210 组位置及反复后整小节休止附着。`notationGraceSlashUsesActualStemDirectionWithoutInventingDuration()` 核对倚音斜杠原 Red、上下符干、独立／连杠及三种视口；Core 集成核对反复后的源身份、隐藏音符、无符干及未标记倚音。`notationCueSizeIsIndependentOfCueSilence()` 核对显式／缺省尺寸等价、提示音与发声音的尺寸差异、倚音及休止三种视口的实际墨迹；MusicXML 覆盖八种导入组合与反复，Core 验证 cue 静音、乐器选择、演奏时序和装饰音隔离，PianoNotation 验证混合尺寸和弦共享符干。`notationTupletDisplayIsIndependentOfPerformedRatio()` 核对原比例 Red、隐藏数字、显式比例与单位、附点、直／曲括号的三视口墨迹；Core 验证反复后的原谱身份及演奏比例独立，PianoNotation 核对 9 种数字／时值显示组合和 14 种时值字形。 `notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences()` 核对同侧嵌套、异侧及隐藏外层在两次反复和三种视口的墨迹；Core 验证层级与书写编号、裁切及演奏无关，PianoNotation 核对多层、同端点顺序、交叉区间及无墨迹标记。`notationNonArpeggiateBracketsPreserveWrittenEndpoints()` 核对原非琶音 Red、同谱表及跨谱表三种视口；Core 验证同编号复用、孤端诊断、隐藏、反复身份及演奏不变性。`notationFingeringSubstitutionAndAlternateMarksUseVisibleInk()` 核对替换、备选和隐藏指法的三视口实际墨迹；Core 与 PianoNotation 验证书写属性、源顺序、异侧标记及反复身份。`notationFeatheredBeamsPreserveWrittenFanAndTiming()` 核对多级符杠展开、收拢、转向、恢复平行及单级不虚构墨迹；Core 验证完整组与裁切间距、反复及演奏独立，PianoNotation 核对物理跨度和方向组合。`notationCrossMeasureBeamOccurrencesKeepHiddenFanAndContinuousInk()` 验证跨小节、跨谱表、隐藏首成员与整段反复，三视口分别对比无 fan 及人为断组控制；MusicCore 核对连续、重复、跳转、截断、同一和弦成员及静态谱面。 `notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs()` 核对 0–8 道斜杠、上下符干、无定量、隐藏、连杠、无符干与反复的三视口实际墨迹；MusicCore 与 PianoNotation 验证 21 种合法字形、斜杠数量与和弦来源身份。 `notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences()` 核对双音震音 0–8 道、五种时值/符干组合、跨谱表/反复及隐藏控制的三视口实际墨迹；MusicCore 验证源端点配对及截断诊断，PianoNotation 验证墨迹间距、坡度、符干延伸与裁剪一致性。
 
 文本符头由 `notationNoteheadTextRendersNativeLetterAndAccidentalInk()` 核对四分／二分音符、三种视口、明暗主题、文字变化、独立颜色、透明度和播放高亮；Core 核对两次反复的短／长标签、实际墨迹边界和演奏不变性，PianoNotation 核对原生字形度量。MusicXML 的八种导入组合保留文字顺序和全部源属性。`notationTextHeadTypographyUsesWrittenLinesAndEnclosures()` 验证 24 种换行、对齐、行距、旋转及包围形状控制，在三种视口、明暗主题下生成 144 张不同条件的实际画面；Core 验证 14 种包围形状跨反复的源属性、墨迹与演奏不变性。PianoNotation 验证实际路径及对齐锚点；`notationNamedAccidentalTextUsesEveryCanonicalGlyph()` 将全部 491 个有效 SMuFL 1.3 命名变音符与实际字体码点逐一进行像素对照，七类代表符号补充三视口及明暗主题，未知名称和四个保留名称明确省略并诊断。细笔画以蓝绿通道差及保持几何的透明对照确认实际墨迹；不把像素非零视为小字号专业可读性通过。MusicCore 校验规范身份，PianoNotation 校验实际轮廓，Core 核对反复、诊断及演奏不变性。`notationTextPositionsUseGlobalTenthsAndWrittenAnchors()` 验证 10 种绝对／相对位置、对齐及远离符头的文字控制，覆盖四种符头尺寸、三种视口及明暗主题；20 张实际 PNG 的有色文字像素边界与测量墨迹一致。Core 校验跨谱表、反复、全局单位、稳定画布高度及演奏不变性；`notationClusterTextKeepsOneBodyAndAllWrittenLabels()` 核对五类共享音簇、单成员／全成员标签、透明度和任一成员高亮，在三种视口和明暗主题实际绘制 210 次；Core 核对反复、共同边界及成员位置，PianoNotation 核对八族组合字形的实际重叠轮廓。`notationTextFontSizesSurviveNativeHeadFitting()` 验证 11 种默认、数值及 CSS 字号控制在四种符头尺寸、三视口、明暗主题中的实际比例与画面（264 次）；Core 核对混合字号、共享音簇与反复后的比例及演奏不变性。全谱物理缩放、其余格式和专业可读性另行核销。
 
@@ -146,7 +177,7 @@ ScorePerformance 的生产与纯值测试 target 闭包只允许自身和 MusicC
 
 `notationPointFontSizesUseMeasuredInk()` 核对九类点状记号的十种数值／CSS 字号、自动与显式定位、三种视口及明暗主题；Core 核对全部双谱表／上下／音符休止组合的缩放、反复身份、绝对锚点及演奏不变性。符头文字沿用同一字号比例解析。
 
-常规 App Host 回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `-only-testing:HappyPianistAVPTests/<完整测试签名>` 选择入口，并按[运行入口](#运行入口)核对实际执行数。原版萨蒂直接引用已有源文件作为测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；仍需真实交互与专业视觉核销。
+独立记谱视觉回归包含 `notationExtremeWedgesRetainSourceIdentityAndVisibleInk()`，核对同号跨声部、continue 端点及实际墨迹；`notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity()` 通过真实准备链验证跳转后孤立端点、力度与三种视口下的绘制；`notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry()` 核对异常源样式、书写／反复展开模式、三种视口的原生几何与不变的演奏事实。使用 `swift test --package-path Packages/HappyPianistCore --filter '<测试函数名>'` 选择独立入口，并按[运行入口](#运行入口)核对实际执行数。两版萨蒂使用同字节冻结测试资源；专业 MXL 和原创夹具均见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。独立制谱引擎仅作离线对照。实际退出状态、source/control 画面哈希和 XSD 校验结果存 Feature 的本地 research；不提交私有曲谱、派生画面或外部引擎。候选符头重叠不代表所有记号碰撞，布局计时不代表连续帧率；全包并发回归中的 `prepare_ms` 还包含 MainActor 恢复排队，不作为独立准备耗时。独立性能须在最终源码中按同环境、顺序调用核销；真实交互与专业视觉仍单独验收。
 
 ### 纸面栅格的迁移对照
 

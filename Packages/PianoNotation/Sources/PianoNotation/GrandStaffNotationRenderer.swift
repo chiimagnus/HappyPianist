@@ -694,6 +694,13 @@ struct GrandStaffNotationRenderer {
                 continue
             }
             switch mark.kind {
+            case let .pitchGesture(ink):
+                let point = markPoint(mark, layout: layout)
+                let unit = layout.globalUnit
+                let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
+                drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                    layer.fill(ink.path.applying(transform), with: .color(color.opacity(opacity)))
+                }
             case .repeatForward, .repeatBackward, .endingStart, .endingStop, .endingDiscontinue:
                 continue
             case .nonArpeggiate:
@@ -875,10 +882,11 @@ struct GrandStaffNotationRenderer {
     ) -> CGPoint {
         let offset = mark.writtenXOffset == nil ? (mark.rightOffsetStaffSpaces ?? 0) : 0
         let left = mark.placement == .left ? -1.0 : 0
-        let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: engravingMetrics)) + (offset + left) * layout.lineSpacing
+        let unit = mark.pitchGestureInk == nil ? layout.lineSpacing : layout.globalUnit
+        let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: engravingMetrics)) + (offset + left) * unit
         let staffBottom = mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
         return CGPoint(x: x, y: staffBottom
-            + mark.pointBaselineFromStaffBottom(metrics: engravingMetrics) * layout.lineSpacing)
+            + mark.pointBaselineFromStaffBottom(metrics: engravingMetrics) * unit)
     }
 
     private func drawEndings(

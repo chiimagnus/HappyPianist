@@ -34,12 +34,13 @@ These are rolling-layout limits, not alterations of written or playback facts.
 
 ## Verification
 
-The package retains the repository's deployment declaration; acceptance is on visionOS 27.2 only.
+The engine is developed and accepted independently on macOS, without an App or Simulator. The deployment declarations remain unchanged; visionOS-specific product integration is verified separately by R1.
 
 ```sh
-cd Packages/PianoNotation
-xcodebuild test -scheme PianoNotation -destination 'platform=visionOS Simulator,id=<udid>,OS=27.2' \
-  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+swift test --package-path Packages/PianoNotation
+swift test --package-path Packages/PianoNotation -c release
 ```
+
+Run from the repository root. See [notation engine acceptance](../../docs/testing.md#notation-engine-acceptance) for cross-package, visual and product integration checks.
 
 Independent tests cover written-only geometry, glyph resources, actual pixel rendering and header invariance, including clipped hairpins with preserved opening, explicit placement, niente and line styles. Real MusicXML-to-notation and score preparation and playback integration tests remain in HappyPianistCore and the App host; they do not become dependencies of this package.

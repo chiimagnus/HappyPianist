@@ -1,0 +1,23 @@
+# macOS 27.3 arm64 / Xcode 27.2 (27B5038j) / Swift 6.4.2.
+# Fixture: standard-visual.musicxml; independently compared with Verovio 6.4.1-fbe8f46.
+# Bravura SHA256: dca2d90c88437a701b1c2e71fa54e76f9fa41d7deee935d74dc871ea66ecfdd2.
+# Native Canvas: opaque sRGB RGBA, lineSpacing 14, scrollTick 960.
+# standard: 800x320, displayScale 2, rasterizationScale 1 (legacy crop).
+# full: complete required height, width/theme/displayScale/rasterizationScale in label.
+# paper: actual openingPages output, 800x800 points, fixed 2x sRGB RGBX.
+# Exact full-buffer hashes; independent visual review precedes baseline changes.
+# Original visionOS visual.golden.txt remains a separate, unchanged platform oracle.
+standard|800x320|sha256=c65b968f8e32c81f7ddac03ebbf184a3421a524f3c2a6d1f1a53087a3db71e68|sampledInk=1031
+full-640-light-1x|640x510|sha256=68326bb81cc686eaaf55b87a3dff8508d079475ac6ab11548579664af7e55672|sampledInk=1394
+full-640-light-2x|1280x1020|sha256=e082fa2df830222b25dd66ff05db249488ba731707a4137866aea825b781f52c|sampledInk=5139
+full-640-dark-1x|640x510|sha256=954ca117f281638794456455d63d9b824b18038d3370fd49f4797573f893c95f|sampledInk=1394
+full-640-dark-2x|1280x1020|sha256=6b112652a6379d9d813c6f569a8e2f2d7827d2c27e7d569054b9aeb18580b8c2|sampledInk=5139
+full-800-light-1x|800x510|sha256=752e8a87164c0c48658370753e503e39a053ddadfff59bd28eba31ecd2fb6db6|sampledInk=1471
+full-800-light-2x|1600x1020|sha256=bebbcbf33dc22c1b6c95e0d728a464b8722a473a21d8e873006ab3f285515155|sampledInk=5880
+full-800-dark-1x|800x510|sha256=ecca3aa6716c6b13c8644e58bfdc3a7b0e828098cf4b024a3093d95c6cb462c1|sampledInk=1471
+full-800-dark-2x|1600x1020|sha256=ba5a8ca80f478241a6e998cf5fe2e2c49ef75bfcbd13105dd123f8317f251a9f|sampledInk=5879
+full-1200-light-1x|1200x510|sha256=5fc27805468defcf2b5b478ef6ee6c9ba4ba881a1b84abb00bd38c545d39cc0b|sampledInk=1971
+full-1200-light-2x|2400x1020|sha256=dd2d2a340beea60cb4ae9d699eef237416c3e1155636ad9ddb9bdfa0b3901e1a|sampledInk=7880
+full-1200-dark-1x|1200x510|sha256=be2a0bff8e833d5a24d673182610b17ef156b60477e871be5c707f1dfe8c52a4|sampledInk=1971
+full-1200-dark-2x|2400x1020|sha256=6083f5b3b7e026c5367fad5a2d8adb9826b1cc7d2d09dd70c0ca64d416a0c34f|sampledInk=7879
+paper|1600x1600|sha256=f19944f47a4e94b296df693a8dc8b32f959e0030f64b87cb53893e2a8cd8185d|sampledInk=5314

@@ -207,13 +207,28 @@ extension MusicXMLCoreMapping {
         case .caesuraShort: .caesuraShort
         case .caesuraCurved: .caesuraCurved
         case .caesuraSingle: .caesuraSingle
+        case .scoop: .scoop
+        case .plop: .plop
+        case .doit: .doit
+        case .falloff: .falloff
         }
     }
 
     static func articulationAppearance(_ value: MusicXMLArticulationAppearance) -> ScoreArticulationAppearance {
         .init(sourceID: value.sourceID.map(notationID), writtenArticulation: value.writtenArticulation.map(writtenArticulation),
             style: style(value.style), isPrintObjectVisible: value.isPrintObjectVisible,
-            editorial: value.editorial.map(editorial))
+            editorial: value.editorial.map(editorial), pitchGesture: value.pitchGesture.map(pitchGesture))
+    }
+
+    static func pitchGesture(_ value: MusicXMLPitchGestureAppearance) -> ScorePitchGestureAppearance {
+        let shape: ScorePitchGestureAppearance.Shape? = value.shape.map {
+            switch $0 { case .straight: .straight; case .curved: .curved }
+        }
+        let length: ScorePitchGestureAppearance.Length? = value.length.map {
+            switch $0 { case .short: .short; case .medium: .medium; case .long: .long }
+        }
+        return .init(shape: shape, length: length, lineType: value.lineType.map(lineType),
+            dashLength: value.dashLength, spaceLength: value.spaceLength)
     }
 
     static func fermata(_ value: MusicXMLFermataAppearance) -> ScoreFermataAppearance {
