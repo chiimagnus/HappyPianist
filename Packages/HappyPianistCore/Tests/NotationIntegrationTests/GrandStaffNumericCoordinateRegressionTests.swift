@@ -1,5 +1,4 @@
 import CoreGraphics
-import CryptoKit
 import Foundation
 import ImageIO
 import MusicCore
@@ -12,8 +11,6 @@ import Testing
 
 private let scopeOutput = ProcessInfo.processInfo.environment["P1_SCOPE_OUTPUT"]
     .map { URL(fileURLWithPath: $0) }
-    ?? notationTestTemporaryDirectory.appendingPathComponent(
-        "NumericCoordinateRegression-" + UUID().uuidString)
 
 @MainActor
 private func scopeCapture(_ value: GrandStaffNotationPresentation, name: String) throws -> String {
@@ -35,21 +32,25 @@ private func scopeCapture(_ value: GrandStaffNotationPresentation, name: String)
         bitmap.setFillColor(CGColor(gray: 1, alpha: 1))
         bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
         render(bitmap)
-        guard let image = bitmap.makeImage(), let bytes = bitmap.data,
-              let destination = CGImageDestinationCreateWithURL(scopeOutput.appendingPathComponent(name + ".png") as CFURL,
-                  "public.png" as CFString, 1, nil) else { return }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else { return }
-        result = SHA256.hash(data: Data(bytes: bytes, count: width * height * 4))
-            .map { String(format: "%02x", $0) }.joined()
+        guard let bytes = bitmap.data else { return }
+        if let scopeOutput {
+            guard let image = bitmap.makeImage(),
+                  let destination = CGImageDestinationCreateWithURL(scopeOutput.appendingPathComponent(name + ".png") as CFURL,
+                      "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(destination, image, nil)
+            guard CGImageDestinationFinalize(destination) else { return }
+        }
+        result = notationRasterSHA256(UnsafeRawBufferPointer(start: bytes, count: width * height * 4))
     }
     return try #require(result)
 }
 
 @MainActor
 private func scopePrepared(_ xml: String, name: String) throws -> (MusicXMLScore, ScoreNotationProjection, GrandStaffNotationPresentation) {
-    try FileManager.default.createDirectory(at: scopeOutput, withIntermediateDirectories: true)
-    try xml.write(to: scopeOutput.appendingPathComponent(name + ".musicxml"), atomically: true, encoding: .utf8)
+    if let scopeOutput {
+        try FileManager.default.createDirectory(at: scopeOutput, withIntermediateDirectories: true)
+        try xml.write(to: scopeOutput.appendingPathComponent(name + ".musicxml"), atomically: true, encoding: .utf8)
+    }
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
     let projection = try ScoreNotationProjection(sourceScore: score)
         .associatingPerformance(plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
@@ -68,7 +69,6 @@ private func scopeDocument(_ content: String) -> String {
 @MainActor
 @Test(arguments: ["tied", "slur"], ["x", "y"])
 func scopeAuditRemainingCurveControlCaps(kind: String, axis: String) throws {
-    defer { if ProcessInfo.processInfo.environment["P1_SCOPE_OUTPUT"] == nil { try? FileManager.default.removeItem(at: scopeOutput) } }
     try PianoNotationFont.register()
     let coordinate = axis == "x" ? 2570 : 650
     func xml(_ explicit: Bool) -> String {
@@ -95,7 +95,6 @@ func scopeAuditRemainingCurveControlCaps(kind: String, axis: String) throws {
 @MainActor
 @Test(arguments: ["slide", "glissando"])
 func scopeAuditRemainingNoteLineCaps(kind: String) throws {
-    defer { if ProcessInfo.processInfo.environment["P1_SCOPE_OUTPUT"] == nil { try? FileManager.default.removeItem(at: scopeOutput) } }
     try PianoNotationFont.register()
     func xml(_ explicit: Bool) -> String {
         (0..<2).map { index in

@@ -59,7 +59,7 @@ struct GrandStaffConditionalTechnicalIntegrationTests {
             overlay: .empty, context: .init(attributeTimeline: timeline, atTick: 0),
             focusedHand: nil, scrollTick: 0)
         let scroll = try notationRasterInk(presentation,
-            exportURL: directory.appendingPathComponent(name + "-scroll.png"))
+            exportURL: exportDirectory != nil ? directory.appendingPathComponent(name + "-scroll.png") : nil)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(
             projection: written.notationProjection, measureSpans: written.measureSpans,
             attributeTimeline: timeline, title: "Original piano study",
@@ -74,40 +74,42 @@ struct GrandStaffConditionalTechnicalIntegrationTests {
         let paperRed = notationPixelMatches(raw, width: paper.width, height: paper.height,
             predicate: VectorPixelRedDominant).count
         let paperHash = notationRasterSHA256(raw)
-        let destination = try #require(CGImageDestinationCreateWithURL(
-            directory.appendingPathComponent(name + "-paper.png") as CFURL,
-            "public.png" as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, paper, nil)
-        #expect(CGImageDestinationFinalize(destination))
-        let typedNotations = source.notes.flatMap(\.performanceNotations)
-        let record: [String: Any] = [
-            "input": inputURL.path,
-            "inputSHA256": SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
-            "sourceNoteCount": source.notes.count,
-            "sourceIDs": source.notes.map { String(describing: $0.sourceID) },
-            "sourceWrittenPitches": source.notes.map { String(describing: $0.writtenPitch) },
-            "typedNotationKinds": typedNotations.map(\.rawElementToken),
-            "typedPointCount": typedNotations.filter { $0.pointContent != nil }.count,
-            "sourceNoteHeadTokens": source.notes.map { $0.noteheadToken ?? "(absent)" },
-            "projectionSourceCount": written.notationProjection.sourceNotes.count,
-            "projectionWrittenPitches": written.notationProjection.sourceNotes.map { String(describing: $0.writtenPitch) },
-            "projectionMarkCount": written.notationProjection.marks.count,
-            "projectionPointCount": written.notationProjection.marks.compactMap(\.writtenPoint).count,
-            "fallbacks": written.notationProjection.fallbacks.map { String(describing: $0) },
-            "symbolFailures": prepared.symbolFailures.mapValues { String(describing: $0) },
-            "pointOwners": written.notationProjection.marks.compactMap { $0.writtenPoint.map { String(describing: $0.owner) } },
-            "sourceOrdinals": written.notationProjection.marks.compactMap { $0.writtenPoint?.sourceElementOrdinal },
-            "layoutItemCount": presentation.notationLayout.items.count,
-            "scrollRedPixels": scroll.red, "paperRedPixels": paperRed,
-            "scrollRawSHA256": scroll.hash, "paperRawSHA256": paperHash,
-            "performanceMIDINotes": performance.performancePlan.noteEvents.map(\.midiNote),
-            "performanceControllers": performance.performancePlan.controllerEvents.count,
-            "performedOccurrenceEventCounts": performance.notationProjection.performedOccurrences.map { $0.performanceEventIDs.count }
-        ]
-        let recordURL = directory.appendingPathComponent(name + ".json")
-        #expect(!FileManager.default.fileExists(atPath: recordURL.path))
-        try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
-            .write(to: recordURL)
+        if exportDirectory != nil {
+            let destination = try #require(CGImageDestinationCreateWithURL(
+                directory.appendingPathComponent(name + "-paper.png") as CFURL,
+                "public.png" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, paper, nil)
+            #expect(CGImageDestinationFinalize(destination))
+            let typedNotations = source.notes.flatMap(\.performanceNotations)
+            let record: [String: Any] = [
+                "input": inputURL.path,
+                "inputSHA256": SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
+                "sourceNoteCount": source.notes.count,
+                "sourceIDs": source.notes.map { String(describing: $0.sourceID) },
+                "sourceWrittenPitches": source.notes.map { String(describing: $0.writtenPitch) },
+                "typedNotationKinds": typedNotations.map(\.rawElementToken),
+                "typedPointCount": typedNotations.filter { $0.pointContent != nil }.count,
+                "sourceNoteHeadTokens": source.notes.map { $0.noteheadToken ?? "(absent)" },
+                "projectionSourceCount": written.notationProjection.sourceNotes.count,
+                "projectionWrittenPitches": written.notationProjection.sourceNotes.map { String(describing: $0.writtenPitch) },
+                "projectionMarkCount": written.notationProjection.marks.count,
+                "projectionPointCount": written.notationProjection.marks.compactMap(\.writtenPoint).count,
+                "fallbacks": written.notationProjection.fallbacks.map { String(describing: $0) },
+                "symbolFailures": prepared.symbolFailures.mapValues { String(describing: $0) },
+                "pointOwners": written.notationProjection.marks.compactMap { $0.writtenPoint.map { String(describing: $0.owner) } },
+                "sourceOrdinals": written.notationProjection.marks.compactMap { $0.writtenPoint?.sourceElementOrdinal },
+                "layoutItemCount": presentation.notationLayout.items.count,
+                "scrollRedPixels": scroll.red, "paperRedPixels": paperRed,
+                "scrollRawSHA256": scroll.hash, "paperRawSHA256": paperHash,
+                "performanceMIDINotes": performance.performancePlan.noteEvents.map(\.midiNote),
+                "performanceControllers": performance.performancePlan.controllerEvents.count,
+                "performedOccurrenceEventCounts": performance.notationProjection.performedOccurrences.map { $0.performanceEventIDs.count }
+            ]
+            let recordURL = directory.appendingPathComponent(name + ".json")
+            #expect(!FileManager.default.fileExists(atPath: recordURL.path))
+            try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+                .write(to: recordURL)
+        }
         return Observation(source: source, written: written, performance: performance,
             prepared: prepared, hands: hands, presentation: presentation, scroll: scroll, paperRed: paperRed, paperHash: paperHash)
     }
