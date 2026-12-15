@@ -634,17 +634,17 @@ enum RecitalEventMotion {
     struct Window {
         let left: State, right: State
         let dl, dr: Double
-        @inline(__always) func cap(
-            _ h: Hand, _ x: Vars, _ delta: Vars, _ start: Int, _ n: Int, _ speed: Double
+        let lower, upper: Vars
+
+        @inline(__always) private func cap(
+            _ x: Vars, _ delta: Vars, _ start: Int, _ n: Int, _ speed: Double
         ) -> Double {
             var u = 1.0
             var a = 0.0
             for j in start..<(start + n) {
                 a += delta[j] * delta[j]
-                do {
-                    if delta[j] > 0 { u = min(u, (h.upper[j] - x[j]) / delta[j]) }
-                    if delta[j] < 0 { u = min(u, (h.lower[j] - x[j]) / delta[j]) }
-                }
+                if delta[j] > 0 { u = min(u, (upper[j] - x[j]) / delta[j]) }
+                if delta[j] < 0 { u = min(u, (lower[j] - x[j]) / delta[j]) }
             }
             if a < 1e-22 { return 0 }
             func restrict(_ neighbor: State, _ radius: Double) {
@@ -663,14 +663,18 @@ enum RecitalEventMotion {
             restrict(right, speed * dr)
             return max(0, u)
         }
-        func apply(_ h: Hand, _ s: inout State, _ d: Vars, _ j: Int) {
-            let y = cap(h, s.x, d, j, 2, 11.85)
-            let z = cap(h, s.x, d, j + 2, 1, 11.85)
-            let t = cap(h, s.x, d, j + 3, 1, 11.85)
+        func apply(_ s: inout State, _ d: Vars, _ j: Int) {
+            let y = cap(s.x, d, j, 2, 11.85)
+            let z = cap(s.x, d, j + 2, 1, 11.85)
+            let t = cap(s.x, d, j + 3, 1, 11.85)
             s.x[j] += d[j] * y
             s.x[j + 1] += d[j + 1] * y
             s.x[j + 2] += d[j + 2] * z
             s.x[j + 3] += d[j + 3] * t
+            // The limiting fraction can round the result past a closed joint bound.
+            for k in j..<(j + 4) {
+                s.x[k] = clamp(s.x[k], lower[k], upper[k])
+            }
         }
     }
 
@@ -695,7 +699,8 @@ enum RecitalEventMotion {
                 let b = min(x.count - 1, i + 1)
                 let window = Window(
                     left: x[a], right: x[b], dl: a == i ? 1 : (goals[i].t - goals[a].t) / 1.25,
-                    dr: b == i ? 1 : (goals[b].t - goals[i].t) / 1.25)
+                    dr: b == i ? 1 : (goals[b].t - goals[i].t) / 1.25,
+                    lower: h.lower, upper: h.upper)
                 var s = x[i]
                 for fi in 0..<5 {
                     let f = pass % 2 == 0 ? fi : 4 - fi
@@ -754,7 +759,7 @@ enum RecitalEventMotion {
                         s.x += dX
                         s.limit(h)
                     } else {
-                        window.apply(h, &s, dX, j)
+                        window.apply(&s, dX, j)
                     }
                 }
                 x[i] = s

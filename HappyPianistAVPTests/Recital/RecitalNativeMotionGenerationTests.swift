@@ -44,6 +44,24 @@ struct RecitalNativeMotionGenerationTests {
         #expect(!Generation.CandidateEligibility.eventRejected.hasCandidate)
     }
 
+    @Test func fingerCorrectionKeepsClosedJointLimitsAfterRounding() {
+        typealias Motion = RecitalEventMotion
+        // The fraction to the limit is rounded. Multiplying it back can overshoot by one ULP.
+        for sign in [-1.0, 1.0] {
+            var state = Motion.State()
+            state.x[16] = sign * 0.069
+            var step = Motion.Vars.zero
+            step[16] = sign * 0.515
+            let window = Motion.Window(
+                left: state, right: state, dl: 0.1, dr: 0.1,
+                lower: .init(repeating: -0.2), upper: .init(repeating: 0.2))
+            window.apply(&state, step, 15)
+            var expected = Motion.Vars.zero
+            expected[16] = sign * 0.2
+            #expect(state.x == expected)
+        }
+    }
+
     @Test func physicalBoundariesRemainExactAndHandsKeepIndependentTiming() throws {
         let events = try [
             event("left", hand: .left, start: 0.101, strike: 0.133, release: 0.683, end: 0.731),
