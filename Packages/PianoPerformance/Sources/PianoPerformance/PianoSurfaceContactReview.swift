@@ -524,25 +524,29 @@ private extension PianoSurfaceContactReview {
     }
 
     static func separated(_ first: [Point], _ second: Face) -> Bool {
-        let a = first.map(\.middle), b = second.vertices
-        let ea = [a[1] - a[0], a[2] - a[1], a[0] - a[2]]
-        let eb = [b[1] - b[0], b[2] - b[1], b[0] - b[2]]
-        let na = simd_cross(ea[0], ea[1]), nb = simd_cross(eb[0], eb[1])
+        let a0 = first[0].middle, a1 = first[1].middle, a2 = first[2].middle
+        let b = second.vertices, p = second.points
+        let aAB = a1 - a0, aBC = a2 - a1, aCA = a0 - a2
+        let bAB = b[1] - b[0], bBC = b[2] - b[1], bCA = b[0] - b[2]
+        let na = simd_cross(aAB, aBC), nb = simd_cross(bAB, bBC)
         func gap(_ raw: SIMD3<Double>) -> Bool {
             let scale = max(abs(raw.x), max(abs(raw.y), abs(raw.z)))
             guard scale.isFinite, scale > 0 else { return false }
             let axis = Point(raw / scale)
-            let da = first.map { Point.dot($0, axis) }, db = second.points.map { Point.dot($0, axis) }
-            guard da.allSatisfy(\.finite), db.allSatisfy(\.finite) else { return false }
-            return da.map(\.low).min()! > db.map(\.high).max()!
-                || db.map(\.low).min()! > da.map(\.high).max()!
+            let a = Point.dot(first[0], axis), b = Point.dot(first[1], axis), c = Point.dot(first[2], axis)
+            let d = Point.dot(p[0], axis), e = Point.dot(p[1], axis), f = Point.dot(p[2], axis)
+            guard a.finite, b.finite, c.finite, d.finite, e.finite, f.finite else { return false }
+            return min(a.low, b.low, c.low) > max(d.high, e.high, f.high)
+                || min(d.low, e.low, f.low) > max(a.high, b.high, c.high)
+        }
+        func edgeAxes(_ edge: SIMD3<Double>) -> Bool {
+            gap(simd_cross(edge, bAB)) || gap(simd_cross(edge, bBC)) || gap(simd_cross(edge, bCA))
         }
         if gap(na) || gap(nb) { return true }
-        for x in ea { for y in eb { if gap(simd_cross(x, y)) { return true } } }
+        if edgeAxes(aAB) || edgeAxes(aBC) || edgeAxes(aCA) { return true }
         // Coplanar triangles also need axes lying in their plane.
-        for edge in ea { if gap(simd_cross(na, edge)) { return true } }
-        for edge in eb { if gap(simd_cross(nb, edge)) { return true } }
-        return false
+        return gap(simd_cross(na, aAB)) || gap(simd_cross(na, aBC)) || gap(simd_cross(na, aCA))
+            || gap(simd_cross(nb, bAB)) || gap(simd_cross(nb, bBC)) || gap(simd_cross(nb, bCA))
     }
 
     static func orientation(_ a: Point, _ b: Point, _ p: Point) -> Interval {

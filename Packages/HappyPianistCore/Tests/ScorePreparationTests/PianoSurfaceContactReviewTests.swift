@@ -21,6 +21,35 @@ func surfaceReviewProvesWholeTriangleSeparationWithoutVertexOnlyAcceptance() thr
     #expect(result.witnesses.isEmpty)
 }
 
+@Test(arguments: [false, true])
+func surfaceReviewKeepsTheUncertainDiagonalCornerSeparateFromAProvedGap(_ reversed: Bool) throws {
+    let half = 0.015625, gap = 0x1p-35 * 0.015625
+    let corner = 1.5 * half
+    let key = try Review(keyTriangles: reviewBox(x: -half...half, y: -half...half, z: -half...half))
+
+    // In z=0, x+y=2*half passes through the key corner. AABB still overlaps
+    // for the proved exterior case, so the triangle axes must do the work.
+    let cases = [corner - gap, corner.nextDown, corner, corner.nextUp, corner + gap]
+    for high in cases {
+        let a = SIMD3(half / 2, high, 0.0), b = SIMD3(high, half / 2, 0.0), c = SIMD3(high, high, 0.0)
+        let triangle = reversed ? ReviewTriangle(c, b, a) : ReviewTriangle(a, b, c)
+        let report = key.review(skinTriangles: [triangle], maximumSubdivisionDepth: 0)
+        #expect(report.metrics.separationFacetTests > 0)
+        #expect(report.witnesses.isEmpty)
+        if high == corner + gap {
+            #expect(report.status == .clear)
+            #expect(report.metrics.whollySeparatedTriangles == 1)
+            #expect(report.issues.isEmpty)
+        } else {
+            #expect(report.status == .unresolved)
+            #expect(report.metrics.whollySeparatedTriangles == 0)
+            let issue = try #require(report.issues.first)
+            #expect(issue.skinTriangleIndex == 0)
+            #expect(issue.reason == .ambiguousBoundary)
+        }
+    }
+}
+
 @Test
 func surfaceReviewFindsAnEmbeddedFaceWithoutBoundaryCrossings() throws {
     let review = try Review(keyTriangles: reviewBox())
