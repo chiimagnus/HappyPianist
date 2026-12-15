@@ -65,7 +65,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | source-export | `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE` 与 `RAIN_NATIVE_RESEARCH_CLIPS`；原报告逐字一致，来源、范围、拒绝与新增数可追溯，不执行新 solve |
 
 `generate` 使用整曲上下文，按机械边界、按下／抬起各八等分及相邻准备点布置关节目标，余隙最多 100 ms。
-同一指持续按同一音时，若相邻两个落点同向偏离键面，联合修正四轴，分别检查两外侧及内部速度；仅无按压、预备或离键目标的闲指可在屈曲剩余速度内避让。两步都只提议姿态，不改变指派和时钟，也不替代实面校核。
+同一指持续按同一音时，若相邻两个落点同向偏离键面，联合修正四轴，分别检查两外侧及内部速度；掌指关节屈曲或侧摆到限时，另一轴仍可利用余速；仅没有按压、预备或离键目标的闲指可向自然间距避让。两步都只提议姿态，不改变指派和时钟，也不替代实面校核。
 `eventContext.solveSeconds` 计入手部标定与整曲关节拟合，不含舞台捕获、验证、导出；`budget` 为协作式时限，已开始的单次几何检查可能延迟退出。
 首窗端点与原始中点分批并行，按乐谱顺序单写检查点、补验及扣减预算。`endpointAuditSeconds`、`intervalAuditSeconds` 是最终报告两阶段各自的墙钟时长；逐样本耗时之和不是墙钟。
 仅对请求窗口复验原生表面与局部 TRS 回读，端点均通过后再测同版播放器插值中点。
