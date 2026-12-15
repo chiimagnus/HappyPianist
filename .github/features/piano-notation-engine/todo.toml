@@ -72,15 +72,7 @@ title = "建立适用记谱规则与外部对照基线"
 status = "in_progress"
 plan = "plan-p1.md#p1-t1"
 commit = ""
-note = """
-完整语义族的范围、当前裁定与证据统一见 plan-p1.md#remaining-semantics；CA01/02/03 与来源／边界收口已接入，历史 verification 保留。\
-non-controlling 非共同小节边界已贯通 typed 来源与实际消费者，并取得原件 Red→Green；最终合流定向证据见对应 verification，完整组合 Gate 前 T1 \
-保持进行中。 2026-12-15：Gate3 双配置回归通过；3,555 条适用/条件适用路径仍仅 family-routed，待核销及独立审计。 接续：43+294 条精确限定证据关联；剩 \
-3,218 条适用/条件适用 family-routed，不等于未实现数量。 Gate5 全量复验通过；追加力度/条件技术 49+57 精确有界证据，本轮累计 443，剩 3,112 \
-条适用/条件适用路径仅 family-routed；独立阶段审计待完成。 2026-12-16：trill-sound 182 条源保真及书写非干扰限定证据已关联，剩 2,930 \
-条适用/条件适用路径仅 family-routed；播放解释未验证，scope 不变。 点记号字号追加 50 条限定证据，480 份双配置一致 XSD XML；剩 2,880 条适用/条件适用路径仅 \
-family-routed，scope 不变。\
-"""
+note = "已确认的规范范围、逐路径证据与未核销条件见 research/p1-reference/coverage-baseline.md#current-scope-review。仍需核对每项适用规则、最新组合和独立阶段审计。"
 
 [[tasks]]
 id = "P1-T2"
@@ -100,13 +92,7 @@ title = "完整保留钢琴音符与奏法记号"
 status = "in_progress"
 plan = "plan-p1.md#p1-t3"
 commit = ""
-note = """
-音符、休止、节奏、符头与奏法各族实现及分版验证见 plan-p1.md#remaining-semantics。来源状态与跨界修复已接入；定向通过不代替新组合完整验收，父任务保持进行中。 \
-2026-12-15：Gate3 Core 双配置各 702/2387 零失败，c31f51a3 SIMD 测试增量定向通过；覆盖和审计待核销。 接续：点坐标/红色墨迹 294 条限定证据已关联；\
-其他组合及最新全量待验。 Gate5 最新组合 Core 各 702/2387 全量通过，SIMD/长谱索引复验闭合；力度与条件技术记号追加 106 条有界证据，其他语义组合待核销。 \
-装饰音声音属性真实准备及滚动/纸面定向 Debug/Release 各26/26；130 双配置一致 XML 通过 XSD；仅核销已证实的书写边界，播放解释及其他组合待。 \
-修复单音震音字号/颜色在布局丢失；双配置 7 定义、新专项各 60/60；独立 Notation Debug 四项通过。成对震音字号和其余组合待核销。\
-"""
+note = "已接入的音符、节奏与奏法语义见 plan-p1.md#remaining-semantics。单音震音独立字号与颜色已定向验证，仍需核销成对震音字号、显式坐标、零主体边界和其余组合。"
 
 [[tasks]]
 id = "P1-T4"
@@ -114,13 +100,7 @@ title = "补齐方向事件、踏板、结构与书写布局语义"
 status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
-note = """
-方向、属性、谱表／分组、结构与书写布局的当前实现见 plan-p1.md#remaining-semantics；默认边界及 non-controlling 非共同小节边界已根修并定向闭合。\
-最终组合仍须集中 Debug/Release、Reference 与依赖 Gate 再核销；P2 排版和 P4 产品资源另行交付。 2026-12-15：d3cb152a/9f8c457c \
-反复边界与谱表契约闭合，Gate3 双配置通过；最终审计待核销。 接续：5aa7edcd 长曲谱索引正式接入，2048 小节准备阶段 143.4× 且边界 SHA 一致，定向通过；最新全量待验。 \
-Gate5 最新四包 Debug/Release 全量通过，独立 MusicXML 闭包 140 文件不变复用 Gate2；参考输出未变，独立审计仍待。 小节线 wavy-line 的 \
-trill-sound 同批验证两文档形式及两配置，原谱保真、可见墨迹不受声音属性改变；播放解释不在本批验证范围。\
-"""
+note = "方向、属性、谱表及结构的源事实和证据见 plan-p1.md#remaining-semantics。长谱归属与边界索引已通过 Gate5，仍需核销各适用路径和最新组合。"
 
 [[tasks]]
 id = "P2-T1"
@@ -173,18 +153,18 @@ note = ""
 [[tasks]]
 id = "P3-T1"
 title = "选择准确、可维护的 MIDI 解析与推断路线"
-status = "pending"
+status = "in_progress"
 plan = "plan-p3.md#p3-t1"
 commit = ""
-note = ""
+note = "2026-12-16 经用户授权，与 P1 并行核对不依赖记谱渲染的 MIDI 解析路线与样本。推断、集成和 P2–P4 阶段验收仍待。"
 
 [[tasks]]
 id = "P3-T2"
 title = "完整读取标准 MIDI 文件及时间基"
-status = "pending"
+status = "in_progress"
 plan = "plan-p3.md#p3-t2"
 commit = ""
-note = ""
+note = "2026-12-16 经用户授权，独立 MIDIFile reader 与格式测试可先于 P1 渲染验收并行实施。共同时间线、产品接入和 P2–P4 阶段验收仍待。"
 
 [[tasks]]
 id = "P3-T6"
@@ -296,13 +276,4 @@ title = "定位并解决历史标准图渲染差异"
 status = "in_progress"
 plan = "plan-p1.md#p1-t6"
 commit = ""
-note = """
-2026-12-14：1173ec74 已交付 14 条 macOS 严格标准图；12 进程、54 实例、90 固定比较、180 原生输出均有完整回执。9336d6aa 已将 Host 60 定义中 \
-58 定义迁入 NotationIntegrationTests，2 个 Host 专属定义保留；冻结 Debug/Release 各 475 定义/1366 实例零失败零跳过，13 源/39 \
-sweep/44 实际图及真实环境开关已核实。此证据不包含之后的 XML/Point/Metronome 合流。父任务继续长曲、密集组合及同根因入口，原 visionOS oracle 实际复验归 \
-R1，不能称旧 golden 已通过。见 research/host-visual-migration-candidate/verification.md 及 plan-p1.md#p1-t6。 \
-2026-12-15：Gate3 双配置冷纸面、44 visual、39 sweep 通过；默认迁移预期跳过；最终审计待核销。 接续：Gate4 冷纸面测试实际通过但跟踪索引并发变更使正式指纹不稳定，\
-回执无效；稳定冻结后复验。 Gate5 冻结稳定，双配置冷纸面、默认迁移及各 44 visual/39 sweep 通过，非耗时记录与 Gate3 一致；最终独立审计待完成。 Gate5 \
-双配置各44实际PNG逐张解码与日志像素hash一致；14固定视觉基准、72 SIMD 及必需专项证据核对通过；装饰音新增定向两配置通过，非独立审计。 单音震音各 84 条 Gate5 \
-默认像素记录与本次双配置完全一致；最新生产组合完整 Gate 与独立审计仍待。\
-"""
+note = "macOS 严格基准、Host 共享断言迁移和原平台边界见 plan-p1.md#p1-t6。仍需覆盖长曲、密集组合及同根因入口，复验最新合流并独立审计。"
