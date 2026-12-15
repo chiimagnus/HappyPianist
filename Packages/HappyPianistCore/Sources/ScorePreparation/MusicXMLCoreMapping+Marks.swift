@@ -34,7 +34,7 @@ extension MusicXMLCoreMapping {
         }
     }
 
-    static func pointMark(_ value: MusicXMLResolvedPointDirection, displayStaff: Int?) -> ScoreNotationProjection.Mark {
+    static func pointMark(_ value: MusicXMLResolvedPointDirection, displayStaff: Int?, sourceLocation: ScoreSourceLocation?) -> ScoreNotationProjection.Mark {
         let event = value.declaration
         let origin: ScoreWrittenPointMark.HorizontalOrigin = switch value.point.horizontalOrigin {
         case .musicalPosition: .musicalPosition
@@ -50,7 +50,7 @@ extension MusicXMLCoreMapping {
                         sourceElementOrdinal: event.sourceElementOrdinal,
                         horizontalOriginTick: origin == .musicalPosition ? event.tick : event.measureStartTick,
                         style: style(event.content.style), runs: value.point.runs.map(pointRun),
-                        editorial: event.editorial.map(editorial), horizontalOrigin: origin))
+                        editorial: event.editorial.map(editorial), horizontalOrigin: origin), sourceLocation: sourceLocation)
     }
 
     static func notePoints(_ note: MusicXMLNoteEvent, displayStaff: Int) -> [ScoreNotationProjection.Mark] {
@@ -98,7 +98,8 @@ extension MusicXMLCoreMapping {
                      sourceOrdinal: value.sourceOrdinal, tick: value.tick, staff: displayStaff,
                      location: location, style: writtenStyle, hasExplicitStyle: content.hasExplicitStyle,
                      color: content.color, repeatDirection: content.repeatDirection.map { $0 == .forward ? .forward : .backward },
-                     repeatWing: wing, editorial: value.editorial.map(editorial))
+                     repeatWing: wing, editorial: value.editorial.map(editorial),
+                     sourceElementPath: value.sourceReference?.partwiseElementPath)
     }
 
     static func barlineMarks(_ event: MusicXMLWrittenBarline, displayStaff: Int?) -> [ScoreNotationProjection.Mark] {

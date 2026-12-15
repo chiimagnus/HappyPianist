@@ -14,6 +14,9 @@ public struct MusicXMLNoteID: Equatable, Hashable, Sendable, CustomStringConvert
         self.sourceMeasureNumberToken = sourceMeasureNumberToken
         self.staff = staff; self.voice = voice; self.sourceOrdinal = sourceOrdinal
     }
+    public var measureID: MusicXMLMeasureID {
+        .init(partID: partID, sourceMeasureIndex: sourceMeasureIndex, sourceNumberToken: sourceMeasureNumberToken)
+    }
     public var description: String {
         [partID, String(sourceMeasureIndex), sourceMeasureNumberToken ?? "null",
          staff.map(String.init) ?? "null", voice.map(String.init) ?? "null",
@@ -40,6 +43,9 @@ public struct MusicXMLDirectionID: Equatable, Hashable, Sendable, CustomStringCo
                 sourceOrdinal: Int) {
         self.partID = partID; self.sourceMeasureIndex = sourceMeasureIndex
         self.sourceMeasureNumberToken = sourceMeasureNumberToken; self.sourceOrdinal = sourceOrdinal
+    }
+    public var measureID: MusicXMLMeasureID {
+        .init(partID: partID, sourceMeasureIndex: sourceMeasureIndex, sourceNumberToken: sourceMeasureNumberToken)
     }
     public var description: String {
         [partID, String(sourceMeasureIndex), sourceMeasureNumberToken ?? "null",

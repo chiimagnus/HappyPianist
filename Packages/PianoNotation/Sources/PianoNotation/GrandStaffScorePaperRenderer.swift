@@ -76,12 +76,18 @@ public enum GrandStaffScorePaperRenderer {
               (1...2).contains(maximumPages) else { throw Failure.invalidPageSize }
         try Task.checkCancellation()
         try PianoNotationFont.register()
-        let measures = Dictionary(grouping: measureSpans, by: \.startTick).values.compactMap { group in
+        let hasSourceOwners = !projection.measureOccurrences.isEmpty
+        let measures = Dictionary(grouping: measureSpans, by: {
+            hasSourceOwners ? $0.occurrenceIndex : $0.startTick
+        }).values.compactMap { group in
             group.sorted {
                 if $0.endTick != $1.endTick { return $0.endTick > $1.endTick }
                 return $0.partID < $1.partID
             }.first
-        }.sorted { $0.startTick < $1.startTick }
+        }.sorted {
+            if $0.startTick != $1.startTick { return $0.startTick < $1.startTick }
+            return $0.occurrenceIndex < $1.occurrenceIndex
+        }
         guard !measures.isEmpty, !projection.sourceNotes.isEmpty else { throw Failure.emptyScore }
         let model = GrandStaffNotationPresentationViewModel()
         let prepared = try await model.prepareOffMain(input: .init(projection: projection, measureSpans: measureSpans, usesWrittenPrintLayout: true))
@@ -153,15 +159,21 @@ public enum GrandStaffScorePaperRenderer {
                 while count > 0 {
                     let lower = measures[cursor].startTick
                     let upper = measures[cursor + count - 1].endTick
-                    guard upper > lower else { throw Failure.emptyScore }
+                    guard upper >= lower else { throw Failure.emptyScore }
                     let range = lower..<upper
-                    let expectedItems = Set(reference.items.filter { range.contains($0.tick) }.map(\.id))
-                    let expectedRests = Set(reference.rests.filter { range.contains($0.tick) }.map(\.id))
-                    let expectedLyrics = Set(reference.lyrics.labels.filter { range.contains($0.tick) }.map(\.id))
+                    let visits = Set(measures[cursor..<(cursor + count)].map(\.occurrenceIndex))
+                    let selected = hasSourceOwners ? Set(projection.measureOccurrences.filter { visits.contains($0.occurrenceIndex) }) : nil
+                    let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range,
+                        activeMeasureOccurrences: selected)
+                    let expectedItems = Set(reference.items.filter { overlay.contains(tick: $0.tick, source: $0.sourceLocation) }.map(\.id))
+                    let expectedRests = Set(reference.rests.filter { overlay.contains(tick: $0.tick, source: $0.sourceLocation) }.map(\.id))
+                    let expectedLyrics = Set(reference.lyrics.labels.filter { label in
+                        label.point.staffAnchor.weights.keys.contains { overlay.contains(tick: label.tick, source: $0.sourceLocation) }
+                    }.map(\.id))
                     let expectedStyles = reference.measureStyles.map(\.symbol).filter {
-                        $0.startTick < range.upperBound && $0.endTick > range.lowerBound
+                        selected?.contains($0.style.measure.occurrenceID)
+                            ?? ($0.startTick < range.upperBound && $0.endTick > range.lowerBound)
                     }
-                    let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range)
                     let context = GrandStaffNotationContext(attributeTimeline: attributeTimeline, atTick: lower)
                     let initialWidth = max(400, contentWidth / preferredScale)
                     var width = initialWidth
@@ -174,7 +186,7 @@ public enum GrandStaffScorePaperRenderer {
                         )
                         let layout = presentation.notationLayout
                         let anchors = layout.items.map(\.xPosition) + layout.rests.map(\.xPosition)
-                            + layout.barlines.filter { lower...upper ~= $0.tick }.map(\.xPosition)
+                            + layout.barlines.map(\.xPosition)
                             + layout.measureStyles.map(\.xPosition)
                         let fits = Set(layout.items.map(\.id)) == expectedItems
                             && Set(layout.rests.map(\.id)) == expectedRests
@@ -196,7 +208,7 @@ public enum GrandStaffScorePaperRenderer {
                             }
                         if fits {
                             let scale = contentWidth / width
-                            let bounded = within(presentation, range: range)
+                            let bounded = presentation
                             let layout = bounded.viewportLayout
                             let topLine = (layout.staffGeometry.header.top + layout.canvasYOffset) * scale
                             let y: CGFloat
@@ -301,7 +313,8 @@ public enum GrandStaffScorePaperRenderer {
         for (index, measure) in system.measures.enumerated() {
             let value = printLayout.measure(measure.sourceMeasureID)
             guard !value.isImplicit, let numbering = value.numbering, numbering.frequency != .none else { continue }
-            let staffFrame = layout.staffGeometry.frame(atTick: measure.startTick)
+            let source = ScoreSourceLocation(measure: measure.occurrenceID)
+            let staffFrame = layout.staffGeometry.frame(atTick: measure.startTick, atSource: source)
             let visibleStaffs = staffFrame.staffNumbers.filter { staffFrame.staff($0).prints }
             guard let topStaff = visibleStaffs.first, let bottomStaff = visibleStaffs.last else { continue }
             let staff = switch numbering.systemDisplay {
@@ -323,10 +336,14 @@ public enum GrandStaffScorePaperRenderer {
                end.sourceMeasureID != measure.sourceMeasureID {
                 label += "–" + (printLayout.measure(end.sourceMeasureID).label ?? String(end.measureNumber))
             }
-            guard layout.prints(atTick: measure.startTick, staffNumber: staff) else { continue }
-            let barline = notation.barlines.first { $0.tick == measure.startTick }
+            guard layout.prints(atTick: measure.startTick, staffNumber: staff, atSource: source) else { continue }
+            let barline = notation.barlines.first { barline in
+                barline.tick == measure.startTick && barline.staffAnchors.contains {
+                    $0.sourceLocation?.measure == measure.occurrenceID
+                }
+            }
             let x = barline.map { layout.xPosition($0.xPosition, clamped: false) } ?? layout.contentMinX
-            let scoped = layout.scoped(atTick: measure.startTick, staffNumber: staff)
+            let scoped = layout.scoped(atTick: measure.startTick, staffNumber: staff, atSource: source)
             let y = scoped.staffTopLineY(staff) + layout.canvasYOffset
             let anchor = CGPoint(x: system.origin.x + x * system.scale,
                                  y: system.origin.y + y * system.scale)
@@ -337,8 +354,8 @@ public enum GrandStaffScorePaperRenderer {
             case .alsoBottom where staff != bottomStaff: bottomStaff
             default: nil
             }
-            if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff) {
-                let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff)
+            if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff, atSource: source) {
+                let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff, atSource: source)
                 let line = extra.staffTopLineY(extraStaff)
                 drawText(label, attributes: numbering.style, anchor: CGPoint(x: anchor.x,
                     y: system.origin.y + (line + layout.canvasYOffset) * system.scale),
@@ -348,15 +365,13 @@ public enum GrandStaffScorePaperRenderer {
     }
 
     private static func drawPartName(_ system: System, frame: PageFrame, in context: GraphicsContext) {
-        guard let tick = system.measures.first?.startTick else { return }
         let layout = system.presentation.viewportLayout
+        let header = layout.staffGeometry.header
         for name in system.names {
-            let visibleStaves = name.staffNumbers.filter { layout.prints(atTick: tick, staffNumber: $0) }
+            let visibleStaves = name.staffNumbers.filter { header.staff($0).prints }
             guard let first = visibleStaves.first, let last = visibleStaves.last else { continue }
-            let upper = layout.scoped(atTick: tick, staffNumber: first)
-            let lower = layout.scoped(atTick: tick, staffNumber: last)
-            let top = upper.staffTopLineY(first) + layout.canvasYOffset
-            let bottom = lower.staffBottomLineY(last) + layout.canvasYOffset
+            let top = header.staff(first).top + layout.canvasYOffset
+            let bottom = header.staff(last).bottom + layout.canvasYOffset
             let available = max(1, system.origin.x - frame.content.minX)
             let fit = name.leftExtent > 0 ? min(1, available / (name.leftExtent * system.unit)) : 1
             let unit = system.unit * fit
@@ -410,23 +425,4 @@ public enum GrandStaffScorePaperRenderer {
         context.fill(Path(ink.path).applying(transform), with: .color(color(style)))
     }
 
-    private static func within(_ value: GrandStaffNotationPresentation, range: Range<Int>) -> GrandStaffNotationPresentation {
-        let layout = value.notationLayout
-        // The scrolling renderer intentionally overscans nearby content. A printed
-        // system must not show orphan ledger lines or adjacent-system attributes.
-        let bounded = GrandStaffNotationLayout(items: layout.items, chords: layout.chords,
-            rests: layout.rests, ties: layout.ties, slurs: layout.slurs, tuplets: layout.tuplets,
-            barlines: layout.barlines.filter { range.lowerBound...range.upperBound ~= $0.tick },
-            beams: layout.beams, ledgerLines: layout.ledgerLines.filter { range.contains($0.tick) },
-            marks: layout.marks, wedges: layout.wedges,
-            attributeChanges: layout.attributeChanges.filter { range.contains($0.tick) },
-            context: layout.context, doubleTremolos: layout.doubleTremolos, noteLines: layout.noteLines,
-            directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles,
-            staffRegions: layout.staffRegions, lyrics: layout.lyrics, figureExtensions: layout.figureExtensions,
-            offscreenItems: layout.offscreenItems, offscreenChords: layout.offscreenChords,
-            offscreenRests: layout.offscreenRests)
-        return GrandStaffNotationPresentation(notationLayout: bounded, viewportLayout: value.viewportLayout,
-            focusedHand: value.focusedHand, chordsByID: value.chordsByID, itemsByChordID: value.itemsByChordID,
-            beamedChordIDs: value.beamedChordIDs, defaultScrollAnchorY: value.defaultScrollAnchorY)
-    }
 }

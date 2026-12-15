@@ -66,7 +66,13 @@ public struct MusicXMLTimeSignatureEvent: Equatable, Sendable {
     public let tick: Int
     public let meter: MusicXMLMeter
     public let scope: MusicXMLScope
-    public init(tick: Int, meter: MusicXMLMeter, scope: MusicXMLScope) { self.tick = tick; self.meter = meter; self.scope = scope }
+    public let measureOccurrenceID: MusicXMLMeasureOccurrenceID?
+    public let sourceReference: MusicXMLSourceReference?
+    public init(tick: Int, meter: MusicXMLMeter, scope: MusicXMLScope,
+                measureOccurrenceID: MusicXMLMeasureOccurrenceID? = nil, sourceReference: MusicXMLSourceReference? = nil) {
+        self.tick = tick; self.meter = meter; self.scope = scope
+        self.measureOccurrenceID = measureOccurrenceID; self.sourceReference = sourceReference
+    }
 }
 
 public struct MusicXMLKeyOctave: Equatable, Sendable {
@@ -146,8 +152,12 @@ public struct MusicXMLKeySignatureEvent: Equatable, Sendable {
     public let scope: MusicXMLScope
     public var fifths: Int? { signature.fifths }
     public var modeToken: String? { signature.modeToken }
-    public init(tick: Int, signature: MusicXMLKeySignature, cancellation: MusicXMLKeyCancellation? = nil, scope: MusicXMLScope) {
+    public let measureOccurrenceID: MusicXMLMeasureOccurrenceID?
+    public let sourceReference: MusicXMLSourceReference?
+    public init(tick: Int, signature: MusicXMLKeySignature, cancellation: MusicXMLKeyCancellation? = nil, scope: MusicXMLScope,
+                measureOccurrenceID: MusicXMLMeasureOccurrenceID? = nil, sourceReference: MusicXMLSourceReference? = nil) {
         self.tick = tick; self.signature = signature; self.cancellation = cancellation; self.scope = scope
+        self.measureOccurrenceID = measureOccurrenceID; self.sourceReference = sourceReference
     }
 }
 public struct MusicXMLClef: Equatable, Sendable {
@@ -195,11 +205,19 @@ public struct MusicXMLClefEvent: Equatable, Sendable {
     public var line: Int? { clef.line }
     public var octaveChange: Int? { clef.octaveChange }
     public var numberToken: String? { clef.numberToken }
-    public init(tick: Int, clef: MusicXMLClef, scope: MusicXMLScope) { self.tick = tick; self.clef = clef; self.scope = scope }
+    public let measureOccurrenceID: MusicXMLMeasureOccurrenceID?
+    public let sourceReference: MusicXMLSourceReference?
+    public init(tick: Int, clef: MusicXMLClef, scope: MusicXMLScope,
+                measureOccurrenceID: MusicXMLMeasureOccurrenceID? = nil, sourceReference: MusicXMLSourceReference? = nil) {
+        self.tick = tick; self.clef = clef; self.scope = scope
+        self.measureOccurrenceID = measureOccurrenceID; self.sourceReference = sourceReference
+    }
     init(tick: Int, signToken: String?, line: Int?, octaveChange: Int?, numberToken: String?,
-         scope: MusicXMLScope, attributes: [String:String] = [:], editorial: MusicXMLEditorial? = nil) {
+         scope: MusicXMLScope, attributes: [String:String] = [:], editorial: MusicXMLEditorial? = nil,
+         measureOccurrenceID: MusicXMLMeasureOccurrenceID? = nil, sourceReference: MusicXMLSourceReference? = nil) {
         self.init(tick: tick, clef: .init(signToken: signToken, line: line, octaveChange: octaveChange,
-            numberToken: numberToken, attributes: attributes, editorial: editorial), scope: scope)
+            numberToken: numberToken, attributes: attributes, editorial: editorial), scope: scope,
+            measureOccurrenceID: measureOccurrenceID, sourceReference: sourceReference)
     }
 }
 

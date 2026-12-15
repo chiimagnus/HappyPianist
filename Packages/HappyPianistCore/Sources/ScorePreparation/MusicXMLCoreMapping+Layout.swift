@@ -166,10 +166,11 @@ extension MusicXMLCoreMapping {
         var groups: [ScoreStaffLayout.GroupSpan] = []
         for span in try timeline.performedSpans(measures: performed.measures) {
             let part = span.partID
+            let location = sourceLocation(span.measureOccurrenceID, span.source.sourceReference)
             for staff in display.sourceStaffNumbers[part] ?? [1] {
                 staves.append(.init(staffNumber: try displayStaff(part, staff), partID: part,
                     startTick: span.startTick, endTick: span.endTick,
-                    definition: staffDefinition(span.definition(staff))))
+                    definition: staffDefinition(span.definition(staff)), sourceLocation: location))
             }
             let symbol = span.symbol ?? (span.staffCount > 1 ? .init(kind: .brace) : nil)
             if let symbol, let range = symbol.resolvedRange(staffCount: span.staffCount) {
@@ -181,7 +182,7 @@ extension MusicXMLCoreMapping {
                     staffNumbers: try (display.sourceStaffNumbers[part] ?? []).filter { range.contains($0) }.map { try displayStaff(part, $0) },
                     startTick: span.startTick, endTick: span.endTick,
                     symbol: .init(kind: kind, topStaff: min(top, bottom), bottomStaff: max(top, bottom),
-                                  style: style(symbol.style))))
+                                  style: style(symbol.style)), sourceLocation: location))
             }
         }
 
@@ -191,9 +192,11 @@ extension MusicXMLCoreMapping {
             let sorted = staves.filter { $0.staffNumber == staff }.sorted { $0.startTick < $1.startTick }
             var last: ScoreStaffLayout.StaffSpan?
             for span in sorted {
-                if let previous = last, previous.endTick == span.startTick, previous.definition == span.definition {
+                if let previous = last, previous.endTick == span.startTick, previous.definition == span.definition,
+                   previous.sourceLocation == span.sourceLocation {
                     last = .init(staffNumber: staff, partID: span.partID,
-                                 startTick: previous.startTick, endTick: span.endTick, definition: span.definition)
+                                 startTick: previous.startTick, endTick: span.endTick, definition: span.definition,
+                                 sourceLocation: span.sourceLocation)
                 } else {
                     if let previous = last { compactStaves.append(previous) }
                     last = span
@@ -201,16 +204,13 @@ extension MusicXMLCoreMapping {
             }
             if let last { compactStaves.append(last) }
         }
-        let staffStates = ScoreStaffLayout(staffSpans: compactStaves)
-        let ticks = Set(compactStaves.flatMap { [$0.startTick, $0.endTick] }).sorted()
         for group in source.partGroups {
             let members = group.memberPartIDs.filter { display.sourceStaffNumbers[$0] != nil }
-            guard !members.isEmpty else { continue }
-            for (start, end) in zip(ticks, ticks.dropFirst()) where start < end {
-                let numbers = members.flatMap { display.displayedStaves(in: $0) }.filter {
-                    staffStates.definition(staffNumber: $0, atTick: start)?.isPresent == true
-                }.sorted()
-                guard let first = numbers.first, let last = numbers.last else { continue }
+            let numbers = members.flatMap { display.displayedStaves(in: $0) }.sorted()
+            guard let first = numbers.first, let last = numbers.last else { continue }
+            var visited = Set<Int>()
+            for visit in performed.measures where members.contains(visit.partID)
+                && visited.insert(visit.occurrenceIndex).inserted {
                 let symbol = group.start.symbol.map { symbol in
                     let kind: ScoreStaffLayout.GroupSymbol.Kind = switch symbol.kind {
                     case .none: .none; case .brace: .brace; case .line: .line; case .bracket: .bracket; case .square: .square
@@ -219,13 +219,14 @@ extension MusicXMLCoreMapping {
                                                        style: style(symbol.style))
                 }
                 groups.append(.init(identity: .partGroup(sourceOrdinal: group.start.sourceOrdinal, number: group.start.number),
-                    memberPartIDs: group.memberPartIDs, staffNumbers: numbers, startTick: start, endTick: end,
-                    symbol: symbol,
+                    memberPartIDs: group.memberPartIDs, staffNumbers: numbers,
+                    startTick: visit.startTick, endTick: visit.endTick, symbol: symbol,
                     barline: group.start.barline.map { value in
                         switch value { case .yes: .yes; case .no: .no; case .mensurstrich: .mensurstrich }
                     }, barlineColor: group.start.barlineStyle.color,
                     name: group.start.name.map(nameDisplay), abbreviation: group.start.abbreviation.map(nameDisplay),
-                    hasGroupTime: group.start.hasGroupTime))
+                    hasGroupTime: group.start.hasGroupTime,
+                    sourceLocation: sourceLocation(visit.occurrenceID, nil)))
             }
         }
         var compactGroups: [ScoreStaffLayout.GroupSpan] = []
@@ -237,15 +238,18 @@ extension MusicXMLCoreMapping {
                 if let last = compactGroups.last, last.identity == identity, last.endTick == span.startTick,
                    last.symbol == span.symbol, last.staffNumbers == span.staffNumbers,
                    last.barline == span.barline, last.barlineColor == span.barlineColor,
-                   last.name == span.name, last.abbreviation == span.abbreviation, last.hasGroupTime == span.hasGroupTime {
+                   last.name == span.name, last.abbreviation == span.abbreviation, last.hasGroupTime == span.hasGroupTime,
+                   last.sourceLocation == span.sourceLocation {
                     compactGroups[compactGroups.count - 1] = .init(identity: identity,
                         memberPartIDs: span.memberPartIDs, staffNumbers: span.staffNumbers,
                         startTick: last.startTick, endTick: span.endTick, symbol: span.symbol,
                         barline: span.barline, barlineColor: span.barlineColor,
-                        name: span.name, abbreviation: span.abbreviation, hasGroupTime: span.hasGroupTime)
+                        name: span.name, abbreviation: span.abbreviation, hasGroupTime: span.hasGroupTime,
+                        sourceLocation: span.sourceLocation)
                 } else { compactGroups.append(span) }
             }
         }
-        return .init(staffSpans: compactStaves, groupSpans: compactGroups)
+        return .init(staffSpans: compactStaves, groupSpans: compactGroups,
+                     measureSpans: performed.measures.map(measure))
     }
 }

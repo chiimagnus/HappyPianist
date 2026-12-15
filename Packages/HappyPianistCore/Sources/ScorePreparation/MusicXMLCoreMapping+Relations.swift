@@ -72,10 +72,15 @@ extension MusicXMLCoreMapping {
     }
 
     static func barlineContinuation(_ value: MusicXMLBarlineLineContinuation, displayStaff: Int?) -> ScoreBarlineLineContinuation {
-        .init(measureOccurrenceID: measureOccurrence(value.measureOccurrenceID),
+        let location: ScoreWrittenBarline.Location = switch value.location {
+        case .left: .left; case .middle: .middle; case .right: .right
+        }
+        return .init(measureOccurrenceID: measureOccurrence(value.measureOccurrenceID),
               barlineOrdinal: value.barlineOrdinal, elementOrdinal: value.elementOrdinal,
               tick: value.tick, displayStaff: displayStaff, appearance: line(value.content.style),
-              editorial: value.editorial.map(editorial))
+              editorial: value.editorial.map(editorial),
+              location: location,
+              sourceElementPath: value.sourceReference?.partwiseElementPath)
     }
 
     static func noteLineSpan(_ value: MusicXMLNoteLinePairing.Span,
@@ -118,7 +123,9 @@ extension MusicXMLCoreMapping {
                      appearance: appearance, pedalAction: action,
                      octaveDirection: content.octaveDirection.map { $0 == .up ? .up : .down },
                      printsLine: content.printsLine, lineEnd: end, endLength: content.endLength,
-                     editorial: value.editorial.map(editorial))
+                     editorial: value.editorial.map(editorial),
+                     sourceLocation: sourceLocation(.init(sourceMeasureID: value.occurrenceID.sourceID.measureID,
+                         occurrenceIndex: value.occurrenceID.occurrenceIndex), value.sourceReference))
     }
 
     static func directionLinePairing(_ value: MusicXMLDirectionLinePairing,

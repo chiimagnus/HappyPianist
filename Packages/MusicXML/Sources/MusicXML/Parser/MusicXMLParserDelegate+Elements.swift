@@ -467,7 +467,8 @@ extension MusicXMLParserDelegate {
                             partID: state.currentPartID,
                             staff: MusicXMLLexical.xmlToken(state.timeAttributes["number"]).flatMap(Int.init),
                             voice: nil
-                        )
+                        ), measureOccurrenceID: currentMeasureOccurrenceID,
+                        sourceReference: state.currentSourceReference
                     )
                 )
             }
@@ -525,7 +526,8 @@ extension MusicXMLParserDelegate {
                             partID: state.currentPartID,
                             staff: MusicXMLLexical.xmlToken(state.keyAttributes["number"]).flatMap(Int.init),
                             voice: nil
-                        )
+                        ), measureOccurrenceID: currentMeasureOccurrenceID,
+                        sourceReference: state.currentSourceReference
                     )
                 )
             }
@@ -548,7 +550,8 @@ extension MusicXMLParserDelegate {
                         chromatic: chromatic,
                         octaveChange: state.transposeOctaveChange ?? 0,
                         isDouble: state.transposeIsDouble,
-                        scope: MusicXMLScope(partID: state.currentPartID, staff: nil, voice: nil)
+                        scope: MusicXMLScope(partID: state.currentPartID, staff: nil, voice: nil),
+                        measureOccurrenceID: currentMeasureOccurrenceID, sourceReference: state.currentSourceReference
                     )
                 )
             }
@@ -573,7 +576,9 @@ extension MusicXMLParserDelegate {
                         numberToken: state.clefNumberToken,
                         scope: MusicXMLScope(partID: state.currentPartID, staff: staff, voice: nil),
                         attributes: state.clefAttributes,
-                        editorial: state.editorial.editorial(for: "attributes")
+                        editorial: state.editorial.editorial(for: "attributes"),
+                        measureOccurrenceID: currentMeasureOccurrenceID,
+                        sourceReference: state.currentSourceReference
                     )
                 )
             }

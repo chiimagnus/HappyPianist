@@ -55,16 +55,18 @@ public struct MusicXMLWedgeEvent: Equatable, Sendable {
     public let voiceToken: String?
     public let appearance: MusicXMLWedgeAppearance
     public let editorial: MusicXMLEditorial?
+    public let sourceReference: MusicXMLSourceReference?
     public init(sourceID: MusicXMLDirectionID? = nil, performedOccurrenceIndex: Int = 0,
                 sourceElementOrdinal: Int = 0, performedSpanGroup: Int? = nil,
                 tick: Int, writtenTick: Int? = nil, kind: MusicXMLWedgeKind, numberToken: String?,
                 scope: MusicXMLScope, voiceToken: String? = nil,
-                appearance: MusicXMLWedgeAppearance = .init(), editorial: MusicXMLEditorial? = nil) {
+                appearance: MusicXMLWedgeAppearance = .init(), editorial: MusicXMLEditorial? = nil,
+                sourceReference: MusicXMLSourceReference? = nil) {
         self.sourceID = sourceID; self.performedOccurrenceIndex = performedOccurrenceIndex
         self.sourceElementOrdinal = sourceElementOrdinal; self.performedSpanGroup = performedSpanGroup
         self.tick = tick; self.writtenTick = writtenTick ?? tick; self.kind = kind
         self.numberToken = numberToken; self.scope = scope; self.voiceToken = voiceToken
-        self.appearance = appearance; self.editorial = editorial
+        self.appearance = appearance; self.editorial = editorial; self.sourceReference = sourceReference
     }
     public var normalizedNumberToken: String {
         guard let numberToken else { return "1" }

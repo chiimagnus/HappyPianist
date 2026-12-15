@@ -40,8 +40,10 @@ func endingLineUsesWrittenBarlineCoordinatesAndClipsOriginalDecorations() throws
     let body = try #require(segment.body)
     let label = try #require(segment.label)
     #expect(segment.span.start == start && segment.span.end == stop)
-    #expect(body.start == .init(x: 1.5, staffAnchor: .init(1, atTick: 0), y: -4.5))
-    #expect(body.end == .init(x: 39.75, staffAnchor: .init(1, atTick: 400), y: -5))
+    #expect(body.start == .init(x: 1.5, staffAnchor: .init(1, atTick: 0,
+        atSource: .init(measure: endingMeasure.occurrenceID)), y: -4.5))
+    #expect(body.end == .init(x: 39.75, staffAnchor: .init(1, atTick: 400,
+        atSource: .init(measure: endingMeasure.occurrenceID)), y: -5))
     #expect(segment.argb == 0x80FF0000)
     #expect(segment.jogs.map(\.length) == [1, 1.5])
     #expect(segment.jogs.map(\.argb) == [0x80FF0000, 0xFF0000FF])

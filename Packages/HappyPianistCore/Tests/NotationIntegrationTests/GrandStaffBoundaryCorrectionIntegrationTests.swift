@@ -606,7 +606,10 @@ func p2BoundaryDynamicInvalidLocalFontsResetTheInheritedTraitsInFinalInk() throw
             performed: actual.source.directionLineEndpoints, measures: actual.source.measures)
         let native = try #require(actual.source.resolvedPointDirections(linePairing: pairing).first { $0.point.kind == .dynamic })
         let mark = try #require(actual.projection.marks.first { $0.kind == .dynamic })
-        #expect(mark == MusicXMLCoreMapping.pointMark(native, displayStaff: 1))
+        #expect(mark == MusicXMLCoreMapping.pointMark(native, displayStaff: 1,
+            sourceLocation: MusicXMLCoreMapping.sourceLocation(actual.source.measures.first {
+                $0.sourceMeasureID == native.declaration.sourceID.measureID
+            }?.occurrenceID, native.declaration.sourceReference)))
         let nativeStyles = native.point.runs.compactMap { run -> MusicXMLStyle? in
             if case let .text(_, style) = run { style } else { nil }
         }
@@ -651,7 +654,10 @@ func p2BoundaryDynamicInvalidLocalFontsResetTheInheritedTraitsInFinalInk() throw
             performed: actual.source.directionLineEndpoints, measures: actual.source.measures)
         let native = try #require(actual.source.resolvedPointDirections(linePairing: pairing).first { $0.point.kind == .dynamic })
         let mark = try #require(actual.projection.marks.first { $0.kind == .dynamic })
-        #expect(mark == MusicXMLCoreMapping.pointMark(native, displayStaff: 1))
+        #expect(mark == MusicXMLCoreMapping.pointMark(native, displayStaff: 1,
+            sourceLocation: MusicXMLCoreMapping.sourceLocation(actual.source.measures.first {
+                $0.sourceMeasureID == native.declaration.sourceID.measureID
+            }?.occurrenceID, native.declaration.sourceReference)))
         let nativeStyle = native.declaration.content.style
         let mappedStyle = try #require(mark.writtenPoint?.style)
         #expect(mappedStyle == MusicXMLCoreMapping.style(nativeStyle))
@@ -1004,7 +1010,10 @@ struct GrandStaffAlignmentPresenceIntegrationTests {
                     performed: actual.source.directionLineEndpoints, measures: actual.source.measures)
                 let event = try #require(actual.source.resolvedPointDirections(linePairing: pairing).first)
                 let mark = try #require(actual.projection.marks.first { $0.writtenPoint != nil })
-                #expect(mark == MusicXMLCoreMapping.pointMark(event, displayStaff: 1))
+                #expect(mark == MusicXMLCoreMapping.pointMark(event, displayStaff: 1,
+                    sourceLocation: MusicXMLCoreMapping.sourceLocation(actual.source.measures.first {
+                        $0.sourceMeasureID == event.declaration.sourceID.measureID
+                    }?.occurrenceID, event.declaration.sourceReference)))
                 native = event.declaration.content.style
                 mapped = try #require(mark.writtenPoint?.style)
                 let ink = try #require(actual.layout.marks.first { $0.pointInk != nil }?.pointInk)

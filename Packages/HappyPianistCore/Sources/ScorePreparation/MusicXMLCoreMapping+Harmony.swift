@@ -29,7 +29,8 @@ extension MusicXMLCoreMapping {
             writtenPoint: .init(owner: .measure(occurrence, ordinal: declaration.sourceOrdinal),
                 sourceElementOrdinal: declaration.sourceOrdinal, horizontalOriginTick: visit.measure.startTick,
                 style: style(declaration.style), runs: [run], editorial: declaration.editorial.map(editorial),
-                horizontalOrigin: .measureBoundary, musicalOriginTick: visit.musicalOriginTick))
+                horizontalOrigin: .measureBoundary, musicalOriginTick: visit.musicalOriginTick),
+            sourceLocation: sourceLocation(visit.measure.occurrenceID, declaration.sourceReference))
     }
 
     static func harmonicMarkID(_ measure: ScoreMeasureOccurrenceID, ordinal: Int) -> String {

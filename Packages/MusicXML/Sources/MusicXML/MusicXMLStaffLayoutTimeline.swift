@@ -6,6 +6,8 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
         public let measure: MusicXMLMeasureID
         public let startOffset: Int
         public let endOffset: Int
+        /// The declaration after which this state takes effect at an equal offset.
+        public let sourceReference: MusicXMLSourceReference?
         public let staffCount: Int
         public let definitions: [Int: MusicXMLStaffDefinition]
         public let symbol: MusicXMLPartSymbol?
@@ -28,6 +30,11 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
         let byMeasure = Dictionary(grouping: relevant, by: \.sourceMeasureID)
         let measureParts = Dictionary(grouping: measures, by: \.partID)
         let noteParts = Dictionary(grouping: notes, by: \.partID)
+        let notePositions = Dictionary(grouping: notes.compactMap { note -> (measure: MusicXMLMeasureID, tick: Int, path: [Int])? in
+            guard let id = note.sourceID, let reference = note.sourceReference else { return nil }
+            return (.init(partID: id.partID, sourceMeasureIndex: id.sourceMeasureIndex,
+                sourceNumberToken: id.sourceMeasureNumberToken), note.tick, reference.partwiseElementPath)
+        }, by: \.measure)
         var result: [MusicXMLMeasureID: [Span]] = [:]
         for (part, partMeasures) in measureParts {
             let declarations = byPart[part] ?? []
@@ -52,17 +59,30 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
                     if $0.offsetTicks != $1.offsetTicks { return $0.offsetTicks < $1.offsetTicks }
                     return $0.sourceOrdinal < $1.sourceOrdinal
                 }
-                func emit(from start: Int, to end: Int) {
-                    guard start < end else { return }
+                var startReference: MusicXMLSourceReference?
+                var attributePath: [Int]?
+                func emit(from start: Int, to end: Int, includePoint: Bool = false) {
+                    guard start < end || includePoint else { return }
                     result[measure.sourceMeasureID, default: []].append(.init(
                         measure: measure.sourceMeasureID, startOffset: start, endOffset: end,
+                        sourceReference: startReference,
                         staffCount: staffCount, definitions: definitions, symbol: symbol))
                 }
                 var start = 0
                 for declaration in events {
                     let offset = min(length, max(0, declaration.offsetTicks))
-                    emit(from: start, to: offset)
-                    start = offset
+                    let path = declaration.sourceReference?.partwiseElementPath
+                    let group = path.map { Array($0.dropLast()) }
+                    if offset != start || group != attributePath {
+                        let hasEarlierNote = path.map { boundary in
+                            (notePositions[measure.sourceMeasureID] ?? []).contains {
+                                $0.tick == measure.startTick + start && $0.path.lexicographicallyPrecedes(boundary)
+                            }
+                        } ?? false
+                        emit(from: start, to: offset, includePoint: startReference != nil || hasEarlierNote)
+                        start = offset
+                    }
+                    attributePath = group
                     switch declaration.content {
                     case let .staves(count):
                         if let count { staffCount = count }
@@ -76,8 +96,11 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
                         for staff in affected { definitions[staff] = Self.applying(details, to: definitions[staff] ?? .init()) }
                     default: break
                     }
+                    startReference = declaration.sourceReference
                 }
-                emit(from: start, to: length)
+                // A point state still belongs to its written measure. It may
+                // own grace notes or a right boundary without advancing time.
+                emit(from: start, to: length, includePoint: true)
             }
         }
         spans = result
@@ -85,6 +108,7 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
 
     public struct PerformedSpan: Sendable {
         public let partID: String
+        public let measureOccurrenceID: MusicXMLMeasureOccurrenceID
         public let startTick: Int
         public let endTick: Int
         public let source: Span
@@ -94,24 +118,31 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
     }
 
     public func performedSpans(measures: [MusicXMLMeasure]) throws -> [PerformedSpan] {
-        let visits = Dictionary(grouping: measures, by: \.sourceMeasureID)
         var output: [PerformedSpan] = []
-        for (measure, spans) in spans {
-            for span in spans {
-                for visit in visits[measure] ?? [] {
-                    let end = min(span.endOffset, try MusicXMLTickPosition.difference(visit.endTick, visit.startTick))
-                    guard span.startOffset < end else { continue }
-                    output.append(.init(partID: measure.partID,
-                        startTick: try MusicXMLTickPosition.adding(visit.startTick, span.startOffset),
-                        endTick: try MusicXMLTickPosition.adding(visit.startTick, end), source: span))
-                }
+        for visit in measures {
+            let states = spans[visit.sourceMeasureID] ?? []
+            let length = try MusicXMLTickPosition.difference(visit.endTick, visit.startTick)
+            for (index, span) in states.enumerated() {
+                // A locally shorter Part keeps its final state for the whole
+                // current visit, including visits expanded by another Part.
+                let end = index == states.count - 1 ? length : min(span.endOffset, length)
+                guard span.startOffset <= end else { continue }
+                output.append(.init(partID: visit.partID, measureOccurrenceID: visit.occurrenceID,
+                    startTick: try MusicXMLTickPosition.adding(visit.startTick, span.startOffset),
+                    endTick: try MusicXMLTickPosition.adding(visit.startTick, end), source: span))
             }
         }
         return output
     }
 
-    public func definition(measure: MusicXMLMeasureID, offset: Int, staff: Int) -> MusicXMLStaffDefinition {
-        guard let span = spans[measure]?.last(where: { $0.startOffset <= offset }) else {
+    public func definition(measure: MusicXMLMeasureID, offset: Int, staff: Int,
+                           sourceReference: MusicXMLSourceReference? = nil) -> MusicXMLStaffDefinition {
+        guard let span = spans[measure]?.last(where: {
+            guard $0.startOffset <= offset else { return false }
+            guard $0.startOffset == offset, let boundary = $0.sourceReference,
+                  let sourceReference else { return true }
+            return !sourceReference.partwiseElementPath.lexicographicallyPrecedes(boundary.partwiseElementPath)
+        }) else {
             var result = MusicXMLStaffDefinition()
             result.isPresent = staff == 1
             return result
@@ -151,7 +182,7 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
             guard let start = starts[measure] else { return original }
             var note = original
             note.staffTypeToken = definition(measure: measure, offset: try MusicXMLTickPosition.difference(original.tick, start),
-                staff: original.staff ?? 1).typeToken
+                staff: original.staff ?? 1, sourceReference: original.sourceReference).typeToken
             return note
         }
     }

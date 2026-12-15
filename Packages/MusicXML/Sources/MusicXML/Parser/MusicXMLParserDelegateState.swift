@@ -244,7 +244,7 @@ struct MusicXMLParserDelegateState {
     var currentDirectionStaff: Int?
     var currentDirectionVoiceToken: String?
     var currentDirectionWrittenOffsetTicks = 0
-    var pendingWedgeAttributes: [[String: String]] = []
+    var pendingWedgeAttributes: [(attributes: [String: String], sourceReference: MusicXMLSourceReference?)] = []
     var currentWrittenDirectionAttributes: [String: String] = [:]
     var currentWrittenDirectionOffsetToken: String?
     var currentWrittenDirectionOffsetAttributes: [String: String] = [:]

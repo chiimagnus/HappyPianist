@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreText
 import CryptoKit
 import Foundation
+import HappyPianistTestFixtures
 import ImageIO
 import MusicCore
 import MusicXML
@@ -1384,3 +1385,1423 @@ func staffLayoutCrossStaffConnectionsPreserveInkVisitsAndViewportClipping(family
     }
 }
 
+
+@MainActor
+@Test
+func staffLayoutGraceOnlyMeasureBoundaryRetainsSourceOrderAcrossRestore() async throws {
+    try PianoNotationFont.register()
+    let clefs = (1...4).map { "<clef number=\"\($0)\"><sign>G</sign><line>2</line></clef>" }.joined()
+    let first = "<attributes><divisions>1</divisions><staves>4</staves>\(clefs)<staff-details number=\"3\"><staff-lines>9</staff-lines><staff-size>125</staff-size></staff-details></attributes><note color=\"#0000FF\"><grace slash=\"yes\"/><pitch><step>G</step><octave>4</octave></pitch><type>eighth</type><staff>3</staff><notations><ornaments><wavy-line type=\"start\" number=\"1\" placement=\"below\" default-y=\"-115\" color=\"#FF0000\"/></ornaments></notations></note><barline location=\"right\"><wavy-line type=\"continue\" number=\"1\" placement=\"below\" color=\"#FF0000\"/></barline>"
+    let second = "<attributes><staff-details number=\"3\"><staff-lines>5</staff-lines><staff-size>75</staff-size></staff-details></attributes><note><rest/><duration>1</duration><type>quarter</type><staff>3</staff></note><note color=\"#0000FF\"><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>whole</type><staff>3</staff><notations><ornaments><wavy-line type=\"stop\" number=\"1\" placement=\"below\" default-y=\"-45\" color=\"#FF0000\"/></ornaments></notations></note>"
+    let xml = staffDocument([first, second], timewise: false).replacingOccurrences(of: "<measure number=\"1\">", with: "<measure number=\"1\" implicit=\"yes\">")
+    let prepared = try await prepareStaffProduct(xml, name: "grace-only-boundary")
+    let measures = prepared.scoreContext.sourceScore.measures
+    #expect(measures.count == 2)
+    let firstMeasure = try #require(measures.first)
+    #expect(firstMeasure.startTick == firstMeasure.endTick)
+    let pairing = prepared.notationProjection.noteLinePairing
+    print("STAFF_GRACE_BOUNDARY|measures=\(measures.map { "\($0.startTick)...\($0.endTick)" })|spans=\(pairing.spans.count)|occurrences=\(pairing.occurrences.count)|barlineVisits=\(pairing.occurrences.flatMap(\.barlineVisits).count)|unresolved=\(pairing.unresolvedBarlineContinuations.count)|unpaired=\(pairing.unpairedBarlineVisits.count)|events=\(prepared.performancePlan.noteEvents.count)")
+    let presentation = staffPresentation(prepared)
+    _ = try captureStaffProduct(presentation, name: "grace-only-boundary")
+    #expect(pairing.unresolvedBarlineContinuations.isEmpty && pairing.unpairedBarlineVisits.isEmpty)
+    #expect(pairing.occurrences.flatMap(\.barlineVisits).count == 1)
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func zeroDurationProductNotesKeepTheirWrittenAttributesAndStaffFrames(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    let clefs = (1...4).map {
+        "<clef number=\"\($0)\"><sign>\($0 == 3 ? "F" : "G")</sign><line>\($0 == 3 ? 4 : 2)</line></clef>"
+    }.joined()
+    let first = """
+    <attributes><divisions>1</divisions><key number="3"><fifths>-3</fifths></key>
+    <time number="3"><beats>3</beats><beat-type>8</beat-type></time><staves>4</staves>\(clefs)
+    <staff-details number="3"><staff-lines>9</staff-lines><staff-size>125</staff-size></staff-details></attributes>
+    <attributes><level reference="yes" parentheses="yes">reference</level>
+    <key number="3"><fifths>-1</fifths></key><time number="3"><beats>2</beats><beat-type>4</beat-type></time>
+    <clef number="3" color="#00AA00"><sign>C</sign><line>3</line></clef></attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <note color="#0000FF"><grace slash="yes"/><pitch><step>C</step><octave>4</octave></pitch><type>eighth</type><staff>3</staff>
+    <notations><slur type="start" number="1" color="#FF0000" bezier-x="20" bezier-y="25"/>
+    <ornaments><wavy-line type="start" number="1" placement="below" default-y="-115" color="#FF0000"/></ornaments></notations></note>
+    <barline location="right"><wavy-line type="continue" number="1" placement="below" color="#FF0000"/></barline>
+    """
+    let second = """
+    <attributes><key number="3"><fifths>2</fifths></key><time number="3"><beats>4</beats><beat-type>4</beat-type></time>
+    <clef number="3"><sign>G</sign><line>2</line></clef><staff-details number="3"><staff-lines>5</staff-lines><staff-size>75</staff-size></staff-details></attributes>
+    <note><rest/><duration>1</duration><type>quarter</type><staff>3</staff></note>
+    <note color="#0000FF"><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>3</staff>
+    <notations><slur type="stop" number="1" color="#FF0000" bezier-x="-20" bezier-y="25"/>
+    <ornaments><wavy-line type="stop" number="1" placement="below" default-y="-45" color="#FF0000"/></ornaments></notations></note>
+    <barline location="right"><repeat direction="backward"/></barline>
+    """
+    let xml = staffDocument([first, second], timewise: timewise)
+        .replacingOccurrences(of: "<measure number=\"1\">", with: "<measure number=\"1\" implicit=\"yes\">")
+    let name = "zero-product-\(timewise)-\(performed)"
+    let prepared = try await prepareStaffProduct(xml, name: name,
+        options: performed ? .referencePlayback : .written)
+    let grace = try #require(prepared.notationProjection.sourceNotes.first { $0.isGrace })
+    let ordinary = try #require(prepared.notationProjection.sourceNotes.last { !$0.isRest && !$0.isGrace })
+    #expect(grace.writtenOnTick == 0 && grace.writtenDurationTicks == 0)
+    #expect(grace.clef?.signToken == "F" && grace.clef?.line == 4)
+    #expect(grace.keySignature?.fifths == -3)
+    #expect(grace.meter?.components == [.init(beatGroups: [3], beatType: 8)])
+    #expect(ordinary.clef?.signToken == "G" && ordinary.clef?.line == 2)
+    #expect(ordinary.keySignature?.fifths == 2)
+    #expect(ordinary.meter?.components == [.init(beatGroups: [4], beatType: 4)])
+    let owners = Set(prepared.measureSpans.map(\.occurrenceID))
+    for visit in prepared.notationProjection.performedOccurrences {
+        let location = try #require(visit.sourceLocation)
+        #expect(owners.contains(location.measure))
+        #expect(location.measure.sourceMeasureID.sourceMeasureIndex == visit.id.sourceID.sourceMeasureIndex)
+        let clef = prepared.attributeTimeline?.clef(atTick: visit.writtenOnTick, partID: "P1",
+            staffNumber: 3, atSource: location)
+        #expect(clef?.signToken == (visit.sourceNoteID == grace.id ? "F" : "G"))
+    }
+    #expect(prepared.notationProjection.performedOccurrences.filter { $0.sourceNoteID == grace.id }.count == (performed ? 2 : 1))
+    let presentation = staffPresentation(prepared)
+    let graceVisit = try #require(prepared.notationProjection.performedOccurrences.first { $0.sourceNoteID == grace.id })
+    let ordinaryVisit = try #require(prepared.notationProjection.performedOccurrences.first { $0.sourceNoteID == ordinary.id })
+    let graceItem = try #require(presentation.notationLayout.items.first { $0.occurrenceID == graceVisit.id.description })
+    let ordinaryItem = try #require(presentation.notationLayout.items.first { $0.occurrenceID == ordinaryVisit.id.description })
+    // F on line 4 puts written C4 ten diatonic steps above the bottom line.
+    #expect(graceItem.staffStep == 10)
+    #expect(ordinaryItem.staffStep == -2)
+    let graceFrame = presentation.viewportLayout.staffGeometry.frame(at: graceItem.xPosition).staff(3)
+    let ordinaryFrame = presentation.viewportLayout.staffGeometry.frame(at: ordinaryItem.xPosition).staff(3)
+    #expect(graceFrame.definition.lineCount == 9 && graceFrame.dimensions.staffScale == 1.25)
+    #expect(ordinaryFrame.definition.lineCount == 5 && ordinaryFrame.dimensions.staffScale == 0.75)
+    #expect(graceItem.xPosition < ordinaryItem.xPosition)
+    let line = prepared.notationProjection.noteLinePairing
+    #expect(line.unresolvedBarlineContinuations.isEmpty && line.unpairedBarlineVisits.isEmpty)
+    #expect(line.occurrences.count == (performed ? 2 : 1))
+    #expect(line.occurrences.allSatisfy { $0.barlineVisits.count == 1 })
+    let references = prepared.notationProjection.attributeChanges.filter { $0.editorial?.isReference == true }
+    #expect(references.count == (performed ? 2 : 1))
+    for reference in references {
+        #expect(reference.sourceLocation?.measure.sourceMeasureID.sourceMeasureIndex == 1)
+        #expect(reference.sourceLocation?.elementPath != nil)
+        #expect(reference.precedingClef?.signToken == "F")
+    }
+    let layoutSource = GrandStaffNotationLayoutService().prepare(input: .init(
+        projection: prepared.notationProjection, measureSpans: prepared.measureSpans))
+    #expect(layoutSource.noteLines.count == (performed ? 4 : 2))
+    let completeSourceLayout = GrandStaffNotationLayoutService().makeLayout(prepared: layoutSource,
+        viewportWidthStaffSpaces: 1_000_000, scrollTick: 0)
+    let ownersByItem = Dictionary(uniqueKeysWithValues: prepared.notationProjection.performedOccurrences.compactMap { occurrence in
+        occurrence.sourceLocation.map { (occurrence.id.description, $0.measure) }
+    })
+    for measure in prepared.measureSpans {
+        let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: measure.startTick..<measure.endTick,
+            activeMeasureOccurrences: [measure.occurrenceID])
+        let selected = GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: 1200, height: 600), lineSpacing: 14, prepared: layoutSource, overlay: overlay,
+            context: prepared.attributeTimeline.map { .init(attributeTimeline: $0, atTick: measure.startTick) },
+            focusedHand: nil, scrollTick: Double(measure.startTick))
+        let expectedReferences = references.filter { $0.sourceLocation?.measure == measure.occurrenceID }
+        for reference in expectedReferences { #expect(selected.notationLayout.attributeChanges.contains { $0.id == reference.id }) }
+        #expect(selected.notationLayout.noteLines.count == 1)
+        for segment in selected.notationLayout.noteLines {
+            #expect(segment.start.staffAnchor.weights.keys.allSatisfy { $0.sourceLocation != nil })
+            #expect(segment.end.staffAnchor.weights.keys.allSatisfy { $0.sourceLocation != nil })
+        }
+        let sourceSlurs = completeSourceLayout.slurs.filter {
+            $0.startOccurrenceID.flatMap { ownersByItem[$0] } == measure.occurrenceID
+                || $0.endOccurrenceID.flatMap { ownersByItem[$0] } == measure.occurrenceID
+        }
+        #expect(selected.notationLayout.slurs.count == sourceSlurs.count && !sourceSlurs.isEmpty)
+        for source in sourceSlurs {
+            let actual = try #require(selected.notationLayout.slurs.first { $0.id == source.id })
+            #expect(actual.startOccurrenceID == source.startOccurrenceID)
+            #expect(actual.endOccurrenceID == source.endOccurrenceID)
+            let retained = Set((selected.notationLayout.items + selected.notationLayout.offscreenItems).map(\.id))
+            #expect([source.startOccurrenceID, source.endOccurrenceID].compactMap { $0 }.allSatisfy(retained.contains))
+        }
+        let selectedRaster = try captureStaffProduct(selected, name: name + "-selected-\(measure.occurrenceIndex)")
+        #expect(!selectedRaster.bluePixels.isEmpty && !selectedRaster.redPixels.isEmpty)
+        let green = stride(from: 0, to: selectedRaster.bytes.count, by: 4).filter {
+            Int(selectedRaster.bytes[$0 + 1]) - max(Int(selectedRaster.bytes[$0]), Int(selectedRaster.bytes[$0 + 2])) > 20
+        }.count
+        #expect((green > 0) == (measure.sourceMeasureIndex == 1))
+    }
+    let raster = try captureStaffProduct(presentation, name: name)
+    #expect(!raster.bluePixels.isEmpty && !raster.redPixels.isEmpty)
+    print("ZERO_PRODUCT|\(name)|clefs=\(grace.clef?.signToken ?? "nil"),\(ordinary.clef?.signToken ?? "nil")|keys=\(String(describing: grace.keySignature?.fifths)),\(String(describing: ordinary.keySignature?.fifths))|steps=\(graceItem.staffStep),\(ordinaryItem.staffStep)|lines=\(graceFrame.definition.lineCount),\(ordinaryFrame.definition.lineCount)|visits=\(line.occurrences.count)|events=\(prepared.performancePlan.noteEvents.count)")
+}
+
+
+@MainActor
+@Test(arguments: [false, true], [("head", false), ("head", true), ("tail", false), ("tail", true),
+                                ("consecutive", false), ("consecutive", true)])
+func zeroDurationNativeColumnsAndFinalOwners(timewise: Bool, scenario: (String, Bool)) async throws {
+    try PianoNotationFont.register()
+    let (placement, performed) = scenario
+    let zeroCount = placement == "consecutive" ? 2 : 1
+    func attributes(_ lines: Int, _ size: Int) -> String {
+        let clefs = (1...4).map { "<clef number=\"\($0)\"><sign>G</sign><line>2</line></clef>" }.joined()
+        return "<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>4</staves>\(clefs)<staff-details number=\"3\"><staff-lines>\(lines)</staff-lines><staff-size>\(size)</staff-size></staff-details></attributes>"
+    }
+    let normal = attributes(5, 100) + """
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>3</staff></note>
+    <backup><duration>1</duration></backup>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><staff>4</staff></note>
+    """
+    func zero(_ index: Int) -> String {
+        let color = index == zeroCount - 1 ? "#0000FF" : "#FF0000"
+        let lines = index == 0 ? 9 : 7, size = index == 0 ? 125 : 75
+        return attributes(lines, size) + """
+        <direction placement="below"><direction-type><words color="#FF0000">zero \(index)</words></direction-type>
+        <direction-type><bracket type="start" number="1" line-type="solid" line-end="up" color="#FF0000"/></direction-type>
+        <direction-type><wedge type="crescendo" number="1" color="#FF0000"/></direction-type><staff>3</staff></direction>
+        <note color="\(color)"><grace slash="yes"/><pitch><step>G</step><octave>4</octave></pitch><voice>1</voice><type>eighth</type><staff>3</staff>
+        <lyric number="1" color="#FF0000"><syllabic>begin</syllabic><text>ze</text></lyric></note>
+        <note color="\(color)"><grace/><chord/><pitch><step>B</step><octave>4</octave></pitch><voice>1</voice><type>eighth</type><staff>4</staff></note>
+        <note color="\(color)"><grace/><pitch><step>A</step><octave>4</octave></pitch><voice>1</voice><type>eighth</type><staff>3</staff>
+        <lyric number="1" color="#FF0000"><syllabic>end</syllabic><text>ro</text></lyric></note>
+        <direction placement="below"><direction-type><bracket type="stop" number="1" line-type="solid" line-end="up" color="#FF0000"/></direction-type>
+        <direction-type><wedge type="stop" number="1" color="#FF0000"/></direction-type><staff>3</staff></direction>
+        """
+    }
+    var bodies = (0..<zeroCount).map(zero)
+    if placement == "head" { bodies.append(normal) } else { bodies.insert(normal, at: 0) }
+    bodies[0] = bodies[0].replacingOccurrences(of: "</attributes>",
+        with: "</attributes><barline location=\"left\"><repeat direction=\"forward\"/></barline>")
+    bodies[bodies.count - 1] += "<barline location=\"right\"><repeat direction=\"backward\"/></barline>"
+    let name = "zero-columns-\(timewise)-\(placement)-\(performed)"
+    let xml = staffDocument(bodies, timewise: timewise)
+    let product = try await prepareStaffProduct(xml, name: name, options: performed ? .referencePlayback : .written)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: product.notationProjection, measureSpans: product.measureSpans))
+    let initial = staffPresentation(product, width: 1800)
+    let complete = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 1_000_000, scrollTick: 0)
+    let initialIDs = Set(initial.notationLayout.items.map(\.id))
+    let outside = complete.items.filter { !initialIDs.contains($0.id) }
+    print("ZERO_OWNER_VIEWPORT|\(name)|initial=\(initialIDs.count)|complete=\(complete.items.count)|offscreen=\(outside.map { ($0.id, ($0.xPosition - 0.5) * 1_000_000) })")
+    let middleTick = (product.measureSpans.map(\.endTick).max() ?? 0) / 2
+    let presentation = staffPresentation(product, tick: middleTick, width: 3200)
+    let items = presentation.notationLayout.items
+    let sources = Dictionary(uniqueKeysWithValues: product.notationProjection.sourceNotes.map { ($0.id, $0) })
+    let visits = Dictionary(uniqueKeysWithValues: product.notationProjection.performedOccurrences.map { ($0.id.description, $0) })
+    let zeros = product.measureSpans.filter { $0.startTick == $0.endTick }
+    let completeChords = Dictionary(uniqueKeysWithValues: complete.chords.map { ($0.id, $0) })
+    for beam in complete.beams {
+        let owners = Set(beam.chordIDs.compactMap { completeChords[$0]?.sourceLocation?.measure })
+        #expect(owners.count == 1, "Automatic beams must remain within their actual source measure: \(owners)")
+    }
+    #expect(zeros.count == zeroCount * (performed ? 2 : 1))
+    for measure in product.measureSpans {
+        let owned = items.filter { visits[$0.id]?.sourceLocation?.measure == measure.occurrenceID }
+        #expect(owned.count == (measure.startTick == measure.endTick ? 3 : 2))
+        if measure.startTick == measure.endTick {
+            let chords = Dictionary(grouping: owned, by: \.chordID)
+            let shared = try #require(chords.values.first { $0.count == 2 })
+            #expect(shared[0].xPosition == shared[1].xPosition)
+            let single = try #require(chords.values.first { $0.count == 1 }?.first)
+            #expect(single.xPosition > shared[0].xPosition)
+            let zeroOrdinal = placement == "head" ? 0 : measure.sourceMeasureIndex - 2
+            let expectedLines = zeroOrdinal == 0 ? 9 : 7
+            let expectedScale = zeroOrdinal == 0 ? 1.25 : 0.75
+            for item in owned where item.staffNumber == 3 {
+                let frame = presentation.viewportLayout.staffGeometry.frame(at: item.xPosition).staff(3)
+                #expect(frame.definition.lineCount == expectedLines && frame.dimensions.staffScale == expectedScale)
+            }
+            let labels = prepared.lyrics.labels.filter { visits[$0.owner.description]?.sourceLocation?.measure == measure.occurrenceID }
+            #expect(labels.count == 2)
+            for label in labels {
+                #expect(label.point.staffAnchor.weights.keys.allSatisfy { $0.sourceLocation?.measure == measure.occurrenceID })
+            }
+        } else {
+            #expect(Set(owned.map(\.xPosition)).count == 1, "Ordinary voices on different staves retain one rhythmic column")
+        }
+        for item in owned {
+            let visit = try #require(visits[item.id])
+            let source = try #require(sources[visit.sourceNoteID])
+            #expect(source.id == visit.id.sourceID && source.writtenDurationTicks == item.durationTicks)
+        }
+    }
+    #expect(prepared.directionLines.filter { $0.body != nil }.count == zeros.count)
+    #expect(prepared.wedges.count == zeros.count)
+    for measure in product.measureSpans {
+        let selection = ScoreNotationProjection.Overlay(activeEventIDs: [],
+            activeTickRange: measure.startTick..<measure.endTick,
+            activeMeasureOccurrences: [measure.occurrenceID])
+        let local = GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: 1200, height: 600), lineSpacing: 14, prepared: prepared,
+            overlay: selection, context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: measure.startTick) },
+            focusedHand: nil, scrollTick: Double(measure.startTick))
+        let layout = local.notationLayout
+        let expectedIDs = Set(complete.items.filter { $0.sourceLocation?.measure == measure.occurrenceID }.map(\.id))
+        #expect(Set(layout.items.map(\.id)) == expectedIDs)
+        #expect(Set(layout.marks.map(\.id)) == Set(complete.marks.filter { $0.sourceLocation?.measure == measure.occurrenceID }.map(\.id)))
+        #expect(layout.attributeChanges.allSatisfy { $0.sourceLocation?.measure == measure.occurrenceID })
+        let isZero = measure.startTick == measure.endTick
+        let ordinal = placement == "head" ? 0 : measure.sourceMeasureIndex - 2
+        let lines = isZero ? (ordinal == 0 ? 9 : 7) : 5
+        let scale = isZero ? (ordinal == 0 ? 1.25 : 0.75) : 1
+        #expect(layout.lyrics.labels.count == (isZero ? 2 : 0))
+        #expect(layout.directionLines.filter { $0.body != nil }.count == (isZero ? 1 : 0))
+        #expect(layout.wedges.count == (isZero ? 1 : 0))
+        #expect(local.viewportLayout.staffGeometry.header.staff(3).lineCount == lines)
+        #expect(local.viewportLayout.staffGeometry.header.staff(3).dimensions.staffScale == scale)
+        #expect(layout.staffRegions.allSatisfy { $0.state.definition(3).lineCount == lines })
+        let states = GrandStaffStaffGeometry.allStates(product.notationProjection.staffLayout,
+            overlay: selection, measures: product.measureSpans)
+        #expect(!states.isEmpty && states.allSatisfy { $0.definition(3).lineCount == lines })
+        let selectedInk = try captureStaffProduct(local, name: name + "-visit-\(measure.occurrenceIndex)")
+        if isZero {
+            #expect(!selectedInk.redPixels.isEmpty)
+            #expect(selectedInk.bluePixels.isEmpty == (ordinal != zeroCount - 1))
+        } else {
+            #expect(selectedInk.redPixels.isEmpty && selectedInk.bluePixels.isEmpty,
+                "Neighboring zero-duration owners must not leak independent marks or noteheads into this system")
+        }
+    }
+    let raster = try captureStaffProduct(presentation, name: name)
+    #expect(!raster.bluePixels.isEmpty && !raster.redPixels.isEmpty)
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(
+        projection: product.notationProjection, measureSpans: product.measureSpans,
+        attributeTimeline: try #require(product.attributeTimeline), title: name, composer: "",
+        size: .init(width: 1800, height: 2000), maximumPages: 1)
+    let page = try #require(pages.first)
+    let destination = try #require(CGImageDestinationCreateWithURL(
+        staffEvidenceDirectory().appending(path: name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, page, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    let bytes = Array(try #require(page.dataProvider?.data) as Data)
+    let blue = (0..<page.height).reduce(0) { total, y in
+        total + (0..<page.width).reduce(0) { row, x in
+            let i = y * page.bytesPerRow + x * 4
+            return row + (Int(bytes[i + 2]) - max(Int(bytes[i]), Int(bytes[i + 1])) > 20 ? 1 : 0)
+        }
+    }
+    #expect(blue > 0, "The actual final zero-duration owner must remain visible in paper ink")
+    print("ZERO_COLUMN_MATRIX|\(name)|zeroVisits=\(zeros.count)|items=\(items.count)|directions=\(prepared.directionLines.count)|wedges=\(prepared.wedges.count)|paperBlue=\(blue)")
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func zeroDurationSplitPartsRemainTogetherInSelectedSystemsAndPaper(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    let ids = ["R", "L"]
+    let list = "<part-list><part-group type=\"start\" number=\"1\"><group-symbol>brace</group-symbol></part-group>"
+        + ids.map { "<score-part id=\"\($0)\"><part-name>Piano \($0 == "R" ? "Right" : "Left")</part-name></score-part>" }.joined()
+        + "<part-group type=\"stop\" number=\"1\"/></part-list>"
+    func body(_ id: String) -> String {
+        let upper = id == "R"
+        let attributes = "<attributes><divisions>1</divisions><clef><sign>\(upper ? "G" : "F")</sign><line>\(upper ? 2 : 4)</line></clef><staff-details><staff-lines>\(upper ? 5 : 9)</staff-lines><staff-size>\(upper ? 100 : 125)</staff-size></staff-details></attributes>"
+        let notes = upper
+            ? "<note color=\"#FF0000\"><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>"
+            : ["G", "A"].map { "<note color=\"#0000FF\"><grace/><pitch><step>\($0)</step><octave>3</octave></pitch><type>eighth</type><staff>1</staff></note>" }.joined()
+        return attributes + "<barline location=\"left\"><repeat direction=\"forward\"/></barline>"
+            + notes + "<barline location=\"right\"><repeat direction=\"backward\"/></barline>"
+    }
+    let root = timewise ? "score-timewise" : "score-partwise"
+    let content = timewise
+        ? "<measure number=\"1\" implicit=\"yes\">" + ids.map { "<part id=\"\($0)\">\(body($0))</part>" }.joined() + "</measure>"
+        : ids.map { "<part id=\"\($0)\"><measure number=\"1\" implicit=\"yes\">\(body($0))</measure></part>" }.joined()
+    let name = "zero-split-\(timewise)-\(performed)"
+    let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(content)</\(root)>",
+        name: name, options: performed ? .referencePlayback : .written)
+    #expect(Set(product.scoreContext.logicalInstrument.memberPartIDs) == ["R", "L"])
+    #expect(product.scoreContext.sourceScore.measures.map { $0.endTick - $0.startTick } == [3840, 0])
+    let projection = product.notationProjection
+    let visits = Dictionary(grouping: product.measureSpans, by: \.occurrenceIndex)
+    #expect(visits.count == (performed ? 2 : 1))
+    #expect(projection.sourceNotes.count == 3)
+    #expect(projection.performedOccurrences.count == 3 * visits.count)
+    let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: product.measureSpans))
+    for (index, measures) in visits.sorted(by: { $0.key < $1.key }) {
+        #expect(Set(measures.map(\.partID)) == [product.scoreContext.structuralPartID])
+        let owners = Set(projection.performedOccurrences.compactMap(\.sourceLocation).map(\.measure)
+            .filter { $0.occurrenceIndex == index })
+        #expect(Set(owners.map { $0.sourceMeasureID.partID }) == ["R", "L"])
+        let lower = try #require(measures.map(\.startTick).min())
+        let upper = try #require(measures.map(\.endTick).max())
+        let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: lower..<upper,
+            activeMeasureOccurrences: owners)
+        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: 1200, height: 600), lineSpacing: 14, prepared: prepared, overlay: overlay,
+            context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: lower) },
+            focusedHand: nil, scrollTick: Double(lower))
+        let items = presentation.notationLayout.items
+        #expect(items.count == 3 && Set(items.map(\.staffNumber)) == [1, 2])
+        #expect(Set(items.compactMap { $0.sourceLocation?.measure }) == owners)
+        #expect(Set(items.filter { $0.staffNumber == 1 }.map(\.id)) == Set(projection.performedOccurrences.filter {
+            $0.sourceLocation?.measure.sourceMeasureID.partID == "R" && $0.sourceLocation?.measure.occurrenceIndex == index
+        }.map { $0.id.description }))
+        #expect(presentation.viewportLayout.staffGeometry.header.staff(1).lineCount == 5)
+        #expect(presentation.viewportLayout.staffGeometry.header.staff(2).lineCount == 9)
+        let raster = try captureStaffProduct(presentation, name: name + "-visit-\(index)")
+        #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+        let redTop = try #require(raster.redPixels.map(\.1).min())
+        let blueTop = try #require(raster.bluePixels.map(\.1).min())
+        #expect(blueTop > redTop)
+    }
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(
+        projection: projection, measureSpans: product.measureSpans,
+        attributeTimeline: try #require(product.attributeTimeline), title: name, composer: "",
+        size: .init(width: 1600, height: 1800), maximumPages: 1)
+    let page = try #require(pages.first)
+    let destination = try #require(CGImageDestinationCreateWithURL(
+        staffEvidenceDirectory().appending(path: name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, page, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    let bytes = Array(try #require(page.dataProvider?.data) as Data)
+    var red = 0, blue = 0
+    for y in 0..<page.height { for x in 0..<page.width {
+        let i = y * page.bytesPerRow + x * 4
+        if Int(bytes[i]) - Int(bytes[i + 1]) > 20 { red += 1 }
+        if Int(bytes[i + 2]) - max(Int(bytes[i]), Int(bytes[i + 1])) > 20 { blue += 1 }
+    } }
+    #expect(red > 0 && blue > 0, "The positive-duration and locally zero-duration Parts both reach actual paper ink")
+    print("ZERO_SPLIT_PRODUCT|\(name)|visits=\(visits.count)|items=\(projection.performedOccurrences.count)|paperRed=\(red)|paperBlue=\(blue)")
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func zeroDurationVerticalAttachmentsKeepTheirActualColumnAndPaperOwner(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    let clefs = (1...4).map { "<clef number=\"\($0)\"><sign>G</sign><line>2</line></clef>" }.joined()
+    let first = """
+    <attributes><divisions>1</divisions><staves>4</staves>\(clefs)
+    <staff-details number="3"><staff-lines>9</staff-lines><staff-size>125</staff-size></staff-details></attributes>
+    <barline location="left"><repeat direction="forward"/></barline>
+    <note color="#0000FF"><grace/><pitch><step>G</step><octave>4</octave></pitch><type>eighth</type><staff>3</staff>
+    <notations><arpeggiate color="#FF0000" number="1"/><non-arpeggiate type="top" color="#FF0000" number="2"/></notations></note>
+    <note color="#0000FF"><grace/><chord/><pitch><step>B</step><octave>4</octave></pitch><type>eighth</type><staff>4</staff>
+    <notations><arpeggiate color="#FF0000" number="1"/><non-arpeggiate type="bottom" color="#FF0000" number="2"/></notations></note>
+    <note color="#0000FF"><grace/><pitch><step>A</step><octave>4</octave></pitch><type>eighth</type><staff>3</staff>
+    <notations><arpeggiate color="#FF0000" number="1"/><non-arpeggiate type="top" color="#FF0000" number="2"/></notations></note>
+    <note color="#0000FF"><grace/><chord/><pitch><step>C</step><octave>5</octave></pitch><type>eighth</type><staff>4</staff>
+    <notations><arpeggiate color="#FF0000" number="1"/><non-arpeggiate type="bottom" color="#FF0000" number="2"/></notations></note>
+    """
+    let second = """
+    <attributes><staff-details number="3"><staff-lines>5</staff-lines><staff-size>75</staff-size></staff-details></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>3</staff></note>
+    <barline location="right"><repeat direction="backward"/></barline>
+    """
+    let name = "zero-vertical-\(timewise)-\(performed)"
+    let product = try await prepareStaffProduct(staffDocument([first, second], timewise: timewise),
+        name: name, options: performed ? .referencePlayback : .written)
+    let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
+        projection: product.notationProjection, measureSpans: product.measureSpans))
+    let complete = GrandStaffNotationLayoutService().makeLayout(prepared: prepared,
+        viewportWidthStaffSpaces: 1_000_000, scrollTick: 0)
+    let signs = complete.marks.filter { $0.arpeggioInk != nil || $0.nonArpeggiateInk != nil }
+    let zeroMeasures = product.measureSpans.filter { $0.startTick == $0.endTick }
+    #expect(signs.count == zeroMeasures.count * 4)
+    #expect(Set(signs.map(\.id)).count == signs.count)
+    let itemsByID = Dictionary(uniqueKeysWithValues: complete.items.map { ($0.id, $0) })
+    for mark in signs {
+        #expect(mark.sourceLocation != nil)
+        let owner = try #require(mark.attachedItemID.flatMap { itemsByID[$0] })
+        #expect(mark.xPosition == owner.xPosition)
+    }
+    for measure in zeroMeasures {
+        let selection = ScoreNotationProjection.Overlay(activeEventIDs: [],
+            activeTickRange: measure.startTick..<measure.endTick,
+            activeMeasureOccurrences: [measure.occurrenceID])
+        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: 1200, height: 600), lineSpacing: 14, prepared: prepared, overlay: selection,
+            context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: measure.startTick) },
+            focusedHand: nil, scrollTick: Double(measure.startTick))
+        let owned = presentation.notationLayout.marks.filter { $0.arpeggioInk != nil || $0.nonArpeggiateInk != nil }
+        #expect(owned.count == 4)
+        #expect(Set(owned.map(\.xPosition)).count == 2)
+        #expect(owned.allSatisfy { $0.sourceLocation?.measure == measure.occurrenceID })
+        let raster = try captureStaffProduct(presentation, name: name + "-visit-\(measure.occurrenceIndex)")
+        #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+    }
+}
+
+private func captureStaffPaper(_ image: CGImage, name: String) throws -> StaffRaster {
+    let destination = try #require(CGImageDestinationCreateWithURL(
+        staffEvidenceDirectory().appending(path: name + ".png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, image, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    let bytes = Array(try #require(image.dataProvider?.data) as Data)
+    var packed: [UInt8] = []
+    for y in 0..<image.height {
+        packed.append(contentsOf: bytes[(y * image.bytesPerRow)..<(y * image.bytesPerRow + image.width * 4)])
+    }
+    return .init(width: image.width, height: image.height, bytes: packed, translation: .zero)
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func zeroDurationSplitPartOwnersSurviveRepeatJumpAndEmptyNoteMeasures(timewise: Bool, wordsOnly: Bool) async throws {
+    try PianoNotationFont.register()
+    let ids = ["R", "L"]
+    let list = "<part-list><part-group type=\"start\"><group-symbol>brace</group-symbol></part-group>"
+        + ids.map { "<score-part id=\"\($0)\"><part-name>Piano \($0 == "R" ? "Right" : "Left")</part-name></score-part>" }.joined()
+        + "<part-group type=\"stop\"/></part-list>"
+    func body(_ id: String, _ number: Int) -> String {
+        let upper = id == "R"
+        let attributes: String
+        if number == 1 {
+            let musical = upper ? "" : "<key><fifths>-3</fifths></key><time><beats>3</beats><beat-type>8</beat-type></time>"
+            attributes = "<attributes><divisions>1</divisions>\(musical)<clef><sign>\(upper ? "G" : "F")</sign><line>\(upper ? 2 : 4)</line></clef><staff-details><staff-lines>\(upper ? 5 : 9)</staff-lines><staff-size>\(upper ? 100 : 125)</staff-size></staff-details></attributes>"
+        } else if number == 2 && !upper {
+            attributes = "<attributes><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef><staff-details><staff-lines>5</staff-lines><staff-size>75</staff-size></staff-details></attributes>"
+        } else { attributes = "" }
+        let content: String
+        if !upper && number == 1 {
+            content = wordsOnly
+                ? "<direction><direction-type><words color=\"#0000FF\" font-size=\"30\">LEFT OWNER</words></direction-type><staff>1</staff></direction>"
+                : ["G", "A"].map { "<note color=\"#0000FF\"><grace/><pitch><step>\($0)</step><octave>3</octave></pitch><type>eighth</type><staff>1</staff></note>" }.joined()
+        } else {
+            let step = ["C", "D", "E", "F"][number - 1]
+            content = "<note color=\"\(upper ? "#FF0000" : "#000000")\"><pitch><step>\(step)</step><octave>\(upper ? 4 : 3)</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>"
+        }
+        let left = number == 1 ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : ""
+        let right = number == 2 ? "<barline location=\"right\"><repeat direction=\"backward\" after-jump=\"no\"/></barline>" : ""
+        let sound = upper && number == 3 ? "<direction><direction-type><words>D.C.</words></direction-type><sound dacapo=\"yes\"/></direction>"
+            : upper && number == 4 ? "<direction><direction-type><words>Fine</words></direction-type><sound fine=\"yes\"/></direction>" : ""
+        return attributes + left + content + sound + right
+    }
+    let root = timewise ? "score-timewise" : "score-partwise"
+    let content = timewise
+        ? (1...4).map { number in "<measure number=\"\(number)\" implicit=\"yes\">" + ids.map { "<part id=\"\($0)\">\(body($0, number))</part>" }.joined() + "</measure>" }.joined()
+        : ids.map { id in "<part id=\"\(id)\">" + (1...4).map { "<measure number=\"\($0)\" implicit=\"yes\">\(body(id, $0))</measure>" }.joined() + "</part>" }.joined()
+    let name = "zero-split-jump-\(timewise)-\(wordsOnly)"
+    let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(content)</\(root)>", name: name, options: .referencePlayback)
+    let projection = product.notationProjection
+    #expect(Set(product.scoreContext.logicalInstrument.memberPartIDs) == ["R", "L"])
+    #expect(product.scoreContext.orderSelection.applied == .performed)
+    #expect(projection.measureOccurrences == product.scoreContext.preparedScore.measures.map { MusicXMLCoreMapping.measure($0).occurrenceID })
+    #expect(product.writtenNotationProjection.measureOccurrences == product.scoreContext.sourceScore.measures.map { MusicXMLCoreMapping.measure($0).occurrenceID })
+    let primary = product.measureSpans.sorted { $0.occurrenceIndex < $1.occurrenceIndex }
+    let sequence = primary.map(\.sourceMeasureIndex)
+    let sourceNotes = Dictionary(uniqueKeysWithValues: projection.sourceNotes.map { ($0.id, $0) })
+    let timeline = try #require(product.attributeTimeline)
+    for occurrence in projection.performedOccurrences {
+        let source = try #require(sourceNotes[occurrence.sourceNoteID])
+        let owner = try #require(occurrence.sourceLocation)
+        #expect(source.id.sourceMeasureIndex == owner.measure.sourceMeasureID.sourceMeasureIndex)
+        if source.id.partID == "L" {
+            #expect(timeline.clef(atTick: occurrence.writtenOnTick, partID: "L", staffNumber: 1, atSource: owner)?.clef == source.clef)
+            #expect(timeline.keySignature(atTick: occurrence.writtenOnTick, partID: "L", staffNumber: 1, atSource: owner)?.signature == source.keySignature)
+            #expect(timeline.meter(atTick: occurrence.writtenOnTick, partID: "L", staffNumber: 1, atSource: owner) == source.meter)
+        }
+    }
+    #expect(zip(sequence, sequence.dropFirst()).contains { $0 == 2 && $1 == 1 })
+    #expect(zip(sequence, sequence.dropFirst()).contains { $0 == 3 && $1 == 1 })
+    let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: product.measureSpans))
+    for measure in primary {
+        let owners = Set(projection.measureOccurrences.filter { $0.occurrenceIndex == measure.occurrenceIndex })
+        #expect(owners.count == 2)
+        #expect(Set(owners.map { $0.sourceMeasureID.partID }) == ["R", "L"])
+        #expect(owners.allSatisfy { $0.sourceMeasureID.sourceMeasureIndex == measure.sourceMeasureIndex })
+        let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: measure.startTick..<measure.endTick,
+            activeMeasureOccurrences: owners)
+        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: 1200, height: 600), lineSpacing: 14, prepared: prepared, overlay: overlay,
+            context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: measure.startTick) },
+            focusedHand: nil, scrollTick: Double(measure.startTick))
+        let layout = presentation.notationLayout
+        #expect(Set(layout.items.map(\.occurrenceID)) == Set(projection.performedOccurrences.filter {
+            $0.sourceLocation.map { owners.contains($0.measure) } == true
+        }.map { $0.id.description }))
+        #expect(layout.items.allSatisfy { $0.sourceLocation.map { owners.contains($0.measure) } == true })
+        #expect(layout.marks.allSatisfy { $0.sourceLocation.map { owners.contains($0.measure) } == true })
+        let lower = presentation.viewportLayout.staffGeometry.header.staff(2)
+        #expect(lower.lineCount == (measure.sourceMeasureIndex == 1 ? 9 : 5))
+        #expect(lower.dimensions.staffScale == (measure.sourceMeasureIndex == 1 ? 1.25 : 0.75))
+        if measure.sourceMeasureIndex == 1 {
+            #expect(layout.items.count == (wordsOnly ? 1 : 3))
+            if wordsOnly {
+                #expect(layout.marks.contains { $0.text == "LEFT OWNER" && $0.sourceLocation?.measure.sourceMeasureID.partID == "L" })
+            }
+            let raster = try captureStaffProduct(presentation, name: name + "-visit-\(measure.occurrenceIndex)")
+            #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+        }
+    }
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: projection,
+        measureSpans: product.measureSpans, attributeTimeline: try #require(product.attributeTimeline),
+        title: name, composer: "", size: .init(width: 1600, height: 2000), maximumPages: 2)
+    var red = 0, blue = 0
+    for (index, page) in pages.enumerated() {
+        let raster = try captureStaffPaper(page, name: name + "-paper-\(index)")
+        red += raster.redPixels.count; blue += raster.bluePixels.count
+    }
+    #expect(red > 0 && blue > 0)
+    print("ZERO_SPLIT_JUMP|\(name)|sequence=\(sequence)|owners=\(projection.measureOccurrences.count)|paperRed=\(red)|paperBlue=\(blue)")
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func zeroDurationEndingUsesItsActualWrittenBarlines(timewise: Bool) async throws {
+    try PianoNotationFont.register()
+    func attributes(_ lines: Int, _ size: Int) -> String {
+        "<attributes><divisions>1</divisions><staves>1</staves><clef><sign>G</sign><line>2</line></clef><staff-details><staff-lines>\(lines)</staff-lines><staff-size>\(size)</staff-size></staff-details></attributes>"
+    }
+    func grace(_ step: String) -> String {
+        "<note color=\"#0000FF\"><grace/><pitch><step>\(step)</step><octave>5</octave></pitch><type>eighth</type></note>"
+    }
+    let bodies = [
+        attributes(9, 125) + "<barline location=\"left\"><ending number=\"1\" type=\"start\" color=\"#FF0000\">1.</ending></barline>" + grace("C"),
+        attributes(7, 75) + grace("E") + "<barline location=\"right\"><ending number=\"1\" type=\"stop\" color=\"#FF0000\"/></barline>",
+        attributes(5, 100) + "<note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>"
+    ]
+    let name = "zero-ending-\(timewise)"
+    let product = try await prepareStaffProduct(staffDocument(bodies, timewise: timewise), name: name)
+    #expect(product.measureSpans.map(\.startTick) == [0, 0, 0])
+    #expect(product.notationProjection.endingPairing.performedSpans.count == 1)
+    let source = try #require(product.notationProjection.endingPairing.performedSpans.first)
+    #expect(source.start.measureOccurrenceID.sourceMeasureID.sourceMeasureIndex == 1)
+    #expect(source.end.measureOccurrenceID.sourceMeasureID.sourceMeasureIndex == 2)
+    let service = GrandStaffNotationLayoutService()
+    let prepared = service.prepare(input: .init(projection: product.notationProjection, measureSpans: product.measureSpans))
+    #expect(prepared.endings.count == 1)
+    let segment = try #require(prepared.endings.first)
+    let body = try #require(segment.body)
+    #expect(body.end.x > body.start.x)
+    #expect(body.start.staffAnchor.weights.keys.allSatisfy { $0.sourceLocation?.measure == source.start.measureOccurrenceID })
+    #expect(body.end.staffAnchor.weights.keys.allSatisfy { $0.sourceLocation?.measure == source.end.measureOccurrenceID })
+    let complete = staffPresentation(product, width: 2000)
+    let raster = try captureStaffProduct(complete, name: name)
+    let red = raster.redPixels, blue = raster.bluePixels
+    #expect(!red.isEmpty && !blue.isEmpty)
+    #expect((red.map { $0.0 }.min() ?? Int.max) < (blue.map { $0.0 }.min() ?? 0))
+    #expect((red.map { $0.0 }.max() ?? 0) > (blue.map { $0.0 }.max() ?? Int.max))
+    for measure in product.measureSpans.prefix(2) {
+        let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: 0..<0,
+            activeMeasureOccurrences: [measure.occurrenceID])
+        let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: 1200, height: 600), lineSpacing: 14, prepared: prepared, overlay: overlay,
+            context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: 0) },
+            focusedHand: nil, scrollTick: 0)
+        #expect(presentation.notationLayout.endings.count == 1)
+        let selected = try captureStaffProduct(presentation, name: name + "-selected-\(measure.sourceMeasureIndex)")
+        #expect(!selected.redPixels.isEmpty && !selected.bluePixels.isEmpty)
+    }
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: product.notationProjection,
+        measureSpans: product.measureSpans, attributeTimeline: try #require(product.attributeTimeline),
+        title: name, composer: "", size: .init(width: 1600, height: 1200), maximumPages: 1)
+    let page = try captureStaffPaper(try #require(pages.first), name: name + "-paper")
+    #expect(!page.redPixels.isEmpty && !page.bluePixels.isEmpty)
+    print("ZERO_ENDING|\(name)|start=\(body.start.x)|end=\(body.end.x)|red=\(red.count)|blue=\(blue.count)")
+}
+
+@MainActor
+@Test
+func selectedPaperSystemKeepsItsOwnImplicitBarlineGeometry() async throws {
+    try PianoNotationFont.register()
+    let url = HappyPianistTestFixtures.url(named: "Notation/zero-owner-restored-staves.musicxml")
+    let data = try Data(contentsOf: url)
+    #expect(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        == "4c2e156c0cc90133431b30bce08f2cc2f92bb4e50d2040798082a6917378548e")
+    let name = "zero-owner-restored-staves"
+    let product = try await prepareStaffProduct(String(decoding: data, as: UTF8.self), name: name)
+    #expect(product.performancePlan.noteEvents.count == 15)
+    let measure = try #require(product.writtenMeasureSpans.first { $0.sourceMeasureIndex == 2 })
+    let owners = Set(product.writtenNotationProjection.measureOccurrences.filter {
+        $0.occurrenceIndex == measure.occurrenceIndex
+    })
+    #expect(owners.count == 2)
+    let timeline = try #require(product.attributeTimeline)
+    let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
+        projection: product.writtenNotationProjection, measureSpans: product.writtenMeasureSpans,
+        usesWrittenPrintLayout: true))
+    let firstMeasure = try #require(product.writtenMeasureSpans.first { $0.sourceMeasureIndex == 1 })
+    let firstOwners = Set(product.writtenNotationProjection.measureOccurrences.filter {
+        $0.occurrenceIndex == firstMeasure.occurrenceIndex
+    })
+    func openingPresentation() -> GrandStaffNotationPresentation {
+        GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: 1100, height: 900), lineSpacing: 12, prepared: prepared,
+            overlay: .init(activeEventIDs: [], activeTickRange: firstMeasure.startTick..<firstMeasure.endTick,
+                activeMeasureOccurrences: firstOwners),
+            context: .init(attributeTimeline: timeline, atTick: firstMeasure.startTick), focusedHand: nil,
+            scrollTick: Double(firstMeasure.startTick) + Double(firstMeasure.endTick - firstMeasure.startTick) / 2)
+    }
+    let firstPresentation = openingPresentation()
+    let firstLayout = firstPresentation.viewportLayout
+    let firstFrame = firstLayout.staffGeometry.header
+    #expect(firstFrame.staffNumbers.map { firstFrame.staff($0).lineCount } == [5, 3, 5, 5, 5])
+    #expect(firstFrame.staffNumbers.map { firstFrame.staff($0).dimensions.staffScale } == [0.75, 0.75, 1.25, 1.25, 1.25])
+    let firstRaster = try captureStaffProduct(firstPresentation, name: name + "-first-selected")
+    var firstRecords: [[String: Any]] = []
+    var firstOutsideGray = 0
+    for barline in firstPresentation.notationLayout.barlines {
+        var anchors: [[String: Any]] = []
+        for anchor in barline.staffAnchors {
+            let actual = firstLayout.staffGeometry.frame(atTick: anchor.tick ?? barline.tick,
+                atSource: anchor.sourceLocation).staff(anchor.staff)
+            let expected = firstFrame.staff(anchor.staff)
+            anchors.append(["staff": anchor.staff, "visible": actual.prints,
+                "top": Double(actual.top), "bottom": Double(actual.bottom),
+                "expectedTop": Double(expected.top), "expectedBottom": Double(expected.bottom),
+                "owner": String(describing: anchor.sourceLocation)])
+            if actual.prints {
+                #expect(abs(actual.top - expected.top) < 0.000001)
+                #expect(abs(actual.bottom - expected.bottom) < 0.000001)
+            }
+        }
+        let x = Int(firstLayout.xPosition(barline.xPosition, clamped: false) + firstRaster.translation.x)
+        let firstY = max(0, Int(ceil(firstFrame.bottom + firstRaster.translation.y + firstLayout.globalUnit)))
+        if firstY < firstRaster.height {
+            for y in firstY..<firstRaster.height { for px in max(0, x - 1)...min(firstRaster.width - 1, x + 1) {
+                let i = (y * firstRaster.width + px) * 4
+                let r = Int(firstRaster.bytes[i]), g = Int(firstRaster.bytes[i + 1]), b = Int(firstRaster.bytes[i + 2])
+                if r < 245 && max(r, g, b) - min(r, g, b) <= 2 { firstOutsideGray += 1 }
+            } }
+        }
+        firstRecords.append(["tick": barline.tick, "x": barline.xPosition, "pixelX": x, "anchors": anchors])
+    }
+    #expect(firstOutsideGray == 0)
+    let firstRegions: [[String: Any]] = firstLayout.staffGeometry.regions.map { region in
+        ["startX": String(region.startX), "endX": String(region.endX),
+         "lines": firstFrame.staffNumbers.map { region.state.definition($0).lineCount },
+         "scales": firstFrame.staffNumbers.map { region.state.definition($0).staffScale }]
+    }
+    var itemFrames: [[String: Any]] = []
+    for item in firstPresentation.notationLayout.items {
+        let drawn = firstLayout.staffGeometry.frame(at: item.xPosition).staff(item.staffNumber)
+        let owned = firstLayout.staffGeometry.frame(atTick: item.tick, atSource: item.sourceLocation).staff(item.staffNumber)
+        #expect(drawn.definition == owned.definition)
+        #expect(abs(drawn.top - owned.top) < 0.000001 && abs(drawn.bottom - owned.bottom) < 0.000001)
+        itemFrames.append(["staff": item.staffNumber, "x": item.xPosition,
+            "drawnLines": drawn.lineCount, "ownedLines": owned.lineCount,
+            "drawnScale": drawn.dimensions.staffScale, "ownedScale": owned.dimensions.staffScale,
+            "drawnBottom": Double(drawn.bottom), "ownedBottom": Double(owned.bottom),
+            "source": String(describing: item.sourceLocation)])
+    }
+    let declarationSources = product.writtenNotationProjection.staffLayout.staves.values.flatMap { $0 }
+        .filter { $0.sourceLocation?.measure == firstMeasure.occurrenceID && $0.sourceLocation?.elementPath != nil }
+        .compactMap(\.sourceLocation).sorted { $1.isAfter($0) }
+    let groupOwner = try #require(product.writtenNotationProjection.staffLayout.groupSpans.compactMap(\.sourceLocation)
+        .first { $0.measure == firstMeasure.occurrenceID && $0.elementPath == nil })
+    let a = try #require(declarationSources.first), b = try #require(declarationSources.last)
+    let sourceOrder: [String: Any] = [
+        "a": String(describing: a), "b": String(describing: b), "owner": String(describing: groupOwner),
+        "aAfterOwner": a.isAfter(groupOwner), "ownerAfterA": groupOwner.isAfter(a),
+        "bAfterOwner": b.isAfter(groupOwner), "ownerAfterB": groupOwner.isAfter(b),
+        "bAfterA": b.isAfter(a)
+    ]
+    var repeated: [[String: Any]] = []
+    for index in 0..<8 {
+        let value = index == 0 ? firstPresentation : openingPresentation()
+        let frame = value.viewportLayout.staffGeometry.frame(at: 0.5)
+        let lines = firstFrame.staffNumbers.map { frame.staff($0).lineCount }
+        let scales = firstFrame.staffNumbers.map { frame.staff($0).dimensions.staffScale }
+        #expect(lines == [5, 3, 5, 5, 5])
+        #expect(scales == [0.75, 0.75, 1.25, 1.25, 1.25])
+        repeated.append(["index": index, "lines": lines, "scales": scales])
+        if index > 0 { _ = try captureStaffProduct(value, name: name + "-first-repeat-\(index)") }
+    }
+    try JSONSerialization.data(withJSONObject: ["barlines": firstRecords, "outsideGray": firstOutsideGray,
+        "regions": firstRegions, "itemFrames": itemFrames, "sourceOrder": sourceOrder, "repeatedFrames": repeated,
+        "visibleBottom": Double(firstFrame.bottom), "globalUnit": Double(firstLayout.globalUnit),
+        "owners": firstOwners.map { String(describing: $0) }.sorted()],
+        options: [.prettyPrinted, .sortedKeys]).write(to: staffEvidenceDirectory().appending(path: name + "-first-geometry.json"))
+    print("ZERO_OWNER_OPENING|outsideGray=\(firstOutsideGray)|bottom=\(firstFrame.bottom)|bars=\(firstRecords.count)")
+    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+        size: .init(width: 1100, height: 900), lineSpacing: 12, prepared: prepared,
+        overlay: .init(activeEventIDs: [], activeTickRange: measure.startTick..<measure.endTick,
+            activeMeasureOccurrences: owners),
+        context: .init(attributeTimeline: timeline, atTick: measure.startTick), focusedHand: nil,
+        scrollTick: Double(measure.startTick) + Double(measure.endTick - measure.startTick) / 2)
+    let layout = presentation.viewportLayout, header = layout.staffGeometry.header
+    #expect(header.staffNumbers.filter { header.staff($0).prints } == [1])
+    let bottom = header.staff(1).bottom
+    var records: [[String: Any]] = []
+    for barline in presentation.notationLayout.barlines {
+        var anchors: [[String: Any]] = []
+        for anchor in barline.staffAnchors {
+            let staff = layout.staffGeometry.frame(atTick: anchor.tick ?? barline.tick, atSource: anchor.sourceLocation).staff(anchor.staff)
+            anchors.append(["staff": anchor.staff, "visible": staff.prints, "bottom": Double(staff.bottom),
+                "owner": String(describing: anchor.sourceLocation?.measure)])
+            if staff.prints { #expect(staff.bottom <= bottom) }
+        }
+        records.append(["tick": barline.tick, "x": barline.xPosition, "anchors": anchors])
+    }
+    let raster = try captureStaffProduct(presentation, name: name + "-selected")
+    var outsideGray = 0
+    for barline in presentation.notationLayout.barlines {
+        let x = Int(layout.xPosition(barline.xPosition, clamped: false) + raster.translation.x)
+        let firstY = max(0, Int(ceil(bottom + raster.translation.y + layout.globalUnit)))
+        guard firstY < raster.height else { continue }
+        for y in firstY..<raster.height { for px in max(0, x - 1)...min(raster.width - 1, x + 1) {
+            let i = (y * raster.width + px) * 4
+            let r = Int(raster.bytes[i]), g = Int(raster.bytes[i + 1]), b = Int(raster.bytes[i + 2])
+            if r < 245 && max(r, g, b) - min(r, g, b) <= 2 { outsideGray += 1 }
+        } }
+    }
+    #expect(outsideGray == 0)
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(
+        projection: product.writtenNotationProjection, measureSpans: product.writtenMeasureSpans, attributeTimeline: timeline,
+        title: "Part groups", composer: "", size: .init(width: 1100, height: 2200), maximumPages: 2)
+    #expect(pages.count == 1)
+    _ = try captureStaffPaper(try #require(pages.first), name: name + "-paper")
+    try JSONSerialization.data(withJSONObject: ["barlines": records, "outsideGray": outsideGray,
+        "visibleBottom": Double(bottom), "owners": owners.map { String(describing: $0) }.sorted()],
+        options: [.prettyPrinted, .sortedKeys]).write(to: staffEvidenceDirectory().appending(path: name + "-geometry.json"))
+    print("ZERO_OWNER_BOUNDARY|outsideGray=\(outsideGray)|bars=\(records.count)|notes=\(product.performancePlan.noteEvents.count)")
+}
+
+@MainActor
+@Test(arguments: [false, true], ["note", "rest", "grace", "words", "wedge", "line", "attributes"])
+func implicitOpeningBoundaryUsesTheFirstActualContent(timewise: Bool, kind: String) async throws {
+    try PianoNotationFont.register()
+    let initial = "<attributes><divisions>1</divisions><staves>1</staves><clef><sign>G</sign><line>2</line></clef></attributes>"
+    let prefix = "<attributes><staff-details><staff-lines>3</staff-lines><staff-size scaling=\"100\">75</staff-size></staff-details></attributes>"
+    let later = "<attributes><staff-details><staff-lines>7</staff-lines></staff-details></attributes>"
+    let content: String
+    switch kind {
+    case "note":
+        content = "<note color=\"#FF0000\"><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>"
+    case "rest":
+        content = "<note color=\"#FF0000\"><rest/><duration>1</duration><type>quarter</type></note>"
+    case "grace":
+        content = "<note color=\"#FF0000\"><grace/><pitch><step>C</step><octave>5</octave></pitch><type>eighth</type></note>"
+    case "words":
+        content = "<direction><direction-type><words color=\"#FF0000\">First content</words></direction-type></direction>"
+    case "wedge":
+        content = "<direction><direction-type><wedge type=\"crescendo\" number=\"1\" color=\"#FF0000\"/></direction-type></direction>"
+    case "line":
+        content = "<direction><direction-type><bracket type=\"start\" number=\"1\" line-end=\"down\" color=\"#FF0000\"/></direction-type></direction>"
+    default:
+        content = ""
+    }
+    let stop = kind == "wedge"
+        ? "<direction><direction-type><wedge type=\"stop\" number=\"1\" color=\"#FF0000\"/></direction-type></direction>"
+        : kind == "line"
+            ? "<direction><direction-type><bracket type=\"stop\" number=\"1\" line-end=\"down\" color=\"#FF0000\"/></direction-type></direction>"
+            : ""
+    let next = "<note color=\"#0000FF\"><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>" + stop
+    let name = "zero-opening-content-\(kind)-\(timewise)"
+    let product = try await prepareStaffProduct(zeroBoundaryXML([initial + prefix + content + later, next], timewise: timewise), name: name)
+    let measure = try #require(product.writtenMeasureSpans.first)
+    let projection = product.writtenNotationProjection
+    let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
+        projection: projection, measureSpans: product.writtenMeasureSpans, usesWrittenPrintLayout: true))
+    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+        size: .init(width: 1000, height: 650), lineSpacing: 14, prepared: prepared,
+        overlay: .init(activeEventIDs: [], activeTickRange: measure.startTick..<measure.endTick,
+            activeMeasureOccurrences: [measure.occurrenceID]),
+        context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: measure.startTick) },
+        focusedHand: nil, scrollTick: Double(measure.startTick))
+    let layout = presentation.viewportLayout
+    let opening = try #require(presentation.notationLayout.barlines.min { $0.xPosition < $1.xPosition })
+    let closing = try #require(presentation.notationLayout.barlines.max { $0.xPosition < $1.xPosition })
+    #expect(opening.xPosition < closing.xPosition)
+    let first = try #require(opening.staffAnchors.first)
+    let last = try #require(closing.staffAnchors.first)
+    let firstStaff = layout.staffGeometry.frame(atTick: first.tick ?? opening.tick, atSource: first.sourceLocation).staff(1)
+    let lastStaff = layout.staffGeometry.frame(atTick: last.tick ?? closing.tick, atSource: last.sourceLocation).staff(1)
+    #expect(first.sourceLocation?.measure == measure.occurrenceID && last.sourceLocation?.measure == measure.occurrenceID)
+    #expect(firstStaff.lineCount == (kind == "attributes" ? 7 : 3))
+    #expect(firstStaff.dimensions.staffScale == 0.75)
+    #expect(layout.staffGeometry.header.staff(1).lineCount == firstStaff.lineCount)
+    #expect(lastStaff.lineCount == 7 && lastStaff.dimensions.staffScale == 0.75)
+    let raster = try captureStaffProduct(presentation, name: name)
+    if ["note", "rest", "grace", "words"].contains(kind) { #expect(!raster.redPixels.isEmpty) }
+    try JSONSerialization.data(withJSONObject: [
+        "kind": kind, "opening": String(describing: first.sourceLocation),
+        "closing": String(describing: last.sourceLocation),
+        "openingLines": firstStaff.lineCount, "closingLines": lastStaff.lineCount,
+        "headerLines": layout.staffGeometry.header.staff(1).lineCount,
+        "openingScale": firstStaff.dimensions.staffScale,
+        "firstX": opening.xPosition, "lastX": closing.xPosition,
+        "redPixels": raster.redPixels.count
+    ], options: [.prettyPrinted, .sortedKeys]).write(to: staffEvidenceDirectory().appending(path: name + "-geometry.json"))
+    print("ZERO_OPENING_CONTENT|\(kind)|timewise=\(timewise)|opening=\(firstStaff.lineCount)|header=\(layout.staffGeometry.header.staff(1).lineCount)|closing=\(lastStaff.lineCount)")
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func selectedSharedBarlineKeepsTheIncomingRepeatOnly(timewise: Bool) async throws {
+    try PianoNotationFont.register()
+    let note = "<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>"
+    let first = "<attributes><divisions>1</divisions><staves>1</staves><clef><sign>G</sign><line>2</line></clef></attributes>" + note
+        + "<barline location=\"right\"><bar-style color=\"#FF0000\">light-heavy</bar-style><repeat direction=\"backward\"/></barline>"
+    let second = "<barline location=\"left\"><bar-style color=\"#0000FF\">heavy-light</bar-style><repeat direction=\"forward\"/></barline>" + note
+    let name = "zero-owner-repeat-\(timewise)"
+    let product = try await prepareStaffProduct(staffDocument([first, second, note], timewise: timewise), name: name)
+    let measure = try #require(product.measureSpans.first { $0.sourceMeasureIndex == 2 })
+    let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
+        projection: product.notationProjection, measureSpans: product.measureSpans))
+    let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+        size: .init(width: 1200, height: 600), lineSpacing: 14, prepared: prepared,
+        overlay: .init(activeEventIDs: [], activeTickRange: measure.startTick..<measure.endTick,
+            activeMeasureOccurrences: [measure.occurrenceID]),
+        context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: measure.startTick) },
+        focusedHand: nil, scrollTick: Double(measure.startTick))
+    let boundary = try #require(presentation.notationLayout.barlines.first { $0.tick == measure.startTick })
+    #expect(boundary.appearance.forward && !boundary.appearance.backward)
+    #expect(boundary.appearance.layers.map(\.argb) == [0xFF0000FF])
+    let raster = try captureStaffProduct(presentation, name: name)
+    #expect(raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+    #expect(product.performancePlan.noteEvents.count == 3)
+}
+
+private func zeroBoundaryXML(_ measures: [String], timewise: Bool) -> String {
+    let root = timewise ? "score-timewise" : "score-partwise"
+    let list = "<part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list>"
+    let body = measures.enumerated().map { index, content in
+        "<measure number=\"\(index + 1)\" implicit=\"yes\">"
+            + (timewise ? "<part id=\"P1\">\(content)</part>" : content) + "</measure>"
+    }.joined()
+    return "<\(root) version=\"4.0\">\(list)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(root)>"
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func sameTickRestUsesItsWrittenStaffCenter(timewise: Bool) async throws {
+    try PianoNotationFont.register()
+    let first = "<attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef><staff-details><staff-lines>9</staff-lines><staff-size>125</staff-size></staff-details></attributes><note color=\"#FF0000\"><grace/><rest/><type>quarter</type></note>"
+    var rasters: [StaffRaster] = []
+    for lines in [5, 9] {
+        let name = "zero-rest-center-\(timewise)-\(lines)"
+        let second = "<attributes><staff-details><staff-lines>\(lines)</staff-lines></staff-details></attributes><note color=\"#0000FF\"><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>"
+        let product = try await prepareStaffProduct(zeroBoundaryXML([first, second], timewise: timewise), name: name)
+        let owner = try #require(product.notationProjection.measureOccurrences.first { $0.sourceMeasureID.sourceMeasureIndex == 1 })
+        let presentation = staffPresentation(product, overlay: .init(activeEventIDs: [], activeTickRange: 0..<1, activeMeasureOccurrences: [owner]))
+        let rest = try #require(presentation.notationLayout.rests.first)
+        #expect(rest.sourceLocation?.measure == owner)
+        #expect(rest.staffStep == 8)
+        #expect(presentation.viewportLayout.staffGeometry.frame(atTick: rest.tick, atSource: rest.sourceLocation).staff(1).lineCount == 9)
+        let raster = try captureStaffProduct(presentation, name: name)
+        #expect(!raster.redPixels.isEmpty)
+        rasters.append(raster)
+        print("ZERO_REST_CENTER|\(name)|step=\(rest.staffStep)|red=\(raster.redPixels.count)")
+    }
+    #expect(rasters[0].width == rasters[1].width && rasters[0].height == rasters[1].height)
+    #expect(Set(rasters[0].redPixels.map { $0.1 * rasters[0].width + $0.0 })
+        == Set(rasters[1].redPixels.map { $0.1 * rasters[1].width + $0.0 }))
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func trailingGraceAtPositiveMeasureEndKeepsItsActualOwner(timewise: Bool) async throws {
+    try PianoNotationFont.register()
+    let first = "<attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes><note color=\"#0000FF\"><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note><note color=\"#FF0000\"><grace/><pitch><step>D</step><octave>4</octave></pitch><type>eighth</type></note>"
+    let second = "<print new-system=\"yes\"/><note color=\"#0000FF\"><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>"
+    let name = "zero-tail-grace-\(timewise)"
+    let product = try await prepareStaffProduct(zeroBoundaryXML([first, second], timewise: timewise), name: name)
+    let grace = try #require(product.notationProjection.sourceNotes.first { $0.isGrace })
+    let firstMeasure = try #require(product.measureSpans.first)
+    #expect(grace.writtenOnTick == firstMeasure.endTick)
+    #expect(grace.sourceLocation?.measure == firstMeasure.occurrenceID)
+    let visit = try #require(product.notationProjection.performedOccurrences.first { $0.sourceNoteID == grace.id })
+    #expect(visit.sourceLocation?.measure == firstMeasure.occurrenceID)
+    let presentation = staffPresentation(product, overlay: .init(activeEventIDs: [],
+        activeTickRange: firstMeasure.startTick..<firstMeasure.endTick, activeMeasureOccurrences: [firstMeasure.occurrenceID]))
+    #expect(presentation.notationLayout.items.contains { $0.occurrenceID == visit.id.description })
+    let raster = try captureStaffProduct(presentation, name: name)
+    #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: product.notationProjection,
+        measureSpans: product.measureSpans, attributeTimeline: try #require(product.attributeTimeline),
+        title: name, composer: "", size: .init(width: 1400, height: 1200), maximumPages: 1)
+    let page = try #require(pages.first)
+    let destination = try #require(CGImageDestinationCreateWithURL(
+        staffEvidenceDirectory().appending(path: name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, page, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    print("ZERO_TAIL_GRACE|\(name)|tick=\(grace.writtenOnTick)|owner=\(String(describing: grace.sourceLocation))|red=\(raster.redPixels.count)")
+}
+
+@MainActor
+@Test(arguments: [false, true], ["multiple-rest", "measure-repeat"])
+func selectedMeasureStyleRetainsCoveredOwnersAndActualBoundaries(timewise: Bool, family: String) async throws {
+    try PianoNotationFont.register()
+    let initial = "<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note color=\"#0000FF\"><grace/><pitch><step>C</step><octave>5</octave></pitch><type>eighth</type></note>"
+    let body = family == "multiple-rest"
+        ? "<note><rest measure=\"yes\"/><duration>4</duration></note>"
+        : "<note color=\"#0000FF\"><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note>"
+    let declaration = family == "multiple-rest" ? "<multiple-rest>2</multiple-rest>" : "<measure-repeat type=\"start\">2</measure-repeat>"
+    let stop = family == "multiple-rest" ? "" : "<attributes><measure-style><measure-repeat type=\"stop\"/></measure-style></attributes>"
+    let name = "zero-style-owner-\(timewise)-\(family)"
+    let product = try await prepareStaffProduct(zeroBoundaryXML([initial,
+        "<attributes><measure-style color=\"#FF0000\">\(declaration)</measure-style></attributes>" + body,
+        "<print new-system=\"yes\"/>" + body,
+        stop + "<note color=\"#0000FF\"><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>"
+    ], timewise: timewise), name: name)
+    let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: product.notationProjection, measureSpans: product.measureSpans))
+    let full = staffPresentation(product, width: 2400)
+    let placement = try #require(full.notationLayout.measureStyles.first)
+    let symbol = placement.symbol
+    let left = try #require(full.notationLayout.barlines.filter { $0.tick == symbol.startTick }.map(\.xPosition).max())
+    let right = try #require(full.notationLayout.barlines.first { $0.tick == symbol.endTick }?.xPosition)
+    #expect(abs(placement.xPosition - (left + right) / 2) < 1e-12)
+    let selected = try #require(product.measureSpans.first { $0.sourceMeasureIndex == 3 })
+    let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: selected.startTick..<selected.endTick,
+        activeMeasureOccurrences: [selected.occurrenceID])
+    let scoped = GrandStaffNotationPresentationViewModel().makePresentation(size: .init(width: 1200, height: 600),
+        lineSpacing: 14, prepared: prepared, overlay: overlay,
+        context: product.attributeTimeline.map { .init(attributeTimeline: $0, atTick: selected.startTick) },
+        focusedHand: nil, scrollTick: Double(selected.startTick))
+    #expect(scoped.notationLayout.measureStyles.count == 1)
+    let fullRaster = try captureStaffProduct(full, name: name + "-full")
+    let raster = try captureStaffProduct(scoped, name: name + "-selected")
+    #expect(!fullRaster.redPixels.isEmpty && !raster.redPixels.isEmpty)
+    print("ZERO_STYLE_OWNER|\(name)|actualX=\(placement.xPosition)|expectedX=\((left + right) / 2)|selected=\(scoped.notationLayout.measureStyles.count)|red=\(raster.redPixels.count)")
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func writtenSplitPartMeasuresAlignWithoutChangingTheirSourceTicks(timewise: Bool) async throws {
+    try PianoNotationFont.register()
+    let parts = ["R", "L"]
+    let list = "<part-list><part-group type=\"start\"><group-symbol>brace</group-symbol></part-group>"
+        + parts.map { "<score-part id=\"\($0)\"><part-name>Piano \($0 == "R" ? "Right" : "Left")</part-name></score-part>" }.joined()
+        + "<part-group type=\"stop\"/></part-list>"
+    func measure(_ part: String, _ index: Int) -> String {
+        let initial = index == 1 ? "<attributes><divisions>1</divisions><clef><sign>\(part == "R" ? "G" : "F")</sign><line>\(part == "R" ? 2 : 4)</line></clef></attributes>" : "<print new-system=\"yes\"/>"
+        let grace = part == "L" && index == 1
+        return initial + "<note color=\"\(index == 1 ? "#0000FF" : "#FF0000")\">\(grace ? "<grace/>" : "")<pitch><step>\(index == 1 ? "C" : "E")</step><octave>\(part == "R" ? 5 : 3)</octave></pitch>\(grace ? "" : "<duration>1</duration>")<type>\(grace ? "eighth" : "quarter")</type></note>"
+    }
+    let root = timewise ? "score-timewise" : "score-partwise"
+    let body = timewise
+        ? (1...2).map { index in "<measure number=\"\(index)\" implicit=\"yes\">" + parts.map { "<part id=\"\($0)\">\(measure($0, index))</part>" }.joined() + "</measure>" }.joined()
+        : parts.map { part in "<part id=\"\(part)\">" + (1...2).map { "<measure number=\"\($0)\" implicit=\"yes\">\(measure(part, $0))</measure>" }.joined() + "</part>" }.joined()
+    let name = "zero-written-split-\(timewise)"
+    let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(body)</\(root)>", name: name)
+    let ticks = Dictionary(grouping: product.scoreContext.sourceScore.notes, by: \.partID).mapValues { $0.map(\.tick) }
+    #expect(ticks["R"] == [0, 3840] && ticks["L"] == [0, 0])
+    let full = staffPresentation(product, width: 2400)
+    let later = full.notationLayout.items.filter { $0.sourceLocation?.measure.sourceMeasureID.sourceMeasureIndex == 2 }
+    #expect(later.count == 2)
+    let positions = later.map(\.xPosition)
+    #expect(abs((positions.max() ?? 0) - (positions.min() ?? 0)) < 1e-12)
+    let earlier = full.notationLayout.items.filter { $0.sourceLocation?.measure.sourceMeasureID.sourceMeasureIndex == 1 }
+    #expect((positions.min() ?? 0) > (earlier.map(\.xPosition).max() ?? 0))
+    let owners = Set(product.notationProjection.measureOccurrences.filter { $0.sourceMeasureID.sourceMeasureIndex == 2 })
+    let selected = staffPresentation(product, tick: 3840, overlay: .init(activeEventIDs: [], activeTickRange: 3840..<7680,
+        activeMeasureOccurrences: owners))
+    #expect(selected.notationLayout.items.count == 2)
+    let fullRaster = try captureStaffProduct(full, name: name + "-full")
+    let selectedRaster = try captureStaffProduct(selected, name: name + "-selected")
+    #expect(!fullRaster.redPixels.isEmpty && !selectedRaster.redPixels.isEmpty && selectedRaster.bluePixels.isEmpty)
+    let geometry = full.notationLayout.items.map { ["id": $0.id, "tick": $0.tick, "x": $0.xPosition,
+        "owner": String(describing: $0.sourceLocation)] as [String: Any] }
+    try JSONSerialization.data(withJSONObject: geometry, options: [.prettyPrinted, .sortedKeys])
+        .write(to: staffEvidenceDirectory().appending(path: name + "-geometry.json"))
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: product.notationProjection,
+        measureSpans: product.measureSpans, attributeTimeline: try #require(product.attributeTimeline),
+        title: name, composer: "", size: .init(width: 1400, height: 1200), maximumPages: 1)
+    let page = try #require(pages.first)
+    let destination = try #require(CGImageDestinationCreateWithURL(
+        staffEvidenceDirectory().appending(path: name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, page, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    print("ZERO_WRITTEN_SPLIT|\(name)|positions=\(positions)|sourceTicks=\(ticks)")
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func localPartStateQueriesKeepTheSameActualMeasure(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    let parts = ["R", "L"]
+    let names = ["R": "Piano Right", "L": "Piano Left"]
+    let lines = [9, 3, 7], signs = ["F", "C", "G"], clefLines = [4, 2, 2]
+    let list = "<part-list><part-group type=\"start\"><group-symbol>brace</group-symbol></part-group>"
+        + parts.map { "<score-part id=\"\($0)\"><part-name>\(names[$0]!)</part-name></score-part>" }.joined()
+        + "<part-group type=\"stop\"/></part-list>"
+    func measure(_ part: String, _ index: Int) -> String {
+        let initial = "<attributes>\(index == 0 ? "<divisions>1</divisions>" : "")"
+            + "<clef><sign>\(part == "R" ? "G" : signs[index])</sign><line>\(part == "R" ? 2 : clefLines[index])</line></clef>"
+            + "<staff-details><staff-lines>\(part == "R" ? 5 : lines[index])</staff-lines></staff-details></attributes>"
+        let grace = part == "L" && index < 2
+        let note = "<note color=\"\(part == "R" ? "#0000FF" : "#FF0000")\">\(grace ? "<grace/>" : "")<pitch><step>C</step><octave>\(part == "R" ? 5 : 3)</octave></pitch>\(grace ? "" : "<duration>1</duration>")<type>\(grace ? "eighth" : "quarter")</type></note>"
+        return (index > 0 ? "<print new-system=\"yes\"/>" : "") + initial
+            + (index == 0 ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : "")
+            + note + (index == 2 ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : "")
+    }
+    let root = timewise ? "score-timewise" : "score-partwise"
+    let body = timewise
+        ? (0..<3).map { index in "<measure number=\"\(index + 1)\" implicit=\"yes\">" + parts.map { "<part id=\"\($0)\">\(measure($0, index))</part>" }.joined() + "</measure>" }.joined()
+        : parts.map { part in "<part id=\"\(part)\">" + (0..<3).map { "<measure number=\"\($0 + 1)\" implicit=\"yes\">\(measure(part, $0))</measure>" }.joined() + "</part>" }.joined()
+    let name = "zero-local-state-\(timewise)-\(performed)"
+    let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(body)</\(root)>",
+        name: name, options: performed ? .referencePlayback : .written)
+    let sourceTicks = Dictionary(grouping: product.scoreContext.sourceScore.notes, by: \.partID).mapValues { $0.map(\.tick) }
+    #expect(sourceTicks["R"] == [0, 3840, 7680] && sourceTicks["L"] == [0, 0, 0])
+    let timeline = try #require(product.attributeTimeline), scope = try #require(timeline.displayStaffScopes[2])
+    let full = staffPresentation(product, width: 3600)
+    let upper = full.notationLayout.items.filter { $0.sourceLocation?.measure.sourceMeasureID.partID == "R" }
+    #expect(upper.count == (performed ? 6 : 3))
+    for item in upper {
+        let source = try #require(item.sourceLocation)
+        let index = source.measure.sourceMeasureID.sourceMeasureIndex - 1
+        let frame = full.viewportLayout.staffGeometry.frame(atTick: item.tick, atSource: source)
+        let staff = frame.staff(2)
+        #expect(staff.lineCount == lines[index], "A different Part's local clock cannot choose the target staff state")
+        let groupMembers = frame.state.groups.compactMap { group -> [Int]? in
+            if case .partGroup = group.identity { return group.staffNumbers }
+            return nil
+        }
+        #expect(groupMembers == [[1, 2]], "The declared cross-Part brace keeps both present staffs in the same visit")
+        #expect(timeline.clef(atTick: item.tick, partID: scope.partID, staffNumber: scope.staff ?? 1,
+            atSource: source)?.signToken == signs[index])
+    }
+    let selectedOwners = Set(product.notationProjection.measureOccurrences.filter { $0.occurrenceIndex == 1 })
+    let selected = staffPresentation(product, tick: 3840,
+        overlay: .init(activeEventIDs: [], activeTickRange: 3840..<7680, activeMeasureOccurrences: selectedOwners))
+    #expect(selected.notationLayout.items.count == 2)
+    #expect(selected.viewportLayout.staffGeometry.header.staff(2).lineCount == 3)
+    let image = try captureStaffProduct(selected, name: name + "-selected")
+    #expect(!image.redPixels.isEmpty && !image.bluePixels.isEmpty)
+    let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: product.notationProjection,
+        measureSpans: product.measureSpans, attributeTimeline: timeline,
+        title: name, composer: "", size: .init(width: 1400, height: 1800), maximumPages: 1)
+    let destination = try #require(CGImageDestinationCreateWithURL(
+        staffEvidenceDirectory().appending(path: name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, try #require(pages.first), nil)
+    #expect(CGImageDestinationFinalize(destination))
+    print("ZERO_LOCAL_STATE|\(name)|staves=\(upper.map { full.viewportLayout.staffGeometry.frame(atTick: $0.tick, atSource: $0.sourceLocation).staff(2).lineCount })|sourceTicks=\(sourceTicks)")
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func localPartInterpolationUsesItsActualMeasureWithoutANoteAnchor(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    for leadingZero in [false, true] {
+        for boundaryOnly in [false, true] {
+            let parts = ["R", "L"]
+            func body(_ part: String, _ measure: Int) -> String {
+                let attributes = measure == 0
+                    ? "<attributes><divisions>2</divisions><clef><sign>G</sign><line>2</line></clef></attributes>" : ""
+                func note(grace: Bool, duration: Int = 2) -> String {
+                    "<note>\(grace ? "<grace/>" : "")<pitch><step>C</step><octave>4</octave></pitch>\(grace ? "" : "<duration>\(duration)</duration>")<type>\(grace ? "eighth" : duration == 4 ? "half" : "quarter")</type></note>"
+                }
+                if measure == 0 {
+                    return attributes + "<barline location=\"left\"><repeat direction=\"forward\"/></barline>"
+                        + note(grace: leadingZero && part == "L")
+                }
+                if measure == 2 {
+                    return note(grace: false) + "<barline location=\"right\"><repeat direction=\"backward\"/></barline>"
+                }
+                let color = part == "R" ? "#0000FF" : "#FF0000"
+                let start = "<direction placement=\"above\"><direction-type><words color=\"\(color)\" font-size=\"14\">LOCAL</words></direction-type><direction-type><bracket type=\"start\" number=\"1\" line-end=\"none\" line-type=\"solid\" color=\"\(color)\"/></direction-type><offset>1</offset></direction>"
+                let stop = "<direction placement=\"above\"><direction-type><bracket type=\"stop\" number=\"1\" line-end=\"none\" line-type=\"solid\" color=\"\(color)\"/></direction-type><offset>3</offset></direction>"
+                return "<print new-system=\"yes\"/>" + start + stop
+                    + (boundaryOnly ? "<forward><duration>4</duration></forward>" : note(grace: false, duration: 4))
+            }
+            let list = "<part-list><score-part id=\"R\"><part-name>Piano Right</part-name></score-part><score-part id=\"L\"><part-name>Piano Left</part-name></score-part></part-list>"
+            let root = timewise ? "score-timewise" : "score-partwise"
+            let measures = timewise
+                ? (0..<3).map { index in "<measure number=\"\(index + 1)\" implicit=\"yes\">" + parts.map { "<part id=\"\($0)\">\(body($0, index))</part>" }.joined() + "</measure>" }.joined()
+                : parts.map { part in "<part id=\"\(part)\">" + (0..<3).map { "<measure number=\"\($0 + 1)\" implicit=\"yes\">\(body(part, $0))</measure>" }.joined() + "</part>" }.joined()
+            let name = "zero-local-interpolation-\(timewise)-\(performed)-\(leadingZero)-\(boundaryOnly)"
+            let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(measures)</\(root)>",
+                name: name, options: performed ? .referencePlayback : .written)
+            let facts = product.performancePlan.noteEvents
+            let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
+                projection: product.notationProjection, measureSpans: product.measureSpans))
+            let complete = GrandStaffNotationLayoutService().makeLayout(
+                prepared: prepared, viewportWidthStaffSpaces: 10000, scrollTick: 0)
+            let marks = complete.marks.filter { $0.text == "LOCAL" }
+            #expect(marks.count == (performed ? 4 : 2))
+            for occurrence in performed ? [1, 4] : [1] {
+                let pair = marks.filter { $0.sourceLocation?.measure.occurrenceIndex == occurrence }
+                #expect(pair.count == 2)
+                if pair.count == 2 { #expect(pair[0].xPosition == pair[1].xPosition) }
+                let lines = complete.directionLines.filter { $0.startEndpoint.sourceLocation?.measure.occurrenceIndex == occurrence }
+                #expect(lines.count == 2)
+                if lines.count == 2 {
+                    #expect(lines[0].body?.start.x == lines[1].body?.start.x)
+                    #expect(lines[0].body?.end.x == lines[1].body?.end.x)
+                }
+            }
+            let owners = Set(product.notationProjection.measureOccurrences.filter { $0.occurrenceIndex == 1 })
+            let primary = try #require(product.notationProjection.measureSpans.first { $0.partID == "R" && $0.occurrenceIndex == 1 })
+            let selected = staffPresentation(product, tick: primary.startTick, overlay: .init(activeEventIDs: [],
+                activeTickRange: primary.startTick..<primary.endTick, activeMeasureOccurrences: owners))
+            let raster = try captureStaffProduct(selected, name: name + "-selected")
+            #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+            #expect(Set(raster.redPixels.map(\.0)) == Set(raster.bluePixels.map(\.0)))
+            #expect(product.performancePlan.noteEvents == facts)
+            print("ZERO_LOCAL_INTERPOLATION|\(name)|marks=\(marks.map { ($0.tick, $0.xPosition) })|redX=\(raster.redPixels.map(\.0).min() ?? -1)...\(raster.redPixels.map(\.0).max() ?? -1)|blueX=\(raster.bluePixels.map(\.0).min() ?? -1)...\(raster.bluePixels.map(\.0).max() ?? -1)")
+        }
+    }
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func localPartHarmonicAndWedgeAnchorsKeepTheirActualVisit(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    for family in ["harmony", "figure", "wedge"] {
+        for leadingZero in [false, true] {
+            func body(_ part: String, _ index: Int) -> String {
+                let grace = index == 0 && part == "L" && leadingZero
+                let attrs = index == 0
+                    ? "<attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>" : ""
+                let color = part == "R" ? "#0000FF" : "#FF0000"
+                let mark: String
+                if index != 1 { mark = "" }
+                else if family == "harmony" {
+                    mark = "<harmony color=\"\(color)\" default-x=\"20\"><root><root-step default-x=\"0\">C</root-step></root><kind>major</kind></harmony>"
+                } else if family == "figure" {
+                    mark = "<figured-bass color=\"\(color)\"><figure><figure-number default-x=\"0\">6</figure-number><extend/></figure><duration>3</duration></figured-bass>"
+                } else {
+                    mark = "<direction placement=\"above\"><direction-type><wedge type=\"crescendo\" number=\"1\" color=\"\(color)\"/></direction-type><offset>1</offset></direction>"
+                        + "<direction placement=\"above\"><direction-type><wedge type=\"stop\" number=\"1\" color=\"\(color)\"/></direction-type><offset>3</offset></direction>"
+                }
+                let rest = index == 1 && family == "figure"
+                let content = rest ? "<rest measure=\"yes\"/>" : "<pitch><step>C</step><octave>4</octave></pitch>"
+                let duration = index == 1 ? 4 : 2
+                let note = "<note>\(grace ? "<grace/>" : "")\(content)\(grace ? "" : "<duration>\(duration)</duration>")<type>\(grace ? "eighth" : duration == 4 ? "half" : "quarter")</type></note>"
+                return attrs + (index == 0 ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : "")
+                    + mark + note + (index == 2 ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : "")
+            }
+            let parts = ["R", "L"]
+            let list = "<part-list><score-part id=\"R\"><part-name>Piano Right</part-name></score-part><score-part id=\"L\"><part-name>Piano Left</part-name></score-part></part-list>"
+            let root = timewise ? "score-timewise" : "score-partwise"
+            let measures = timewise
+                ? (0..<3).map { index in "<measure number=\"\(index + 1)\" implicit=\"yes\">" + parts.map { "<part id=\"\($0)\">\(body($0, index))</part>" }.joined() + "</measure>" }.joined()
+                : parts.map { part in "<part id=\"\(part)\">" + (0..<3).map { "<measure number=\"\($0 + 1)\" implicit=\"yes\">\(body(part, $0))</measure>" }.joined() + "</part>" }.joined()
+            let name = "zero-local-attachment-\(family)-\(timewise)-\(performed)-\(leadingZero)"
+            let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(measures)</\(root)>",
+                name: name, options: performed ? .referencePlayback : .written)
+            let prepared = GrandStaffNotationLayoutService().prepare(input: .init(
+                projection: product.notationProjection, measureSpans: product.measureSpans))
+            let complete = GrandStaffNotationLayoutService().makeLayout(
+                prepared: prepared, viewportWidthStaffSpaces: 10000, scrollTick: 0)
+            let marks = complete.marks.filter { $0.pointInk?.harmonicGeometry != nil }
+            if family != "wedge" { #expect(marks.count == (performed ? 4 : 2)) }
+            for visit in performed ? [1, 4] : [1] {
+                let pair = marks.filter { $0.sourceLocation?.measure.occurrenceIndex == visit }
+                if family != "wedge" {
+                    let a = try #require(pair.first?.pointInk?.harmonicAnchor)
+                    let b = try #require(pair.last?.pointInk?.harmonicAnchor)
+                    #expect(pair.count == 2 && a == b)
+                }
+                if family == "figure" {
+                    let lines = prepared.figureExtensions.segments.filter {
+                        if case let .measure(measure, _) = $0.startOwner { return measure.occurrenceIndex == visit }
+                        return false
+                    }
+                    #expect(lines.count == 2)
+                    if lines.count == 2 {
+                        #expect(lines[0].body.start.x == lines[1].body.start.x)
+                        #expect(lines[0].body.end.x == lines[1].body.end.x)
+                    }
+                } else if family == "wedge" {
+                    let lines = prepared.wedges.filter {
+                        $0.start.staffAnchor.weights.keys.contains { $0.sourceLocation?.measure.occurrenceIndex == visit }
+                    }
+                    #expect(lines.count == 2)
+                    if lines.count == 2 {
+                        #expect(lines[0].start.x == lines[1].start.x)
+                        #expect(lines[0].end.x == lines[1].end.x)
+                    }
+                }
+            }
+            let owners = Set(product.notationProjection.measureOccurrences.filter { $0.occurrenceIndex == 1 })
+            let primary = try #require(product.notationProjection.measureSpans.first { $0.partID == "R" && $0.occurrenceIndex == 1 })
+            let selected = staffPresentation(product, tick: primary.startTick, overlay: .init(activeEventIDs: [],
+                activeTickRange: primary.startTick..<primary.endTick, activeMeasureOccurrences: owners))
+            let raster = try captureStaffProduct(selected, name: name + "-selected")
+            #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+            #expect(Set(raster.redPixels.map(\.0)) == Set(raster.bluePixels.map(\.0)))
+            print("ZERO_LOCAL_ATTACHMENT|\(name)|anchors=\(marks.compactMap { $0.pointInk?.harmonicAnchor })|redX=\(raster.redPixels.map(\.0).min() ?? -1)...\(raster.redPixels.map(\.0).max() ?? -1)|blueX=\(raster.bluePixels.map(\.0).min() ?? -1)...\(raster.bluePixels.map(\.0).max() ?? -1)")
+        }
+    }
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func structuralPartClockDoesNotFollowSourcePartOrder(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    for leadingZero in [false, true] {
+        let parts = ["L", "R"], lines = [9, 3, 7], signs = ["F", "C", "G"]
+        func measure(_ part: String, _ index: Int) -> String {
+            let grace = part == "L" && index == 0 && leadingZero
+            let clefLine = part == "R" ? 2 : [4, 2, 2][index]
+            let attributes = "<attributes>\(index == 0 ? "<divisions>1</divisions>" : "")"
+                + "<clef><sign>\(part == "R" ? "G" : signs[index])</sign><line>\(clefLine)</line></clef>"
+                + "<staff-details><staff-lines>\(part == "R" ? 5 : lines[index])</staff-lines></staff-details></attributes>"
+            let note = "<note color=\"\(part == "R" ? "#0000FF" : "#FF0000")\">\(grace ? "<grace/>" : "")"
+                + "<pitch><step>C</step><octave>\(part == "R" ? 5 : 3)</octave></pitch>"
+                + "\(grace ? "" : "<duration>1</duration>")<type>\(grace ? "eighth" : "quarter")</type></note>"
+            return attributes
+                + (part == "R" && index == 0 ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : "")
+                + note + (part == "R" && index == 2 ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : "")
+        }
+        let list = "<part-list><part-group type=\"start\"><group-symbol>brace</group-symbol></part-group>"
+            + "<score-part id=\"L\"><part-name>Piano Left</part-name></score-part>"
+            + "<score-part id=\"R\"><part-name>Piano Right</part-name></score-part><part-group type=\"stop\"/></part-list>"
+        let root = timewise ? "score-timewise" : "score-partwise"
+        let body = timewise
+            ? (0..<3).map { index in "<measure number=\"\(index + 1)\" implicit=\"yes\">"
+                + parts.map { "<part id=\"\($0)\">\(measure($0, index))</part>" }.joined() + "</measure>" }.joined()
+            : parts.map { part in "<part id=\"\(part)\">" + (0..<3).map {
+                "<measure number=\"\($0 + 1)\" implicit=\"yes\">\(measure(part, $0))</measure>"
+            }.joined() + "</part>" }.joined()
+        let name = "zero-structural-clock-\(timewise)-\(performed)-\(leadingZero)"
+        let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(body)</\(root)>",
+            name: name, options: performed ? .referencePlayback : .written)
+        #expect(product.scoreContext.structuralPartID == "R")
+        let source = product.scoreContext.sourceScore
+        #expect(source.partMetadata.map(\.partID) == ["L", "R"])
+        let sourceTicks = Dictionary(grouping: source.notes, by: \.partID).mapValues { $0.map(\.tick) }
+        let sourceStarts = Dictionary(grouping: source.measures, by: \.partID).mapValues { $0.map(\.startTick) }
+        let writtenStarts = ["R": [0, 3840, 7680], "L": leadingZero ? [0, 0, 3840] : [0, 3840, 7680]]
+        #expect(sourceTicks == writtenStarts && sourceStarts == writtenStarts)
+        let structuralStarts = performed ? [0, 3840, 7680, 11520, 15360, 19200] : [0, 3840, 7680]
+        #expect(product.measureSpans.map(\.startTick) == structuralStarts)
+        let projectedStarts = Dictionary(grouping: product.notationProjection.measureSpans, by: \.partID)
+            .mapValues { $0.map(\.startTick) }
+        #expect(projectedStarts == (performed ? ["R": structuralStarts, "L": structuralStarts] : writtenStarts))
+        #expect(product.notationProjection.measureSpans.first?.partID == "L")
+        #expect(Set(product.measureSpans.map(\.partID)) == ["R"])
+        let timeline = try #require(product.attributeTimeline)
+        let leftStaff = try #require(timeline.displayStaffScopes.first { $0.value.partID == "L" }?.key)
+        let service = GrandStaffNotationLayoutService()
+        let prepared = service.prepare(input: .init(projection: product.notationProjection, measureSpans: product.measureSpans))
+        let visits = performed ? [1, 4] : [1]
+        for visit in visits {
+            let primary = try #require(product.measureSpans.first { $0.occurrenceIndex == visit })
+            let layout = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 10000, scrollTick: Double(primary.startTick))
+            let upper = try #require(layout.items.first {
+                $0.sourceLocation?.measure.sourceMeasureID.partID == "R" && $0.sourceLocation?.measure.occurrenceIndex == visit
+            })
+            let lower = try #require(layout.items.first {
+                $0.sourceLocation?.measure.sourceMeasureID.partID == "L" && $0.sourceLocation?.measure.occurrenceIndex == visit
+            })
+            #expect(upper.xPosition == lower.xPosition)
+            #expect(upper.xPosition == 0.5, "An unsourced scroll tick belongs to the actual structural Part")
+            for tick in [primary.startTick, primary.startTick + 1920] {
+                let presentation = staffPresentation(product, tick: tick)
+                #expect(presentation.viewportLayout.staffGeometry.header.staff(leftStaff).lineCount == 3)
+                #expect(presentation.notationLayout.context?.clefs[leftStaff]?.signToken == "C")
+                let members = presentation.viewportLayout.staffGeometry.header.state.groups.compactMap { group -> [Int]? in
+                    if case .partGroup = group.identity { return group.staffNumbers }
+                    return nil
+                }
+                #expect(members == [[1, 2]])
+                let raster = try captureStaffProduct(presentation, name: name + "-\(visit)-\(tick)")
+                #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+            }
+            print("ZERO_STRUCTURAL_CLOCK|\(name)|visit=\(visit)|tick=\(primary.startTick)|x=\(upper.xPosition)|sourcePart=L|structuralPart=R")
+        }
+    }
+}
+
+@MainActor
+@Test
+func defaultPartBraceOrderUsesOriginalPartListOrderAcrossPreparations() async throws {
+    let url = HappyPianistTestFixtures.url(named: "Notation/default-part-brace-order.musicxml")
+    let bytes = try Data(contentsOf: url)
+    #expect(SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        == "6cb658068699dfdcbb99ce3d6b81b0d585a97ee43bca7d12d7398c99bc548d26")
+    let original = try await prepareStaffProduct(url: url, name: "zero-default-brace-order-0", options: .referencePlayback)
+    for index in 0..<3 {
+        let product = index == 0 ? original : try await prepareStaffProduct(
+            url: url, name: "zero-default-brace-order-\(index)", options: .referencePlayback)
+        #expect(product.writtenNotationProjection == original.writtenNotationProjection)
+        #expect(product.notationProjection == original.notationProjection)
+        #expect(product.performancePlan.noteEvents == original.performancePlan.noteEvents)
+        for projection in [product.writtenNotationProjection, product.notationProjection] {
+            let parts = projection.staffLayout.groupSpans.compactMap { group -> String? in
+                if case let .part(part) = group.identity { return part }
+                return nil
+            }
+            #expect(parts == ["P1", "P2"])
+        }
+    }
+    let presentation = staffPresentation(original)
+    let raster = try captureStaffProduct(presentation, name: "zero-default-brace-order")
+    #expect(raster.width > 0 && presentation.viewportLayout.staffGeometry.header.staffNumbers == [1, 2, 3, 4])
+}
+
+@MainActor
+@Test(arguments: [false, true], [false, true])
+func localPartTremoloAndFanUseTheSameSourceCoordinates(timewise: Bool, performed: Bool) async throws {
+    try PianoNotationFont.register()
+    for family in ["tremolo", "fan"] {
+        for leadingZero in [false, true] {
+            let divisions = family == "fan" ? 4 : 2
+            func body(_ part: String, _ measure: Int) -> String {
+                let color = part == "R" ? "#0000FF" : "#FF0000"
+                let attributes = measure == 0
+                    ? "<attributes><divisions>\(divisions)</divisions><clef><sign>G</sign><line>2</line></clef></attributes>" : ""
+                if measure != 1 {
+                    let grace = part == "L" && measure == 0 && leadingZero
+                    return attributes
+                        + (measure == 0 ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : "")
+                        + "<note>\(grace ? "<grace/>" : "")<pitch><step>C</step><octave>4</octave></pitch>"
+                        + "\(grace ? "" : "<duration>\(divisions)</duration>")<type>\(grace ? "eighth" : "quarter")</type></note>"
+                        + (measure == 2 ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : "")
+                }
+                let count = family == "fan" ? 3 : 2
+                return (0..<count).map { index in
+                    let duration = family == "fan" ? 1 : 2
+                    let beams = family == "fan" ? (1...2).map { level in
+                        "<beam number=\"\(level)\" color=\"\(color)\"\(index == 0 && level == 1 ? " fan=\"accel\"" : "")>"
+                            + "\(index == 0 ? "begin" : index == count - 1 ? "end" : "continue")</beam>"
+                    }.joined() : ""
+                    let tremolo = family == "tremolo"
+                        ? "<notations><ornaments><tremolo type=\"\(index == 0 ? "start" : "stop")\" color=\"\(color)\">2</tremolo></ornaments></notations>" : ""
+                    return "<note><pitch><step>C</step><octave>4</octave></pitch><duration>\(duration)</duration>"
+                        + "<type>\(family == "fan" ? "16th" : "quarter")</type><stem>up</stem>\(beams)\(tremolo)</note>"
+                }.joined()
+            }
+            let parts = ["R", "L"], root = timewise ? "score-timewise" : "score-partwise"
+            let list = "<part-list><score-part id=\"R\"><part-name>Piano Right</part-name></score-part><score-part id=\"L\"><part-name>Piano Left</part-name></score-part></part-list>"
+            let measures = timewise
+                ? (0..<3).map { index in "<measure number=\"\(index + 1)\" implicit=\"yes\">"
+                    + parts.map { "<part id=\"\($0)\">\(body($0, index))</part>" }.joined() + "</measure>" }.joined()
+                : parts.map { part in "<part id=\"\(part)\">" + (0..<3).map {
+                    "<measure number=\"\($0 + 1)\" implicit=\"yes\">\(body(part, $0))</measure>"
+                }.joined() + "</part>" }.joined()
+            let name = "zero-local-connection-\(family)-\(timewise)-\(performed)-\(leadingZero)"
+            let product = try await prepareStaffProduct("<\(root) version=\"4.0\">\(list)\(measures)</\(root)>",
+                name: name, options: performed ? .referencePlayback : .written)
+            let service = GrandStaffNotationLayoutService()
+            let prepared = service.prepare(input: .init(projection: product.notationProjection, measureSpans: product.measureSpans))
+            let full = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 10000, scrollTick: 0)
+            let visits = performed ? [1, 4] : [1]
+            if family == "tremolo" {
+                #expect(prepared.doubleTremolos.count == visits.count * 2)
+                for segment in prepared.doubleTremolos {
+                    let start = try #require(full.items.first { $0.chordID == segment.startChordID })
+                    let end = try #require(full.items.first { $0.chordID == segment.endChordID })
+                    #expect(segment.start.staffAnchor.weights.keys.allSatisfy { $0.sourceLocation == start.sourceLocation })
+                    #expect(segment.end.staffAnchor.weights.keys.allSatisfy { $0.sourceLocation == end.sourceLocation })
+                }
+                for visit in visits {
+                    let pair = prepared.doubleTremolos.filter { segment in
+                        full.items.first { $0.chordID == segment.startChordID }?.sourceLocation?.measure.occurrenceIndex == visit
+                    }
+                    #expect(pair.count == 2)
+                    if pair.count == 2 {
+                        #expect(pair[0].start.x == pair[1].start.x)
+                        #expect(pair[0].end.x == pair[1].end.x)
+                    }
+                }
+            } else {
+                #expect(full.beams.count == visits.count * 2)
+                for visit in visits {
+                    let pair = full.beams.filter { beam in
+                        full.items.first { $0.chordID == beam.chordIDs.first }?.sourceLocation?.measure.occurrenceIndex == visit
+                    }
+                    #expect(pair.count == 2)
+                    if pair.count == 2 {
+                        let a = pair[0].chordIDs.compactMap { pair[0].fanSpacingByChordID[$0] }
+                        let b = pair[1].chordIDs.compactMap { pair[1].fanSpacingByChordID[$0] }
+                        #expect(a.count == 3 && b.count == 3)
+                        #expect(a == b)
+                        print("ZERO_LOCAL_FAN|\(name)|visit=\(visit)|a=\(a)|b=\(b)")
+                    }
+                }
+            }
+            let primary = try #require(product.measureSpans.first { $0.occurrenceIndex == 1 })
+            let owners = Set(product.notationProjection.measureOccurrences.filter { $0.occurrenceIndex == 1 })
+            let presentation = staffPresentation(product, tick: primary.startTick,
+                overlay: .init(activeEventIDs: [], activeTickRange: primary.startTick..<primary.endTick, activeMeasureOccurrences: owners))
+            let frame = presentation.viewportLayout.staffGeometry.header
+            let delta = try #require(Int(exactly: frame.staff(2).top - frame.staff(1).top))
+            let raster = try captureStaffProduct(presentation, name: name + "-selected")
+            #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
+            let red = Set(raster.redPixels.map { $0.0 + raster.width * ($0.1 - delta) })
+            let blue = Set(raster.bluePixels.map { $0.0 + raster.width * $0.1 })
+            let sameSupport = red == blue
+            #expect(sameSupport, "The same written connection has the same native support after its actual staff translation")
+            print("ZERO_LOCAL_CONNECTION|\(name)|delta=\(delta)|red=\(red.count)|blue=\(blue.count)|same=\(sameSupport)")
+        }
+    }
+}
