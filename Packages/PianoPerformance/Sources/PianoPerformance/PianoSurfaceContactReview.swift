@@ -81,11 +81,22 @@ public struct PianoSurfaceContactReview: Sendable {
         maximumFacetTests: Int = 2_000_000,
         maximumStoredResults: Int = 32
     ) -> Report {
+        reviewIndexed(
+            skinTriangleCount: skinTriangles.count, knownSeparated: 0,
+            entries: skinTriangles.enumerated(), maximumSubdivisionDepth: maximumSubdivisionDepth,
+            maximumFacetTests: maximumFacetTests, maximumStoredResults: maximumStoredResults)
+    }
+
+    func reviewIndexed<S: Sequence>(
+        skinTriangleCount: Int, knownSeparated: Int, entries: S,
+        maximumSubdivisionDepth: Int = 4, maximumFacetTests: Int = 2_000_000,
+        maximumStoredResults: Int = Int.max
+    ) -> Report where S.Element == (offset: Int, element: Triangle) {
         let start = ContinuousClock.now
         var state = Work(maximumFacetTests: maximumFacetTests)
-        state.metrics.originalSkinTriangles = skinTriangles.count
+        state.metrics.originalSkinTriangles = skinTriangleCount
         state.metrics.originalKeyTriangles = faces.count
-        guard !skinTriangles.isEmpty else {
+        guard skinTriangleCount > 0 else {
             return .init(status: .unresolved, metrics: state.metrics, witnesses: [],
                          issues: [.init(skinTriangleIndex: -1, reason: .emptySkin)])
         }
@@ -94,7 +105,11 @@ public struct PianoSurfaceContactReview: Sendable {
                          issues: [.init(skinTriangleIndex: -1, reason: .invalidLimits)])
         }
         var witnesses: [Witness] = [], issues: [Issue] = []
-        for (index, triangle) in skinTriangles.enumerated() {
+        // Each omitted root would exit before consuming work; every retained identity stays authored.
+        state.metrics.reviewedTriangles = knownSeparated
+        state.metrics.clearTriangles = knownSeparated
+        state.metrics.whollySeparatedTriangles = knownSeparated
+        for (index, triangle) in entries {
             state.metrics.reviewedTriangles += 1
             let outcome: Outcome
             if !Self.validSkin(triangle) {
@@ -124,6 +139,37 @@ public struct PianoSurfaceContactReview: Sendable {
         let status: Status = !witnesses.isEmpty ? .violation
             : state.metrics.unresolvedTriangles > 0 ? .unresolved : .clear
         return .init(status: status, metrics: state.metrics, witnesses: witnesses, issues: issues)
+    }
+    // Used only within the finite repeated-basis proof. Each local point differs
+    // from its shared reference + translation by at most slack in every component.
+    func separatedTranslatedBox(
+        _ lo: SIMD3<Double>, _ hi: SIMD3<Double>,
+        by shift: SIMD3<Double>, slack: Double
+    ) -> Bool {
+        let box = nodes[0].bounds
+        for axis in 0..<3 {
+            if ((lo[axis] + shift[axis]).nextDown - slack).nextDown > box.maximum[axis]
+                || ((hi[axis] + shift[axis]).nextUp + slack).nextUp < box.minimum[axis]
+            {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func certifiesTranslatedTriangle(
+        _ a: SIMD3<Double>, _ b: SIMD3<Double>,
+        _ c: SIMD3<Double>, slack: Double
+    ) -> Bool {
+        // Translation cancels from deltas. Allow both vertices' errors and the
+        // baseline and reference subtraction roundings before using the old cross intervals.
+        let width = 4 * slack
+        func edge(_ v: SIMD3<Double>) -> Point {
+            func box(_ x: Double) -> Interval { .init((x - width).nextDown, (x + width).nextUp) }
+            return .init(box(v.x), box(v.y), box(v.z))
+        }
+        let n = Point.cross(edge(b - a), edge(c - a))
+        return n.finite && (!n.x.hasZero || !n.y.hasZero || !n.z.hasZero)
     }
 }
 
