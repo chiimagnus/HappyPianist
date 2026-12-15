@@ -13,11 +13,24 @@ extension MusicXMLCoreMapping {
         case let .image(value): .image(image(value))
         case let .harmonic(value): .harmonic(harmonic(value))
         case let .technicalArrow(value): .technicalArrow(technicalArrow(value))
+        case let .technicalSign(value): .technicalSign(technicalSign(value))
         case let .principalVoice(value): .principalVoice(principalVoice(value))
         case let .staffDivide(value): .staffDivide(staffDivide(value))
         case let .octaveShift(size, direction, continuation):
             .octaveShift(size: size, direction: direction == .up ? .up : .down, continuation: continuation)
         case .fermata: .fermata
+        }
+    }
+
+    static func technicalSign(_ value: MusicXMLTechnicalSign) -> ScoreTechnicalSign {
+        switch value {
+        case .fingernails: .fingernails
+        case .snapPizzicato: .snapPizzicato
+        case .openString: .openString
+        case let .stringNumber(digits): .stringNumber(digits)
+        case let .stopped(name): .stopped(smuflName: name)
+        case let .open(name): .open(smuflName: name)
+        case let .halfMuted(name): .halfMuted(smuflName: name)
         }
     }
 

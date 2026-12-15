@@ -47,7 +47,8 @@ extension MusicXMLParserDelegate {
         let ordinal: Int? = if case .note? = attachment {
             nil
         } else if rawElementToken == "slide" || rawElementToken == "other-technical"
-                    || kind == .dynamics || kind == .harmonic || kind == .arrow {
+                    || kind == .dynamics || kind == .harmonic || kind == .arrow
+                    || MusicXMLTechnicalSign.elementNames.contains(rawElementToken) {
             nil
         } else {
             nextNoteNotationSourceOrdinal()
@@ -79,9 +80,9 @@ extension MusicXMLParserDelegate {
     func beginWrittenNotePoint(_ name: String, attributes: [String: String]) -> Bool {
         let parent = state.elementPath.dropLast().last
         let isRoot = (["dynamics", "other-notation"].contains(name) && parent == "notations")
-            || (["harmonic", "arrow", "other-technical"].contains(name) && parent == "technical")
-        let isCapturing = ["dynamics", "harmonic", "arrow", "other-technical", "other-notation"]
-            .contains(state.writtenElementStack.first?.name ?? "")
+            || ((["harmonic", "arrow", "other-technical"].contains(name)
+                    || MusicXMLTechnicalSign.elementNames.contains(name)) && parent == "technical")
+        let isCapturing = isWrittenNotePoint(state.writtenElementStack.first?.name)
         guard state.isInNote, isCapturing || isRoot else { return false }
         if state.writtenElementStack.isEmpty {
             recordPerformanceNotation(elementName: name, attributes: attributes)
@@ -90,16 +91,23 @@ extension MusicXMLParserDelegate {
         return true
     }
 
+    private func isWrittenNotePoint(_ name: String?) -> Bool {
+        guard let name else { return false }
+        return ["dynamics", "harmonic", "arrow", "other-technical", "other-notation"].contains(name)
+            || MusicXMLTechnicalSign.elementNames.contains(name)
+    }
+
     func endWrittenNotePoint(_ name: String) -> Bool {
-        guard state.isInNote, ["dynamics", "harmonic", "arrow", "other-technical", "other-notation"]
-                .contains(state.writtenElementStack.first?.name ?? ""),
+        guard state.isInNote, isWrittenNotePoint(state.writtenElementStack.first?.name),
               state.writtenElementStack.last?.name == name,
               let element = state.writtenElementStack.popLast() else { return false }
         if let parent = state.writtenElementStack.indices.last {
             state.writtenElementStack[parent].children.append(element)
         } else if let index = state.currentPerformanceNotationIndexByElement.removeValue(forKey: name) {
             state.notePerformanceNotations[index].pointElement = element
-            if name == "other-notation" { state.notePerformanceNotations[index].textToken = element.text }
+            if name == "other-notation" || MusicXMLTechnicalSign.elementNames.contains(name) {
+                state.notePerformanceNotations[index].textToken = element.text
+            }
         }
         return true
     }

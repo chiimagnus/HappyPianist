@@ -20,14 +20,16 @@ JSON 与 TSV 逐行一致，再生成字节不变；回执及完整逐路径差�
 | --- | ---: | ---: | ---: |
 | applicable | 2,964 | 3,812 | 2,915 |
 | metadata/layout | 1,452 | 1,542 | 1,296 |
-| conditional | 1,752 | 694 | 618 |
-| non-target | 656 | 776 | 776 |
+| conditional | 1,752 | 716 | 640 |
+| non-target | 656 | 754 | 754 |
 | format/performance | 246 | 246 | 246 |
 | 合计 | 7,070 | 7,070 | 5,851 |
 
 `family-routed` 仅表示归属已有语义族，`verified subset` 也只覆盖原记录中的分支和输入。
 上述数量是上下文清点，不是独立功能、测试义务或通过率；相同模型／解析／几何／绘制分支应共享参数化证据，不穷举无限数值与颜色组合。
-本轮 2,306 行发生归属或说明变化，其中 1,058 行改变 scope，1,132 行改变 task；verification 变化为零。
+初次范围审查的 2,306 行归属／说明变化、1,058 行 scope 变化和 1,132 行 task 变化仍按原回执保留，verification 变化为零。
+CA03 补充将 open-string 的 22 行由无条件 non-target 改为 authored inside-piano 条件下的 conditional；原谱须明确开放弦／无节点触碰的零形书写，显示不推导音高或手指动作。
+本次两轮实际生成及逐行核对见[生成回执](../p1-lexical-20261214/conditional-technical/scope-followup/generation-receipt.json)与[规则差量](../p1-lexical-20261214/conditional-technical/scope-followup/rule-validation.json)：其余 7,048 行完全不变，全部 7,070 条 verification 原文保留，不把范围修订批量计为可见规则通过。
 
 | 从 conditional 调整的上下文 | 数量 | 依据与处理 |
 | --- | ---: | --- |
@@ -66,7 +68,7 @@ Mutopia 的拉赫玛尼诺夫 Op.3 No.2 是独奏 Piano，原参考为 Bosworth 
 ### 尚未核销的适用条件
 
 - 多谱表族还须区分 XML 缺省 staves=1、显式 0/1/2/3/4、单谱独奏、两 Part 各单谱的角色映射、有效属性与恢复、反复／跨谱表连线／纸面；中立手工模型的空 layout 仍可有普通钢琴默认。这里列的是后续条件，不能冒称本轮已对缺省或双 Part 新增 Red。
-- `fingernails`、`snap-pizzicato`、`string`、`stopped/open/half-muted`、`unpitched` 必须有明确钢琴源语境或显式可复用字形，归 T1/T3；元素的其他器乐默认意义不自动转成钢琴动作。未知厂商 other-* 文本不猜字形，明确 canonical、已有文字分支及源身份分别核销。
+- `fingernails`、`snap-pizzicato`、`string`、`stopped/open/half-muted` 及 `open-string` 的钢琴源条件已由原创 inside-piano 记谱实证，实际 SDK／准备／Canvas／paper 与具体边界见[条件技术回执](../p1-lexical-20261214/conditional-technical/verification.md)。弦号、零形空弦和明确 canonical 不产生音高或动作；全局 font-size=0 及未覆盖属性组合不因此核销。`unpitched` 留给下一独立包，含全谱仅书写的实际消费者。
 - [image](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/image/) 的原谱音乐图示归 T4，导入／交换资源身份归 P4-T1/T5；当前未验证真实资源到原生墨迹，也没有本轮 actual Red。沿现有资源所有者建立原创夹具，包含缺失、损坏、尺寸及恢复，不能与 SMuFL 名称混为一族。
 - [font-size](https://www.w3.org/2021/06/musicxml40/musicxml-reference/data-types/font-size/) 的 decimal 分支接受 0；现有正值呈现策略需要字号族的规范裁定及实际对照，归 T1/T3/T4。本轮没有 font-size=0 的 Red，也不把任意 Schema 数值范围当作可无界绘制的承诺。
 - 音符附属力度、principal-voice/staff-divide、harmony/figured-bass、明确 canonical 分支以及既有复杂组合仍按各自任务继续。只有完整源链、实际最终效果及对应边界成立才更新 verification；全包 Green、family-routed 或单例 XSD 合法均不替代这一要求。

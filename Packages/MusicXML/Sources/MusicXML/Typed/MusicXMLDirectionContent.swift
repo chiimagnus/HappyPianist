@@ -20,6 +20,7 @@ public enum MusicXMLPointRun: Equatable, Sendable {
     case image(MusicXMLImage)
     case harmonic(MusicXMLHarmonic)
     case technicalArrow(MusicXMLTechnicalArrow)
+    case technicalSign(MusicXMLTechnicalSign)
     case principalVoice(MusicXMLPrincipalVoice)
     case staffDivide(MusicXMLStaffDivide)
     case octaveShift(size: Int, direction: MusicXMLOctaveDirection, continuation: Bool)
@@ -51,18 +52,24 @@ extension MusicXMLPointContent {
     )
 
     /// Both MusicXML attachment sites share the same letters and other-text type.
-    static func dynamics(_ element: MusicXMLWrittenElement) -> Self {
+    static func dynamics(_ element: MusicXMLWrittenElement) -> Self? {
         var label = ""
-        let runs: [MusicXMLPointRun] = element.children.compactMap { child in
+        var runs: [MusicXMLPointRun] = []
+        for child in element.children {
             if dynamicTokens.contains(child.name) {
                 label += child.name
-                return .dynamic(child.name)
+                runs.append(.dynamic(child.name))
+                continue
             }
-            guard child.name == "other-dynamics" else { return nil }
+            guard child.name == "other-dynamics" else { continue }
             label += child.text
-            if let name = MusicXMLLexical.xmlToken(child.attributes["smufl"]) { return .symbol(name) }
-            // other-text extends xs:string; surrounding spaces belong to the text.
-            return child.text.isEmpty ? nil : .text(child.text)
+            if let raw = child.attributes["smufl"] {
+                guard let name = MusicXMLWrittenSymbol.glyphName(raw) else { return nil }
+                runs.append(.symbol(name))
+            } else if !child.text.isEmpty {
+                // other-text extends xs:string; surrounding spaces belong to the text.
+                runs.append(.text(child.text))
+            }
         }
         return .init(kind: .dynamic, text: label, runs: runs, horizontalOrigin: .musicalPosition)
     }
@@ -308,8 +315,8 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
             return .point(.init(kind: element.name == "rehearsal" ? .rehearsal : .text,
                 text: text, runs: [.text(text)]))
         case "dynamics":
-            let point = MusicXMLPointContent.dynamics(element)
-            return point.runs.isEmpty ? .unsupported(element.name) : .point(point)
+            guard let point = MusicXMLPointContent.dynamics(element), !point.runs.isEmpty else { return .unsupported(element.name) }
+            return .point(point)
         case "metronome": return MusicXMLMetronomeContent.decode(element).map(Payload.point) ?? .unsupported(element.name)
         case "segno", "coda":
             let name = MusicXMLLexical.xmlToken(element.attributes["smufl"]) ?? element.name
@@ -319,7 +326,7 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
             guard let point = MusicXMLWrittenSymbol.direction(element) else { return .unsupported(element.name) }
             return .point(point)
         case "symbol":
-            guard let name = MusicXMLLexical.xmlToken(element.text), !name.isEmpty else { return .unsupported(element.name) }
+            guard let name = MusicXMLWrittenSymbol.glyphName(element.text) else { return .unsupported(element.name) }
             return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)], horizontalOrigin: .musicalPosition))
         case "octave-shift":
             return .octaveShift(direction: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(MusicXMLOctaveDirection.init(rawValue:)),

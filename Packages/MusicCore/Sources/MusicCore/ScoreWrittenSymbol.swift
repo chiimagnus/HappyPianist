@@ -1,3 +1,13 @@
+/// Source-authored technique; it never changes keyboard fingering or playback.
+public enum ScoreTechnicalSign: Equatable, Sendable {
+    case fingernails, snapPizzicato, openString
+    /// Canonical positive decimal digits, independent of an instrument's number of strings.
+    case stringNumber(String)
+    case stopped(smuflName: String?)
+    case open(smuflName: String?)
+    case halfMuted(smuflName: String?)
+}
+
 /// A written harmonic sign. Its pitch role never rewrites the sounding note.
 public struct ScoreHarmonic: Equatable, Sendable {
     public enum Kind: Equatable, Sendable { case natural, artificial }
