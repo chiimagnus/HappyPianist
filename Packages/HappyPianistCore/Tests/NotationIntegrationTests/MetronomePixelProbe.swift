@@ -1,6 +1,6 @@
 import CoreGraphics
-import CryptoKit
 import Foundation
+import NotationRasterTestSupport
 import Testing
 
 /// Pixel observations of the actual native Canvas/paper output, independent of
@@ -21,33 +21,20 @@ struct MetronomePixels {
             bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let pointer = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
-        var count = 0, minX = width, maxX = -1, minY = height, maxY = -1
-        var blueCount = 0, blueMinX = width, blueMaxX = -1, blueMinY = height, blueMaxY = -1
         var rows = [Int](repeating: 0, count: height)
         var staffRows = [Int](repeating: 0, count: height)
-        var redPixels: Set<Int> = []
-        for y in 0..<height {
-            var run = 0
-            for x in 0..<width {
-                let i = (y * width + x) * 4
-                let r = Int(pointer[i]), g = Int(pointer[i + 1]), b = Int(pointer[i + 2])
-                let isRed = r > g + 30 && r > b + 30
-                if isRed {
-                    if countComponents { redPixels.insert(y * width + x) }
-                    count += 1; minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
-                    run += 1; rows[y] = max(rows[y], run)
-                } else { run = 0 }
-                let brightest = max(r, max(g, b)), darkest = min(r, min(g, b))
-                // A colored point mark can interrupt a staff line; measure the
-                // neutral pixels across the row, not one uninterrupted segment.
-                if brightest < 254 && brightest - darkest <= 3 { staffRows[y] += 1 }
-                if b > r + 30 && b > g + 30 {
-                    blueCount += 1; blueMinX = min(blueMinX, x); blueMaxX = max(blueMaxX, x)
-                    blueMinY = min(blueMinY, y); blueMaxY = max(blueMaxY, y)
-                }
+        let ink = rows.withUnsafeMutableBufferPointer { runs in
+            staffRows.withUnsafeMutableBufferPointer { neutral in
+                metronome_raster(pointer, width, height, runs.baseAddress, neutral.baseAddress)
             }
         }
         if countComponents {
+            var indices = [Int](repeating: 0, count: ink.red)
+            let count = indices.withUnsafeMutableBufferPointer {
+                metronome_red_indices(pointer, width * height, $0.baseAddress, $0.count)
+            }
+            try #require(count == ink.red)
+            var redPixels = Set(indices)
             var components = 0
             while let seed = redPixels.first {
                 redPixels.remove(seed)
@@ -65,10 +52,14 @@ struct MetronomePixels {
             }
             redComponents = components
         } else { redComponents = nil }
-        red = count
-        bounds = count == 0 ? nil : CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
-        blueBounds = blueCount == 0 ? nil : CGRect(x: blueMinX, y: blueMinY, width: blueMaxX - blueMinX + 1, height: blueMaxY - blueMinY + 1)
-        hash = SHA256.hash(data: Data(bytes: pointer, count: width * height * 4)).map { String(format: "%02x", $0) }.joined()
+        func bounds(_ value: MetronomeRasterBounds) -> CGRect? {
+            value.maxX >= value.minX ? CGRect(x: value.minX, y: value.minY,
+                width: value.maxX - value.minX + 1, height: value.maxY - value.minY + 1) : nil
+        }
+        red = ink.red
+        self.bounds = bounds(ink.redBounds)
+        blueBounds = bounds(ink.blueBounds)
+        hash = notationRasterSHA256(UnsafeRawBufferPointer(start: pointer, count: width * height * 4))
         longestRuns = rows
         var bands: [ClosedRange<Int>] = []
         for y in 0..<height where Double(staffRows[y]) >= Double(width) * 0.55 {
