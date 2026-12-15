@@ -72,10 +72,7 @@ title = "建立适用记谱规则与外部对照基线"
 status = "in_progress"
 plan = "plan-p1.md#p1-t1"
 commit = ""
-note = """
-完整语义族的范围、当前裁定与证据统一见 plan-p1.md#remaining-semantics；CA01/02/03 与来源／边界收口已接入，历史 verification 保留。\
-non-controlling 非共同小节边界已贯通 typed 来源与实际消费者，并取得原件 Red→Green；最终合流定向证据见对应 verification，完整组合 Gate 前 T1 保持进行中。\
-"""
+note = "完整语义族的范围、当前裁定与证据统一见 plan-p1.md#remaining-semantics；CA01/02/03 与来源／边界收口已接入，历史 verification 保留。non-controlling 非共同小节边界已贯通 typed 来源与实际消费者，并取得原件 Red→Green；最终合流定向证据见对应 verification，完整组合 Gate 前 T1 保持进行中。 2026-12-15：Gate3 双配置回归通过；3,555 条适用/条件适用路径仍仅 family-routed，待核销及独立审计。"
 
 [[tasks]]
 id = "P1-T2"
@@ -95,7 +92,7 @@ title = "完整保留钢琴音符与奏法记号"
 status = "in_progress"
 plan = "plan-p1.md#p1-t3"
 commit = ""
-note = "音符、休止、节奏、符头与奏法各族实现及分版验证见 plan-p1.md#remaining-semantics。来源状态与跨界修复已接入；定向通过不代替新组合完整验收，父任务保持进行中。"
+note = "音符、休止、节奏、符头与奏法各族实现及分版验证见 plan-p1.md#remaining-semantics。来源状态与跨界修复已接入；定向通过不代替新组合完整验收，父任务保持进行中。 2026-12-15：Gate3 Core 双配置各 702/2387 零失败，c31f51a3 SIMD 测试增量定向通过；覆盖和审计待核销。"
 
 [[tasks]]
 id = "P1-T4"
@@ -103,10 +100,7 @@ title = "补齐方向事件、踏板、结构与书写布局语义"
 status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
-note = """
-方向、属性、谱表／分组、结构与书写布局的当前实现见 plan-p1.md#remaining-semantics；默认边界及 non-controlling 非共同小节边界已根修并定向闭合。\
-最终组合仍须集中 Debug/Release、Reference 与依赖 Gate 再核销；P2 排版和 P4 产品资源另行交付。\
-"""
+note = "方向、属性、谱表／分组、结构与书写布局的当前实现见 plan-p1.md#remaining-semantics；默认边界及 non-controlling 非共同小节边界已根修并定向闭合。最终组合仍须集中 Debug/Release、Reference 与依赖 Gate 再核销；P2 排版和 P4 产品资源另行交付。 2026-12-15：d3cb152a/9f8c457c 反复边界与谱表契约闭合，Gate3 双配置通过；最终审计待核销。"
 
 [[tasks]]
 id = "P2-T1"
@@ -282,9 +276,4 @@ title = "定位并解决历史标准图渲染差异"
 status = "in_progress"
 plan = "plan-p1.md#p1-t6"
 commit = ""
-note = """
-2026-12-14：1173ec74 已交付 14 条 macOS 严格标准图；12 进程、54 实例、90 固定比较、180 原生输出均有完整回执。9336d6aa 已将 Host 60 定义中 \
-58 定义迁入 NotationIntegrationTests，2 个 Host 专属定义保留；冻结 Debug/Release 各 475 定义/1366 实例零失败零跳过，13 源/39 \
-sweep/44 实际图及真实环境开关已核实。此证据不包含之后的 XML/Point/Metronome 合流。父任务继续长曲、密集组合及同根因入口，原 visionOS oracle 实际复验归 \
-R1，不能称旧 golden 已通过。见 research/host-visual-migration-candidate/verification.md 及 plan-p1.md#p1-t6。\
-"""
+note = "2026-12-14：1173ec74 已交付 14 条 macOS 严格标准图；12 进程、54 实例、90 固定比较、180 原生输出均有完整回执。9336d6aa 已将 Host 60 定义中 58 定义迁入 NotationIntegrationTests，2 个 Host 专属定义保留；冻结 Debug/Release 各 475 定义/1366 实例零失败零跳过，13 源/39 sweep/44 实际图及真实环境开关已核实。此证据不包含之后的 XML/Point/Metronome 合流。父任务继续长曲、密集组合及同根因入口，原 visionOS oracle 实际复验归 R1，不能称旧 golden 已通过。见 research/host-visual-migration-candidate/verification.md 及 plan-p1.md#p1-t6。 2026-12-15：Gate3 双配置冷纸面、44 visual、39 sweep 通过；默认迁移预期跳过；最终审计待核销。"
