@@ -654,6 +654,18 @@ private func numericBoundaryWideSourceLineSurvivesSmallNativeViewport(tenths: St
     #expect(visible.start.y == -2 && visible.end.y == -2)
 }
 
+@Test(arguments: [false, true])
+private func numericBoundaryHorizontalClippingRetainsExactSourceHeight(reversed: Bool) throws {
+    let firstX = 2.0790356504917145, lastX = 7.833
+    let a = GrandStaffLinePoint(x: reversed ? lastX : firstX, staffAnchor: .init(1), y: 9.5)
+    let b = GrandStaffLinePoint(x: reversed ? firstX : lastX, staffAnchor: .init(1), y: 9.5)
+    let line = GrandStaffLineBody(start: a, end: b, phase: 0)
+    let clipped = try #require(line.clipped(lower: 3.04, upper: 5.96, origin: 0))
+    #expect(clipped.start.x == (reversed ? 5.96 : 3.04) && clipped.end.x == (reversed ? 3.04 : 5.96))
+    #expect(clipped.start.y.bitPattern == a.y.bitPattern)
+    #expect(clipped.end.y.bitPattern == b.y.bitPattern)
+}
+
 @Test(arguments: [100_000_000_000_000_000.0, 150_000_000_000_000_000.0], [false, true])
 private func numericBoundaryWideDiagonalClippingKeepsSmallVisibleCoordinates(magnitude: Double, reversed: Bool) throws {
     let a = GrandStaffLinePoint(x: reversed ? magnitude : -magnitude, staffAnchor: .init(1),

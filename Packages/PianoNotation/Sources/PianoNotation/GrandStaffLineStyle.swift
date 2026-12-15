@@ -101,6 +101,8 @@ struct GrandStaffLineBody: Equatable, Sendable {
         func point(_ x: Double) -> CGPoint {
             if x == x1 { return start }
             if x == x2 { return end }
+            // A horizontal source keeps its exact height through clipping.
+            if height == 0 { return .init(x: x, y: y1) }
             return .init(x: x, y: determinant.addingProduct(height, x) / width)
         }
         let first = point(firstX), last = point(lastX)
