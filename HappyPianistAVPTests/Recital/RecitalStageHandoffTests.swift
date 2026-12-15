@@ -67,18 +67,91 @@ struct RecitalStageHandoffTests {
         try stage.bind(first, id: UUID(), at: first.performance.notes.first?.time ?? 0)
         #expect(root.components[RecitalFrameComponent.self] != nil)
         #if DEBUG
-        print("RECITAL_HANDOFF_CANDIDATES count=\(first.availableResearchMotions.count)")
-        for candidate in first.availableResearchMotions {
-            let animated = try await loader.attachingResearchMotion(to: first, candidateID: candidate.id)
-            try stage.bind(animated, id: UUID(), at: animated.researchPlaybackRange?.lowerBound ?? 0)
-            if let clip = animated.researchMotion {
-                print("RECITAL_HANDOFF_BOUND candidate=\(candidate.id) frames=\(clip.document.frames?.count ?? 0) rotationFrames=\(clip.document.rotationFrames?.count ?? 0) first=\(clip.window.lowerBound) last=\(clip.window.upperBound) models=\(stage.models.count)")
+        let registry = first.stage?.configuration.researchMotions ?? []
+        var programs = [first, second]
+        if !registry.isEmpty {
+            for entry in entries.dropFirst(2) {
+                programs.append(try await loader.load(entry))
             }
-            #expect(root.findEntity(named: RecitalScorePaper.entityName) === paper)
-            #expect(stage.models.map(ObjectIdentifier.init) == originalModels)
-            try stage.bind(first, id: UUID(), at: 0)
-            #expect(stage.models.map { $0.jointTransforms.map(\.matrix) } == neutral)
         }
+        var bound = Set<String>()
+        for program in programs {
+            let matching = registry.filter {
+                program.spatial == nil && $0.matches(score: program.manifest.score.sha256,
+                    plan: program.manifest.plan.sha256, performance: program.manifest.performance.sha256)
+            }
+            let matchingIDs = Set(matching.map(\.id))
+            #expect(Set(program.availableResearchMotions.map(\.id)) == matchingIDs)
+            for candidate in registry where !matchingIDs.contains(candidate.id) {
+                do {
+                    _ = try await loader.attachingResearchMotion(to: program, candidateID: candidate.id)
+                    Issue.record("Accepted mismatched motion \(candidate.id) for \(program.entry.id)")
+                } catch let error as RecitalCompleteMotionError {
+                    #expect(error == .identity)
+                }
+            }
+            for candidate in matching {
+                let animated = try await loader.attachingResearchMotion(to: program, candidateID: candidate.id)
+                let clip = try #require(animated.researchMotion)
+                let range = clip.window
+                let middle = range.lowerBound + (range.upperBound - range.lowerBound) / 2
+                #expect(animated.researchMotionID == candidate.id)
+                let paths = try clip.binding.jointPaths()
+                for seconds in [range.lowerBound, middle, range.upperBound] {
+                    try stage.bind(animated, id: UUID(), at: seconds)
+                    let pose = try #require(try clip.pose(at: seconds))
+                    let expected = Dictionary(uniqueKeysWithValues: zip(paths, pose.joints.map { $0.nativeTransform.matrix }))
+                    #expect(root.components[RecitalFrameComponent.self] != nil)
+                    #expect(root.findEntity(named: RecitalScorePaper.entityName) === paper)
+                    try #require(!stage.models.isEmpty)
+                    #expect(stage.models.map(ObjectIdentifier.init) == originalModels)
+                    for model in stage.models {
+                        let transforms = model.jointTransforms
+                        try #require(transforms.count == model.jointNames.count)
+                        var maximumError: Float = 0
+                        for (name, transform) in zip(model.jointNames, transforms) {
+                            let target = try #require(expected[name])
+                            let actual = transform.matrix
+                            for column in 0..<4 {
+                                for row in 0..<4 {
+                                    maximumError = max(maximumError, abs(actual[column][row] - target[column][row]))
+                                }
+                            }
+                        }
+                        #expect(maximumError < 0.00001)
+                    }
+                }
+
+                let other = program.entry.id == first.entry.id ? second : first
+                try stage.bind(other, id: UUID(), at: 0)
+                #expect(root.components[RecitalFrameComponent.self] != nil)
+                if other.spatial == nil {
+                    #expect(stage.models.map { $0.jointTransforms.map(\.matrix) } == neutral)
+                }
+
+                let before = try clip.pose(at: range.lowerBound.nextDown)
+                let after = try clip.pose(at: range.upperBound.nextUp)
+                #expect(before == nil && after == nil)
+                try stage.bind(animated, id: UUID(), at: middle)
+                #expect(throws: RecitalCompleteMotionError.coverage) {
+                    try stage.bind(animated, id: UUID(), at: range.upperBound.nextUp)
+                }
+                #expect(root.components[RecitalFrameComponent.self] == nil)
+                #expect(stage.models.map { $0.jointTransforms.map(\.matrix) } == neutral)
+                #expect(abs(firstKey.orientation.angle) < 0.000001)
+
+                let musicOnly = try await loader.attachingResearchMotion(to: animated, candidateID: nil)
+                #expect(!musicOnly.hasPerformerMotion)
+                try stage.bind(musicOnly, id: UUID(), at: 0)
+                #expect(root.components[RecitalFrameComponent.self] != nil)
+                #expect(stage.models.map(ObjectIdentifier.init) == originalModels)
+                #expect(stage.models.map { $0.jointTransforms.map(\.matrix) } == neutral)
+
+                bound.insert(candidate.id)
+                print("RECITAL_HANDOFF_BOUND candidate=\(candidate.id) frames=\(clip.document.frames?.count ?? 0) rotationFrames=\(clip.document.rotationFrames?.count ?? 0) first=\(range.lowerBound) last=\(range.upperBound) models=\(stage.models.count) score=\(program.entry.id)")
+            }
+        }
+        print("RECITAL_HANDOFF_CANDIDATES count=\(bound.count) registered=\(registry.count) scores=\(programs.count)")
         #endif
         try stage.bind(second, id: UUID(), at: second.performance.notes.first?.time ?? 0)
         #expect(stage.root === root)
