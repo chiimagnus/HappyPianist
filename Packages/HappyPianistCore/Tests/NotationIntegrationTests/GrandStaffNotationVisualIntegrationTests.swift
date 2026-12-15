@@ -1387,13 +1387,9 @@ func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
 func notationDoubleStemsAndRestStemletsUseConnectedNativeInk() throws {
     func chromaticPixels(_ snapshot: VisualSnapshot, red: Bool) throws -> Set<Int> {
         let bytes = try #require(snapshot.pixels)
-        return bytes.withUnsafeBytes { raw in
-            let pixels = raw.bindMemory(to: UInt8.self)
-            return Set(stride(from: 0, to: pixels.count, by: 4).compactMap { index in
-                let a = Int(pixels[index + (red ? 0 : 2)])
-                let b = Int(pixels[index + (red ? 2 : 0)])
-                return a - max(Int(pixels[index + 1]), b) > 8 ? index / 4 : nil
-            })
+        return bytes.withUnsafeBytes {
+            Set(notationPixelIndices($0, width: snapshot.width, height: snapshot.height,
+                predicate: red ? VectorPixelRedDominant : VectorPixelBlue, contrast: 8).indices)
         }
     }
     for staff in [1, 2] {

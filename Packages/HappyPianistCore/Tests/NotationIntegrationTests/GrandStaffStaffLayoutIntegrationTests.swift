@@ -1551,9 +1551,10 @@ func zeroDurationProductNotesKeepTheirWrittenAttributesAndStaffFrames(timewise: 
         }
         let selectedRaster = try captureStaffProduct(selected, name: name + "-selected-\(measure.occurrenceIndex)")
         #expect(!selectedRaster.bluePixels.isEmpty && !selectedRaster.redPixels.isEmpty)
-        let green = stride(from: 0, to: selectedRaster.bytes.count, by: 4).filter {
-            Int(selectedRaster.bytes[$0 + 1]) - max(Int(selectedRaster.bytes[$0]), Int(selectedRaster.bytes[$0 + 2])) > 20
-        }.count
+        let green = selectedRaster.bytes.withUnsafeBytes {
+            notationPixelMatches($0, width: selectedRaster.width, height: selectedRaster.height,
+                predicate: VectorPixelGreen).count
+        }
         #expect((green > 0) == (measure.sourceMeasureIndex == 1))
     }
     let raster = try captureStaffProduct(presentation, name: name)
@@ -1699,12 +1700,10 @@ func zeroDurationNativeColumnsAndFinalOwners(timewise: Bool, scenario: (String, 
         staffEvidenceDirectory().appending(path: name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
     CGImageDestinationAddImage(destination, page, nil)
     #expect(CGImageDestinationFinalize(destination))
-    let bytes = Array(try #require(page.dataProvider?.data) as Data)
-    let blue = (0..<page.height).reduce(0) { total, y in
-        total + (0..<page.width).reduce(0) { row, x in
-            let i = y * page.bytesPerRow + x * 4
-            return row + (Int(bytes[i + 2]) - max(Int(bytes[i]), Int(bytes[i + 1])) > 20 ? 1 : 0)
-        }
+    let bytes = try #require(page.dataProvider?.data) as Data
+    let blue = bytes.withUnsafeBytes {
+        notationPixelMatches($0, width: page.width, height: page.height, bytesPerRow: page.bytesPerRow,
+            predicate: VectorPixelBlue).count
     }
     #expect(blue > 0, "The actual final zero-duration owner must remain visible in paper ink")
     print("ZERO_COLUMN_MATRIX|\(name)|zeroVisits=\(zeros.count)|items=\(items.count)|directions=\(prepared.directionLines.count)|wedges=\(prepared.wedges.count)|paperBlue=\(blue)")

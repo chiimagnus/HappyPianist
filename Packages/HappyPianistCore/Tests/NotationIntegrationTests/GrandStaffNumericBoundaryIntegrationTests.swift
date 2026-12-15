@@ -58,13 +58,10 @@ private struct NumericBoundarySnapshot {
         let bitmap = try #require(CGContext(data: nil, width: paper.width, height: paper.height, bitsPerComponent: 8,
             bytesPerRow: paper.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
         bitmap.draw(paper, in: CGRect(x: 0, y: 0, width: paper.width, height: paper.height))
-        let bytes = Data(bytes: try #require(bitmap.data), count: paper.width * paper.height * 4)
-        paperRed = bytes.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
-            stride(from: 0, to: p.count, by: 4).reduce(0) { result, i in
-                result + (Int(p[i]) > Int(p[i+1]) + 20 && Int(p[i]) > Int(p[i+2]) + 20 ? 1 : 0)
-            }
-        }
-        paperHash = numericHash(bytes)
+        let bytes = UnsafeRawBufferPointer(start: try #require(bitmap.data), count: paper.width * paper.height * 4)
+        paperRed = notationPixelMatches(bytes, width: paper.width, height: paper.height,
+            predicate: VectorPixelRedDominant).count
+        paperHash = notationRasterSHA256(bytes)
         let destination = try #require(CGImageDestinationCreateWithURL(
             directory.appendingPathComponent(name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, paper, nil)

@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import MusicCore
 import MusicXML
+import NotationRasterTestSupport
 import PianoPerformance
 import ScorePerformance
 @testable import PianoNotation
@@ -116,14 +117,16 @@ private struct WrittenSymbolSnapshot {
             attributeTimeline: timeline, title: "Written symbols", composer: "",
             size: .init(width: 1200, height: 1400), maximumPages: 1)
         let paper = try #require(pages.first)
-        let pixelData = try Self.rgba(paper)
-        paperRed = stride(from: 0, to: pixelData.count, by: 4).filter {
-            Int(pixelData[$0]) > Int(pixelData[$0 + 1]) + 20 && Int(pixelData[$0]) > Int(pixelData[$0 + 2]) + 20
-        }.count
-        paperBlue = stride(from: 0, to: pixelData.count, by: 4).filter {
-            Int(pixelData[$0 + 2]) > Int(pixelData[$0]) + 20 && Int(pixelData[$0 + 2]) > Int(pixelData[$0 + 1]) + 20
-        }.count
-        paperHash = SHA256.hash(data: pixelData).map { String(format: "%02x", $0) }.joined()
+        let info = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        let bitmap = try #require(CGContext(data: nil, width: paper.width, height: paper.height,
+            bitsPerComponent: 8, bytesPerRow: paper.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
+        bitmap.draw(paper, in: CGRect(x: 0, y: 0, width: paper.width, height: paper.height))
+        let raw = try #require(bitmap.data)
+        let pixels = UnsafeRawBufferPointer(start: raw, count: paper.width * paper.height * 4)
+        let ink = vector_canvas(raw.assumingMemoryBound(to: UInt8.self), paper.width, paper.height)
+        paperRed = ink.red
+        paperBlue = ink.blue
+        paperHash = notationRasterSHA256(pixels)
         if let directory {
             try data.write(to: directory.appendingPathComponent(name + ".musicxml"))
             let destination = try #require(CGImageDestinationCreateWithURL(
@@ -149,14 +152,6 @@ private struct WrittenSymbolSnapshot {
         #expect(value.scoreContext.handAssignments == other.value.scoreContext.handAssignments)
         #expect(source.notes.map(\.sourceID) == other.source.notes.map(\.sourceID))
         #expect(source.tempoEvents == other.source.tempoEvents && source.dynamicEvents == other.source.dynamicEvents)
-    }
-
-    private static func rgba(_ image: CGImage) throws -> Data {
-        let info = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-        let bitmap = try #require(CGContext(data: nil, width: image.width, height: image.height,
-            bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
-        bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return Data(bytes: try #require(bitmap.data), count: image.width * image.height * 4)
     }
 }
 
