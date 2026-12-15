@@ -17,7 +17,9 @@ A、B 初期即覆盖多曲目，萨蒂作为首个产品曲目而非唯一算�
 <a id="algorithm-decision"></a>
 ## 技术决策与选型原则
 
-目前尚未选定新求解器。`PianoFingeringPlanner.staticCost` 使用 20 mm 统一中性指距的软代价，未建立不同指对及闲指的真实人体工学模型；`transitionCost` 的均值腕位并非真实腕姿。旧 `PianoHandContactSolver`／`PianoHandSurfaceConstraints` 及整网格逐步验证路径应作为成本与失败基线，不预设为新算法的必要组成。
+[T24 选型实测](techniques/event-kinematics.md)推荐事件驱动的关节域求解，尚无通过质量与速度门的完整动作。T22 先联合 T15、T2 验证指法可达性与肩部连接，不以选型替代里程碑 A 的退出条件。
+
+`PianoFingeringPlanner.staticCost` 使用 20 mm 统一中性指距的软代价，未建立不同指对及闲指的真实人体工学模型；`transitionCost` 的均值腕位并非真实腕姿。旧 `PianoHandContactSolver`／`PianoHandSurfaceConstraints` 及整网格逐步验证路径应作为成本与失败基线，不预设为新算法的必要组成。
 
 从[现有技术研究](techniques/README.md)恢复有效证据，重点独立分析 [Hand-thesia](techniques/hand-thesia.md)、[vrm-piano](techniques/vrm-piano.md)、[midi-to-PianoMotion](techniques/midi-to-pianomotion.md) 及实际需要的运动学、接触和轨迹优化方法；不限于这些候选。原 Hand-thesia 无明确代码再分发许可、midi-to-PianoMotion 为 AGPL、vrm-piano 为 MIT（资产许可另核）；仅采用许可明确的代码与资产，或独立实现可公开借鉴的原理。
 
