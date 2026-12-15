@@ -11,6 +11,8 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         let staff: Int
         let voice: Int
         let source: ScoreNotationProjection.SourceNote
+        var sourceLocation: ScoreSourceLocation? = nil
+        var graceChordID: String? = nil
     }
 
     struct Run: Equatable, Sendable {
@@ -72,12 +74,30 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         let tick: Int
         let staff: Int
         let durationTicks: Int
+        let sourceLocation: ScoreSourceLocation?
+        let graceChordID: String?
+
+        var columnID: GrandStaffHorizontalSpacingService.RhythmicColumnID {
+            .init(tick: tick, sourceLocation: sourceLocation, graceChordID: graceChordID)
+        }
+
+        func precedes(_ other: Self) -> Bool {
+            if tick != other.tick { return tick < other.tick }
+            if let a = sourceLocation, let b = other.sourceLocation {
+                if a.isAfter(b) { return false }
+                if b.isAfter(a) { return true }
+            }
+            return (id.occurrenceIndex, id.sourceID.sourceOrdinal) <
+                (other.id.occurrenceIndex, other.id.sourceID.sourceOrdinal)
+        }
 
         init(_ note: Note) {
             id = note.id
             tick = note.tick
             staff = note.staff
             durationTicks = note.source.writtenDurationTicks
+            sourceLocation = note.sourceLocation
+            graceChordID = note.graceChordID
         }
     }
 
@@ -121,7 +141,11 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         }
         fileprivate var hasText: Bool { !runs.isEmpty }
         fileprivate var y: Double { dimensions.height - baseline }
-        fileprivate var blend: Double { note.staff >= 2 ? 1 : 0 }
+        fileprivate var extensionBaseline: Double {
+            extensionFact.flatMap { GrandStaffWrittenPosition($0.style) }?
+                .y(automatic: baseline - 0.12, origin: dimensions.height) ?? baseline - 0.12
+        }
+        fileprivate var staffAnchor: GrandStaffStaffAnchor { .init(note.staff, atTick: note.tick, atSource: note.sourceLocation) }
     }
 
     let labels: [Label]
@@ -145,13 +169,8 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 previous = measure
             }
         }
-        func dimensions(_ staff: Int, _ tick: Int) -> GrandStaffStaffGeometry.Dimensions {
-            .init(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
-        }
-        func measureID(_ note: Note) -> ScoreMeasureOccurrenceID {
-            let id = note.id.sourceID
-            return .init(sourceMeasureID: .init(partID: id.partID, sourceMeasureIndex: id.sourceMeasureIndex,
-                sourceNumberToken: id.sourceMeasureNumberToken), occurrenceIndex: note.id.occurrenceIndex)
+        func dimensions(_ staff: Int, _ tick: Int, _ source: ScoreSourceLocation?) -> GrandStaffStaffGeometry.Dimensions {
+            .init(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick, atSource: source))
         }
         func headGeometry(_ note: Note, _ dim: GrandStaffStaffGeometry.Dimensions)
             -> (center: Double, left: Double, right: Double) {
@@ -188,8 +207,8 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         var anchors: [Anchor] = []
         for note in notes where !note.source.appearance.lyrics.isEmpty {
             let scope = Scope(note)
-            let id = measureID(note)
-            let dim = dimensions(note.staff, note.tick)
+            let id = note.sourceLocation?.measure
+            let dim = dimensions(note.staff, note.tick, note.sourceLocation)
             guard dim.inkScale > 0 else { continue }
             let head = headGeometry(note, dim)
             for (ordinal, lyric) in note.source.appearance.lyrics.enumerated() {
@@ -197,7 +216,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 let identity = ScoreWrittenLyric.Verse(number: verse.number, name: verse.number == nil ? verse.name : nil)
                 let lane = Lane(scope: scope, above: lyric.style.placement == .above, verse: identity)
                 let printed = lyric.isPrinted(note: note.source.appearance, isNotePrinted: note.source.isPrintObjectVisible)
-                    && lyric.applies(toRepeatPass: paper ? nil : (measureByID[id]?.repeatPass ?? 1))
+                    && lyric.applies(toRepeatPass: paper ? nil : (id.flatMap { measureByID[$0]?.repeatPass } ?? 1))
                 let ink = printed ? textRuns(lyric, verse: verse, scale: dim.inkScale, metrics: metrics) : ([], CGRect.zero)
                 let written = GrandStaffWrittenPosition(lyric.style)
                 let x = written?.x(automatic: head.center, origin: head.left) ?? head.center
@@ -206,7 +225,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                     hyphenInk(lyric, verse: verse, scale: dim.inkScale, metrics: metrics)
                 } else { nil }
                 anchors.append(.init(note: .init(note), ordinal: ordinal, source: lyric, verse: verse, lane: lane,
-                    epoch: epochs[id] ?? 0, visible: printed, runs: ink.0, bounds: ink.1, hyphen: hyphen,
+                    epoch: id.flatMap { epochs[$0] } ?? 0, visible: printed, runs: ink.0, bounds: ink.1, hyphen: hyphen,
                     xOffset: x, noteLeft: head.left, noteRight: head.right, dimensions: dim))
             }
         }
@@ -220,12 +239,16 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         if !automatic.isEmpty {
             let scopes = Set(automatic.map { anchors[$0].lane.scope })
             let notesByScope = Dictionary(grouping: notes.filter { scopes.contains(Scope($0)) }, by: Scope.init)
-                .mapValues { $0.sorted { ($0.tick, $0.id.sourceID.sourceOrdinal) < ($1.tick, $1.id.sourceID.sourceOrdinal) } }
+                .mapValues { $0.sorted { AnchorNote($0).precedes(AnchorNote($1)) } }
             let indexByID = Dictionary(uniqueKeysWithValues: notesByScope.values.flatMap {
                 $0.enumerated().map { ($1.id, $0) }
             })
             for group in Dictionary(grouping: anchors.indices, by: { anchors[$0].lane }).values {
-                let ordered = group.sorted { (anchors[$0].note.tick, anchors[$0].ordinal) < (anchors[$1].note.tick, anchors[$1].ordinal) }
+                let ordered = group.sorted {
+                    let a = anchors[$0], b = anchors[$1]
+                    if a.note.id == b.note.id { return a.ordinal < b.ordinal }
+                    return a.note.precedes(b.note)
+                }
                 for (offset, index) in ordered.enumerated() {
                     let a = anchors[index]
                     guard a.visible, a.hasText, a.extensionMode == .automatic,
@@ -235,10 +258,13 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                     if let next, next.visible, next.epoch == a.epoch, !next.hasText, next.extensionFact != nil { continue }
                     var end: AutomaticEnd?
                     for note in notes.dropFirst(noteIndex + 1) {
-                        guard (epochs[measureID(note)] ?? 0) == a.epoch, note.tick < (next?.note.tick ?? Int.max),
+                        let candidate = AnchorNote(note)
+                        guard (note.sourceLocation.flatMap { epochs[$0.measure] } ?? 0) == a.epoch,
+                              next.map({ candidate.precedes($0.note) }) ?? true,
                               !note.source.isRest else { break }
-                        guard note.tick > a.note.tick, note.source.isPrintObjectVisible else { continue }
-                        let dim = dimensions(note.staff, note.tick)
+                        guard a.note.precedes(candidate), a.note.columnID != candidate.columnID,
+                              note.source.isPrintObjectVisible else { continue }
+                        let dim = dimensions(note.staff, note.tick, note.sourceLocation)
                         guard dim.inkScale > 0 else { break }
                         end = .init(note: .init(note), right: headGeometry(note, dim).right, dimensions: dim)
                     }
@@ -256,7 +282,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             occupied[above] = max(occupied[above] ?? 0, high - height)
         }
         for item in items {
-            let dim = dimensions(item.staffNumber, item.tick)
+            let dim = dimensions(item.staffNumber, item.tick, item.sourceLocation)
             let y = dim.baseline(item.staffStep)
             let scale = dim.inkScale * item.glyphScale(metrics: metrics)
             let head = item.noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds
@@ -264,7 +290,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 low: y + head.minY * scale, high: y + head.maxY * scale)
         }
         for rest in rests where rest.isBodyVisible {
-            let dim = dimensions(rest.staffNumber, rest.tick)
+            let dim = dimensions(rest.staffNumber, rest.tick, rest.sourceLocation)
             let scale = dim.inkScale * rest.glyphScale(metrics: metrics)
             let bounds = rest.glyphToken.flatMap(metrics.bounds) ?? metrics.noteheadViewportBounds
             let y = dim.baseline(rest.staffStep)
@@ -274,7 +300,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         for chord in chords where chord.noteType.grandStaffHasStem {
             for stem in [chord.stem] + [chord.oppositeStem].compactMap({ $0 }) where stem.isVisible {
                 guard let end = itemByID[stem.endItemID] else { continue }
-                let dim = dimensions(end.staffNumber, end.tick)
+                let dim = dimensions(end.staffNumber, end.tick, end.sourceLocation)
                 let center = dim.baseline(end.staffStep)
                 let sign = stem.direction == .up ? 1.0 : -1.0
                 let primary = stem.direction == chord.stem.direction
@@ -291,7 +317,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             }
         }
         for mark in marks {
-            let dim = dimensions(mark.staffNumber, mark.tick)
+            let dim = dimensions(mark.staffNumber, mark.tick, mark.sourceLocation)
             let y = -mark.pointBaselineFromStaffBottom(metrics: metrics)
             let bounds = mark.pointInkBounds(metrics: metrics)
             include(staff: mark.staffNumber, height: dim.height,
@@ -386,18 +412,55 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             let gap = anchor.hyphen.map { $0.boundingRect.width + 0.24 } ?? 0
             return .init(tick: anchor.note.tick, durationTicks: anchor.note.durationTicks,
                 leftExtent: max(0, -anchor.xOffset - anchor.bounds.minX),
-                rightExtent: max(0, anchor.xOffset + anchor.bounds.maxX + gap))
+                rightExtent: max(0, anchor.xOffset + anchor.bounds.maxX + gap),
+                sourceLocation: anchor.note.sourceLocation, graceChordID: anchor.note.graceChordID)
         }
+    }
+
+    /// Reserve measured source labels and connector endpoints before horizontal
+    /// spacing. A connector that is later too short to draw cannot enlarge this
+    /// envelope; every drawn connector interpolates between these same endpoints.
+    static func measuredExtentSteps(_ anchors: [Anchor], metrics: GrandStaffEngravingMetrics)
+        -> [GrandStaffStaffGeometry.Extent] {
+        var result: [GrandStaffStaffGeometry.Extent] = []
+        func include(_ note: AnchorNote, dimensions: GrandStaffStaffGeometry.Dimensions,
+                     baseline: Double, low: Double, high: Double) {
+            result += dimensions.staffSteps(lower: baseline + low, upper: baseline + high)
+                .map { .init(tick: note.tick, staffNumber: note.staff, step: $0, sourceLocation: note.sourceLocation) }
+        }
+        for anchor in anchors where anchor.visible && anchor.hasText {
+            include(anchor.note, dimensions: anchor.dimensions, baseline: anchor.baseline,
+                low: anchor.bounds.minY, high: anchor.bounds.maxY)
+        }
+        let half = metrics.lineWidth(.lyricExtension, fallback: 0.10) / 2
+        forEachConnection(anchors, hyphen: { a, b in
+            guard let path = a.hyphen else { return }
+            for endpoint in [a, b] {
+                include(endpoint.note, dimensions: endpoint.dimensions, baseline: endpoint.baseline,
+                    low: path.boundingRect.minY, high: path.boundingRect.maxY)
+            }
+        }, extensionLine: { a, b in
+            for endpoint in [a, b] {
+                include(endpoint.note, dimensions: endpoint.dimensions, baseline: endpoint.extensionBaseline,
+                    low: -half, high: half)
+            }
+        }, automaticExtension: { anchor, end in
+            include(anchor.note, dimensions: anchor.dimensions, baseline: anchor.extensionBaseline,
+                low: -half, high: half)
+            include(end.note, dimensions: end.dimensions, baseline: anchor.baseline - 0.12,
+                low: -half, high: half)
+        })
+        return result
     }
 
     static func prepare(_ anchors: [Anchor], spacing: GrandStaffHorizontalSpacingService.Layout,
                         metrics: GrandStaffEngravingMetrics) -> Self {
         func position(_ anchor: Anchor) -> Double {
-            (spacing.rhythmicPositionsByTick[anchor.note.tick] ?? spacing.position(at: Double(anchor.note.tick)))
+            (spacing.rhythmicPosition(atTick: anchor.note.tick, atSource: anchor.note.sourceLocation) ?? spacing.position(at: Double(anchor.note.tick)))
                 + anchor.xOffset
         }
         func point(_ anchor: Anchor, x: Double, y: Double? = nil) -> GrandStaffLinePoint {
-            .init(x: x, staffBlend: anchor.blend, y: y ?? anchor.y)
+            .init(x: x, staffAnchor: anchor.staffAnchor, y: y ?? anchor.y)
         }
         let labels = anchors.filter { $0.visible && $0.hasText }.map {
             Label(owner: $0.note.id, ordinal: $0.ordinal, verse: $0.verse, tick: $0.note.tick,
@@ -429,8 +492,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
             let automaticX = anchor.hasText ? anchor.xOffset + anchor.bounds.maxX + 0.15 : anchor.noteRight
             let rhythmic = position(anchor) - anchor.xOffset
             let x = rhythmic + (written?.x(automatic: automaticX, origin: anchor.noteLeft) ?? automaticX)
-            let baseline = anchor.baseline - 0.12
-            let y = anchor.dimensions.height - (written?.y(automatic: baseline, origin: anchor.dimensions.height) ?? baseline)
+            let y = anchor.dimensions.height - anchor.extensionBaseline
             return point(anchor, x: x, y: y)
         }
         func extensionLine(_ a: Anchor, end: AnchorNote, point: GrandStaffLinePoint) {
@@ -442,9 +504,32 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         func extensionLine(_ a: Anchor, _ b: Anchor) {
             extensionLine(a, end: b.note, point: extensionPoint(b))
         }
+        forEachConnection(anchors, hyphen: hyphens, extensionLine: extensionLine) { anchor, end in
+            let x = (spacing.rhythmicPosition(atTick: end.note.tick, atSource: end.note.sourceLocation) ?? spacing.position(at: Double(end.note.tick))) + end.right
+            extensionLine(anchor, end: end.note, point: .init(x: x, staffAnchor: .init(end.note.staff, atTick: end.note.tick, atSource: end.note.sourceLocation),
+                y: end.dimensions.height - anchor.baseline + 0.12))
+        }
+        let orderedLabels = labels.sorted { ($0.tick, $0.staff, $0.owner.description, $0.ordinal)
+            < ($1.tick, $1.staff, $1.owner.description, $1.ordinal) }
+        let orderedConnectors = connectors.sorted {
+            ($0.ticks.lowerBound, $0.staff, $0.startOwner.description, $0.endOwner.description, $0.body.start.y, $0.body.start.x)
+                < ($1.ticks.lowerBound, $1.staff, $1.startOwner.description, $1.endOwner.description, $1.body.start.y, $1.body.start.x)
+        }
+        return .init(labels: orderedLabels, connectors: orderedConnectors)
+    }
+
+    /// Source traversal determines connector membership once for both measured
+    /// bounds and final horizontal placement. A leading hyphen keeps its font
+    /// at the trailing baseline, even when the next label uses a smaller font.
+    private static func forEachConnection(_ anchors: [Anchor],
+        hyphen: (Anchor, Anchor) -> Void, extensionLine: (Anchor, Anchor) -> Void,
+        automaticExtension: (Anchor, AutomaticEnd) -> Void
+    ) {
         for group in Dictionary(grouping: anchors, by: \.lane).values {
-            let ordered = group.sorted { ($0.note.tick, $0.note.id.sourceID.sourceOrdinal, $0.ordinal)
-                < ($1.note.tick, $1.note.id.sourceID.sourceOrdinal, $1.ordinal) }
+            let ordered = group.sorted {
+                if $0.note.id == $1.note.id { return $0.ordinal < $1.ordinal }
+                return $0.note.precedes($1.note)
+            }
             var previousText: Anchor?
             var open: Anchor?
             var epoch: Int?
@@ -457,7 +542,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 guard anchor.visible else { continue }
                 if anchor.hasText {
                     if let a = previousText, (a.endSyllable == .begin || a.endSyllable == .middle),
-                       (anchor.startSyllable == .middle || anchor.startSyllable == .end) { hyphens(a, anchor) }
+                       (anchor.startSyllable == .middle || anchor.startSyllable == .end) { hyphen(a, anchor) }
                     previousText = anchor
                 }
                 switch anchor.extensionMode {
@@ -471,9 +556,7 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                     if anchor.extensionFact != nil {
                         if anchor.hasText {
                             if let end = anchor.automaticEnd {
-                                let x = (spacing.rhythmicPositionsByTick[end.note.tick] ?? spacing.position(at: Double(end.note.tick))) + end.right
-                                extensionLine(anchor, end: end.note, point: .init(x: x, staffBlend: anchor.blend,
-                                    y: end.dimensions.height - anchor.baseline + 0.12))
+                                automaticExtension(anchor, end)
                                 open = nil
                             } else {
                                 open = anchor
@@ -488,30 +571,25 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
                 }
             }
         }
-        let orderedLabels = labels.sorted { ($0.tick, $0.staff, $0.owner.description, $0.ordinal)
-            < ($1.tick, $1.staff, $1.owner.description, $1.ordinal) }
-        let orderedConnectors = connectors.sorted {
-            ($0.ticks.lowerBound, $0.staff, $0.startOwner.description, $0.endOwner.description, $0.body.start.y, $0.body.start.x)
-                < ($1.ticks.lowerBound, $1.staff, $1.startOwner.description, $1.endOwner.description, $1.body.start.y, $1.body.start.x)
-        }
-        return .init(labels: orderedLabels, connectors: orderedConnectors)
     }
 
     func visible(spacing: GrandStaffHorizontalSpacingService.Layout, scrollPosition: Double,
-                 viewportWidth: Double, activeRange: Range<Int>?) -> Self {
+                 viewportWidth: Double, overlay: ScoreNotationProjection.Overlay,
+                 activePositionRange: ClosedRange<Double>? = nil) -> Self {
+        let activeRange = overlay.activeMeasureOccurrences == nil ? overlay.activeTickRange : nil
         let origin = scrollPosition - viewportWidth / 2
         let lower = origin - viewportWidth * 0.18, upper = origin + viewportWidth * 1.18
         let labels = labels.compactMap { label -> Label? in
-            guard activeRange?.contains(label.tick) ?? true,
+            guard label.point.staffAnchor.weights.keys.contains(where: { overlay.contains(tick: label.tick, source: $0.sourceLocation) }),
                   label.point.x + label.bounds.maxX >= lower,
                   label.point.x + label.bounds.minX <= upper else { return nil }
-            let point = GrandStaffLinePoint(x: label.point.x - origin, staffBlend: label.point.staffBlend, y: label.point.y)
+            let point = GrandStaffLinePoint(x: label.point.x - origin, staffAnchor: label.point.staffAnchor, y: label.point.y)
             return .init(owner: label.owner, ordinal: label.ordinal, verse: label.verse, tick: label.tick,
                 staff: label.staff, point: point, runs: label.runs, bounds: label.bounds)
         }
-        let clipLower = max(lower, activeRange.map { spacing.barlinePositionsByTick[$0.lowerBound]
+        let clipLower = max(lower, activePositionRange?.lowerBound ?? activeRange.map { spacing.barlinePosition(atTick: $0.lowerBound)
             ?? spacing.position(at: Double($0.lowerBound)) } ?? lower)
-        let clipUpper = min(upper, activeRange.map { spacing.barlinePositionsByTick[$0.upperBound]
+        let clipUpper = min(upper, activePositionRange?.upperBound ?? activeRange.map { spacing.barlinePosition(atTick: $0.upperBound)
             ?? spacing.position(at: Double($0.upperBound)) } ?? upper)
         let connectors = connectors.compactMap { connector -> Connector? in
             if let range = activeRange, connector.ticks.lowerBound >= range.upperBound
@@ -523,24 +601,4 @@ struct GrandStaffLyricLayout: Equatable, Sendable {
         return .init(labels: labels, connectors: connectors)
     }
 
-    func extentSteps(staffLayout: ScoreStaffLayout) -> [(tick: Int, staffNumber: Int, step: Int)] {
-        func steps(tick: Int, staff: Int, point: GrandStaffLinePoint, low: Double, high: Double)
-            -> [(Int, Int, Int)] {
-            let dim = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
-            let baseline = dim.height - point.y
-            return dim.staffSteps(lower: baseline + low, upper: baseline + high).map { (tick, staff, $0) }
-        }
-        return labels.flatMap { label in
-            steps(tick: label.tick, staff: label.staff, point: label.point, low: label.bounds.minY, high: label.bounds.maxY)
-        } + connectors.flatMap { connector in
-            let bounds: ClosedRange<Double> = switch connector.kind {
-            case let .extend(width): (-width / 2)...(width / 2)
-            case let .hyphens(path, _, _): path.boundingRect.minY...path.boundingRect.maxY
-            }
-            return steps(tick: connector.ticks.lowerBound, staff: connector.staff, point: connector.body.start,
-                low: bounds.lowerBound, high: bounds.upperBound)
-                + steps(tick: connector.ticks.upperBound, staff: connector.staff, point: connector.body.end,
-                    low: bounds.lowerBound, high: bounds.upperBound)
-        }
-    }
 }

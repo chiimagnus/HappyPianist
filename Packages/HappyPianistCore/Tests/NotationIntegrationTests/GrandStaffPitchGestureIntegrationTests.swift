@@ -51,7 +51,7 @@ private struct PitchGestureSnapshot {
         plan = makeTestScorePerformancePlan(from: expanded)
         projection = try ScoreNotationProjection(sourceScore: score)
             .associatingPerformance(plan: plan, sourceScore: score, performedScore: expanded)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: expanded.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(size: .init(width: viewportWidth, height: 800),
             lineSpacing: lineSpacing, prepared: prepared, overlay: .empty, context: .init(attributeTimeline: timeline, atTick: 0),
@@ -295,7 +295,7 @@ private func pitchGestureScaledStaffKeepsNotePitchAndGlobalCoordinates(timewise:
         let directBox = try #require(direct.raster.redBounds)
         let first = try #require(direct.marks.first)
         let layout = direct.presentation.viewportLayout.scoped(atTick: first.tick, staffNumber: staff)
-        let top = staff == 1 ? layout.trebleTopLineY : layout.bassTopLineY
+        let top = layout.staffTopLineY(staff)
         // Symmetric up/down far ends center on the common absolute baseline.
         // Test the actual rendered pixels, not a second baseline calculation.
         #expect(abs(directBox.midY - layout.canvasYOffset - (top - 16)) <= 1.1)

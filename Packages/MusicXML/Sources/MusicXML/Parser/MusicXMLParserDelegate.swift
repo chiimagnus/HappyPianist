@@ -105,6 +105,13 @@ final class MusicXMLParserDelegate: NSObject {
     var writtenDefaults: MusicXMLWrittenElement? { state.writtenDefaults }
     var writtenMeasureAttributes: [MusicXMLMeasureID: [String: String]] { state.writtenMeasureAttributes }
 
+    var currentMeasureOccurrenceID: MusicXMLMeasureOccurrenceID {
+        .init(sourceMeasureID: .init(partID: state.currentPartID,
+            sourceMeasureIndex: state.currentMeasureIndex,
+            sourceNumberToken: state.currentMeasureNumberToken),
+            occurrenceIndex: max(0, state.currentMeasureIndex - 1))
+    }
+
     var measures: [MusicXMLMeasure] {
         state.measures
     }

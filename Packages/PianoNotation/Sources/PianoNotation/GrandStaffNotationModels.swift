@@ -91,7 +91,8 @@ enum GrandStaffStemDirection: Equatable {
 struct GrandStaffAccidental: Equatable {
     let written: ScoreWrittenAccidental
     let sourceToken: String?
-    let alter: Double
+    /// Present only when this glyph also describes an actual written pitch.
+    let alter: Double?
     let ink: GrandStaffAccidentalInk
     let argb: UInt32?
     let style: GrandStaffAccidentalStyle
@@ -118,6 +119,12 @@ struct GrandStaffNotationLayout: Equatable {
     var measureStyles: [GrandStaffMeasureStyleLayout.Placement] = []
     var staffRegions: [GrandStaffStaffGeometry.Region] = []
     var lyrics: GrandStaffLyricLayout = .empty
+    var figureExtensions: GrandStaffFiguredBassLayout = .empty
+    // Offscreen source members remain geometry inputs for visible connections.
+    // They are not included in the note/rest body drawing collections above.
+    var offscreenItems: [GrandStaffNotationItem] = []
+    var offscreenChords: [GrandStaffNotationChord] = []
+    var offscreenRests: [GrandStaffNotationRest] = []
 }
 
 struct GrandStaffNotationChord: Equatable, Identifiable {
@@ -139,6 +146,7 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
     var doubleTremoloStrokes: Int = 0
     var doubleTremoloEditorial = GrandStaffEditorialStyle()
     var oppositeStem: GrandStaffNotationStem? = nil
+    var sourceLocation: ScoreSourceLocation? = nil
 
     func stem(on placement: GrandStaffNotationPlacement) -> GrandStaffNotationStem? {
         guard placement == .above || placement == .below else { return nil }
@@ -183,6 +191,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     let tick: Int
     let xPosition: Double
     let noteType: ScoreNoteType
+    let anchorGlyphToken: GrandStaffGlyphToken
     let durationTicks: Int
     let augmentationDots: [GrandStaffAugmentationDot]
     let isMeasureRest: Bool
@@ -199,6 +208,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     var isBodyVisible = true
     var stemlets: [GrandStaffRestStemlet] = []
     var argb: UInt32? = nil
+    var sourceLocation: ScoreSourceLocation? = nil
 
     var dotCount: Int { augmentationDots.count }
 
@@ -206,12 +216,8 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
         isBodyVisible ? anchorGlyphToken : nil
     }
 
-    var anchorGlyphToken: GrandStaffGlyphToken? {
-        Self.anchorGlyphToken(noteType: noteType, staffStep: staffStep)
-    }
-
-    static func anchorGlyphToken(noteType: ScoreNoteType, staffStep: Int) -> GrandStaffGlyphToken {
-        if staffStep < 0 || staffStep > 8 {
+    static func anchorGlyphToken(noteType: ScoreNoteType, staffStep: Int, lineCount: Int) -> GrandStaffGlyphToken {
+        if lineCount <= 0 || staffStep < 0 || Double(staffStep) > 2 * (Double(lineCount) - 1) {
             switch noteType {
             case .breve: return .restDoubleWholeLegerLine
             case .whole: return .restWholeLegerLine
@@ -232,7 +238,7 @@ struct GrandStaffNotationRest: Equatable, Identifiable {
     }
 
     func horizontalInkExtents(metrics: GrandStaffEngravingMetrics) -> (left: Double, right: Double) {
-        let bounds = anchorGlyphToken.flatMap { metrics.bounds(for: $0, enclosures: enclosures) } ?? metrics.noteheadViewportBounds
+        let bounds = metrics.bounds(for: anchorGlyphToken, enclosures: enclosures) ?? metrics.noteheadViewportBounds
         let scale = glyphScale(metrics: metrics)
         let dots = augmentationDots.compactMap { $0.inkBounds(metrics: metrics) }
         let shafts = stemlets.map { $0.horizontalBounds(metrics: metrics) }
@@ -294,8 +300,10 @@ struct GrandStaffNotationBarline: Equatable, Identifiable {
     let id: String
     let tick: Int
     let xPosition: Double
-    let staffNumber: Int?
+    let staffAnchors: [GrandStaffStaffAnchor.Reference]
     let appearance: GrandStaffBarlineAppearance
+    let connection: ScoreStaffLayout.GroupSpan.Barline
+    var staffNumbers: [Int] { staffAnchors.map(\.staff) }
 }
 
 struct GrandStaffNotationBeam: Equatable, Identifiable {
@@ -326,9 +334,11 @@ struct GrandStaffNotationLedgerLine: Equatable, Identifiable {
     let staffStep: Int
     let minXOffsetStaffSpaces: Double
     let maxXOffsetStaffSpaces: Double
+    var sourceLocation: ScoreSourceLocation? = nil
+    var graceChordID: String? = nil
 }
 
-enum GrandStaffNotationPlacement: Equatable {
+enum GrandStaffNotationPlacement: Hashable {
     case above
     case below
     case left
@@ -348,6 +358,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case tempo
         case text
         case rehearsal
+        case harmony
+        case figuredBass
         case symbol
         case pedalStart
         case pedalStop
@@ -387,12 +399,13 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
     let rightOffsetStaffSpaces: Double?
     let attachedItemID: String?
     let pointReferenceLeft: Double
-    let arpeggioInk: GrandStaffArpeggioInk?
-    let nonArpeggiateInk: GrandStaffNonArpeggiateInk?
+    var arpeggioInk: GrandStaffArpeggioInk?
+    var nonArpeggiateInk: GrandStaffNonArpeggiateInk?
     let pointInk: GrandStaffPointInk?
     /// Point offsets, baselines and measured ink use score-global staff spaces.
     /// Physical pitch geometry and ink size remain independently authored.
     let dimensions: GrandStaffStaffGeometry.Dimensions
+    var sourceLocation: ScoreSourceLocation?
 
     init(
         id: String,
@@ -417,7 +430,8 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         arpeggioInk: GrandStaffArpeggioInk? = nil,
         nonArpeggiateInk: GrandStaffNonArpeggiateInk? = nil,
         pointInk: GrandStaffPointInk? = nil,
-        dimensions: GrandStaffStaffGeometry.Dimensions = .standard
+        dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+        sourceLocation: ScoreSourceLocation? = nil
     ) {
         self.id = id
         self.tick = tick
@@ -442,6 +456,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         self.nonArpeggiateInk = nonArpeggiateInk
         self.pointInk = pointInk
         self.dimensions = dimensions
+        self.sourceLocation = sourceLocation
     }
 
     var glyphToken: GrandStaffGlyphToken? {
@@ -451,7 +466,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case .fermata:
             if let fermataAppearance { fermataAppearance.glyphToken(placement: placement) }
             else { placement == .above ? .fermataAbove : .fermataBelow }
-        case .dynamic, .tempo, .text, .rehearsal, .symbol, .pedalContinue,
+        case .dynamic, .tempo, .text, .rehearsal, .harmony, .figuredBass, .symbol, .pedalContinue,
              .repeatForward, .repeatBackward,
              .endingStart, .endingStop, .endingDiscontinue:
             nil
@@ -476,13 +491,17 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let barlineXPosition: Double?
     let meter: ScoreMeter?
     let meterInk: GrandStaffMeterInk.Placement?
+    var groupMeters: [GrandStaffGroupMeterInk] = []
+    var sourceLocation: ScoreSourceLocation? = nil
     var timeSignatureText: String? { meter?.displayText }
 
 }
 
 public struct GrandStaffNotationContext: Equatable {
-    let trebleClef: ScoreClef?
-    let bassClef: ScoreClef?
+    private var attributeTimeline: ScoreAttributeTimeline? = nil
+    let clefs: [Int: ScoreClef]
+    var trebleClef: ScoreClef? { clefs[1] }
+    var bassClef: ScoreClef? { clefs[2] }
     let keySignatures: [Int: ScoreKeySignature]
     let meters: [Int: ScoreMeter]
 
@@ -497,15 +516,21 @@ public struct GrandStaffNotationContext: Equatable {
         keySignatures: [Int: ScoreKeySignature] = [:],
         meters: [Int: ScoreMeter] = [:]
     ) {
-        self.trebleClef = trebleClef
-        self.bassClef = bassClef
+        self.clefs = [1: trebleClef, 2: bassClef].compactMapValues { $0 }
+        self.keySignatures = keySignatures
+        self.meters = meters
+    }
+
+    public init(clefs: [Int: ScoreClef], keySignatures: [Int: ScoreKeySignature] = [:],
+                meters: [Int: ScoreMeter] = [:]) {
+        self.clefs = clefs
         self.keySignatures = keySignatures
         self.meters = meters
     }
 
     func headerClef(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
                     metrics: GrandStaffEngravingMetrics = .init()) -> GrandStaffClefInk.Placement? {
-        let clef = (staffNumber >= 2 ? bassClef : trebleClef)
+        let clef = clefs[staffNumber]
             ?? .init(signToken: staffNumber >= 2 ? "F" : "G", line: staffNumber >= 2 ? 4 : 2,
                      octaveChange: nil, numberToken: nil)
         return .init(clef, x: 0.6, headerStaff: staffNumber, dimensions: dimensions, metrics: metrics)
@@ -514,7 +539,7 @@ public struct GrandStaffNotationContext: Equatable {
     func keyRun(staffNumber: Int, dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
                 metrics: GrandStaffEngravingMetrics = .init()) -> GrandStaffKeyLayout.Run? {
         guard let key = keySignatures[staffNumber], key.isPrintObjectVisible else { return nil }
-        let written = staffNumber >= 2 ? bassClef : trebleClef
+        let written = clefs[staffNumber]
         let clef = GrandStaffClefPlacement(signToken: written?.signToken,
             line: written?.line, staffNumber: staffNumber, octaveChange: written?.octaveChange, lineCount: dimensions.lineCount)
         let run = GrandStaffKeyLayout.Run.make(signature: key, clef: clef, dimensions: dimensions, metrics: metrics)
@@ -526,21 +551,28 @@ public struct GrandStaffNotationContext: Equatable {
     }
 
     /// Projects the prepared score's current attributes for both practice and recital.
-    public init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int) {
+    public init(attributeTimeline: ScoreAttributeTimeline, atTick tick: Int,
+                atSource source: ScoreSourceLocation? = nil) {
         func clef(for staff: Int) -> ScoreClefEvent? {
             guard let scope = attributeTimeline.displayStaffScopes[staff], let sourceStaff = scope.staff else { return nil }
-            return attributeTimeline.clef(atTick: tick, partID: scope.partID, staffNumber: sourceStaff)
+            return attributeTimeline.clef(atTick: tick, partID: scope.partID, staffNumber: sourceStaff, atSource: source)
         }
         self.init(
-            trebleClef: clef(for: 1)?.clef,
-            bassClef: clef(for: 2)?.clef,
+            clefs: Dictionary(uniqueKeysWithValues: attributeTimeline.displayStaffScopes.keys.compactMap { staff in
+                clef(for: staff).map { (staff, $0.clef) }
+            }),
             keySignatures: attributeTimeline.displayStaffScopes.compactMapValues { scope in
-                attributeTimeline.keySignature(atTick: tick, partID: scope.partID, staffNumber: scope.staff)?.signature
+                attributeTimeline.keySignature(atTick: tick, partID: scope.partID, staffNumber: scope.staff, atSource: source)?.signature
             },
             meters: attributeTimeline.displayStaffScopes.compactMapValues { scope in
-                attributeTimeline.meter(atTick: tick, partID: scope.partID, staffNumber: scope.staff)
+                attributeTimeline.meter(atTick: tick, partID: scope.partID, staffNumber: scope.staff, atSource: source)
             }
         )
+        self.attributeTimeline = attributeTimeline
+    }
+
+    func resolved(atTick tick: Int, atSource source: ScoreSourceLocation?) -> Self {
+        attributeTimeline.map { .init(attributeTimeline: $0, atTick: tick, atSource: source) } ?? self
     }
 
 }
@@ -558,7 +590,7 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     let xPosition: Double
     let staffStep: Int
     let displayedAccidental: GrandStaffAccidental?
-    let isHighlighted: Bool
+    let highlightedHands: Set<ScoreHand>
     let fingerings: [ScoreWrittenFingering]
     let noteType: ScoreNoteType
     var noteheadInk: GrandStaffNoteheadInk?
@@ -576,6 +608,9 @@ struct GrandStaffNotationItem: Equatable, Identifiable {
     var musicSize: GrandStaffNoteMusicSize = .init()
     let articulations: [ScoreArticulationAppearance]
     let dotCount: Int
+    var sourceLocation: ScoreSourceLocation? = nil
+
+    var isHighlighted: Bool { !highlightedHands.isEmpty }
 
     var noteheadGlyphToken: GrandStaffGlyphToken? { noteheadInk?.glyphToken }
 

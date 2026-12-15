@@ -158,7 +158,8 @@ public actor ScorePreparationService: ScorePreparationServiceProtocol {
         return ScorePreparationInput(
             identity: identity, sourceScore: sourceScore, preparedScore: preparedScore,
             logicalInstrument: selectedInstrument, structuralPartID: structuralPartID,
-            orderSelection: orderSelection, options: options)
+            orderSelection: orderSelection, options: options,
+            displayStaves: try MusicXMLDisplayStaves(score: sourceScore, instruments: [selectedInstrument]))
     }
 
     public func prepareWritten(songID: UUID, from scoreURL: URL) async throws -> PreparedWrittenScore {
@@ -172,8 +173,9 @@ public actor ScorePreparationService: ScorePreparationServiceProtocol {
         let (instrument, structuralPartID) = try Self.selectInstrument(in: rawScore, written: true)
         let sourceScore = rawScore.filtering(toPartIDs: Set(instrument.memberPartIDs))
         let projection: ScoreNotationProjection
+        let staves = try MusicXMLDisplayStaves(score: sourceScore, instruments: [instrument])
         do {
-            projection = try ScoreNotationProjection(sourceScore: sourceScore, instruments: [instrument])
+            projection = try ScoreNotationProjection(sourceScore: sourceScore, staves: staves)
         } catch let error as MusicXMLPositionError {
             throw ScorePreparationError.unexpected(stage: "notationProjection",
                 reason: ScorePreparationErrorDetails.safeErrorSummary(error))
@@ -184,7 +186,7 @@ public actor ScorePreparationService: ScorePreparationServiceProtocol {
         guard !measures.isEmpty else { throw ScorePreparationError.missingMeasureStructure }
         return PreparedWrittenScore(identity: identity, sourceScore: sourceScore,
             logicalInstrument: instrument, structuralPartID: structuralPartID,
-            notationProjection: projection, attributeTimeline: instrument.attributeTimeline(for: sourceScore),
+            notationProjection: projection, attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(sourceScore, displayStaffScopes: staves.scopes),
             measureSpans: measures)
     }
 

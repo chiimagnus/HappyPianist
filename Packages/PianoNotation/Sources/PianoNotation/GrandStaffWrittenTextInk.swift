@@ -10,6 +10,17 @@ struct GrandStaffWrittenTextInk: Equatable {
     /// Written alignment point, retained in the same coordinates through rotation.
     let alignmentPoint: CGPoint
 
+    static func scaled(_ path: CGPath, advance: Double, by scale: Double) -> GrandStaffWrittenTextInk? {
+        let box = path.boundingBoxOfPath
+        guard scale.isFinite, scale > 0, !path.isEmpty,
+              GrandStaffStaffGeometry.Dimensions.canRepresent(
+                [box.minX, box.minY, box.maxX, box.maxY, box.width, box.height, advance].map { $0 * scale })
+        else { return nil }
+        var transform = CGAffineTransform(scaleX: scale, y: scale)
+        guard let result = path.copy(using: &transform) else { return nil }
+        return .init(path: result, advance: advance * scale, alignmentPoint: .zero)
+    }
+
     static func measure(
         _ text: String, attributes local: ScoreWrittenStyle, musicFont: Bool = false,
         referenceEmStaffSpaces: Double = 0.72, metrics: GrandStaffEngravingMetrics = .init(),

@@ -31,7 +31,7 @@ import Testing
         startIdentity: .note(source: startID, visit: .init(sourceID: source, occurrenceIndex: 1)),
         endIdentity: .note(source: endID, visit: .init(sourceID: end, occurrenceIndex: 1)),
         startTick: 0, endTick: 960,
-        start: .init(x: 10, staffBlend: 0, y: 3), end: .init(x: 30, staffBlend: 1, y: 1),
+        start: .init(x: 10, staffAnchor: .init(1), y: 3), end: .init(x: 30, staffAnchor: .init(2), y: 1),
         appearance: .init(lineType: .dashed, dashLength: 0.8, spaceLength: 0.4, argb: 0xFF123456),
         wave: nil, label: .init(text: "slide", path: Path(GrandStaffWrittenTextInk.measure(
             "slide", attributes: .init(fontStyle: .italic), referenceEmStaffSpaces: 0.85).path)),
@@ -40,8 +40,8 @@ import Testing
     let right = try #require(segment.clipped(lower: 20, upper: 28, origin: 20))
     #expect(left.start.x == 0 && left.end.x == 8 && left.phase == 2)
     #expect(right.start.x == 0 && right.end.x == 8 && right.phase == 10)
-    #expect(abs(left.start.staffBlend - 0.1) < 1e-9)
-    #expect(left.end.staffBlend == right.start.staffBlend)
+    #expect(abs(Double(left.start.staffAnchor.y { $0.staff == 1 ? 0 : 1 }) - 0.1) < 1e-9)
+    #expect(left.end.staffAnchor == right.start.staffAnchor)
     #expect(left.end.y == right.start.y)
     #expect(left.labelFraction == nil)
     #expect(right.labelFraction == 0)

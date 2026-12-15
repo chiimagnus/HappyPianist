@@ -175,6 +175,11 @@ public struct MusicXMLPianoInstrumentClassifier {
             && score.clefEvents.filter { $0.scope.partID == partID }.allSatisfy {
                 ($0.scope.staff ?? $0.clef.staffNumber) == 1
             }
+            && score.writtenAttributes.allSatisfy {
+                guard $0.sourceMeasureID.partID == partID, case let .staves(count) = $0.content else { return true }
+                // Silent staves and later declarations still belong to this part.
+                return count == 1
+            }
     }
 
     private func initialClefRole(partID: String, in score: MusicXMLScore) -> KeyboardRole? {
@@ -202,17 +207,17 @@ public struct MusicXMLPianoInstrumentClassifier {
 
     private func keyboardRole(in value: String) -> KeyboardRole? {
         let words = normalizedToken(value).split(separator: " ").map(String.init)
-        if words.contains(where: { ["rh", "right", "upper", "treble", "primo"].contains($0) }) {
+        if words.contains(where: { ["rh", "right", "upper", "treble"].contains($0) }) {
             return .upper
         }
-        if words.contains(where: { ["lh", "left", "lower", "bass", "secondo"].contains($0) }) {
+        if words.contains(where: { ["lh", "left", "lower", "bass"].contains($0) }) {
             return .lower
         }
         return nil
     }
 
     private func keyboardBaseName(_ value: String) -> String {
-        let roleWords = Set(["rh", "right", "upper", "treble", "primo", "lh", "left", "lower", "bass", "secondo"])
+        let roleWords = Set(["rh", "right", "upper", "treble", "lh", "left", "lower", "bass"])
         return normalizedToken(value)
             .split(separator: " ")
             .map(String.init)

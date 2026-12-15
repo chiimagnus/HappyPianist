@@ -17,6 +17,12 @@ public enum MusicXMLPointRun: Equatable, Sendable {
     case rhythm(MusicXMLMetronomeRhythm)
     case metronomeArrow(isLeading: Bool)
     case symbol(String)
+    case image(MusicXMLImage)
+    case harmonic(MusicXMLHarmonic)
+    case technicalArrow(MusicXMLTechnicalArrow)
+    case technicalSign(MusicXMLTechnicalSign)
+    case principalVoice(MusicXMLPrincipalVoice)
+    case staffDivide(MusicXMLStaffDivide)
     case octaveShift(size: Int, direction: MusicXMLOctaveDirection, continuation: Bool)
     case fermata
 }
@@ -46,18 +52,24 @@ extension MusicXMLPointContent {
     )
 
     /// Both MusicXML attachment sites share the same letters and other-text type.
-    static func dynamics(_ element: MusicXMLWrittenElement) -> Self {
+    static func dynamics(_ element: MusicXMLWrittenElement) -> Self? {
         var label = ""
-        let runs: [MusicXMLPointRun] = element.children.compactMap { child in
+        var runs: [MusicXMLPointRun] = []
+        for child in element.children {
             if dynamicTokens.contains(child.name) {
                 label += child.name
-                return .dynamic(child.name)
+                runs.append(.dynamic(child.name))
+                continue
             }
-            guard child.name == "other-dynamics" else { return nil }
+            guard child.name == "other-dynamics" else { continue }
             label += child.text
-            if let name = MusicXMLLexical.xmlToken(child.attributes["smufl"]) { return .symbol(name) }
-            // other-text extends xs:string; surrounding spaces belong to the text.
-            return child.text.isEmpty ? nil : .text(child.text)
+            if let raw = child.attributes["smufl"] {
+                guard let name = MusicXMLWrittenSymbol.glyphName(raw) else { return nil }
+                runs.append(.symbol(name))
+            } else if !child.text.isEmpty {
+                // other-text extends xs:string; surrounding spaces belong to the text.
+                runs.append(.text(child.text))
+            }
         }
         return .init(kind: .dynamic, text: label, runs: runs, horizontalOrigin: .musicalPosition)
     }
@@ -166,8 +178,14 @@ extension MusicXMLScore {
             let key = MusicXMLPointEndpointKey(source: .init(direction: declaration.sourceID,
                 elementOrdinal: declaration.sourceElementOrdinal), tick: declaration.tick)
             let drawsLine = declaration.content.line?.line.map { $0 == .yes } ?? pedalLines.contains(key)
-            guard let point = declaration.content.resolvedPoint(pedalLine: drawsLine, octaveContinuation: octaves[key])
+            guard let declaredPoint = declaration.content.resolvedPoint(pedalLine: drawsLine, octaveContinuation: octaves[key])
             else { return nil }
+            let runs = declaredPoint.runs.map { run -> MusicXMLPointRun in
+                if case let .image(image) = run { return .image(image.resolving(source?.imageResources ?? [:])) }
+                return run
+            }
+            let point = MusicXMLPointContent(kind: declaredPoint.kind, text: declaredPoint.text,
+                runs: runs, horizontalOrigin: declaredPoint.horizontalOrigin)
             return .init(declaration: declaration, point: point,
                 placement: declaration.content.resolvedPlacement(octaveContinuation: octaves[key]))
         }.sorted {
@@ -212,7 +230,8 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
 
     init(element: MusicXMLWrittenElement, directionAttributes: [String: String],
          inheritedStyle: [String: String] = [:]) {
-        var attributes = inheritedStyle.merging(element.attributes) { _, explicit in explicit }
+        var attributes = element.name == "image" ? element.attributes
+            : inheritedStyle.merging(element.attributes) { _, explicit in explicit }
         if element.name == "rehearsal", attributes["enclosure"] == nil { attributes["enclosure"] = "square" }
         if element.name == "octave-shift", attributes["halign"] == nil { attributes["halign"] = "left" }
         self.init(payload: Self.decode(element), line: .init(element: element),
@@ -282,20 +301,32 @@ public struct MusicXMLDirectionContent: Equatable, Sendable {
         let text = MusicXMLLexical.xmlToken(element.attributes["xml:space"]) == "preserve" ? element.text
             : element.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch element.name {
+        case "image":
+            return .point(.init(kind: .symbol, text: nil, runs: [.image(.init(element: element))], horizontalOrigin: .musicalPosition))
         case "words", "rehearsal", "other-direction":
+            if element.name == "other-direction", element.attributes["smufl"] != nil {
+                guard element.children.isEmpty,
+                      element.attributes["print-object"] == nil || MusicXMLLexical.yesNo(element.attributes["print-object"]) != nil
+                else { return .unsupported(element.name) }
+                return MusicXMLWrittenSymbol.explicitSMuFL(element.attributes["smufl"], text: element.text,
+                    origin: .measureBoundary).map(Payload.point) ?? .unsupported(element.name)
+            }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .unsupported(element.name) }
             return .point(.init(kind: element.name == "rehearsal" ? .rehearsal : .text,
                 text: text, runs: [.text(text)]))
         case "dynamics":
-            let point = MusicXMLPointContent.dynamics(element)
-            return point.runs.isEmpty ? .unsupported(element.name) : .point(point)
+            guard let point = MusicXMLPointContent.dynamics(element), !point.runs.isEmpty else { return .unsupported(element.name) }
+            return .point(point)
         case "metronome": return MusicXMLMetronomeContent.decode(element).map(Payload.point) ?? .unsupported(element.name)
         case "segno", "coda":
             let name = MusicXMLLexical.xmlToken(element.attributes["smufl"]) ?? element.name
             guard name.hasPrefix(element.name) else { return .unsupported(element.name) }
             return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)], horizontalOrigin: .musicalPosition))
+        case "eyeglasses", "principal-voice", "staff-divide":
+            guard let point = MusicXMLWrittenSymbol.direction(element) else { return .unsupported(element.name) }
+            return .point(point)
         case "symbol":
-            guard let name = MusicXMLLexical.xmlToken(element.text), !name.isEmpty else { return .unsupported(element.name) }
+            guard let name = MusicXMLWrittenSymbol.glyphName(element.text) else { return .unsupported(element.name) }
             return .point(.init(kind: .symbol, text: name, runs: [.symbol(name)], horizontalOrigin: .musicalPosition))
         case "octave-shift":
             return .octaveShift(direction: MusicXMLLexical.xmlToken(element.attributes["type"]).flatMap(MusicXMLOctaveDirection.init(rawValue:)),

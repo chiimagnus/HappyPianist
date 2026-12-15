@@ -13,12 +13,34 @@ struct GrandStaffPointInk: Equatable {
         let argb: UInt32?
     }
     let coloredRuns: [ColoredRun]
+    var imageInk: GrandStaffImageInk? = nil
+    var harmonicGeometry: GrandStaffHarmonicInk? = nil
+    var harmonicRows: [GrandStaffHarmonicInk.Row] = []
+    var harmonicBaseline: Double? = nil
+    var harmonicAnchor: GrandStaffHarmonicInk.Anchor? = nil
 
     static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
                      fermataAppearance: ScoreFermataAppearance? = nil,
                      metrics: GrandStaffEngravingMetrics = .init(),
-                     dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Self? {
+                     dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+                     imageResolution: Result<GrandStaffImageInk, GrandStaffImageInk.Failure>? = nil,
+                     onSymbolFailure: ((GrandStaffSymbolInk.Failure) -> Void)? = nil) -> Self? {
+        if case let .image(value) = source.runs.first {
+            guard source.runs.count == 1,
+                  case let .success(image) = imageResolution ?? GrandStaffImageInk.resolve(value,
+                    metrics: metrics, editorial: source.editorial) else { return nil }
+            let rectangle = CGRect(x: image.bounds.minX, y: image.bounds.minY,
+                width: image.bounds.width, height: image.bounds.height)
+            let enclosure = metrics.editorialEnclosurePath(bounds: rectangle, editorial: source.editorial)
+            let box = enclosure.isEmpty ? rectangle : rectangle.union(enclosure.boundingRect)
+            return .init(source: source, path: enclosure,
+                bounds: .init(minX: box.minX, minY: box.minY, maxX: box.maxX, maxY: box.maxY),
+                coloredRuns: [], imageInk: image)
+        }
         guard dimensions.inkScale > 0 else { return nil }
+        if source.runs.contains(where: { if case .harmony = $0 { return true }; if case .figuredBass = $0 { return true }; return false }) {
+            return GrandStaffHarmonicInk.make(source: source, metrics: metrics, dimensions: dimensions)
+        }
         var attributes = source.style
         let enclosure = attributes.enclosure
         let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.rotation)
@@ -70,14 +92,24 @@ struct GrandStaffPointInk: Equatable {
             case let .metronomeArrow(isLeading):
                 guard let ink = GrandStaffMetronomeInk.arrow(isLeading: isLeading, attributes: attributes, metrics: metrics) else { return nil }
                 shaped = ink
-            case let .symbol(name):
-                guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
-                shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
-                    musicFont: true, referenceEmStaffSpaces: pedal ? 3 : 2.88, metrics: metrics)
+            case let .technicalArrow(value):
+                guard let ink = GrandStaffSymbolInk.arrow(value, attributes: attributes, metrics: metrics,
+                    onFailure: onSymbolFailure) else { return nil }
+                shaped = ink
+            case .symbol, .harmonic, .principalVoice, .staffDivide, .technicalSign:
+                if let name = GrandStaffSymbolInk.canonicalName(run, placement: attributes.placement) {
+                    guard let ink = GrandStaffSymbolInk.glyph(name, attributes: attributes, metrics: metrics,
+                        referenceEmStaffSpaces: pedal ? 3 : 2.88, onFailure: onSymbolFailure) else { return nil }
+                    shaped = ink
+                } else if case let .technicalSign(.stringNumber(digits)) = run,
+                          let ink = GrandStaffSymbolInk.stringNumber(digits, attributes: attributes, metrics: metrics) {
+                    shaped = ink
+                } else { return nil }
             case let .octaveShift(size, direction, continuation):
                 guard let glyph = metrics.octaveGlyph(size: size, direction: direction, continuation: continuation) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
                     musicFont: true, referenceEmStaffSpaces: 2.88, metrics: metrics)
+            case .harmony, .figuredBass, .image: return nil
             case .fermata:
                 guard let appearance = fermataAppearance,
                       let orientation = appearance.orientation,

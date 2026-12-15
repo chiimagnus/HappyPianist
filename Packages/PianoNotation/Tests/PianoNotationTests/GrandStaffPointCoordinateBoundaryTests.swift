@@ -36,7 +36,7 @@ func pointCoordinateStemClearanceRejectsUnrepresentableStepRanges() {
     let metrics = GrandStaffEngravingMetrics()
     func item(_ step: Int) -> GrandStaffNotationItem {
         .init(occurrenceID: "owner", staffNumber: 1, voice: 1, hand: .right, tick: 0,
-            xPosition: 0, staffStep: step, displayedAccidental: nil, isHighlighted: false, fingerings: [],
+            xPosition: 0, staffStep: step, displayedAccidental: nil, highlightedHands: [], fingerings: [],
             noteType: .quarter, noteheadInk: .glyph(.noteheadBlack), chordID: "chord",
             noteheadXOffset: 0, accidentalLayout: nil, augmentationDots: [], beamID: nil,
             durationTicks: 480, isGrace: false, noteSize: .full, articulations: [], dotCount: 0)

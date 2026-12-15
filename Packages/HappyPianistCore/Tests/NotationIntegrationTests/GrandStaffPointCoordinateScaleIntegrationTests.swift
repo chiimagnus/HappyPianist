@@ -202,8 +202,7 @@ private struct PointCoordinateNativeGlyphOracle {
             guard layout.prints(atTick: mark.tick, staffNumber: mark.staffNumber) else { continue }
             let offset = mark.writtenXOffset == nil ? mark.rightOffsetStaffSpaces ?? 0 : 0
             let x = layout.xPosition(mark.xPosition, clamped: false) + offset * unit
-            let bottom = layout.staffGeometry?.frame(atTick: mark.tick).staff(mark.staffNumber).bottom
-                ?? (mark.staffNumber == 1 ? layout.trebleBottomLineY : layout.bassBottomLineY)
+            let bottom = layout.staffGeometry.frame(atTick: mark.tick).staff(mark.staffNumber).bottom
             let point = CGPoint(x: x + translation.x,
                 y: bottom + mark.pointBaselineFromStaffBottom(metrics: metrics) * unit + translation.y)
             if mark.pointInk != nil {
@@ -295,7 +294,7 @@ private struct PointCoordinateSnapshot {
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: width, height: 800), lineSpacing: spacing,
             prepared: prepared, overlay: .empty,
-            context: .init(attributeTimeline: MusicXMLCoreMapping.attributeTimeline(expanded), atTick: Int(scrollTick)),
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(expanded), atTick: Int(scrollTick)),
             focusedHand: nil, scrollTick: scrollTick)
         let layout = presentation.viewportLayout
         let size = CGSize(width: layout.size.width, height: fixedHeight ?? ceil(layout.requiredHeight))
@@ -407,8 +406,7 @@ private struct PointCoordinateSnapshot {
             guard let bounds = mark.pointInkBounds(metrics: layout.engravingMetrics) else { return nil }
             let x = layout.xPosition(mark.xPosition, clamped: false)
                 + (mark.writtenXOffset == nil ? mark.rightOffsetStaffSpaces ?? 0 : 0) * unit
-            let bottom = layout.staffGeometry?.frame(atTick: mark.tick).staff(mark.staffNumber).bottom
-                ?? (mark.staffNumber == 1 ? layout.trebleBottomLineY : layout.bassBottomLineY)
+            let bottom = layout.staffGeometry.frame(atTick: mark.tick).staff(mark.staffNumber).bottom
             let y = bottom + mark.pointBaselineFromStaffBottom(metrics: layout.engravingMetrics) * unit + canvasTranslation.y
             return CGRect(x: x + bounds.minX * unit, y: y - bounds.maxY * unit,
                 width: bounds.width * unit, height: bounds.height * unit).integral
@@ -667,8 +665,8 @@ private func pointCoordinatesDirectionLinesKeepTheirActualPointJoin(timewise: Bo
             func gap(_ snapshot: PointCoordinateSnapshot) throws -> Double {
                 let layout = snapshot.presentation.viewportLayout
                 let body = try #require(snapshot.presentation.notationLayout.directionLines.first?.body)
-                let a = layout.staffLinePoint(x: body.start.x, staffBlend: body.start.staffBlend, y: body.start.y).x
-                let b = layout.staffLinePoint(x: body.end.x, staffBlend: body.end.staffBlend, y: body.end.y).x
+                let a = layout.staffLinePoint(x: body.start.x, staffAnchor: body.start.staffAnchor, y: body.start.y).x
+                let b = layout.staffLinePoint(x: body.end.x, staffAnchor: body.end.staffAnchor, y: body.end.y).x
                 let line = (kind == "words" ? snapshot.greenPixels : snapshot.redPixels)
                     .filter { $0.x > a + 2 && $0.x < b - 2 }
                 let point = kind == "words" ? snapshot.redPixels : snapshot.redPixels.filter { $0.x < a - 2 }

@@ -57,17 +57,9 @@ public struct MusicXMLLogicalInstrument: Codable, Equatable, Hashable, Identifia
     }
 
     /// Preserve source attribute scopes; display staves address the same facts through the selected instrument.
-    public func attributeTimeline(for score: MusicXMLScore) -> ScoreAttributeTimeline {
-        let scopes: [Int: ScoreEventScope]
-        if memberPartIDs.count == 1, let partID = memberPartIDs.first {
-            scopes = [1: .init(partID: partID, staff: 1, voice: nil),
-                      2: .init(partID: partID, staff: 2, voice: nil)]
-        } else {
-            scopes = Dictionary(grandStaffPartAssignments.map {
-                ($0.role.displayStaff, ScoreEventScope(partID: $0.partID, staff: 1, voice: nil))
-            }, uniquingKeysWith: { first, _ in first })
-        }
-        return MusicXMLCoreMapping.attributeTimeline(score, displayStaffScopes: scopes)
+    public func attributeTimeline(for score: MusicXMLScore) throws -> ScoreAttributeTimeline {
+        let staves = try MusicXMLDisplayStaves(score: score, instruments: [self])
+        return try MusicXMLCoreMapping.attributeTimeline(score, displayStaffScopes: staves.scopes)
     }
 }
 

@@ -107,7 +107,7 @@ private func scoreWideEngravingDefaultsReachNativeInkWithoutChangingPerformance(
             .associatingPerformance(plan: plan, sourceScore: source, performedScore: source)
         let service = GrandStaffNotationLayoutService()
         let prepared = service.prepare(input: .init(projection: projection, measureSpans: source.measures.map(MusicXMLCoreMapping.measure)))
-        let timeline = MusicXMLCoreMapping.attributeTimeline(source)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(source)
         let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 1800, height: 900), lineSpacing: 16,
             prepared: prepared, overlay: .empty,
@@ -309,7 +309,7 @@ private func writtenOctaveGlyphsRetainExplicitSymbolIdentityAndContinuation(
                 #expect(following.start.x - preceding.end.x >= continuation.bounds.width + 0.49)
             }
         }
-        let timeline = MusicXMLCoreMapping.attributeTimeline(expanded)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
         let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 1800, height: 900), lineSpacing: 16, prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: 0), focusedHand: nil,
@@ -318,7 +318,7 @@ private func writtenOctaveGlyphsRetainExplicitSymbolIdentityAndContinuation(
         let writtenPlan = makeTestScorePerformancePlan(from: source)
         let writtenProjection = try ScoreNotationProjection(sourceScore: source)
             .associatingPerformance(plan: writtenPlan, sourceScore: source, performedScore: source)
-        let writtenTimeline = MusicXMLCoreMapping.attributeTimeline(source)
+        let writtenTimeline = try MusicXMLCoreMapping.attributeTimeline(source)
         let pages = try await GrandStaffScorePaperRenderer.openingPages(projection: writtenProjection,
             measureSpans: source.measures.map(MusicXMLCoreMapping.measure), attributeTimeline: writtenTimeline, title: "Octaves",
             composer: "", size: .init(width: 1100, height: 1500), maximumPages: 2)
@@ -354,7 +354,7 @@ func clefDefaultsPreserveWrittenOctaveAndRejectUnrelatedAlternates(timewise: Boo
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
         let projection = try ScoreNotationProjection(sourceScore: source)
             .associatingPerformance(plan: makeTestScorePerformancePlan(from: source), sourceScore: source, performedScore: source)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(source)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(source)
         let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
         let metrics = GrandStaffEngravingMetrics(defaults: projection.printLayout.engraving)
         let clef = try #require(context.headerClef(staffNumber: 2, metrics: metrics))

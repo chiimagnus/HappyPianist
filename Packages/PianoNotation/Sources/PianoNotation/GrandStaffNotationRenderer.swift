@@ -56,8 +56,9 @@ struct GrandStaffNotationRenderer {
             in: translatedContext,
             layout: layout
         )
-        let staffDistance = (layout.bassTopLineY - layout.trebleTopLineY) / layout.lineSpacing
-        let doubleTremolos = presentation.notationLayout.doubleTremolos.map { $0.geometry(staffDistance: staffDistance) }
+        let doubleTremolos = presentation.notationLayout.doubleTremolos.map { segment in
+            segment.geometry { Double(layout.staffGeometry.topY(atNormalizedX: 0, staffAnchor: $0) / layout.globalUnit) }
+        }
         var tremoloStemExtensions: [String: Double] = [:]
         for tremolo in doubleTremolos {
             tremoloStemExtensions[tremolo.segment.startChordID] = max(
@@ -67,7 +68,7 @@ struct GrandStaffNotationRenderer {
         }
         drawBeams(
             presentation.notationLayout.beams,
-            rests: presentation.notationLayout.rests,
+            rests: presentation.notationLayout.rests + presentation.notationLayout.offscreenRests,
             chordsByID: presentation.chordsByID,
             itemsByChordID: presentation.itemsByChordID,
             tremoloStemExtensions: tremoloStemExtensions,
@@ -100,7 +101,7 @@ struct GrandStaffNotationRenderer {
             let unit = layout.lineSpacing
             let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: x, ty: y)
             let highlight = placement.isHighlighted
-                ? resolvedNotationColor(isHighlighted: true, staffNumber: symbol.staffNumber) : nil
+                ? resolvedNotationColor(highlightedHands: placement.highlightedHands) : nil
             translatedContext.fill(symbol.path.applying(transform),
                 with: .color(writtenColor(symbol.argb, highlight: highlight)))
         }
@@ -115,7 +116,8 @@ struct GrandStaffNotationRenderer {
             focusedHand: focusedHand,
             layout: layout
         )
-        let itemsByID = Dictionary(uniqueKeysWithValues: presentation.notationLayout.items.map { ($0.id, $0) })
+        let itemsByID = Dictionary(uniqueKeysWithValues:
+            (presentation.notationLayout.items + presentation.notationLayout.offscreenItems).map { ($0.id, $0) })
         drawCurves(
             ties: presentation.notationLayout.ties,
             slurs: presentation.notationLayout.slurs,
@@ -135,14 +137,25 @@ struct GrandStaffNotationRenderer {
         drawEndings(presentation.notationLayout.endings, in: translatedContext, layout: layout)
         drawMarks(presentation.notationLayout.marks, in: translatedContext, layout: layout)
         drawLyrics(presentation.notationLayout.lyrics, in: translatedContext, layout: layout)
+        drawFigureExtensions(presentation.notationLayout.figureExtensions, in: translatedContext, layout: layout)
         return CGPoint(x: 0, y: alignedToPixel(layout.canvasYOffset))
+    }
+
+    private func drawFigureExtensions(_ figures: GrandStaffFiguredBassLayout, in context: GraphicsContext,
+                                      layout: GrandStaffNotationViewportLayoutService.Layout) {
+        for line in figures.segments {
+            var path = Path()
+            path.move(to: layout.staffLinePoint(x: line.body.start.x, staffAnchor: line.body.start.staffAnchor, y: line.body.start.y))
+            path.addLine(to: layout.staffLinePoint(x: line.body.end.x, staffAnchor: line.body.end.staffAnchor, y: line.body.end.y))
+            context.stroke(path, with: .color(writtenColor(line.argb)), lineWidth: strokeWidth(line.width, layout: layout))
+        }
     }
 
     private func drawLyrics(_ lyrics: GrandStaffLyricLayout, in context: GraphicsContext,
                             layout: GrandStaffNotationViewportLayoutService.Layout) {
         let unit = layout.globalUnit
         func draw(_ path: Path, at point: GrandStaffLinePoint, color: UInt32?) {
-            let anchor = layout.staffLinePoint(x: point.x, staffBlend: point.staffBlend, y: point.y)
+            let anchor = layout.staffLinePoint(x: point.x, staffAnchor: point.staffAnchor, y: point.y)
             let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: anchor.x, ty: anchor.y)
             drawWrittenMarkInk(color, in: context) { layer, foreground, opacity in
                 layer.fill(path.applying(transform), with: .color(foreground.opacity(opacity)))
@@ -153,8 +166,8 @@ struct GrandStaffNotationRenderer {
             switch connector.kind {
             case let .extend(width):
                 var line = Path()
-                line.move(to: layout.staffLinePoint(x: body.start.x, staffBlend: body.start.staffBlend, y: body.start.y))
-                line.addLine(to: layout.staffLinePoint(x: body.end.x, staffBlend: body.end.staffBlend, y: body.end.y))
+                line.move(to: layout.staffLinePoint(x: body.start.x, staffAnchor: body.start.staffAnchor, y: body.start.y))
+                line.addLine(to: layout.staffLinePoint(x: body.end.x, staffAnchor: body.end.staffAnchor, y: body.end.y))
                 context.stroke(line, with: .color(writtenColor(connector.argb)), lineWidth: strokeWidth(width, layout: layout))
             case let .hyphens(path, interval, first):
                 let length = body.end.x - body.start.x
@@ -181,7 +194,7 @@ struct GrandStaffNotationRenderer {
         let spacing = layout.lineSpacing
 
         func point(_ endpoint: GrandStaffWedgeSegment.Point, side: Double) -> CGPoint {
-            layout.staffLinePoint(x: endpoint.x, staffBlend: endpoint.staffBlend,
+            layout.staffLinePoint(x: endpoint.x, staffAnchor: endpoint.staffAnchor,
                 y: endpoint.y + side * endpoint.spread / 2)
         }
 
@@ -258,7 +271,7 @@ struct GrandStaffNotationRenderer {
     ) {
         let spacing = layout.lineSpacing
         func point(_ endpoint: GrandStaffNoteLineSegment.Point) -> CGPoint {
-            layout.staffLinePoint(x: endpoint.x, staffBlend: endpoint.staffBlend, y: endpoint.y)
+            layout.staffLinePoint(x: endpoint.x, staffAnchor: endpoint.staffAnchor, y: endpoint.y)
         }
 
         for line in lines {
@@ -304,11 +317,18 @@ struct GrandStaffNotationRenderer {
                     var tileContext = clipped
                     tileContext.clip(to: Path(CGRect(x: tileStart - phase, y: -padding,
                         width: tileEnd - tileStart, height: 2 * padding)))
-                    // Keep the pen's original phase; only visible tiles are drawn.
-                    let first = max(0, Int(floor((tileStart - leadWidth) / advance)) - 1)
-                    let last = Int(ceil((tileEnd - leadWidth) / advance))
-                    for index in first...last {
-                        glyph(wave.tile, center: leadWidth + (CGFloat(index) + 0.5) * advance, in: tileContext)
+                    // Cull glyph work in screen space without moving the pen
+                    // or clipping a visible diagonal tile at a perpendicular edge.
+                    let horizontalPadding = abs(dy / length) * padding
+                    let visibleStart = max(tileStart, phase + (layout.contentMinX - a.x - horizontalPadding) * length / dx)
+                    let visibleEnd = min(tileEnd, phase + (layout.size.width - a.x + horizontalPadding) * length / dx)
+                    if visibleStart < visibleEnd,
+                       let firstIndex = Int(exactly: floor((visibleStart - leadWidth) / advance)),
+                       let last = Int(exactly: ceil((visibleEnd - leadWidth) / advance)) {
+                        let first = firstIndex > 0 ? firstIndex - 1 : 0
+                        for index in first...last {
+                            glyph(wave.tile, center: leadWidth + (CGFloat(index) + 0.5) * advance, in: tileContext)
+                        }
                     }
                 }
             } else {
@@ -348,7 +368,7 @@ struct GrandStaffNotationRenderer {
     ) {
         let unit = layout.lineSpacing
         func point(_ p: GrandStaffLinePoint) -> CGPoint {
-            layout.staffLinePoint(x: p.x, staffBlend: p.staffBlend, y: p.y)
+            layout.staffLinePoint(x: p.x, staffAnchor: p.staffAnchor, y: p.y)
         }
         for line in lines {
             let width = strokeWidth(line.lineWidth, layout: layout)
@@ -432,50 +452,64 @@ struct GrandStaffNotationRenderer {
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        if let geometry = layout.staffGeometry {
-            func draw(_ frame: GrandStaffStaffGeometry.Frame, from start: CGFloat,
-                      to end: CGFloat, phase: CGFloat) {
-                guard end > start else { return }
-                for staff in [frame.upper, frame.lower] where staff.definition.printsStaff && staff.lineCount > 0 {
-                    for index in 0..<staff.lineCount {
-                        let line = staff.definition.lineStyles[index + 1] ?? .init()
-                        guard line.isVisible else { continue }
-                        let attributes = line.appearance
-                        let y = alignedToPixel(staff.y(Double(index * 2)))
-                        let unit = geometry.unit
-                        let widthSpaces = GrandStaffLineStyle.staffSpaces(attributes.width, within: 0...64)
-                        guard widthSpaces != 0 else { continue }
-                        let width = max(0.5 / displayScale,
-                            widthSpaces.map { $0 * unit } ?? engravingMetrics.staffLineThickness * staff.spacing)
-                        let type = attributes.lineType ?? .solid
-                        let dash: [CGFloat] = switch type {
-                        case .dashed: [unit * 0.75, unit * 0.45]
-                        case .dotted: [width, unit * 0.45]
-                        default: []
-                        }
-                        let color = attributes.style.color.map { writtenColor($0) }
-                            ?? Color.primary.opacity(0.22)
-                        var path = Path()
-                        if type == .wavy {
-                            let wavelength = unit * 0.75
-                            let samples = max(1, Int(ceil((end - start) / wavelength * 8)))
-                            for i in 0...samples {
-                                let distance = (end - start) * CGFloat(i) / CGFloat(samples)
-                                let point = CGPoint(x: start + distance,
-                                    y: y + sin((distance + phase) * 2 * .pi / wavelength) * unit * 0.12)
-                                if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                            }
-                        } else {
-                            path.move(to: .init(x: start, y: y))
-                            path.addLine(to: .init(x: end, y: y))
-                        }
-                        context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width,
-                            lineCap: type == .dotted ? .round : .butt, dash: dash, dashPhase: phase))
+        let geometry = layout.staffGeometry
+        let clip = context.clipBoundingRect
+        func draw(_ frame: GrandStaffStaffGeometry.Frame, from start: CGFloat, to end: CGFloat, phase: CGFloat) {
+            guard end > start, frame.isRepresentable else { return }
+            for number in frame.staffNumbers {
+                let staff = frame.staff(number)
+                guard staff.definition.printsStaff, staff.dimensions.hasStaffCoordinates, staff.lineCount > 0 else { continue }
+                let writtenWidth = staff.definition.lineStyles.values.compactMap {
+                    GrandStaffLineStyle.staffSpaces($0.appearance.width, within: 0...64)
+                }.max() ?? 0
+                let wave = staff.definition.lineStyles.values.contains { $0.appearance.lineType == .wavy }
+                    ? geometry.unit * 0.12 : 0
+                let padding = max(writtenWidth * geometry.unit,
+                    engravingMetrics.staffLineThickness * staff.spacing) / 2
+                    + wave + 1 / max(displayScale, 1)
+                let indices = staff.visibleLineIndices(in: clip.minY...clip.maxY, padding: padding,
+                    displayScale: displayScale, aligned: alignedToPixel)
+                for index in indices {
+                    let line = staff.definition.lineStyles[index + 1] ?? .init()
+                    guard line.isVisible else { continue }
+                    let attributes = line.appearance
+                    let y = alignedToPixel(staff.y(Double(index) * 2))
+                    let unit = geometry.unit
+                    let widthSpaces = GrandStaffLineStyle.staffSpaces(attributes.width, within: 0...64)
+                    guard widthSpaces != 0 else { continue }
+                    let width = max(0.5 / max(displayScale, 1),
+                        widthSpaces.map { $0 * unit } ?? engravingMetrics.staffLineThickness * staff.spacing)
+                    let type = attributes.lineType ?? .solid
+                    let dash: [CGFloat] = switch type {
+                    case .dashed: [unit * 0.75, unit * 0.45]
+                    case .dotted: [width, unit * 0.45]
+                    default: []
                     }
+                    let color = attributes.style.color.map { writtenColor($0) } ?? Color.primary.opacity(0.22)
+                    var path = Path()
+                    if type == .wavy {
+                        let wavelength = unit * 0.75
+                        guard let samples = Int(exactly: max(1, ceil((end - start) / wavelength * 8))) else { continue }
+                        for i in 0...samples {
+                            let distance = (end - start) * CGFloat(i) / CGFloat(samples)
+                            let point = CGPoint(x: start + distance,
+                                y: y + sin((distance + phase) * 2 * .pi / wavelength) * unit * 0.12)
+                            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                        }
+                    } else {
+                        path.move(to: .init(x: start, y: y))
+                        let endpoint = type == .solid && end == layout.size.width ? alignedToPixel(end) : end
+                        path.addLine(to: .init(x: endpoint, y: y))
+                    }
+                    context.stroke(path, with: .color(color), style: .init(lineWidth: width,
+                        lineCap: type == .dotted ? .round : .butt, dash: dash, dashPhase: phase))
                 }
             }
-            draw(geometry.header, from: 0, to: min(layout.contentMinX, layout.size.width), phase: 0)
-            guard layout.contentMaxX > layout.contentMinX else { return }
+        }
+        typealias Interval = (frame: GrandStaffStaffGeometry.Frame, start: CGFloat, end: CGFloat, phase: CGFloat)
+        let headerStart = layout.header.groups.entries.contains(where: { $0.name != nil }) ? layout.contextMinX : 0
+        var intervals: [Interval] = [(geometry.header, headerStart, min(layout.contentMinX, layout.size.width), headerStart)]
+        if layout.contentMaxX > layout.contentMinX {
             for region in geometry.regions {
                 let originalStart = region.startX.isFinite
                     ? layout.xPosition(region.startX, clamped: false) : layout.contentMinX
@@ -483,49 +517,52 @@ struct GrandStaffNotationRenderer {
                 let end = region.endX.isFinite
                     ? min(layout.size.width, layout.xPosition(region.endX, clamped: false)) : layout.size.width
                 let frame = GrandStaffStaffGeometry.Frame(state: region.state, origin: geometry.origin,
-                    gap: geometry.gap, unit: geometry.unit)
-                draw(frame, from: start, to: end,
-                    phase: start - layout.xPosition(region.phaseOriginX, clamped: false))
+                    gap: geometry.gap, unit: geometry.unit, gaps: geometry.gaps)
+                if start < end {
+                    intervals.append((frame, start, end, start - layout.xPosition(region.phaseOriginX, clamped: false)))
+                }
             }
             if geometry.regions.isEmpty {
-                draw(geometry.header, from: layout.contentMinX, to: layout.size.width, phase: layout.contentMinX)
-            }
-            return
-        }
-        let lineColor = Color.primary.opacity(0.22)
-        let stroke = StrokeStyle(lineWidth: strokeWidth(engravingMetrics.staffLineThickness, layout: layout))
-
-        func drawStaff(topLineY: CGFloat) {
-            for i in 0 ..< 5 {
-                let y = alignedToPixel(topLineY + CGFloat(i) * layout.lineSpacing)
-                var path = Path()
-                path.move(to: CGPoint(x: 0, y: y))
-                path.addLine(to: CGPoint(x: alignedToPixel(layout.size.width), y: y))
-                context.stroke(path, with: .color(lineColor), style: stroke)
+                intervals.append((geometry.header, layout.contentMinX, layout.size.width, layout.contentMinX))
             }
         }
-
-        drawStaff(topLineY: layout.trebleTopLineY)
-        drawStaff(topLineY: layout.bassTopLineY)
+        var pending: Interval?
+        for interval in intervals {
+            if let previous = pending, previous.end == interval.start, previous.frame == interval.frame,
+               interval.frame.state.staves.values.allSatisfy({ definition in
+                   definition.lineStyles.values.allSatisfy { ($0.appearance.lineType ?? .solid) == .solid }
+               }) {
+                // One uninterrupted solid line has one path. Splitting at the
+                // header edge blends two antialiased caps at fractional positions.
+                pending = (previous.frame, previous.start, interval.end, previous.phase)
+            } else {
+                if let previous = pending {
+                    draw(previous.frame, from: previous.start, to: previous.end, phase: previous.phase)
+                }
+                pending = interval
+            }
+        }
+        if let pending { draw(pending.frame, from: pending.start, to: pending.end, phase: pending.phase) }
     }
 
     private func drawContext(
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
-        if let frame = layout.staffGeometry?.header {
-            for symbol in frame.state.symbols where symbol.kind != .none {
-                let visible = [1, 2].filter {
-                    $0 >= symbol.topStaff && $0 <= symbol.bottomStaff && frame.staff($0).definition.printsStaff
-                }
+        let frame = layout.staffGeometry.header
+        if frame.isRepresentable {
+            for entry in layout.header.groups.entries {
+                guard entry.drawsSymbol, let symbol = entry.group.symbol else { continue }
+                let visible = entry.group.staffNumbers.filter { frame.staff($0).prints }
                 guard let first = visible.first, let last = visible.last, first != last else { continue }
                 let unit = frame.unit
                 let position = GrandStaffWrittenPosition(symbol.style)
-                let x = layout.contextMinX + (position?.x(automatic: 0, origin: 0) ?? 0) * unit
+                let x = layout.contextMinX + (position?.x(automatic: entry.automaticX, origin: 0) ?? entry.automaticX) * unit
                 let dy = -(position?.y(automatic: 0, origin: 0) ?? 0) * unit
                 let top = frame.staff(first).top + dy
                 let bottom = frame.staff(last).bottom + dy
                 let span = bottom - top
+                guard GrandStaffStaffGeometry.Dimensions.canRepresent([x / unit, top / unit, bottom / unit, span / unit]) else { continue }
                 let argb = symbol.style.color
                 let color = argb.map { writtenColor($0) } ?? Color.primary
                 if symbol.kind == .brace {
@@ -547,24 +584,24 @@ struct GrandStaffNotationRenderer {
                     context.stroke(path, with: .color(color), lineWidth: thickness)
                 }
             }
-        } else {
-            let staffSpan = layout.bassBottomLineY - layout.trebleTopLineY
-            drawGlyph(
-                .brace,
-                baselineAt: CGPoint(x: 4, y: layout.bassBottomLineY),
-                centeredOnAdvance: false,
-                scale: Double(staffSpan / layout.lineSpacing) / 3.988,
-                color: .primary,
-                opacity: 0.7,
-                in: context,
-                layout: layout
-            )
         }
         let header = layout.header
+        for entry in header.groups.entries {
+            for run in entry.name?.placedRuns(in: frame) ?? [] {
+                let transform = CGAffineTransform(a: frame.unit, b: 0, c: 0, d: -frame.unit,
+                    tx: layout.contextMinX, ty: frame.origin)
+                context.fill(Path(run.path).applying(transform), with: .color(writtenColor(run.color)))
+            }
+        }
         let keyX = layout.contextMinX + layout.lineSpacing * header.keyOrigin
         let meterX = layout.contextMinX + layout.lineSpacing * header.meterOrigin
-        for staff in [1, 2] {
-            let layout = layout.staffGeometry.map { layout.scoped(to: $0.header, staffNumber: staff) } ?? layout
+        for value in header.groupMeters {
+            guard let placed = value.placed(in: frame, metrics: engravingMetrics) else { continue }
+            drawTimeSignature(ink: placed.ink, originX: meterX,
+                centerY: frame.origin + placed.centerY * frame.unit, lineSpacing: frame.unit, in: context)
+        }
+        for staff in frame.staffNumbers where frame.staff(staff).prints {
+            let layout = layout.scoped(to: frame, staffNumber: staff)
             guard layout.lineSpacing > 0 else { continue }
             if let clef = header.clefs[staff] {
                 drawClef(clef, originX: layout.contextMinX, staffNumber: staff,
@@ -606,6 +643,7 @@ struct GrandStaffNotationRenderer {
         }
     }
 
+    @discardableResult
     private func drawTimeSignature(
         ink: GrandStaffMeterInk.Placement?, originX: CGFloat, centerY: CGFloat,
         lineSpacing: CGFloat, in context: GraphicsContext
@@ -643,8 +681,8 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for change in changes {
-            guard layout.prints(atTick: change.tick, staffNumber: change.staffNumber) else { continue }
-            let layout = layout.scoped(atTick: change.tick, staffNumber: change.staffNumber)
+            guard layout.prints(atTick: change.tick, staffNumber: change.staffNumber, atSource: change.sourceLocation) else { continue }
+            let layout = layout.scoped(atTick: change.tick, staffNumber: change.staffNumber, atSource: change.sourceLocation)
             let originX = layout.xPosition(change.xPosition, clamped: false)
             for clef in change.clefPlacements {
                 drawClef(clef, originX: originX, staffNumber: change.staffNumber,
@@ -660,6 +698,12 @@ struct GrandStaffNotationRenderer {
             }
             for run in change.keyLayout.inline { drawRun(run, origin: originX) }
 
+            let frame = layout.currentFrame
+            for value in change.groupMeters {
+                guard let placed = value.placed(in: frame, metrics: engravingMetrics) else { continue }
+                drawTimeSignature(ink: placed.ink, originX: originX,
+                    centerY: frame.origin + placed.centerY * frame.unit, lineSpacing: frame.unit, in: context)
+            }
             drawTimeSignature(
                 ink: change.meterInk, originX: originX,
                 centerY: layout.yPosition(staffStep: layout.staffCenterStep(change.staffNumber), staffNumber: change.staffNumber),
@@ -674,7 +718,24 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for mark in marks {
-            guard layout.prints(atTick: mark.tick, staffNumber: mark.staffNumber) else { continue }
+            if let ink = mark.pointInk, let image = ink.imageInk {
+                let staff = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation).staff(mark.staffNumber)
+                guard staff.definition.printsStaff, staff.dimensions.hasStaffCoordinates else { continue }
+                let point = markPoint(mark, layout: layout)
+                let unit = layout.globalUnit
+                let bounds = image.bounds
+                context.draw(Image(decorative: image.bitmap, scale: 1),
+                    in: CGRect(x: point.x + bounds.minX * unit, y: point.y - bounds.maxY * unit,
+                               width: bounds.width * unit, height: bounds.height * unit))
+                if !ink.path.isEmpty {
+                    let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit, tx: point.x, ty: point.y)
+                    drawWrittenMarkInk(mark.writtenARGB, in: context) { layer, color, opacity in
+                        layer.fill(ink.path.applying(transform), with: .color(color.opacity(opacity)))
+                    }
+                }
+                continue
+            }
+            guard layout.prints(atTick: mark.tick, staffNumber: mark.staffNumber, atSource: mark.sourceLocation) else { continue }
             if let ink = mark.pointInk {
                 let point = markPoint(mark, layout: layout)
                 let unit = layout.lineSpacing
@@ -703,15 +764,14 @@ struct GrandStaffNotationRenderer {
             case .repeatForward, .repeatBackward, .endingStart, .endingStop, .endingDiscontinue:
                 continue
             case .nonArpeggiate:
-                let layout = layout.scoped(atTick: mark.tick, staffNumber: mark.staffNumber)
                 guard let ink = mark.nonArpeggiateInk else { continue }
-                let geometry = ink.geometry(staffBottomDistance:
-                    Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing),
-                    collisionLevel: mark.collisionLevel)
+                let frame = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation)
+                guard let geometry = ink.geometry(staffBottom: { Double(frame.staff($0).bottom / layout.globalUnit) },
+                    collisionLevel: mark.collisionLevel) else { continue }
                 let x = layout.xPosition(mark.xPosition, clamped: false)
-                let y = layout.trebleBottomLineY
+                let y: CGFloat = 0
                 func point(_ dx: Double, _ dy: Double) -> CGPoint {
-                    CGPoint(x: x + dx * layout.lineSpacing, y: y + dy * layout.lineSpacing)
+                    CGPoint(x: x + dx * layout.globalUnit, y: y + dy * layout.globalUnit)
                 }
                 var bracket = Path()
                 bracket.move(to: point(geometry.upperX + geometry.hook, geometry.upperY))
@@ -721,23 +781,23 @@ struct GrandStaffNotationRenderer {
                 context.stroke(bracket, with: .color(writtenColor(ink.argb).opacity(0.65)),
                     style: .init(lineWidth: strokeWidth(geometry.lineWidth, layout: layout)))
                 if !geometry.enclosure.isEmpty {
-                    let unit = layout.lineSpacing
+                    let unit = layout.globalUnit
                     context.fill(geometry.enclosure.applying(.init(a: unit, b: 0, c: 0, d: unit, tx: x, ty: y)),
                                  with: .color(writtenColor(ink.argb).opacity(0.65)))
                 }
             case let .arpeggio(token):
-                let layout = layout.scoped(atTick: mark.tick, staffNumber: mark.staffNumber)
                 guard let ink = mark.arpeggioInk else { continue }
-                let geometry = ink.geometry(staffBottomDistance:
-                    Double((layout.bassBottomLineY - layout.trebleBottomLineY) / layout.lineSpacing))
-                let unit = layout.lineSpacing
+                let frame = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation)
+                guard let geometry = ink.geometry(staffBottom: { Double(frame.staff($0).bottom / layout.globalUnit) }) else { continue }
+                let unit = layout.globalUnit
                 let x = layout.xPosition(mark.xPosition, clamped: false)
-                let y = layout.trebleBottomLineY
+                let y: CGFloat = 0
                 let baseline = CGPoint(x: x + geometry.x * unit, y: y + geometry.baselineY * unit)
                 var target = context
-                if geometry.widthScale != 1 {
-                    target.concatenate(.init(a: geometry.widthScale, b: 0, c: 0, d: 1,
-                        tx: baseline.x * (1 - geometry.widthScale), ty: 0))
+                let transverse = geometry.widthScale / geometry.scale
+                if transverse != 1 {
+                    target.concatenate(.init(a: transverse, b: 0, c: 0, d: 1,
+                        tx: baseline.x * (1 - transverse), ty: 0))
                 }
                 drawGlyph(token, baselineAt: baseline,
                     centeredOnAdvance: false, scale: geometry.scale,
@@ -883,8 +943,7 @@ struct GrandStaffNotationRenderer {
         let left = mark.placement == .left ? -mark.dimensions.inkScale : 0
         let unit = layout.globalUnit
         let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: engravingMetrics)) + (offset + left) * unit
-        let staffBottom = layout.staffGeometry?.frame(atTick: mark.tick).staff(mark.staffNumber).bottom
-            ?? (mark.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY)
+        let staffBottom = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation).staff(mark.staffNumber).bottom
         return CGPoint(x: x, y: staffBottom
             + mark.pointBaselineFromStaffBottom(metrics: engravingMetrics) * unit)
     }
@@ -896,7 +955,7 @@ struct GrandStaffNotationRenderer {
     ) {
         let unit = layout.lineSpacing
         func point(_ p: GrandStaffLinePoint) -> CGPoint {
-            layout.staffLinePoint(x: p.x, staffBlend: p.staffBlend, y: p.y)
+            layout.staffLinePoint(x: p.x, staffAnchor: p.staffAnchor, y: p.y)
         }
         for ending in endings {
             let width = strokeWidth(ending.lineWidth, layout: layout)
@@ -929,18 +988,22 @@ struct GrandStaffNotationRenderer {
         let unit = layout.lineSpacing
         for barline in barlines {
             let x = layout.xPosition(barline.xPosition, clamped: false)
-            let staves = (barline.staffNumber.map { [$0] } ?? [1, 2]).filter {
-                layout.prints(atTick: barline.tick, staffNumber: $0)
+            let anchors = barline.staffAnchors.filter {
+                let staff = layout.staffGeometry.frame(atTick: $0.tick ?? barline.tick, atSource: $0.sourceLocation).staff($0.staff)
+                return staff.definition.printsStaff && staff.dimensions.hasStaffCoordinates
             }
+            let staves = anchors.map(\.staff)
             guard !staves.isEmpty else { continue }
-            let layout = layout.scoped(atTick: barline.tick, staffNumber: staves[0])
+            let frames = Dictionary(uniqueKeysWithValues: anchors.map {
+                ($0.staff, layout.staffGeometry.frame(atTick: $0.tick ?? barline.tick, atSource: $0.sourceLocation))
+            })
             let appearance = barline.appearance
             let editorialScale = appearance.editorialScale
             func top(_ staff: Int) -> CGFloat {
-                staff == 1 ? layout.trebleTopLineY : layout.bassTopLineY
+                frames[staff]!.staff(staff).top
             }
             func bottom(_ staff: Int) -> CGFloat {
-                staff == 1 ? layout.trebleBottomLineY : layout.bassBottomLineY
+                frames[staff]!.staff(staff).bottom
             }
 
             for layer in appearance.layers {
@@ -950,11 +1013,11 @@ struct GrandStaffNotationRenderer {
                     let ranges: [(CGFloat, CGFloat)]
                     switch stroke.range {
                     case .full:
-                        let connected = layout.scopedFrame?.state.symbols.contains {
-                            $0.topStaff <= staves[0] && $0.bottomStaff >= staves[staves.count - 1]
-                        } ?? true
-                        ranges = connected ? [(top(staves[0]), bottom(staves[staves.count - 1]))]
-                            : staves.map { (top($0), bottom($0)) }
+                        switch barline.connection {
+                        case .yes: ranges = [(top(staves[0]), bottom(staves[staves.count - 1]))]
+                        case .no: ranges = staves.map { (top($0), bottom($0)) }
+                        case .mensurstrich: ranges = zip(staves, staves.dropFirst()).map { (bottom($0), top($1)) }
+                        }
                     case .tick:
                         ranges = staves.map { (top($0) - unit * 0.5, top($0) + unit * 0.5) }
                     case .short:
@@ -1008,6 +1071,7 @@ struct GrandStaffNotationRenderer {
             let dotOffset = appearance.repeatDotOffset * unit
             for direction in [-1.0, 1.0] where direction < 0 ? appearance.backward : appearance.forward {
                 for staff in staves {
+                    let layout = layout.scoped(to: frames[staff]!, staffNumber: staff)
                     let center = layout.staffCenterStep(staff)
                     for step in [center - 1, center + 1] {
                         drawGlyph(.repeatDot,
@@ -1037,18 +1101,18 @@ struct GrandStaffNotationRenderer {
     ) {
         guard items.isEmpty == false else { return }
 
-        var clusterPresentation: [String: (highlighted: Bool, fade: Double)] = [:]
+        var clusterPresentation: [String: (hands: Set<ScoreHand>, fade: Double)] = [:]
         for item in items {
             guard let span = item.noteheadInk?.clusterSpan else { continue }
             let previous = clusterPresentation[span.ownerID]
             clusterPresentation[span.ownerID] = (
-                (previous?.highlighted ?? false) || item.isHighlighted,
+                (previous?.hands ?? []).union(item.highlightedHands),
                 max(previous?.fade ?? 0, handFadeScale(for: item.hand, focusedHand: focusedHand))
             )
         }
         for item in items {
-            guard layout.prints(atTick: item.tick, staffNumber: item.staffNumber) else { continue }
-            let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber)
+            guard layout.prints(atTick: item.tick, staffNumber: item.staffNumber, atSource: item.sourceLocation) else { continue }
+            let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber, atSource: item.sourceLocation)
             let glyphScale = item.glyphScale(metrics: engravingMetrics)
             let x = layout.xPosition(item.xPosition, clamped: engravingMetrics.musicSizeRatio == 1
                 && item.musicSize.headOverride == nil)
@@ -1086,7 +1150,8 @@ struct GrandStaffNotationRenderer {
                 appearance: tie.appearance,
                 height: 0.65,
                 widthFamily: .tie,
-                leadingContinuation: tie.continuesFromPrevious, trailingContinuation: tie.continuesToNext,
+                clipLeading: tie.continuesFromPrevious, clipTrailing: tie.continuesToNext,
+                leadingContinuation: tie.startOccurrenceID == nil, trailingContinuation: tie.endOccurrenceID == nil,
                 localTie: tie.startOccurrenceID != nil && tie.startOccurrenceID == tie.endOccurrenceID,
                 itemsByID: itemsByID,
                 in: context,
@@ -1104,7 +1169,8 @@ struct GrandStaffNotationRenderer {
                 appearance: slur.appearance,
                 height: 1.4,
                 widthFamily: .slur,
-                leadingContinuation: slur.continuesFromPrevious, trailingContinuation: slur.continuesToNext,
+                clipLeading: slur.continuesFromPrevious, clipTrailing: slur.continuesToNext,
+                leadingContinuation: slur.startOccurrenceID == nil, trailingContinuation: slur.endOccurrenceID == nil,
                 itemsByID: itemsByID,
                 in: context,
                 layout: layout
@@ -1122,12 +1188,21 @@ struct GrandStaffNotationRenderer {
         appearance: GrandStaffCurveAppearance,
         height: CGFloat,
         widthFamily: ScoreCurvePairing.Kind,
+        clipLeading: Bool, clipTrailing: Bool,
         leadingContinuation: Bool, trailingContinuation: Bool,
         localTie: Bool = false,
         itemsByID: [String: GrandStaffNotationItem],
         in context: GraphicsContext,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
+        var context = context
+        if clipLeading || clipTrailing {
+            let lower = clipLeading ? layout.xPosition(startXPosition, clamped: false) : 0
+            let upper = clipTrailing ? layout.xPosition(endXPosition, clamped: false) : layout.size.width
+            guard lower < upper else { return }
+            context.clip(to: Path(CGRect(x: lower, y: -alignedToPixel(layout.canvasYOffset),
+                width: upper - lower, height: layout.size.height)))
+        }
         let isAbove = appearance.anchorIsAbove(voice: voice)
         var start = curveEndpoint(
             occurrenceID: startOccurrenceID,
@@ -1149,12 +1224,12 @@ struct GrandStaffNotationRenderer {
                         endpoint: GrandStaffCurveAppearance.Endpoint) -> CGPoint {
             guard let occurrenceID, let item = itemsByID[occurrenceID],
                   let position = endpoint.position else { return automatic }
-            let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber)
+            let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber, atSource: item.sourceLocation)
             let scale = item.glyphScale(metrics: engravingMetrics)
             let head = item.noteheadBounds(metrics: engravingMetrics) ?? engravingMetrics.noteheadViewportBounds
-            let headCenter = layout.xPosition(item.xPosition) + item.noteheadXOffset * layout.noteheadColumnWidth * scale
+            let headCenter = layout.xPosition(item.xPosition, clamped: false) + item.noteheadXOffset * layout.noteheadColumnWidth * scale
             let headLeft = headCenter + head.minX * scale * layout.lineSpacing
-            let bottom = item.staffNumber >= 2 ? layout.bassBottomLineY : layout.trebleBottomLineY
+            let bottom = layout.staffBottomLineY(item.staffNumber)
             return CGPoint(
                 x: position.x(automatic: automatic.x / layout.globalUnit,
                               origin: headLeft / layout.globalUnit) * layout.globalUnit,
@@ -1241,10 +1316,10 @@ struct GrandStaffNotationRenderer {
                 y: layout.yPosition(staffStep: isAbove ? layout.staffTopStep(staffNumber) : 0, staffNumber: staffNumber)
             )
         }
-        let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber)
+        let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber, atSource: item.sourceLocation)
         let scale = item.glyphScale(metrics: engravingMetrics)
         return CGPoint(
-            x: layout.xPosition(item.xPosition) + item.noteheadXOffset * layout.noteheadColumnWidth * scale,
+            x: layout.xPosition(item.xPosition, clamped: false) + item.noteheadXOffset * layout.noteheadColumnWidth * scale,
             y: layout.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
                 + (isAbove ? -0.45 : 0.45) * layout.lineSpacing
         )
@@ -1356,8 +1431,8 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for ledgerLine in ledgerLines {
-            guard layout.prints(atTick: ledgerLine.tick, staffNumber: ledgerLine.staffNumber) else { continue }
-            let layout = layout.scoped(atTick: ledgerLine.tick, staffNumber: ledgerLine.staffNumber)
+            guard layout.prints(atTick: ledgerLine.tick, staffNumber: ledgerLine.staffNumber, atSource: ledgerLine.sourceLocation) else { continue }
+            let layout = layout.scoped(atTick: ledgerLine.tick, staffNumber: ledgerLine.staffNumber, atSource: ledgerLine.sourceLocation)
             let baseX = layout.xPosition(ledgerLine.xPosition)
             let y = alignedToPixel(layout.yPosition(
                 staffStep: ledgerLine.staffStep,
@@ -1386,11 +1461,11 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         for rest in rests {
-            guard layout.prints(atTick: rest.tick, staffNumber: rest.staffNumber) else { continue }
-            let layout = layout.scoped(atTick: rest.tick, staffNumber: rest.staffNumber)
-            guard let baseToken = rest.anchorGlyphToken else { continue }
+            guard layout.prints(atTick: rest.tick, staffNumber: rest.staffNumber, atSource: rest.sourceLocation) else { continue }
+            let layout = layout.scoped(atTick: rest.tick, staffNumber: rest.staffNumber, atSource: rest.sourceLocation)
+            let baseToken = rest.anchorGlyphToken
             let token = engravingMetrics.glyph(for: baseToken)
-            let color = resolvedNotationColor(isHighlighted: rest.isHighlighted, staffNumber: rest.staffNumber)
+            let color = resolvedNotationColor(highlightedHands: rest.isHighlighted ? [.unknown] : [])
             let scale = rest.glyphScale(metrics: engravingMetrics)
             let x = layout.xPosition(rest.xPosition, clamped: engravingMetrics.musicSizeRatio == 1 && rest.musicSizeRatio == nil)
             if rest.isBodyVisible {
@@ -1446,9 +1521,9 @@ struct GrandStaffNotationRenderer {
         for chord in chords {
             guard let chordItems = itemsByChordID[chord.id], let first = chordItems.first else { continue }
             let owner = chordItems.first { $0.id == chord.stem.startItemID } ?? first
-            guard layout.prints(atTick: chord.tick, staffNumber: owner.staffNumber) else { continue }
+            guard layout.prints(atTick: chord.tick, staffNumber: owner.staffNumber, atSource: owner.sourceLocation) else { continue }
             let centers = noteCenters(for: chordItems, layout: layout)
-            let layout = layout.scoped(atTick: chord.tick, staffNumber: owner.staffNumber)
+            let layout = layout.scoped(atTick: chord.tick, staffNumber: owner.staffNumber, atSource: owner.sourceLocation)
             if let opposite = chord.oppositeStem {
                 let scale = chord.glyphScale(metrics: engravingMetrics)
                 let fade = chordFadeScale(for: chordItems, focusedHand: focusedHand)
@@ -1574,13 +1649,13 @@ struct GrandStaffNotationRenderer {
                       let chordItems = itemsByChordID[chord.id], chordItems.isEmpty == false
                 else { continue }
                 let owner = chordItems.first { $0.id == chord.stem.startItemID } ?? chordItems[0]
-                guard layout.prints(atTick: chord.tick, staffNumber: owner.staffNumber) else { continue }
+                guard layout.prints(atTick: chord.tick, staffNumber: owner.staffNumber, atSource: owner.sourceLocation) else { continue }
                 let centers = noteCenters(for: chordItems, layout: layout)
-                let layout = layout.scoped(atTick: chord.tick, staffNumber: owner.staffNumber)
+                let layout = layout.scoped(atTick: chord.tick, staffNumber: owner.staffNumber, atSource: owner.sourceLocation)
                 let glyphScale = chord.glyphScale(metrics: engravingMetrics)
                 guard let stem = chordLayoutService.stemGeometry(
                     stem: chord.stem,
-                    chordX: layout.xPosition(chord.xPosition, clamped: chord.stem.written?.position?.hasHorizontal != true),
+                    chordX: layout.xPosition(chord.xPosition, clamped: false),
                     noteheadWidth: layout.noteheadColumnWidth * glyphScale,
                     stemLength: layout.lineSpacing * (chord.tremoloStemLength(beamed: true, metrics: engravingMetrics) * glyphScale
                     + (tremoloStemExtensions[chord.id] ?? 0)),
@@ -1624,7 +1699,7 @@ struct GrandStaffNotationRenderer {
 
                 if let factor = fanSpacing[chord.id], let chordItems = itemsByChordID[chord.id] {
                     let centers = chordItems.map { item in
-                        layout.scoped(atTick: item.tick, staffNumber: item.staffNumber)
+                        layout.scoped(atTick: item.tick, staffNumber: item.staffNumber, atSource: item.sourceLocation)
                             .yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
                     }
                     let stack = CGFloat((fanLevels[chord.id] ?? 1) - 1) * beamStackStride * CGFloat(factor)
@@ -1661,8 +1736,8 @@ struct GrandStaffNotationRenderer {
             // Reserve enough space for the complete stack at the rest's horizontal position.
             let restStems = (connectedRestStems[beam.id] ?? []).compactMap { _, rest, stemlet
                 -> (GrandStaffRestStemlet, CGFloat, CGFloat)? in
-                let layout = layout.scoped(atTick: rest.tick, staffNumber: rest.staffNumber)
-                let centerX = layout.xPosition(rest.xPosition)
+                let layout = layout.scoped(atTick: rest.tick, staffNumber: rest.staffNumber, atSource: rest.sourceLocation)
+                let centerX = layout.xPosition(rest.xPosition, clamped: false)
                 let centerY = layout.yPosition(staffStep: rest.staffStep, staffNumber: rest.staffNumber)
                 guard centerX >= min(x1, xN), centerX <= max(x1, xN) else { return nil }
                 let x = min(max(centerX + stemlet.xOffset * layout.lineSpacing, min(x1, xN)), max(x1, xN))
@@ -1783,7 +1858,7 @@ struct GrandStaffNotationRenderer {
                 lineCap: .butt)
             func point(at x: Double, offset: Double) -> CGPoint {
                 .init(x: layout.contentMinX + x * layout.lineSpacing,
-                    y: layout.trebleTopLineY + (geometry.y(at: x) + offset) * layout.lineSpacing)
+                    y: (geometry.y(at: x) + offset) * layout.globalUnit)
             }
             for index in 0..<tremolo.strokes {
                 let offset = (Double(index) - Double(tremolo.strokes - 1) / 2)
@@ -1791,14 +1866,14 @@ struct GrandStaffNotationRenderer {
                 var path = Path()
                 path.move(to: point(at: range.lowerBound, offset: offset))
                 path.addLine(to: point(at: range.upperBound, offset: offset))
-                context.stroke(path, with: .color(Color.primary.opacity(0.42 * fade)), style: style)
+                context.stroke(path, with: .color(writtenColor(tremolo.argb).opacity(0.42 * fade)), style: style)
             }
             for (x, enclosure) in [(tremolo.start.x, tremolo.leadingEnclosure),
                 (tremolo.end.x, tremolo.trailingEnclosure)] where !enclosure.isEmpty {
                 let anchor = point(at: x, offset: 0)
                 let unit = layout.lineSpacing
                 context.fill(enclosure.applying(.init(a: unit, b: 0, c: 0, d: -unit, tx: anchor.x, ty: anchor.y)),
-                             with: .color(Color.primary.opacity(0.42 * fade)))
+                             with: .color(writtenColor(tremolo.argb).opacity(0.42 * fade)))
             }
         }
     }
@@ -1919,10 +1994,10 @@ struct GrandStaffNotationRenderer {
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) -> [String: CGPoint] {
         Dictionary(uniqueKeysWithValues: items.map { item in
-            let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber)
+            let layout = layout.scoped(atTick: item.tick, staffNumber: item.staffNumber, atSource: item.sourceLocation)
             let scale = item.glyphScale(metrics: engravingMetrics)
             return (item.id, CGPoint(
-                x: layout.xPosition(item.xPosition) + item.noteheadXOffset * layout.noteheadColumnWidth * scale,
+                x: layout.xPosition(item.xPosition, clamped: false) + item.noteheadXOffset * layout.noteheadColumnWidth * scale,
                 y: layout.yPosition(staffStep: item.staffStep, staffNumber: item.staffNumber)
             ))
         })
@@ -1934,15 +2009,16 @@ struct GrandStaffNotationRenderer {
         y: CGFloat,
         in context: GraphicsContext,
         fadeScale: Double,
-        clusterPresentation: (highlighted: Bool, fade: Double)?,
+        clusterPresentation: (hands: Set<ScoreHand>, fade: Double)?,
         layout: GrandStaffNotationViewportLayoutService.Layout
     ) {
         let baseOpacity: Double = item.isHighlighted ? 1.0 : 0.55
         let noteColor = resolvedNoteColor(for: item)
         if let ink = item.noteheadInk, ink.glyphToken != .noteheadNull,
            ink.clusterSpan == nil || ink.clusterSpan?.ownerID == item.occurrenceID {
-            let highlighted = clusterPresentation?.highlighted ?? item.isHighlighted
-            let highlight = highlighted ? resolvedNotationColor(isHighlighted: true, staffNumber: item.staffNumber) : nil
+            let hands = clusterPresentation?.hands ?? item.highlightedHands
+            let highlighted = !hands.isEmpty
+            let highlight = highlighted ? resolvedNotationColor(highlightedHands: hands) : nil
             let opacity = (highlighted ? 1.0 : 0.55) * (clusterPresentation?.fade ?? fadeScale)
             if case let .text(textInk) = ink {
                 drawTextHeadInk(textInk, item: item, at: CGPoint(x: x, y: y),
@@ -2176,12 +2252,14 @@ struct GrandStaffNotationRenderer {
     }
 
     private func resolvedNoteColor(for item: GrandStaffNotationItem) -> Color {
-        resolvedNotationColor(isHighlighted: item.isHighlighted, staffNumber: item.staffNumber)
+        resolvedNotationColor(highlightedHands: item.highlightedHands)
     }
 
-    private func resolvedNotationColor(isHighlighted: Bool, staffNumber: Int) -> Color {
-        guard isHighlighted else { return .primary }
-        return staffNumber >= 2 ? .cyan : .yellow
+    private func resolvedNotationColor(highlightedHands: Set<ScoreHand>) -> Color {
+        guard !highlightedHands.isEmpty else { return .primary }
+        if highlightedHands == [.right] { return .yellow }
+        if highlightedHands == [.left] { return .cyan }
+        return .accentColor
     }
 
     private func handFadeScale(for hand: ScoreHand, focusedHand: ScoreHand?) -> Double {

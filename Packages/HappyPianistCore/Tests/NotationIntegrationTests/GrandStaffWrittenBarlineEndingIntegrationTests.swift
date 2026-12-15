@@ -65,12 +65,27 @@ func writtenBarlineStylesAndMiddlePositionAreNotDiscarded() throws {
         articulations: second.articulations, arpeggiates: second.arpeggiates,
         performanceNotations: second.performanceNotations, fingerings: second.fingerings
     )
+    let expectedMiddleSourceNotes = try zip(plain.2, middlePaths).map { note, path in
+        let source = try #require(note.sourceLocation)
+        return ScoreNotationProjection.SourceNote(
+            id: note.id, chordID: note.chordID, writtenOnTick: note.writtenOnTick,
+            writtenDurationTicks: note.writtenDurationTicks, writtenPitch: note.writtenPitch,
+            writtenRhythm: note.writtenRhythm, noteheadToken: note.noteheadToken, appearance: note.appearance,
+            isRest: note.isRest, isMeasureRest: note.isMeasureRest, isPrintObjectVisible: note.isPrintObjectVisible,
+            staff: note.staff, voice: note.voice, voiceToken: note.voiceToken, isGrace: note.isGrace,
+            isCue: note.isCue, graceSlash: note.graceSlash, stem: note.stem, beams: note.beams,
+            articulations: note.articulations, tuplets: note.tuplets, arpeggiates: note.arpeggiates,
+            performanceNotations: note.performanceNotations, fingerings: note.fingerings,
+            keySignature: note.keySignature, meter: note.meter, clef: note.clef, transpose: note.transpose,
+            octaveShifts: note.octaveShifts, sourceLocation: .init(measure: source.measure, elementPath: path))
+    }
+    #expect(plain.2.map { $0.sourceLocation?.elementPath } == plainPaths.map(Optional.some))
     #expect(plain.0.notes.map(\.sourceReference) == plainReferences)
     #expect(plain.0.notes.map { $0.writtenRhythm?.duration.sourceReference } == plainDurationReferences)
     #expect(middle.0.notes == expectedMiddleNotes)
     #expect(middle.0.notes.map(\.sourceReference) == middleReferences)
     #expect(middle.0.notes.map { $0.writtenRhythm?.duration.sourceReference } == middleDurationReferences)
-    #expect(middle.2 == plain.2)
+    #expect(middle.2 == expectedMiddleSourceNotes)
     #expect(middle.3 == plain.3)
     #expect(double.0.notes == plain.0.notes)
     #expect(hidden.0.notes == plain.0.notes)
@@ -102,7 +117,7 @@ func writtenBarlineStylesAndMiddlePositionAreNotDiscarded() throws {
                 #expect(score.notes.map(\.sourceReference) == plainReferences)
                 #expect(score.notes.map { $0.writtenRhythm?.duration.sourceReference } == plainDurationReferences)
             }
-            #expect(sourceNotes == plain.2)
+            #expect(sourceNotes == (location == "middle" ? expectedMiddleSourceNotes : plain.2))
             #expect(events == plain.3)
             #expect(score.measures == plain.0.measures)
             let bars = layout.barlines.filter { $0.tick == tick }
@@ -111,7 +126,7 @@ func writtenBarlineStylesAndMiddlePositionAreNotDiscarded() throws {
             } else {
                 let bar = try #require(bars.first)
                 #expect(bars.count == 1)
-                #expect(bar.staffNumber == nil)
+                #expect(bar.staffNumbers == [1, 2] && bar.connection == .yes)
                 #expect(bar.appearance.layers.first?.ink == GrandStaffBarlineInk(style: style))
                 #expect(bar.appearance.layers.first?.argb == 0x80FF0000)
             }

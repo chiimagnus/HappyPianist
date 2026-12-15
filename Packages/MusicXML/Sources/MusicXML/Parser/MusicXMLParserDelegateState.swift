@@ -20,7 +20,7 @@ struct MusicXMLParserDelegateState {
         let numberToken: String?
         let placementToken: String?
         var textToken: String?
-        var dynamicsElement: MusicXMLWrittenElement? = nil
+        var pointElement: MusicXMLWrittenElement? = nil
         let attributes: [String: String]
         let isPrintObjectVisible: Bool
         let accidentalAttachment: PendingAccidentalAttachment?
@@ -111,6 +111,7 @@ struct MusicXMLParserDelegateState {
     var currentCreatorIsComposer = false
     var partMetadataByID: [String: MusicXMLPartMetadata] = [:]
     var partMetadataOrder: [String] = []
+    var partGroupDeclarations: [MusicXMLPartGroupDeclaration] = []
     var bodyPartIDs: Set<String> = []
     var metadataError: MusicXMLParserError?
     var writtenRhythmError: MusicXMLParserError?
@@ -133,6 +134,9 @@ struct MusicXMLParserDelegateState {
     var octaveShiftEvents: [MusicXMLOctaveShiftEvent] = []
     var wordsEvents: [MusicXMLWordsEvent] = []
     var writtenDirections: [MusicXMLWrittenDirection] = []
+    var harmonicNotations: [MusicXMLHarmonicNotation] = []
+    var currentHarmonicOrdinal = 0
+    var harmonicFigureEditorial: [MusicXMLEditorial?] = []
     var writtenBarlines: [MusicXMLWrittenBarline] = []
     var writtenAttributes: [MusicXMLWrittenAttribute] = []
     var writtenDefaults: MusicXMLWrittenElement?
@@ -240,7 +244,7 @@ struct MusicXMLParserDelegateState {
     var currentDirectionStaff: Int?
     var currentDirectionVoiceToken: String?
     var currentDirectionWrittenOffsetTicks = 0
-    var pendingWedgeAttributes: [[String: String]] = []
+    var pendingWedgeAttributes: [(attributes: [String: String], sourceReference: MusicXMLSourceReference?)] = []
     var currentWrittenDirectionAttributes: [String: String] = [:]
     var currentWrittenDirectionOffsetToken: String?
     var currentWrittenDirectionOffsetAttributes: [String: String] = [:]
@@ -254,6 +258,7 @@ struct MusicXMLParserDelegateState {
 
     var isInNote = false
     var noteIsRest = false
+    var noteUnpitched: MusicXMLUnpitched?
     var noteIsMeasureRest = false
     var restDisplayStepToken: String?
     var restDisplayOctaveToken: String?

@@ -10,10 +10,14 @@ public struct MusicXMLTransposeEvent: Equatable, Sendable {
     public let octaveChange: Int
     public let isDouble: Bool
     public let scope: MusicXMLScope
+    public let measureOccurrenceID: MusicXMLMeasureOccurrenceID?
+    public let sourceReference: MusicXMLSourceReference?
     public init(tick: Int, diatonic: Int? = nil, chromatic: Int, octaveChange: Int = 0,
-                isDouble: Bool = false, scope: MusicXMLScope) {
+                isDouble: Bool = false, scope: MusicXMLScope,
+                measureOccurrenceID: MusicXMLMeasureOccurrenceID? = nil, sourceReference: MusicXMLSourceReference? = nil) {
         self.tick = tick; self.diatonic = diatonic; self.chromatic = chromatic
         self.octaveChange = octaveChange; self.isDouble = isDouble; self.scope = scope
+        self.measureOccurrenceID = measureOccurrenceID; self.sourceReference = sourceReference
     }
 }
 

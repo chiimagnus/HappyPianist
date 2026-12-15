@@ -23,24 +23,26 @@ public struct MusicXMLParser: Sendable {
         safetyValidator = MusicXMLImportSafetyValidator(policy: safetyPolicy)
     }
 
-    public func parse(fileURL: URL) throws -> MusicXMLScore {
+    /// Resource keys match the image source URI after XML whitespace collapse.
+    /// Supplying bytes authorizes only those bytes; no referenced URI is opened.
+    public func parse(fileURL: URL, imageResources: [String: Data] = [:]) throws -> MusicXMLScore {
         if fileURL.pathExtension.lowercased() == "mxl" {
             let content = try MXLReader(safetyPolicy: safetyValidator.policy).read(from: fileURL)
             return try parseXML(content.scoreXMLData, container: .mxl,
-                originalData: content.containerData, rootfilePath: content.rootfilePath)
+                originalData: content.containerData, rootfilePath: content.rootfilePath, imageResources: imageResources)
         }
         let data = try safetyValidator.readRegularFile(at: fileURL)
-        return try parseXML(data, container: .xml, originalData: data, rootfilePath: nil)
+        return try parseXML(data, container: .xml, originalData: data, rootfilePath: nil, imageResources: imageResources)
     }
 
-    public func parse(data: Data) throws -> MusicXMLScore {
+    public func parse(data: Data, imageResources: [String: Data] = [:]) throws -> MusicXMLScore {
         try Task.checkCancellation()
         try safetyValidator.validateData(data)
-        return try parseXML(data, container: .xml, originalData: data, rootfilePath: nil)
+        return try parseXML(data, container: .xml, originalData: data, rootfilePath: nil, imageResources: imageResources)
     }
 
     private func parseXML(_ data: Data, container: MusicXMLSource.Container,
-                          originalData: Data, rootfilePath: String?) throws -> MusicXMLScore {
+                          originalData: Data, rootfilePath: String?, imageResources: [String: Data]) throws -> MusicXMLScore {
         try Task.checkCancellation()
         if isCancelled() { throw CancellationError() }
         guard ticksPerQuarter > 0 else { throw MusicXMLParserError.invalidTicksPerQuarter(ticksPerQuarter) }
@@ -55,15 +57,30 @@ public struct MusicXMLParser: Sendable {
         }
         let staffTimeline = try MusicXMLStaffLayoutTimeline(measures: delegate.measures,
             attributes: delegate.writtenAttributes, notes: delegate.notes)
+        let references = Set(delegate.writtenDirections.flatMap { declaration -> [String] in
+            guard case let .point(point) = declaration.content.payload else { return [] }
+            return point.runs.compactMap { run in
+                if case let .image(image) = run { return image.sourceURI }
+                return nil
+            }
+        })
+        let resources = try MXLReader(safetyPolicy: safetyValidator.policy).imageResources(
+            for: references, containerData: container == .mxl ? originalData : nil,
+            rootfilePath: rootfilePath, supplied: imageResources)
+        if isCancelled() { throw CancellationError() }
         return MusicXMLScore(
             ticksPerQuarter: ticksPerQuarter,
             timeDeclarations: delegate.state.timeDeclarations,
-            source: .init(container: container, originalData: originalData, scoreXMLData: data, root: root, rootfilePath: rootfilePath),
+            source: .init(container: container, originalData: originalData, scoreXMLData: data, root: root,
+                rootfilePath: rootfilePath, imageResources: resources),
             scoreVersion: delegate.scoreVersion,
             workTitle: delegate.workTitle,
             movementTitle: delegate.movementTitle,
             composers: delegate.composers,
             partMetadata: delegate.partMetadata,
+            partGroupDeclarations: delegate.state.partGroupDeclarations,
+            partGroups: MusicXMLPartGroup.resolve(delegate.state.partGroupDeclarations,
+                partIDs: delegate.partMetadata.map(\.partID)),
             notes: try staffTimeline.classify(delegate.notes, measures: delegate.measures),
             tempoEvents: delegate.tempoEvents,
             soundDirectives: delegate.soundDirectives,
@@ -78,6 +95,7 @@ public struct MusicXMLParser: Sendable {
             octaveShiftEvents: delegate.octaveShiftEvents,
             wordsEvents: delegate.wordsEvents,
             writtenDirections: delegate.writtenDirections,
+            harmonicNotations: delegate.state.harmonicNotations,
             writtenBarlines: delegate.writtenBarlines,
             writtenAttributes: delegate.writtenAttributes,
             layoutDefaults: .init(element: delegate.writtenDefaults),

@@ -2,7 +2,7 @@ import MusicCore
 import SwiftUI
 
 /// Resolved ink at one written boundary. Spacing and the renderer consume
-/// the same strokes, including independent styles on the two staves.
+/// the same strokes, including independent styles on every displayed staff.
 struct GrandStaffBarlineAppearance: Equatable, Sendable {
     struct Layer: Equatable, Sendable {
         let ink: GrandStaffBarlineInk
@@ -54,9 +54,12 @@ struct GrandStaffBarlineAppearance: Equatable, Sendable {
 
 enum GrandStaffBarlineLayout {
     struct Boundary: Equatable, Sendable {
-        let staffNumber: Int?
+        let staffAnchors: [GrandStaffStaffAnchor.Reference]
         let appearance: GrandStaffBarlineAppearance
+        var connection: ScoreStaffLayout.GroupSpan.Barline = .no
         var xOffset: Double = 0
+        var position: GrandStaffHorizontalSpacingService.BoundaryPosition? = nil
+        var staffNumbers: [Int] { staffAnchors.map(\.staff) }
     }
 
     static func prepare(
@@ -64,16 +67,87 @@ enum GrandStaffBarlineLayout {
         written: [ScoreWrittenBarline],
         marks: [ScoreNotationProjection.Mark],
         metrics: GrandStaffEngravingMetrics = .init(),
-        staffLayout: ScoreStaffLayout = .init()
+        staffLayout: ScoreStaffLayout = .init(),
+        measures: [ScoreMeasureSpan] = [],
+        activeMeasureOccurrences: Set<ScoreMeasureOccurrenceID>? = nil,
+        firstContentSource: (Int, ScoreMeasureOccurrenceID) -> ScoreSourceLocation? = { _, _ in nil }
     ) -> [Int: [Boundary]] {
-        let writtenByTick = Dictionary(grouping: written, by: \.tick)
-        let repeats = Dictionary(grouping: marks.filter {
-            $0.kind == .repeatForward || $0.kind == .repeatBackward
-        }, by: \.tick)
-        let ticks = implicitTicks.union(writtenByTick.keys).union(repeats.keys)
-        return Dictionary(uniqueKeysWithValues: ticks.map { tick in
-            let declarations = writtenByTick[tick] ?? []
-            let repeatMarks = repeats[tick] ?? []
+        typealias Position = GrandStaffHorizontalSpacingService.BoundaryPosition
+        struct SourceBoundary {
+            let tick: Int
+            let source: ScoreSourceLocation?
+            let location: ScoreWrittenBarline.Location
+            let implicit: Bool
+            var position: Position { .init(tick: tick, source: source, location: location) }
+        }
+        func includes(_ source: ScoreSourceLocation?) -> Bool {
+            guard let selected = activeMeasureOccurrences else { return true }
+            return source.map { selected.contains($0.measure) } ?? false
+        }
+        let written = written.filter { includes($0.sourceLocation) }
+        let measures = measures.filter { activeMeasureOccurrences?.contains($0.occurrenceID) ?? true }
+        let repeats = marks.filter {
+            ($0.kind == .repeatForward || $0.kind == .repeatBackward) && includes($0.sourceLocation)
+        }
+        let writtenByPosition = Dictionary(grouping: written) {
+            Position(tick: $0.tick, source: $0.sourceLocation, location: $0.location)
+        }
+        let repeatsByPosition = Dictionary(grouping: repeats) {
+            Position(tick: $0.tick, source: $0.sourceLocation,
+                location: $0.kind == .repeatBackward ? .right : .left)
+        }
+        var sources = measures.filter { $0.startTick <= $0.endTick }.flatMap { measure in
+            [SourceBoundary(tick: measure.startTick, source: .init(measure: measure.occurrenceID), location: .left, implicit: true),
+             SourceBoundary(tick: measure.endTick, source: .init(measure: measure.occurrenceID), location: .right, implicit: true)]
+        }
+        sources += written.map { .init(tick: $0.tick, source: $0.sourceLocation, location: $0.location, implicit: false) }
+        sources += repeats.map { .init(tick: $0.tick, source: $0.sourceLocation,
+            location: $0.kind == .repeatBackward ? .right : .left, implicit: false) }
+        let ownedTicks = Set(sources.map(\.tick))
+        if activeMeasureOccurrences == nil {
+            sources += implicitTicks.subtracting(ownedTicks).map { .init(tick: $0, source: nil, location: .right, implicit: true) }
+        }
+        let byPosition = Dictionary(grouping: sources, by: \.position)
+        let ordered = byPosition.keys.sorted {
+            if $0.tick != $1.tick { return $0.tick < $1.tick }
+            if $0.visit != $1.visit { return ($0.visit ?? Int.min) < ($1.visit ?? Int.min) }
+            return !$0.isMiddle && $1.isMiddle
+        }
+        let resolved = ordered.map { position -> (Int, [Boundary]) in
+            let tick = position.tick
+            let declarations = writtenByPosition[position] ?? []
+            let repeatMarks = repeatsByPosition[position] ?? []
+            let owners = byPosition[position] ?? []
+            let implicit = owners.contains(where: \.implicit)
+            let implicitBefore = implicit && (activeMeasureOccurrences == nil
+                || owners.contains { $0.implicit && $0.location == .right })
+            let implicitAfter = implicit && (activeMeasureOccurrences == nil
+                || owners.contains { $0.implicit && $0.location != .right })
+            func context(_ owner: SourceBoundary) -> ScoreSourceLocation? {
+                guard let source = owner.source else { return nil }
+                guard source.elementPath == nil else { return source }
+                if owner.location == .left {
+                    // An empty measure has no content address: its owner query
+                    // keeps the final effective attributes at the opening tick.
+                    return firstContentSource(owner.tick, source.measure) ?? source
+                }
+                let states = staffLayout.staves.values.flatMap { $0 }.compactMap(\.sourceLocation)
+                    .filter { $0.measure == source.measure }.sorted { $1.isAfter($0) }
+                return states.last ?? source
+            }
+            let beforeSource = owners.filter { $0.location == .right }.compactMap(context).max { $1.isAfter($0) }
+            let afterSource = owners.filter { $0.location != .right }.compactMap(context).min { $1.isAfter($0) }
+            let beforeTick = beforeSource == nil && tick > .min ? tick - 1 : tick
+            let before = GrandStaffStaffGeometry.State(staffLayout, at: beforeTick, atSource: beforeSource)
+            let after = GrandStaffStaffGeometry.State(staffLayout, at: tick, atSource: afterSource)
+            let staffNumbers = Set(before.staffNumbers + after.staffNumbers).sorted().filter {
+                before.definition($0).isPresent || after.definition($0).isPresent
+            }
+            func sourceStaves(_ value: ScoreWrittenBarline) -> [Int] {
+                if let staff = value.staff { return [staff] }
+                let owned = staffLayout.staffNumbers(inPart: value.measureOccurrenceID.sourceMeasureID.partID)
+                return owned.isEmpty && staffLayout.staves.isEmpty ? staffNumbers : owned
+            }
             func staffAppearance(local: [ScoreWrittenBarline], localMarks: [ScoreNotationProjection.Mark],
                                  implicit: Bool) -> GrandStaffBarlineAppearance? {
                 guard implicit || !local.isEmpty || !localMarks.isEmpty else { return nil }
@@ -149,15 +223,15 @@ enum GrandStaffBarlineLayout {
                     repeatDotFontRatio: forward || backward ? metrics.musicSizeRatio : 1)
             }
 
-            func localBoundaries(_ staff: Int) -> [Boundary] {
-                let local = declarations.filter { $0.staff == nil || $0.staff == staff }
-                let localMarks = repeatMarks.filter { $0.staff == nil || $0.staff == staff }
+            func makeBoundaries(_ staff: Int, local: [ScoreWrittenBarline], localMarks: [ScoreNotationProjection.Mark],
+                                at anchorTick: Int, source: ScoreSourceLocation?, implicit: Bool) -> [Boundary] {
+                let anchor = GrandStaffStaffAnchor.Reference(staff: staff, tick: anchorTick, sourceLocation: source)
                 let styled = local.filter {
                     $0.editorial?.isReference == true || $0.editorial?.display.isEmpty == false
                 }
                 guard !styled.isEmpty else {
                     return staffAppearance(local: local, localMarks: localMarks,
-                        implicit: implicitTicks.contains(tick)).map { [.init(staffNumber: staff, appearance: $0)] } ?? []
+                        implicit: implicit).map { [.init(staffAnchors: [anchor], appearance: $0, position: position)] } ?? []
                 }
                 // Each editorial declaration has its own ink. Never join its
                 // repeat strokes or dots with a different effective boundary.
@@ -172,7 +246,7 @@ enum GrandStaffBarlineLayout {
                 if let ordinary = staffAppearance(local: regular, localMarks: unmatchedMarks, implicit: false) {
                     appearances.append(ordinary)
                 }
-                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick))
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: anchorTick, atSource: source))
                 for source in styled {
                     guard var ink = staffAppearance(local: [source], localMarks: [], implicit: false) else { continue }
                     ink.editorialScale = metrics.editorialScale(source.editorial)
@@ -189,16 +263,77 @@ enum GrandStaffBarlineLayout {
                 return appearances.map { appearance in
                     let offset = right.map { $0 + 0.4 + appearance.horizontalExtent } ?? 0
                     right = offset + appearance.horizontalExtent
-                    return .init(staffNumber: staff, appearance: appearance, xOffset: offset)
+                    return .init(staffAnchors: [anchor], appearance: appearance, xOffset: offset, position: position)
                 }
             }
-            let upper = localBoundaries(1)
-            let lower = localBoundaries(2)
-            if upper.count == 1, lower.count == 1, upper[0].appearance == lower[0].appearance,
-               upper[0].appearance.enclosure.isEmpty, upper[0].appearance.editorialScale == 1 {
-                return (tick, [.init(staffNumber: nil, appearance: upper[0].appearance)])
+            func localBoundaries(_ staff: Int) -> [Boundary] {
+                let local = declarations.filter { sourceStaves($0).contains(staff) }
+                let localMarks = repeatMarks.filter { $0.staff == nil || $0.staff == staff }
+                if before == after {
+                    let usesBefore = before.definition(staff).isPresent
+                        && (local.isEmpty || local.contains { $0.location == .right })
+                        && (activeMeasureOccurrences == nil || beforeSource != nil)
+                    return makeBoundaries(staff, local: local, localMarks: localMarks,
+                        at: usesBefore ? beforeTick : tick, source: usesBefore ? beforeSource : afterSource,
+                        implicit: usesBefore ? implicitBefore : implicitAfter)
+                }
+                // A changed staff system can have two different sides at one
+                // time boundary. Each declaration keeps its own source geometry.
+                let unownedMarks = localMarks.filter { mark in
+                    !local.contains { source in
+                        (mark.kind == .repeatForward && source.repeatDirection == .forward)
+                            || (mark.kind == .repeatBackward && source.repeatDirection == .backward)
+                    }
+                }
+                var result: [Boundary] = []
+                if before.definition(staff).isPresent {
+                    result += makeBoundaries(staff, local: local.filter { $0.location == .right },
+                        localMarks: unownedMarks.filter { $0.kind == .repeatBackward },
+                        at: beforeTick, source: beforeSource, implicit: implicitBefore)
+                }
+                if after.definition(staff).isPresent {
+                    let opening = !before.staffNumbers.contains { before.definition($0).isPresent }
+                        || (activeMeasureOccurrences != nil && beforeSource == nil)
+                    result += makeBoundaries(staff, local: local.filter { $0.location != .right },
+                        localMarks: unownedMarks.filter { $0.kind == .repeatForward },
+                        at: tick, source: afterSource, implicit: opening && implicitAfter)
+                }
+                return result
             }
-            return (tick, upper + lower)
-        })
+            var boundaries = staffNumbers.flatMap(localBoundaries)
+            let groups = before.groups.map { (group: $0, tick: beforeTick, source: beforeSource) }
+                + after.groups.map { (group: $0, tick: tick, source: afterSource) }
+            // Inner groups establish their own connection first. A larger
+            // declared common barline may then join matching boundary ink.
+            for side in groups.sorted(by: { $0.group.staffNumbers.count < $1.group.staffNumbers.count }) {
+                let group = side.group
+                guard let connection = group.barline, connection != .no else { continue }
+                let members = Set(group.staffNumbers).intersection(staffNumbers)
+                guard members.count > 1 else { continue }
+                let selected = boundaries.indices.filter {
+                    boundaries[$0].staffAnchors.allSatisfy { $0.tick == side.tick && $0.sourceLocation == side.source }
+                        && !Set(boundaries[$0].staffNumbers).isDisjoint(with: members)
+                }
+                guard !selected.isEmpty, let first = selected.first else { continue }
+                let prototype = boundaries[first]
+                guard prototype.appearance.enclosure.isEmpty, prototype.appearance.editorialScale == 1,
+                      selected.allSatisfy({ boundaries[$0].appearance == prototype.appearance && boundaries[$0].xOffset == 0 }),
+                      Set(selected.flatMap { boundaries[$0].staffNumbers }).isSuperset(of: members) else { continue }
+                let anchors = selected.flatMap { boundaries[$0].staffAnchors }.sorted { $0.staff < $1.staff }
+                guard Set(anchors.map(\.staff)).count == anchors.count else { continue }
+                var appearance = prototype.appearance
+                if let color = group.barlineColor {
+                    appearance = .init(layers: appearance.layers.map { .init(ink: $0.ink, argb: color, offset: $0.offset) },
+                        forward: appearance.forward, backward: appearance.backward, wings: appearance.wings,
+                        repeatDotFontRatio: appearance.repeatDotFontRatio)
+                }
+                boundaries = boundaries.enumerated().filter { !selected.contains($0.offset) }.map(\.element)
+                boundaries.append(.init(staffAnchors: anchors, appearance: appearance, connection: connection, position: position))
+            }
+            return (tick, boundaries.sorted {
+                ($0.staffNumbers.first ?? 0) < ($1.staffNumbers.first ?? 0)
+            })
+        }
+        return Dictionary(grouping: resolved, by: { $0.0 }).mapValues { $0.flatMap { $0.1 } }
     }
 }

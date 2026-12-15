@@ -18,17 +18,17 @@ public enum GrandStaffScorePaperRenderer {
         let origin: CGPoint
         let measures: ArraySlice<ScoreMeasureSpan>
         let style: ScorePrintLayout.System
-        let names: [PartNameInk]
+        let names: [GrandStaffNameDisplayInk]
 
         var height: CGFloat { ceil(presentation.viewportLayout.requiredHeight * scale) }
         var unit: CGFloat { presentation.viewportLayout.globalUnit * scale }
         var topLine: CGFloat {
             let layout = presentation.viewportLayout
-            return (layout.trebleTopLineY + layout.canvasYOffset) * scale
+            return (layout.staffGeometry.header.top + layout.canvasYOffset) * scale
         }
         var bottomLine: CGFloat {
             let layout = presentation.viewportLayout
-            let bottom = layout.staffGeometry?.header.bottom ?? layout.bassBottomLineY
+            let bottom = layout.staffGeometry.header.bottom
             return origin.y + (bottom + layout.canvasYOffset) * scale
         }
     }
@@ -76,12 +76,18 @@ public enum GrandStaffScorePaperRenderer {
               (1...2).contains(maximumPages) else { throw Failure.invalidPageSize }
         try Task.checkCancellation()
         try PianoNotationFont.register()
-        let measures = Dictionary(grouping: measureSpans, by: \.startTick).values.compactMap { group in
+        let hasSourceOwners = !projection.measureOccurrences.isEmpty
+        let measures = Dictionary(grouping: measureSpans, by: {
+            hasSourceOwners ? $0.occurrenceIndex : $0.startTick
+        }).values.compactMap { group in
             group.sorted {
                 if $0.endTick != $1.endTick { return $0.endTick > $1.endTick }
                 return $0.partID < $1.partID
             }.first
-        }.sorted { $0.startTick < $1.startTick }
+        }.sorted {
+            if $0.startTick != $1.startTick { return $0.startTick < $1.startTick }
+            return $0.occurrenceIndex < $1.occurrenceIndex
+        }
         guard !measures.isEmpty, !projection.sourceNotes.isEmpty else { throw Failure.emptyScore }
         let model = GrandStaffNotationPresentationViewModel()
         let prepared = try await model.prepareOffMain(input: .init(projection: projection, measureSpans: measureSpans, usesWrittenPrintLayout: true))
@@ -128,7 +134,7 @@ public enum GrandStaffScorePaperRenderer {
                 let left = min(frame.content.width * 0.35, (style.leftMargin ?? 0) * frame.unit)
                 let right = min(frame.content.width * 0.35, (style.rightMargin ?? 0) * frame.unit)
                 let names = start.partLabels.compactMap { label in
-                    nameInk(systemIndex == 0 ? label.name : label.abbreviation, staffNumbers: label.staffNumbers, metrics: prepared.metrics)
+                    GrandStaffNameDisplayInk.make(systemIndex == 0 ? label.name : label.abbreviation, staffNumbers: label.staffNumbers, metrics: prepared.metrics)
                 }
                 let nameWidth = (names.map(\.leftExtent).max() ?? 0) * frame.unit
                 let x = max(0, frame.content.minX + left, frame.content.minX + min(frame.content.width * 0.25, nameWidth + (nameWidth > 0 ? frame.unit : 0)))
@@ -153,15 +159,21 @@ public enum GrandStaffScorePaperRenderer {
                 while count > 0 {
                     let lower = measures[cursor].startTick
                     let upper = measures[cursor + count - 1].endTick
-                    guard upper > lower else { throw Failure.emptyScore }
+                    guard upper >= lower else { throw Failure.emptyScore }
                     let range = lower..<upper
-                    let expectedItems = Set(reference.items.filter { range.contains($0.tick) }.map(\.id))
-                    let expectedRests = Set(reference.rests.filter { range.contains($0.tick) }.map(\.id))
-                    let expectedLyrics = Set(reference.lyrics.labels.filter { range.contains($0.tick) }.map(\.id))
+                    let visits = Set(measures[cursor..<(cursor + count)].map(\.occurrenceIndex))
+                    let selected = hasSourceOwners ? Set(projection.measureOccurrences.filter { visits.contains($0.occurrenceIndex) }) : nil
+                    let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range,
+                        activeMeasureOccurrences: selected)
+                    let expectedItems = Set(reference.items.filter { overlay.contains(tick: $0.tick, source: $0.sourceLocation) }.map(\.id))
+                    let expectedRests = Set(reference.rests.filter { overlay.contains(tick: $0.tick, source: $0.sourceLocation) }.map(\.id))
+                    let expectedLyrics = Set(reference.lyrics.labels.filter { label in
+                        label.point.staffAnchor.weights.keys.contains { overlay.contains(tick: label.tick, source: $0.sourceLocation) }
+                    }.map(\.id))
                     let expectedStyles = reference.measureStyles.map(\.symbol).filter {
-                        $0.startTick < range.upperBound && $0.endTick > range.lowerBound
+                        selected?.contains($0.style.measure.occurrenceID)
+                            ?? ($0.startTick < range.upperBound && $0.endTick > range.lowerBound)
                     }
-                    let overlay = ScoreNotationProjection.Overlay(activeEventIDs: [], activeTickRange: range)
                     let context = GrandStaffNotationContext(attributeTimeline: attributeTimeline, atTick: lower)
                     let initialWidth = max(400, contentWidth / preferredScale)
                     var width = initialWidth
@@ -170,11 +182,11 @@ public enum GrandStaffScorePaperRenderer {
                             size: CGSize(width: width, height: size.height), lineSpacing: lineSpacing,
                             prepared: prepared, overlay: overlay, context: context, focusedHand: nil,
                             scrollTick: Double(lower) + Double(upper - lower) / 2,
-                            writtenStaffDistance: style.staffDistances[2]
+                            writtenStaffDistances: style.staffDistances, useAbbreviatedGroupNames: systemIndex > 0
                         )
                         let layout = presentation.notationLayout
                         let anchors = layout.items.map(\.xPosition) + layout.rests.map(\.xPosition)
-                            + layout.barlines.filter { lower...upper ~= $0.tick }.map(\.xPosition)
+                            + layout.barlines.map(\.xPosition)
                             + layout.measureStyles.map(\.xPosition)
                         let fits = Set(layout.items.map(\.id)) == expectedItems
                             && Set(layout.rests.map(\.id)) == expectedRests
@@ -196,9 +208,9 @@ public enum GrandStaffScorePaperRenderer {
                             }
                         if fits {
                             let scale = contentWidth / width
-                            let bounded = within(presentation, range: range)
+                            let bounded = presentation
                             let layout = bounded.viewportLayout
-                            let topLine = (layout.trebleTopLineY + layout.canvasYOffset) * scale
+                            let topLine = (layout.staffGeometry.header.top + layout.canvasYOffset) * scale
                             let y: CGFloat
                             if let previous = systems.last {
                                 let safe = previous.origin.y + previous.height + gap
@@ -301,9 +313,13 @@ public enum GrandStaffScorePaperRenderer {
         for (index, measure) in system.measures.enumerated() {
             let value = printLayout.measure(measure.sourceMeasureID)
             guard !value.isImplicit, let numbering = value.numbering, numbering.frequency != .none else { continue }
+            let source = ScoreSourceLocation(measure: measure.occurrenceID)
+            let staffFrame = layout.staffGeometry.frame(atTick: measure.startTick, atSource: source)
+            let visibleStaffs = staffFrame.staffNumbers.filter { staffFrame.staff($0).prints }
+            guard let topStaff = visibleStaffs.first, let bottomStaff = visibleStaffs.last else { continue }
             let staff = switch numbering.systemDisplay {
-            case .onlyTop: 1
-            case .onlyBottom: 2
+            case .onlyTop: topStaff
+            case .onlyBottom: bottomStaff
             default: numbering.staffNumber
             }
             let multipleRest = notation.measureStyles.map(\.symbol).first {
@@ -320,23 +336,27 @@ public enum GrandStaffScorePaperRenderer {
                end.sourceMeasureID != measure.sourceMeasureID {
                 label += "–" + (printLayout.measure(end.sourceMeasureID).label ?? String(end.measureNumber))
             }
-            guard layout.prints(atTick: measure.startTick, staffNumber: staff) else { continue }
-            let barline = notation.barlines.first { $0.tick == measure.startTick }
+            guard layout.prints(atTick: measure.startTick, staffNumber: staff, atSource: source) else { continue }
+            let barline = notation.barlines.first { barline in
+                barline.tick == measure.startTick && barline.staffAnchors.contains {
+                    $0.sourceLocation?.measure == measure.occurrenceID
+                }
+            }
             let x = barline.map { layout.xPosition($0.xPosition, clamped: false) } ?? layout.contentMinX
-            let scoped = layout.scoped(atTick: measure.startTick, staffNumber: staff)
-            let y = (staff >= 2 ? scoped.bassTopLineY : scoped.trebleTopLineY) + layout.canvasYOffset
+            let scoped = layout.scoped(atTick: measure.startTick, staffNumber: staff, atSource: source)
+            let y = scoped.staffTopLineY(staff) + layout.canvasYOffset
             let anchor = CGPoint(x: system.origin.x + x * system.scale,
                                  y: system.origin.y + y * system.scale)
             drawText(label, attributes: numbering.style,
                 anchor: anchor, automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
             let extraStaff: Int? = switch numbering.systemDisplay {
-            case .alsoTop where staff != 1: 1
-            case .alsoBottom where staff != 2: 2
+            case .alsoTop where staff != topStaff: topStaff
+            case .alsoBottom where staff != bottomStaff: bottomStaff
             default: nil
             }
-            if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff) {
-                let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff)
-                let line = extraStaff == 1 ? extra.trebleTopLineY : extra.bassTopLineY
+            if let extraStaff, layout.prints(atTick: measure.startTick, staffNumber: extraStaff, atSource: source) {
+                let extra = layout.scoped(atTick: measure.startTick, staffNumber: extraStaff, atSource: source)
+                let line = extra.staffTopLineY(extraStaff)
                 drawText(label, attributes: numbering.style, anchor: CGPoint(x: anchor.x,
                     y: system.origin.y + (line + layout.canvasYOffset) * system.scale),
                     automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
@@ -344,51 +364,14 @@ public enum GrandStaffScorePaperRenderer {
         }
     }
 
-    private struct PartNameInk {
-        struct Run {
-            let ink: GrandStaffWrittenTextInk
-            let style: ScoreWrittenStyle
-            let x: Double
-        }
-        let staffNumbers: [Int]
-        let runs: [Run]
-        let leftExtent: Double
-    }
-
-    private static func nameInk(_ name: ScorePrintLayout.NameDisplay?, staffNumbers: [Int], metrics: GrandStaffEngravingMetrics) -> PartNameInk? {
-        guard let name, name.isVisible else { return nil }
-        let shaped: [(ink: GrandStaffWrittenTextInk, style: ScoreWrittenStyle)] = name.runs.compactMap { run in
-            let text: String
-            if run.isAccidental {
-                guard let glyph = run.accidental?.glyph else { return nil }
-                text = glyph
-            } else { text = run.text }
-            return (GrandStaffWrittenTextInk.measure(text, attributes: run.style,
-                musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85, metrics: metrics), run.style)
-        }
-        guard shaped.contains(where: { !$0.ink.path.isEmpty }) else { return nil }
-        var pen = -0.5 - shaped.reduce(0.0) { $0 + $1.ink.advance }
-        let runs: [PartNameInk.Run] = shaped.compactMap { run in
-            let automatic = pen + run.ink.alignmentPoint.x
-            pen += run.ink.advance
-            guard !run.ink.path.isEmpty else { return nil }
-            let anchor = GrandStaffWrittenPosition(run.style)?.x(automatic: automatic, origin: 0) ?? automatic
-            return .init(ink: run.ink, style: run.style, x: anchor - run.ink.alignmentPoint.x)
-        }
-        let left = runs.map { -($0.x + $0.ink.path.boundingBoxOfPath.minX) }.max() ?? 0
-        return .init(staffNumbers: staffNumbers, runs: runs, leftExtent: max(0, left))
-    }
-
     private static func drawPartName(_ system: System, frame: PageFrame, in context: GraphicsContext) {
-        guard let tick = system.measures.first?.startTick else { return }
         let layout = system.presentation.viewportLayout
+        let header = layout.staffGeometry.header
         for name in system.names {
-            let visibleStaves = name.staffNumbers.filter { layout.prints(atTick: tick, staffNumber: $0) }
+            let visibleStaves = name.staffNumbers.filter { header.staff($0).prints }
             guard let first = visibleStaves.first, let last = visibleStaves.last else { continue }
-            let upper = layout.scoped(atTick: tick, staffNumber: first)
-            let lower = layout.scoped(atTick: tick, staffNumber: last)
-            let top = (first == 1 ? upper.trebleTopLineY : upper.bassTopLineY) + layout.canvasYOffset
-            let bottom = (last == 1 ? lower.trebleBottomLineY : lower.bassBottomLineY) + layout.canvasYOffset
+            let top = header.staff(first).top + layout.canvasYOffset
+            let bottom = header.staff(last).bottom + layout.canvasYOffset
             let available = max(1, system.origin.x - frame.content.minX)
             let fit = name.leftExtent > 0 ? min(1, available / (name.leftExtent * system.unit)) : 1
             let unit = system.unit * fit
@@ -442,21 +425,4 @@ public enum GrandStaffScorePaperRenderer {
         context.fill(Path(ink.path).applying(transform), with: .color(color(style)))
     }
 
-    private static func within(_ value: GrandStaffNotationPresentation, range: Range<Int>) -> GrandStaffNotationPresentation {
-        let layout = value.notationLayout
-        // The scrolling renderer intentionally overscans nearby content. A printed
-        // system must not show orphan ledger lines or adjacent-system attributes.
-        let bounded = GrandStaffNotationLayout(items: layout.items, chords: layout.chords,
-            rests: layout.rests, ties: layout.ties, slurs: layout.slurs, tuplets: layout.tuplets,
-            barlines: layout.barlines.filter { range.lowerBound...range.upperBound ~= $0.tick },
-            beams: layout.beams, ledgerLines: layout.ledgerLines.filter { range.contains($0.tick) },
-            marks: layout.marks, wedges: layout.wedges,
-            attributeChanges: layout.attributeChanges.filter { range.contains($0.tick) },
-            context: layout.context, doubleTremolos: layout.doubleTremolos, noteLines: layout.noteLines,
-            directionLines: layout.directionLines, endings: layout.endings, measureStyles: layout.measureStyles,
-            staffRegions: layout.staffRegions, lyrics: layout.lyrics)
-        return GrandStaffNotationPresentation(notationLayout: bounded, viewportLayout: value.viewportLayout,
-            focusedHand: value.focusedHand, chordsByID: value.chordsByID, itemsByChordID: value.itemsByChordID,
-            beamedChordIDs: value.beamedChordIDs, defaultScrollAnchorY: value.defaultScrollAnchorY)
-    }
 }

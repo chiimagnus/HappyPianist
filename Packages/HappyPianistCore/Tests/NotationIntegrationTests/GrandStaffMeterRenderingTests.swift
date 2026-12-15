@@ -24,8 +24,8 @@ func writtenMeterSymbolChangesBothHeaderAndInlineInk(symbol: String, beats: Int,
     let written = try score(symbol)
     let normal = try score("normal")
     let tick = ScoreTimebase.ticksPerQuarter
-    let writtenTimeline = MusicXMLCoreMapping.attributeTimeline(written)
-    let normalTimeline = MusicXMLCoreMapping.attributeTimeline(normal)
+    let writtenTimeline = try MusicXMLCoreMapping.attributeTimeline(written)
+    let normalTimeline = try MusicXMLCoreMapping.attributeTimeline(normal)
     let nativeMeter = try #require(written.timeSignature(atTick: tick)?.meter)
     #expect(nativeMeter.symbolToken == symbol)
     #expect(writtenTimeline.meter(atTick: tick) == MusicXMLCoreMapping.meter(nativeMeter))
@@ -82,7 +82,7 @@ func additiveCompositeAndStaffSpecificMetersKeepTheirMeasuredInkAndScope() throw
     let projections = try scores.map { try ScoreNotationProjection(sourceScore: $0)
         .associatingPerformance(plan: plan, sourceScore: $0, performedScore: $0) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
-    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
+    let timelines = try scores.map { try MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
     #expect(contexts[1].meters[1]?.components == [.init(beatGroups: [3, 2], beatType: 8)])
     #expect(contexts[2].meters[1]?.components == [.init(beatGroups: [3], beatType: 8), .init(beatGroups: [2], beatType: 8)])
@@ -144,7 +144,7 @@ func hiddenUnmeasuredAndInterchangeableMetersPreserveRhythmAndWrittenInk() throw
     let projections = try scores.map { try ScoreNotationProjection(sourceScore: $0)
         .associatingPerformance(plan: plan, sourceScore: $0, performedScore: $0) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
-    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
+    let timelines = try scores.map { try MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
     let noMeter = GrandStaffNotationContext(attributeTimeline: ScoreAttributeTimeline(
         timeSignatureEvents: [], keySignatureEvents: scores[0].keySignatureEvents.map(MusicXMLCoreMapping.keySignatureEvent),
@@ -220,7 +220,7 @@ func meterWrittenStylesReachHeaderAndInlineCanvasWithoutChangingPerformance() th
         .associatingPerformance(plan: plan, sourceScore: $0, performedScore: $0) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
     let tick = ScoreTimebase.ticksPerQuarter
-    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
+    let timelines = try scores.map { try MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: tick) }
     let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
     let model = GrandStaffNotationPresentationViewModel()
@@ -276,7 +276,7 @@ func writtenMeterCoordinatesAndAlignmentReachBothNativeRenderingPaths() throws {
     let projections = try zip(plans, scores).map { try ScoreNotationProjection(sourceScore: $0.1)
         .associatingPerformance(plan: $0.0, sourceScore: $0.1, performedScore: $0.1) }
     #expect(projections.allSatisfy { $0.performedOccurrences == projections[0].performedOccurrences })
-    let timelines = scores.map { MusicXMLCoreMapping.attributeTimeline($0) }
+    let timelines = try scores.map { try MusicXMLCoreMapping.attributeTimeline($0) }
     let contexts = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
     let initial = GrandStaffNotationContext(attributeTimeline: timelines[0], atTick: 0)
     let model = GrandStaffNotationPresentationViewModel()
@@ -324,7 +324,7 @@ func displacedMeterInkRemainsVisibleAtViewportEdgesAndReservesItsWrittenExtent(s
     let tick = 7 * q
     let size = CGSize(width: 480, height: 320)
     let capacity = GrandStaffNotationViewportLayoutService().horizontalStaffSpaceCapacity(size: size, lineSpacing: 14)
-    let context = GrandStaffNotationContext(attributeTimeline: MusicXMLCoreMapping.attributeTimeline(score), atTick: 0)
+    let context = GrandStaffNotationContext(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0)
     let found = stride(from: 0, through: 15 * q, by: q / 16).first { scroll in
         let layout = service.makeLayout(prepared: prepared, context: context,
             viewportWidthStaffSpaces: capacity, scrollTick: Double(scroll))

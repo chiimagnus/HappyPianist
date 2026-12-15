@@ -55,7 +55,7 @@ func directionPedalLineNotchAndDiscontinuousEndsAreDistinctFromSigns() throws {
     #expect(result[3].decorations.map(\.kind) == [.jog([-0.8])])
     #expect(abs(first.end.x - 9.55) < 1e-8)
     #expect(abs(next.start.x - 10.45) < 1e-8)
-    #expect(first.start.staffBlend == 1 && first.start.y == 6.2)
+    #expect(first.start.staffAnchor.staffNumbers == [2] && first.start.y == 6.2)
     #expect(result[0].appearance.argb == 0xFFFF0000 && result[2].appearance.argb == 0xFFFF0000)
     #expect(segments([
         endpoint(.pedal, .start, tick: 0, ordinal: 0, pedalAction: .start, printsLine: false),
@@ -80,7 +80,7 @@ func directionBracketStyleAndExplicitEndpointGeometry(lineType: ScoreWrittenLine
     let b = try #require(result[1].body)
     #expect(a.start.x == 2 && a.start.y == -3)
     #expect(a.end.x == 10 && a.end.y == -3.5)
-    #expect(b.end.x == 30.5 && b.end.staffBlend == 1)
+    #expect(b.end.x == 30.5 && b.end.staffAnchor.staffNumbers == [2])
     #expect(result[0].appearance.lineType == lineType)
     #expect(result[0].appearance.dashLength == 1 && result[0].appearance.spaceLength == 0.4)
     #expect(result[0].decorations.map(\.kind) == [.jog([-1, 1])])
@@ -145,7 +145,7 @@ func directionLinesLinkTheLastMeasuredWordInTheirActualStaffAndTick(family: Scor
     #expect(result.count == 1)
     #expect(abs(body.start.x - (11.5 + chosenInk.bounds.maxX + 0.25)) < 1e-8)
     #expect(body.start.y == -3 && body.end.y == -3)
-    #expect(body.start.staffBlend == 0 && body.end.staffBlend == 1)
+    #expect(body.start.staffAnchor.staffNumbers == [1] && body.end.staffAnchor.staffNumbers == [2])
     #expect(body.end.x == 30)
     #expect(segment.startEndpoint == first && segment.endEndpoint == last)
     #expect(segment.decorations.isEmpty)
@@ -176,15 +176,15 @@ func directionLinesUseMeasuredPointBoundsAndCrossStaffEndpoints(family: ScoreDir
     let right = 29.5 + min(0, stopInk.bounds.minX) - 0.25
     #expect(result.count == 1)
     #expect(abs(body.start.x - left) < 1e-8 && abs(body.end.x - right) < 1e-8)
-    #expect(abs(body.start.staffBlend - (left - 2.8) / 26.7) < 1e-8)
-    #expect(abs(body.end.staffBlend - (right - 2.8) / 26.7) < 1e-8)
-    #expect(abs(body.start.y - (-4.5 + 2.5 * body.start.staffBlend)) < 1e-8)
-    #expect(abs(body.end.y - (-4.5 + 2.5 * body.end.staffBlend)) < 1e-8)
+    #expect(abs(Double(body.start.staffAnchor.y { $0.staff == 1 ? 0 : 1 }) - (left - 2.8) / 26.7) < 1e-8)
+    #expect(abs(Double(body.end.staffAnchor.y { $0.staff == 1 ? 0 : 1 }) - (right - 2.8) / 26.7) < 1e-8)
+    #expect(abs(body.start.y - (-4.5 + 2.5 * Double(body.start.staffAnchor.y { $0.staff == 1 ? 0 : 1 }))) < 1e-8)
+    #expect(abs(body.end.y - (-4.5 + 2.5 * Double(body.end.staffAnchor.y { $0.staff == 1 ? 0 : 1 }))) < 1e-8)
     #expect(segment.startEndpoint == first && segment.endEndpoint == last)
     if family == .pedal {
         #expect(segment.decorations.isEmpty)
     } else {
         #expect(segment.decorations.map(\.kind) == [.jog([0.8])])
-        #expect(segment.decorations.first?.anchor == .init(x: 29.5, staffBlend: 1, y: -2))
+        #expect(segment.decorations.first?.anchor == .init(x: 29.5, staffAnchor: .init(2, atTick: 300), y: -2))
     }
 }

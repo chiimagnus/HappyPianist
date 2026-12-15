@@ -7,13 +7,15 @@ enum MusicXMLAttributeTraversal {
         source: [Event],
         output: inout [Event],
         partIDs: [String],
-        sourceRange: Range<Int>,
+        sourceRange: (String) -> Range<Int>,
         outputTick: Int,
         discontinuous: Bool,
         tick: KeyPath<Event, Int>,
         scope: KeyPath<Event, MusicXMLScope>,
         staff: (Event) -> Int?,
         persists: (Event) -> Bool = { _ in true },
+        includesEvent: ((Event) -> Bool)? = nil,
+        sourceAtEntry: ((Event) -> Bool)? = nil,
         restore: ((Event, Int) -> Event)? = nil,
         retime: (Event, Int) -> Event
     ) throws {
@@ -44,13 +46,14 @@ enum MusicXMLAttributeTraversal {
         }
 
         let selectedParts = Set(partIDs)
-        let sourceTick = sourceRange.lowerBound
         let local = source.filter {
-            selectedParts.contains($0[keyPath: scope].partID) && sourceRange.contains($0[keyPath: tick])
+            selectedParts.contains($0[keyPath: scope].partID)
+                && (includesEvent?($0) ?? sourceRange($0[keyPath: scope].partID).contains($0[keyPath: tick]))
         }
         if discontinuous {
             for partID in partIDs {
-                let desired = snapshot(source, partID: partID, at: sourceTick)
+                let sourceTick = sourceRange(partID).lowerBound
+                let desired = snapshot(source.filter { sourceAtEntry?($0) ?? true }, partID: partID, at: sourceTick)
                 // Exact boundary declarations will be copied by the caller. Include
                 // them in the comparison so no synthetic duplicate is emitted.
                 let explicit = local.filter {
@@ -81,6 +84,7 @@ enum MusicXMLAttributeTraversal {
                 }
             }
         }
-        output += try local.map { retime($0, try MusicXMLTickPosition.retimed($0[keyPath: tick], from: sourceTick, to: outputTick)) }
+        output += try local.map { retime($0, try MusicXMLTickPosition.retimed($0[keyPath: tick],
+            from: sourceRange($0[keyPath: scope].partID).lowerBound, to: outputTick)) }
     }
 }

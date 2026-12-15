@@ -74,12 +74,29 @@ plan = "plan-p1.md#p1-t1"
 commit = ""
 note = """
 2026-12-14：7,070 contextual 路径、类型/声明/枚举及全部 verification 原文保留；修复旧生成源遗漏的 796 条历史说明，JSON/TSV 一致且再生成无差异。\
-范围为 applicable 3812、metadata/layout 1542、conditional 694、non-target 776、format/performance 246；\
+范围为 applicable 3812、metadata/layout 1542、conditional 716、non-target 754、format/performance 246；\
 family-routed 5851 仍非通过。原谱四谱表有许可原件及实际审图；原创多谱表、独立坐标 caps、技术/canonical、非法 accidental 诊断和有限谱表尺寸实际 Red \
 共 6 定义/23 实例/39 issues 原件保留；其中非法 accidental token+canonical 的 note/accidental-mark/notehead-text \
 边界由本轮词法57路径闭合，其他缺口未据此核销。已有、候选、待合流及所有缺口归属见 plan-p1.md#remaining-semantics 和 \
 research/p1-reference/coverage-baseline.md#current-scope-review；T1 与 P1 均未完成。 key-accidental \
-非法声明状态的独立 3 路径已接入，原件 Red→Green 与适用边界见 plan 的对应行；不核销其他缺口。\
+非法声明状态的独立 3 路径已接入，原件 Red→Green 与适用边界见 plan 的对应行；不核销其他缺口。 多谱表／附加 ossia 与有限谱表尺寸的 85 路径本轮接入，实际产品链及 633 \
+输入选择性证据见 plan 对应行；原 3／4 谱表、900%／65 线 Red 已闭合。group-name／display／abbreviation、group-time、\
+嵌套／交叠／合法组号复用由本轮 GROUP 17 路径接入；现行审查的 242 条 group 路径仅表示路由，不因源码保留或代表样例批量核销；其余 caps／font-size=0 \
+及阶段门禁仍未完成。
+和弦标记／数字低音的 33 路径本轮接入；严格 typed／源关联、九组原始 Red、实际 Canvas／paper 与独立参考限制见 plan 对应行。基于 c769 的 641 输入，\
+本族及歌词适用专项双配置通过；既有 geometry 失败的基底／单因子证据单列，旧预期未改，其余适用规则与 T1 仍未核销。
+canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
+1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
+原谱image独立17路径本轮接入：资源身份、中立声明、真实重复关联和原生Canvas／paper闭合；实际失败、编辑括号／尺寸裁定、编码能力与16 Mi像素边界见plan对应行及images回执。\
+准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。
+钢琴逻辑乐器选择的两源修复已接入；多钢琴歧义、明确左右手合同及实际曲谱证据见 plan 对应行，T1 仍未完成。
+CA01／CA03 的七类技术书写已接入；open-string 的 22 条范围改为明确 inside-piano 条件，原 verification 不改。职责、证据及未完边界见 plan \
+条件技术工作包和 research/p1-lexical-20261214/conditional-technical/verification.md，T1／P1 未完成。
+CA02 的原始审计、纯书写及显式临时记号 Red→Green 已闭环；条件、分版证据与未完边界见 plan 无固定音高工作包及 \
+research/p1-lexical-20261214/unpitched/verification.md，其他规则与 P1 门禁仍未完成。
+
+ZERO 来源位置工作包本轮接入；原始失败、分版选择性证据与集中门禁边界见 plan 对应行，T1／P1 不改完成状态。
+\
 """
 
 [[tasks]]
@@ -107,10 +124,22 @@ accidental+canonical 的note/mark/notehead-text诊断已收口，合法命名字
 零skip/issue，Core各509定义/1479实例，13源/39 sweep/44 raw与32公开图通过；精确源、锁、\
 二进制及原始输出见词法回执与joint-capture-final-validation.json。Met捕获纠偏另属其交付，key-accidental 后续 3 路径已独立接入（证据见 plan \
 对应行）；音符附属力度以独立 13 路径本轮接入，均不混入上述 57。Point 22+5文件本轮正式接入共同坐标修复；同版 Core Debug/Release 各491定义/1418实例、\
-零skip/issue及 PianoNotation 两配置各159定义已通过；harmonic/arrow、明确 canonical、曲线/NoteLine 独立 caps 及其他适用边界仍进行。\
-合法 other+canonical accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 plan-p1.md#remaining-semantics。 \
-音符附属力度 source03 的 SDK／Core 双配置专项均通过（Core 各17定义/62实例）；source01历史全量与最终专项分开归属，原件、闭包及实际输出见 plan 对应行，\
-T3仍未完成。\
+零skip/issue及 PianoNotation 两配置各159定义已通过；曲线/NoteLine 独立 caps 及其他适用边界仍进行；harmonic/arrow 与明确 canonical \
+通路由本轮完整符号族接入。合法 other+canonical accidental 和既有 other-ornament 已有支持，不重复实现；完整入口见 \
+plan-p1.md#remaining-semantics。 音符附属力度 source03 的 SDK／Core 双配置专项均通过（Core 各17定义/62实例）；\
+source01历史全量与最终专项分开归属，原件、闭包及实际输出见 plan 对应行，多谱表共用真实锚点、实际活动手集合、完整连接裁切与歌词端点范围本轮接入；最终选择性及严格旧图证据见 plan \
+的多谱表工作包，不覆盖剩余坐标／字号族或集中阶段门禁。T3仍未完成。
+旧 fidelity 几何 oracle 的 19 行横向压缩预期经单因子与独立审查后独立修正；其余 89 行及严格比较不变。原 633 闭包加该单文件的 Debug 定向 4 定义／17 实例、\
+84 PNG 全过，保留原 Red 与 Harmony 历史退出 1；证据及 P2 固定波浪周期／独立箭头未完边界见 plan 对应行。
+canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
+1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
+本包闭合技术声明、原始 owner／反复关联、实际 Canvas／paper 及 note-owned 符号共同默认定位，保留显式位置和演奏事实。分版证据与 CA02 等未完边界见 plan \
+条件技术工作包及 research/p1-lexical-20261214/conditional-technical/verification.md。
+CA02 接入独立无音高显示位置和既有符头／节奏／附属记号，纯谱使用 prepareWritten，不创建音高或声音事件。显式 accidental 不污染后续 F4 natural；证据见 \
+plan 无固定音高工作包，T3 保持进行中。
+
+ZERO 统一音符及附属记号的实际 measure owner、书写列与连接端点，保留当前 typed 编辑优先及源 tick；隐式左界与同列状态已闭合。分版验证见 plan 对应行，T3 仍进行中。
+\
 """
 
 [[tasks]]
@@ -131,11 +160,28 @@ sound／scope／offset／反复契约。基于 f444c4b6 的最终625输入通过
 research/p1-metronome-20261214/tempo-interpretation/verification.md。共享速度时钟独立5路径本轮接入：极慢正速度、ramp 内部积分、\
 长段斜率与巨大起点局部时长均有真实 Red→Green；首个未来 tempo 回填 tick0 是已核对并保留的既有契约。基于7903a9f3的627输入，\
 Debug／Release各共享演奏72／232、Core11／36，48数值观察和168产品导出跨配置逐字相同；6个旧纯逻辑测试原体迁入共享入口并删除Host副本，证据见 \
-research/p1-metronome-20261214/tempo-clock/verification.md。本族不完成T4。继续principal-voice/staff-divide、\
-harmony/figured-bass、多谱表/附加 ossia 与有限尺寸、eyeglasses、canonical 和原谱音乐图示；DirectionLine/Ending 独立 caps 与 \
-font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 \
-canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。 音符附属力度独立13路径已接入；\
-dynamics／symbol／segno／coda原点由SDK typed事实承载，mixed offset与实际纸面列宽原件已闭合。最新组合全量／Reference留给集中合流，不完成T4。\
+research/p1-metronome-20261214/tempo-clock/verification.md。本族不完成T4。principal-voice/staff-divide、\
+eyeglasses、harmonic/arrow 与 canonical 通路由本轮符号族接入；原谱音乐图示由独立17路径接入；part-group 名称／缩写与共同拍号由本轮 GROUP 接入；\
+DirectionLine/Ending 独立 caps 与 font-size=0 尚须规范/实际核销。现行入口见 plan-p1.md#remaining-semantics，\
+候选通过不计作全族交付。 key-accidental 独立修复已接入：合法 canonical 呈现与无效声明事实分别保留，属性继承／恢复及声音不变；专项与集中合流边界见 plan 对应行。 \
+音符附属力度独立13路径已接入；dynamics／symbol／segno／coda原点由SDK typed事实承载，mixed offset与实际纸面列宽原件已闭合。\
+最新组合全量／Reference留给集中合流，不完成T4。 多谱表／附加 ossia 与谱表尺寸 85 路径本轮接入：实际 part/staff 路由、0／1／2／3／4 谱表及恢复、900%／65 \
+线、跨谱连接／括号／纸面沿同一事实链。7cd898d8 基底的最终 633 输入，选择性 19 定义／126 实例、0 skip／issue，162 PNG，14 条旧 golden 原 hash \
+均通过；完整证据见 research/p1-staff-layout-20261214/verification.md。零时长原件由下述 ZERO 工作包闭合；独立 caps／font-size=0 \
+仍 pending；最新组合完整 Debug／Release、Reference 与阶段门禁待集中执行，P1／T4 继续进行。
+和弦标记／数字低音独立 33 路径本轮接入：SDK／中立 measure 声明／实际重复关联／原生墨迹闭合，duration 不推进主音乐游标，3／4 谱表延长线与共同范围沿 Point 实际锚点。\
+最终 641 输入的 SDK 双配置各 12／42 退出 0；Core 各 33／169、0 skip，本族 19／87 与歌词 10／78 全过，但均保留既有 geometry golden 1 \
+issue、退出 1，不能称整轮全绿。270 个产品 XML／PNG 跨配置逐字相同；完整原件、单因子归属与待合流边界见 plan 对应行。T4／P1 保持进行中。
+canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
+1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
+原谱image独立17路径本轮接入：资源身份、中立声明、真实重复关联和原生Canvas／paper闭合；实际失败、编辑括号／尺寸裁定、编码能力与16 Mi像素边界见plan对应行及images回执。\
+准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。
+共用 SMuFL 名称／empty 内容词法及未知字形的原 mark ID 失败出口已收口，沿用同一原生绘制链。合流及显隐／恢复证据见 plan 条件技术工作包和 \
+research/p1-lexical-20261214/conditional-technical/verification.md；T4 与集中 Gate 未完成。
+ZERO 本轮以真实来源小节／元素顺序和 Part 局部偏移统一属性、谱表、连接与纸面选择；无来源查询沿实际结构时钟。source01 四 target 选择性与 source02 最后小修分别留证，\
+完整回执见 plan 对应行及 research/p1-staff-layout-20261214/zero-duration/verification.md。集中 Gate、P2 \
+续系统重复谱号与全曲分页仍未完成。
+\
 """
 
 [[tasks]]
@@ -297,9 +343,13 @@ status = "completed"
 plan = "plan-p1.md#p1-t5"
 commit = "135bd75e471547da63eca8a0a7bc7894343a8772"
 note = """
-实际 SwiftPM/Xcode 图10 package/31 target，独立命令通过；25/25 隔离正反例通过，三个 Make 入口违规在设备操作前终止；真实 simulator Make \
-已先通过门禁再执行测试。GNU Make 3.81 使用共同无冒号内部目标。MusicXML→MusicCore 明示为待整改过渡边；ZIPFoundation 为审核外部边界，未新增运行时依赖。\
-证据 research/p1-dependencies/verification.md。\
+cff979fc 后补充：当前实际 SwiftPM／Xcode 图 11 packages／36 targets，正式 make check:dependencies exit 0；本次 10 \
+项选择性正反例通过。
+MusicXML 保持独立，不再依赖 MusicCore；NotationIntegrationTests 仅增加 MXL fixture 的 ZIPFoundation 测试依赖，\
+ScorePreparation 仅开放原生内存准入所需 os import。Library／ScorePerformance、生产 archive／helper、UI音频人物边界不扩张。
+本 Feature 不把 Simulator 或真机作为记谱门禁。本次原始失败、修复及正式退出见 \
+research/p1-lexical-20261214/images/dependency-followup/verification.md；初次验收仅作为历史证据，见 \
+research/p1-dependencies/verification.md。\
 """
 
 [[tasks]]

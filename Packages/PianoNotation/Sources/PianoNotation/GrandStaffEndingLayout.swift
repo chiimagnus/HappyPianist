@@ -11,7 +11,7 @@ struct GrandStaffEndingSegment: Equatable, Sendable {
         let argb: UInt32?
 
         func translated(origin: Double) -> Self {
-            .init(anchor: .init(x: anchor.x - origin, staffBlend: anchor.staffBlend, y: anchor.y),
+            .init(anchor: .init(x: anchor.x - origin, staffAnchor: anchor.staffAnchor, y: anchor.y),
                   length: length, argb: argb)
         }
     }
@@ -22,7 +22,7 @@ struct GrandStaffEndingSegment: Equatable, Sendable {
         let argb: UInt32?
 
         func translated(origin: Double) -> Self {
-            .init(anchor: .init(x: anchor.x - origin, staffBlend: anchor.staffBlend, y: anchor.y),
+            .init(anchor: .init(x: anchor.x - origin, staffAnchor: anchor.staffAnchor, y: anchor.y),
                   path: path, argb: argb)
         }
     }
@@ -65,10 +65,19 @@ enum GrandStaffEndingLayout {
 
     static func prepare(pairing: ScoreEndingPairing, marks: [GrandStaffNotationMark],
                         spacing: GrandStaffHorizontalSpacingService.Layout,
+                        writtenBarlines: [ScoreWrittenBarline] = [],
                         metrics: GrandStaffEngravingMetrics = .init()) -> [GrandStaffEndingSegment] {
         let marksByID = Dictionary(grouping: marks, by: \.id)
-        func position(_ tick: Int) -> Double {
-            spacing.barlinePositionsByTick[tick] ?? spacing.position(at: Double(tick))
+        let barlinesByMeasure = Dictionary(grouping: writtenBarlines, by: \.measureOccurrenceID)
+        func boundary(_ endpoint: Endpoint) -> (x: Double, source: ScoreSourceLocation) {
+            let barline = barlinesByMeasure[endpoint.measureOccurrenceID]?.first {
+                $0.sourceOrdinal == endpoint.barlineOrdinal
+            }
+            let source = barline?.sourceLocation ?? .init(measure: endpoint.measureOccurrenceID)
+            let side = barline?.location ?? (endpoint.role == .start ? .left : .right)
+            let x = spacing.barlinePosition(atTick: endpoint.tick, atSource: source, location: side)
+                ?? spacing.position(at: Double(endpoint.tick))
+            return (x, source)
         }
         func staffNumbers(_ endpoint: Endpoint) -> [Int] {
             switch endpoint.systemDisplay {
@@ -88,7 +97,8 @@ enum GrandStaffEndingLayout {
             let start = span.start, end = span.end
             let startPosition = GrandStaffWrittenPosition(start.style)
             let endPosition = GrandStaffWrittenPosition(end.style)
-            let startX = position(start.tick), endX = position(end.tick)
+            let startBoundary = boundary(start), endBoundary = boundary(end)
+            let startX = startBoundary.x, endX = endBoundary.x
             let x1 = startPosition?.x(automatic: startX, origin: startX) ?? startX
             let x2 = endPosition?.x(automatic: endX, origin: endX) ?? endX
             let color = start.style.color
@@ -115,11 +125,12 @@ enum GrandStaffEndingLayout {
             let textY = GrandStaffLineStyle.staffSpaces(start.textY, within: -64...64) ?? -0.85
 
             return staffNumbers(start).compactMap { staff in
-                let blend: Double = staff >= 2 ? 1 : 0
                 // Explicit coordinates cannot reverse the source interval in
                 // a rolling score. Retain its original barline anchors then.
-                let a = GrandStaffLinePoint(x: x1 <= x2 ? x1 : startX, staffBlend: blend, y: y1)
-                let b = GrandStaffLinePoint(x: x1 <= x2 ? x2 : endX, staffBlend: blend, y: y2)
+                let a = GrandStaffLinePoint(x: x1 <= x2 ? x1 : startX,
+                    staffAnchor: .init(staff, atTick: start.tick, atSource: startBoundary.source), y: y1)
+                let b = GrandStaffLinePoint(x: x1 <= x2 ? x2 : endX,
+                    staffAnchor: .init(staff, atTick: end.tick, atSource: endBoundary.source), y: y2)
                 guard a.x <= b.x else { return nil }
                 let body = GrandStaffLineBody(start: a, end: b, phase: 0)
                 var jogs = [GrandStaffEndingSegment.Jog(anchor: a, length: jogLength(start) * editorialScale, argb: color)]
@@ -127,7 +138,7 @@ enum GrandStaffEndingLayout {
                     jogs.append(.init(anchor: b, length: jogLength(end) * metrics.editorialScale(end.editorial), argb: endColor))
                 }
                 let label: GrandStaffEndingSegment.Label? = labelPath.isEmpty ? nil : .init(
-                    anchor: .init(x: a.x + textX, staffBlend: blend, y: a.y - textY),
+                    anchor: .init(x: a.x + textX, staffAnchor: a.staffAnchor, y: a.y - textY),
                     path: labelPath, argb: color)
                 return .init(span: span, body: body, argb: color, jogs: jogs, label: label, lineWidth: metrics.lineWidth(.ending, fallback: 0.10) * editorialScale)
             }
@@ -137,13 +148,13 @@ enum GrandStaffEndingLayout {
     static func visible(_ segments: [GrandStaffEndingSegment],
                         spacing: GrandStaffHorizontalSpacingService.Layout,
                         scrollPosition: Double, viewportWidth: Double,
-                        activeTickRange: Range<Int>?) -> [GrandStaffEndingSegment] {
+                        activeTickRange: Range<Int>?, activePositionRange: ClosedRange<Double>? = nil) -> [GrandStaffEndingSegment] {
         let origin = scrollPosition - viewportWidth / 2
         func position(_ tick: Int) -> Double {
-            spacing.barlinePositionsByTick[tick] ?? spacing.position(at: Double(tick))
+            spacing.barlinePosition(atTick: tick) ?? spacing.position(at: Double(tick))
         }
-        let lower = max(origin, activeTickRange.map { position($0.lowerBound) } ?? origin)
-        let upper = min(origin + viewportWidth, activeTickRange.map { position($0.upperBound) } ?? origin + viewportWidth)
+        let lower = max(origin, activePositionRange?.lowerBound ?? activeTickRange.map { position($0.lowerBound) } ?? origin)
+        let upper = min(origin + viewportWidth, activePositionRange?.upperBound ?? activeTickRange.map { position($0.upperBound) } ?? origin + viewportWidth)
         guard lower < upper else { return [] }
         return segments.compactMap { $0.clipped(lower: lower, upper: upper, origin: origin) }
     }

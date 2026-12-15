@@ -22,13 +22,16 @@ public struct MusicXMLSource: Equatable, Sendable {
     public let scoreXMLData: Data
     public let root: Root
     public let rootfilePath: String?
+    public let imageResources: [String: MusicXMLImageResource]
 
     public init(container: Container, originalData: Data, scoreXMLData: Data,
-                root: Root, rootfilePath: String? = nil) {
+                root: Root, rootfilePath: String? = nil,
+                imageResources: [String: MusicXMLImageResource] = [:]) {
         self.container = container
         self.originalData = originalData
         self.scoreXMLData = scoreXMLData
         self.root = root
         self.rootfilePath = rootfilePath
+        self.imageResources = imageResources
     }
 }

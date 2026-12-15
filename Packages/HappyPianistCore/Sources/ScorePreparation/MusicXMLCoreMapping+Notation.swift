@@ -25,7 +25,7 @@ extension MusicXMLCoreMapping {
               writtenTremoloStrokeCount: value.writtenTremoloStrokeCount,
               writtenAccidentalMark: value.writtenAccidentalMark.flatMap(writtenAccidentalMark),
               writtenPauseAppearance: value.pauseAppearance.map(articulationAppearance),
-              writtenDynamics: value.dynamics?.runs.map(pointRun))
+              writtenPointRuns: value.pointContent?.runs.map(pointRun))
     }
 
     static func stem(_ value: MusicXMLStem) -> ScoreStem {
@@ -92,7 +92,7 @@ extension MusicXMLCoreMapping {
         case .slur: .slur; case .trillMark: .trillMark; case .mordent: .mordent
         case .invertedMordent: .invertedMordent; case .turn: .turn; case .invertedTurn: .invertedTurn
         case .tremolo: .tremolo; case .glissando: .glissando; case .accidentalMark: .accidentalMark
-        case .breathMark: .breathMark; case .caesura: .caesura; case .dynamics: .dynamics; case .other: .other
+        case .breathMark: .breathMark; case .caesura: .caesura; case .dynamics: .dynamics; case .harmonic: .harmonic; case .arrow: .arrow; case .other: .other
         }
     }
 

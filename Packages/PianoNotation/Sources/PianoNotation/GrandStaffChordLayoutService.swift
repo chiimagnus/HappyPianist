@@ -21,6 +21,8 @@ struct GrandStaffChordLayoutService {
         let ledgerStaffSteps: [Int]
         let isBodyVisible: Bool
         let dimensions: GrandStaffStaffGeometry.Dimensions
+        let sourceLocation: ScoreSourceLocation?
+        let isGrace: Bool
 
         init(
             id: String,
@@ -40,7 +42,9 @@ struct GrandStaffChordLayoutService {
             musicSize: GrandStaffNoteMusicSize = .init(),
             ledgerStaffSteps: [Int] = [],
             isBodyVisible: Bool = true,
-            dimensions: GrandStaffStaffGeometry.Dimensions = .standard
+            dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
+            sourceLocation: ScoreSourceLocation? = nil,
+            isGrace: Bool = false
         ) {
             self.id = id
             self.staffNumber = staffNumber
@@ -60,6 +64,8 @@ struct GrandStaffChordLayoutService {
             self.ledgerStaffSteps = ledgerStaffSteps
             self.isBodyVisible = isBodyVisible
             self.dimensions = dimensions
+            self.sourceLocation = sourceLocation
+            self.isGrace = isGrace
         }
     }
 
@@ -68,6 +74,10 @@ struct GrandStaffChordLayoutService {
         let tick: Int
         let xPosition: Double
         let notes: [Note]
+        var columnID: GrandStaffHorizontalSpacingService.RhythmicColumnID {
+            .init(tick: tick, sourceLocation: notes.compactMap(\.sourceLocation).first,
+                  graceChordID: notes.contains(where: \.isGrace) ? id : nil)
+        }
 
         init(id: String, tick: Int, xPosition: Double = 0.5, notes: [Note]) {
             self.id = id
@@ -85,6 +95,8 @@ struct GrandStaffChordLayoutService {
         let staffStep: Int
         let minXOffsetStaffSpaces: Double
         let maxXOffsetStaffSpaces: Double
+        let sourceLocation: ScoreSourceLocation?
+        let graceChordID: String?
     }
 
     struct Layout: Equatable {
@@ -132,6 +144,7 @@ struct GrandStaffChordLayoutService {
         let chordID: String
         let chordXPosition: Double
         let tick: Int
+        let columnID: GrandStaffHorizontalSpacingService.RhythmicColumnID
         let note: Note
         let centerX: Double
         let rect: Rect
@@ -142,13 +155,15 @@ struct GrandStaffChordLayoutService {
     }
 
     private struct LedgerKey: Hashable {
-        let tick: Int
+        let column: GrandStaffHorizontalSpacingService.RhythmicColumnID
+        var tick: Int { column.tick }
         let staffNumber: Int
         let staffStep: Int
     }
 
-    private struct TickStaffKey: Hashable {
-        let tick: Int
+    private struct ColumnStaffKey: Hashable {
+        let column: GrandStaffHorizontalSpacingService.RhythmicColumnID
+        var tick: Int { column.tick }
         let staffNumber: Int
     }
 
@@ -188,8 +203,8 @@ struct GrandStaffChordLayoutService {
             if lhsVoice != rhsVoice { return lhsVoice < rhsVoice }
             return lhs.id < rhs.id
         }
-        let chordsByTick = Dictionary(grouping: bodyChords, by: \.tick)
-        var placedNotesByTick: [Int: [PlacedNote]] = [:]
+        let chordsByColumn = Dictionary(grouping: bodyChords, by: \.columnID)
+        var placedNotesByColumn: [GrandStaffHorizontalSpacingService.RhythmicColumnID: [PlacedNote]] = [:]
         var baseLayouts: [BaseLayout] = []
         baseLayouts.reserveCapacity(sortedChords.count)
 
@@ -197,7 +212,7 @@ struct GrandStaffChordLayoutService {
             let bodyChord = bodyChordsByID[chord.id]
             let bodyNotes = bodyChord?.notes ?? []
             let referenceChord = bodyChord ?? chord
-            let direction = resolvedDirection(for: referenceChord, among: chordsByTick[chord.tick] ?? [])
+            let direction = resolvedDirection(for: referenceChord, among: chordsByColumn[chord.columnID] ?? [])
             let reference = referenceChord.notes.max {
                 $0.musicSize.bodyScale(size: $0.noteSize, metrics: metrics)
                     < $1.musicSize.bodyScale(size: $1.noteSize, metrics: metrics)
@@ -218,7 +233,7 @@ struct GrandStaffChordLayoutService {
                     chord: $0,
                     internalOffsets: internalOffsets,
                     chordScale: chordScale,
-                    placedNotes: placedNotesByTick[chord.tick] ?? []
+                    placedNotes: placedNotesByColumn[chord.columnID] ?? []
                 )
             } ?? 0
             let offsets = Dictionary(uniqueKeysWithValues: chord.notes.map { note in
@@ -255,7 +270,7 @@ struct GrandStaffChordLayoutService {
                 stemXOffset: collisionShift + attachmentOffset,
                 oppositeStem: oppositeStem
             ))
-            placedNotesByTick[chord.tick, default: []].append(contentsOf: bodyNotes.map {
+            placedNotesByColumn[chord.columnID, default: []].append(contentsOf: bodyNotes.map {
                 PlacedNote(
                     staffNumber: $0.staffNumber,
                     rect: noteheadRect(note: $0, xOffset: offsets[$0.id] ?? collisionShift)
@@ -322,6 +337,7 @@ struct GrandStaffChordLayoutService {
                 chordID: base.chord.id,
                 chordXPosition: base.chord.xPosition,
                 tick: base.chord.tick,
+                columnID: base.chord.columnID,
                 note: note,
                 centerX: centerX,
                 rect: noteheadRect(note: note, centerX: centerX)
@@ -332,7 +348,7 @@ struct GrandStaffChordLayoutService {
     private func layoutAccidentals(notePlacements: [NotePlacement]) -> [String: [String: GrandStaffAccidentalLayout]] {
         var result: [String: [String: GrandStaffAccidentalLayout]] = [:]
         let groups = Dictionary(grouping: notePlacements) {
-            TickStaffKey(tick: $0.tick, staffNumber: $0.note.staffNumber)
+            ColumnStaffKey(column: $0.columnID, staffNumber: $0.note.staffNumber)
         }
         let sortedKeys = groups.keys.sorted {
             $0.tick == $1.tick ? $0.staffNumber < $1.staffNumber : $0.tick < $1.tick
@@ -396,7 +412,7 @@ struct GrandStaffChordLayoutService {
         let directionByChordID = Dictionary(uniqueKeysWithValues: baseLayouts.map { ($0.chord.id, $0.direction) })
         var result: [String: [String: [GrandStaffAugmentationDot]]] = [:]
         let groups = Dictionary(grouping: notePlacements) {
-            TickStaffKey(tick: $0.tick, staffNumber: $0.note.staffNumber)
+            ColumnStaffKey(column: $0.columnID, staffNumber: $0.note.staffNumber)
         }
         let sortedKeys = groups.keys.sorted {
             $0.tick == $1.tick ? $0.staffNumber < $1.staffNumber : $0.tick < $1.tick
@@ -449,14 +465,14 @@ struct GrandStaffChordLayoutService {
     }
 
     private func ledgerLines(notePlacements: [NotePlacement]) -> [LedgerLine] {
-        var segments: [LedgerKey: (xPosition: Double, minX: Double, maxX: Double)] = [:]
+        var segments: [LedgerKey: (xPosition: Double, minX: Double, maxX: Double, source: ScoreSourceLocation?)] = [:]
         for placement in notePlacements {
             let bounds = placement.note.noteheadInk?.baseBounds(metrics: metrics.withMusicSizeRatio(placement.note.musicSize.headOverride),
                 staffStep: placement.note.staffStep, noteSize: placement.note.noteSize) ?? metrics.noteheadViewportBounds
             let scale = placement.note.musicSize.headScale(size: placement.note.noteSize, metrics: metrics)
             for staffStep in placement.note.ledgerStaffSteps {
                 let key = LedgerKey(
-                    tick: placement.tick,
+                    column: placement.columnID,
                     staffNumber: placement.note.staffNumber,
                     staffStep: staffStep
                 )
@@ -466,10 +482,11 @@ struct GrandStaffChordLayoutService {
                     segments[key] = (
                         xPosition: existing.xPosition,
                         minX: min(existing.minX, minX),
-                        maxX: max(existing.maxX, maxX)
+                        maxX: max(existing.maxX, maxX),
+                        source: existing.source
                     )
                 } else {
-                    segments[key] = (placement.chordXPosition, minX, maxX)
+                    segments[key] = (placement.chordXPosition, minX, maxX, placement.note.sourceLocation)
                 }
             }
         }
@@ -480,13 +497,17 @@ struct GrandStaffChordLayoutService {
         }.compactMap { key in
             guard let segment = segments[key] else { return nil }
             return LedgerLine(
-                id: "ledger-\(key.tick)-\(key.staffNumber)-\(key.staffStep)",
+                id: "ledger-\(key.tick)-\(key.staffNumber)-\(key.staffStep)"
+                    + (segments.keys.filter { $0.tick == key.tick && $0.staffNumber == key.staffNumber && $0.staffStep == key.staffStep }.count > 1
+                        ? "-\(key.column.measureOccurrence.map(String.init) ?? "manual")-\(key.column.graceChordID ?? "ordinary")" : ""),
                 tick: key.tick,
                 xPosition: segment.xPosition,
                 staffNumber: key.staffNumber,
                 staffStep: key.staffStep,
                 minXOffsetStaffSpaces: segment.minX,
-                maxXOffsetStaffSpaces: segment.maxX
+                maxXOffsetStaffSpaces: segment.maxX,
+                sourceLocation: segment.source,
+                graceChordID: key.column.graceChordID
             )
         }
     }

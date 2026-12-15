@@ -52,6 +52,32 @@ public struct ScoreMeasureOccurrenceID: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+
+public struct ScoreSourceLocation: Equatable, Hashable, Sendable {
+    public let measure: ScoreMeasureOccurrenceID
+    public let elementPath: [Int]?
+
+    public init(measure: ScoreMeasureOccurrenceID, elementPath: [Int]? = nil) {
+        self.measure = measure
+        self.elementPath = elementPath
+    }
+
+    /// Source order only disambiguates simultaneous written positions. It is
+    /// not a musical clock and does not change any source or performance ID.
+    public func isAfter(_ other: Self) -> Bool {
+        if measure.occurrenceIndex != other.measure.occurrenceIndex {
+            return measure.occurrenceIndex > other.measure.occurrenceIndex
+        }
+        let a = measure.sourceMeasureID, b = other.measure.sourceMeasureID
+        if a.sourceMeasureIndex != b.sourceMeasureIndex {
+            return a.sourceMeasureIndex > b.sourceMeasureIndex
+        }
+        guard a.partID == b.partID, let path = elementPath else { return false }
+        guard let boundary = other.elementPath else { return false }
+        return boundary.lexicographicallyPrecedes(path)
+    }
+}
+
 public struct ScorePerformanceTempoEvent: Codable, Equatable, Sendable {
     public let sourceDirectionID: ScoreDirectionSourceID?
     public let performedOccurrenceIndex: Int

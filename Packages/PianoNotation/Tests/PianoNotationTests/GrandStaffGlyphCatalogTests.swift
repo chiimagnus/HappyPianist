@@ -697,5 +697,5 @@ func rhythmicGlyphsExposeStemEligibilityAndViewportBounds() {
     #expect(abs(layout.noteHeight - 14 * metrics.noteheadViewportBounds.height) < 0.0001)
     #expect(abs(layout.smuflFontSize - 14 * metrics.smuflEmSize) < 0.0001)
     #expect(abs(layout.noteheadColumnWidth - 14 * metrics.noteheadColumnWidth) < 0.0001)
-    #expect(layout.requiredHeight > layout.bassBottomLineY + layout.canvasYOffset)
+    #expect(layout.requiredHeight > layout.staffBottomLineY(2) + layout.canvasYOffset)
 }

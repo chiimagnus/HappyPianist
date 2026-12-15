@@ -448,8 +448,8 @@
   "counts": {
     "applicable": 3812,
     "metadata/layout": 1542,
-    "conditional": 694,
-    "non-target": 776,
+    "conditional": 716,
+    "non-target": 754,
     "format/performance": 246
   },
   "rules": [
@@ -58623,9 +58623,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58641,9 +58641,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58659,9 +58659,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58677,9 +58677,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58695,9 +58695,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58713,9 +58713,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58734,9 +58734,9 @@
         "normal",
         "italic"
       ],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58755,9 +58755,9 @@
         "normal",
         "bold"
       ],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58776,9 +58776,9 @@
         "above",
         "below"
       ],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58794,9 +58794,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -58812,9 +58812,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120801,9 +120801,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120819,9 +120819,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120837,9 +120837,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120855,9 +120855,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120873,9 +120873,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120891,9 +120891,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120912,9 +120912,9 @@
         "normal",
         "italic"
       ],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120933,9 +120933,9 @@
         "normal",
         "bold"
       ],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120954,9 +120954,9 @@
         "above",
         "below"
       ],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120972,9 +120972,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {
@@ -120990,9 +120990,9 @@
         }
       ],
       "type_choices": [],
-      "scope": "non-target",
-      "task": "P1-T1",
-      "evidence_group": "instrument-specific source meaning; shared named glyphs and original source provenance remain separate; see coverage-baseline.md#current-scope-review",
+      "scope": "conditional",
+      "task": "P1-T1/T3",
+      "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
       "verification": "family-routed; individual rule not asserted"
     },
     {

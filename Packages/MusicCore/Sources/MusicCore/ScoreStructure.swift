@@ -33,10 +33,13 @@ public struct ScoreTimeSignatureEvent: Equatable, Identifiable, Sendable {
         meter.primaryBeatType
     }
 
-    public init(tick: Int, meter: ScoreMeter, scope: ScoreEventScope) {
+    public let sourceLocation: ScoreSourceLocation?
+
+    public init(tick: Int, meter: ScoreMeter, scope: ScoreEventScope, sourceLocation: ScoreSourceLocation? = nil) {
         self.tick = tick
         self.meter = meter
         self.scope = scope
+        self.sourceLocation = sourceLocation
     }
 
     public init(tick: Int, beats: Int, beatType: Int, scope: ScoreEventScope) {
@@ -68,12 +71,15 @@ public struct ScoreKeySignatureEvent: Equatable, Identifiable, Sendable {
     public var fifths: Int? { signature.fifths }
     public var modeToken: String? { signature.modeToken }
 
+    public let sourceLocation: ScoreSourceLocation?
+
     public init(tick: Int, signature: ScoreKeySignature, cancellation: ScoreKeyCancellation? = nil,
-                scope: ScoreEventScope) {
+                scope: ScoreEventScope, sourceLocation: ScoreSourceLocation? = nil) {
         self.tick = tick
         self.signature = signature
         self.cancellation = cancellation
         self.scope = scope
+        self.sourceLocation = sourceLocation
     }
 
     public init(tick: Int, fifths: Int, modeToken: String?, scope: ScoreEventScope) {
@@ -129,10 +135,13 @@ public struct ScoreClefEvent: Equatable, Identifiable, Sendable {
     public var octaveChange: Int? { clef.octaveChange }
     public var numberToken: String? { clef.numberToken }
 
-    public init(tick: Int, clef: ScoreClef, scope: ScoreEventScope) {
+    public let sourceLocation: ScoreSourceLocation?
+
+    public init(tick: Int, clef: ScoreClef, scope: ScoreEventScope, sourceLocation: ScoreSourceLocation? = nil) {
         self.tick = tick
         self.clef = clef
         self.scope = scope
+        self.sourceLocation = sourceLocation
     }
 
     public init(
@@ -155,6 +164,41 @@ public struct ScoreClefEvent: Equatable, Identifiable, Sendable {
 }
 
 public struct ScoreMeasureSpan: Equatable, Identifiable, Sendable {
+    /// Exact signed subtraction of source ticks, including the native Int edges.
+    /// This is a measure-local coordinate, not a rewritten score tick.
+    public struct Offset: Hashable, Comparable, Sendable {
+        private let negative: Bool
+        private let magnitude: UInt
+
+        public init(tick: Int, relativeTo start: Int) {
+            negative = tick < start
+            magnitude = negative
+                ? UInt(bitPattern: start) &- UInt(bitPattern: tick)
+                : UInt(bitPattern: tick) &- UInt(bitPattern: start)
+        }
+
+        public var ticks: Double { (negative ? -1 : 1) * Double(magnitude) }
+
+        public static func < (a: Self, b: Self) -> Bool {
+            if a.negative != b.negative { return a.negative }
+            return a.negative ? a.magnitude > b.magnitude : a.magnitude < b.magnitude
+        }
+    }
+
+    public struct Position: Hashable, Comparable, Sendable {
+        public let occurrenceIndex: Int
+        public let offset: Offset
+
+        public static func < (a: Self, b: Self) -> Bool {
+            a.occurrenceIndex != b.occurrenceIndex
+                ? a.occurrenceIndex < b.occurrenceIndex : a.offset < b.offset
+        }
+    }
+
+    public func position(atTick tick: Int) -> Position {
+        .init(occurrenceIndex: occurrenceIndex, offset: .init(tick: tick, relativeTo: startTick))
+    }
+
     public var id: String {
         "\(partID)-\(sourceMeasureIndex)-\(occurrenceIndex)-\(startTick)-\(endTick)"
     }

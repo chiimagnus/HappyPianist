@@ -74,7 +74,7 @@ private struct EditorialSnapshot {
         plan = makeTestScorePerformancePlan(from: performed, expressivity: MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true))
         projection = try ScoreNotationProjection(sourceScore: score)
             .associatingPerformance(plan: plan, sourceScore: score, performedScore: performed)
-        let timeline = MusicXMLCoreMapping.attributeTimeline(performed)
+        let timeline = try MusicXMLCoreMapping.attributeTimeline(performed)
         let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: projection, measureSpans: performed.measures.map(MusicXMLCoreMapping.measure)))
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 3600, height: 1200), lineSpacing: 16, prepared: prepared, overlay: .empty,

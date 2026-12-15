@@ -38,8 +38,8 @@ func mappedAttributeTimelinePreservesPianoDefaultAndExplicitScopes(mask: Int, sp
     let expected: [Int: ScoreEventScope] = expectedPart.map {
         [1: .init(partID: $0, staff: 1, voice: nil), 2: .init(partID: $0, staff: 2, voice: nil)]
     } ?? [:]
-    #expect(MusicXMLCoreMapping.attributeTimeline(source).displayStaffScopes == expected)
-    #expect(MusicXMLCoreMapping.attributeTimeline(source, displayStaffScopes: [:]).displayStaffScopes.isEmpty)
+    #expect(try MusicXMLCoreMapping.attributeTimeline(source).displayStaffScopes == expected)
+    #expect(try MusicXMLCoreMapping.attributeTimeline(source, displayStaffScopes: [:]).displayStaffScopes.isEmpty)
     let explicit: [Int: ScoreEventScope] = [7: .init(partID: "P2", staff: 3, voice: 9)]
-    #expect(MusicXMLCoreMapping.attributeTimeline(source, displayStaffScopes: explicit).displayStaffScopes == explicit)
+    #expect(try MusicXMLCoreMapping.attributeTimeline(source, displayStaffScopes: explicit).displayStaffScopes == explicit)
 }

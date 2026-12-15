@@ -55,17 +55,7 @@ public struct MXLReader {
         } catch let rejection as MusicXMLImportSafetyRejection {
             throw MXLReaderError.rejectedBySafetyPolicy(rejection)
         }
-        let archive: Archive
-        do {
-            archive = try Archive(data: containerData, accessMode: .read)
-        } catch {
-            throw MXLReaderError.invalidArchive
-        }
-        do {
-            try safetyValidator.validateArchive(archive)
-        } catch let rejection as MusicXMLImportSafetyRejection {
-            throw MXLReaderError.rejectedBySafetyPolicy(rejection)
-        }
+        let archive = try validatedArchive(containerData)
 
         let containerPath = "META-INF/container.xml"
         guard let containerEntry = archive[containerPath] else {
@@ -88,6 +78,95 @@ public struct MXLReader {
         return Content(containerData: containerData,
             scoreXMLData: try extractSafely(entry: scoreEntry, from: archive),
             rootfilePath: normalizedRootfilePath)
+    }
+
+
+    /// Resolves only explicitly supplied bytes or entries in the already-read MXL.
+    /// Dictionary keys are the source URI after XML whitespace collapse.
+    func imageResources(for references: Set<String>, containerData: Data?, rootfilePath: String?,
+                        supplied: [String: Data]) throws -> [String: MusicXMLImageResource] {
+        let needsArchive = references.contains { supplied[$0] == nil }
+        let archive = needsArchive ? try containerData.map(validatedArchive) : nil
+        var result: [String: MusicXMLImageResource] = [:]
+        var entries: [String: MusicXMLImageResource] = [:]
+        var consumed: Int64 = 0
+        for reference in references.sorted() {
+            try Task.checkCancellation()
+            if let data = supplied[reference] {
+                let size = Int64(data.count)
+                guard size <= safetyValidator.policy.maximumEntryUncompressedBytes,
+                      size <= safetyValidator.policy.maximumTotalUncompressedBytes - consumed else {
+                    result[reference] = .unavailable(.rejectedByImportPolicy)
+                    continue
+                }
+                consumed += size
+                result[reference] = .available(data, origin: .supplied)
+                continue
+            }
+            guard let components = URLComponents(string: reference) else {
+                result[reference] = .unavailable(.invalidReference); continue
+            }
+            guard components.scheme == nil, components.host == nil else {
+                result[reference] = .unavailable(.externalReference); continue
+            }
+            guard let archive, let rootfilePath else {
+                result[reference] = .unavailable(.notProvided); continue
+            }
+            guard components.query == nil, components.fragment == nil,
+                  !components.path.hasPrefix("/"), !components.path.isEmpty else {
+                result[reference] = .unavailable(.invalidReference); continue
+            }
+            var path = rootfilePath.split(separator: "/").dropLast().map(String.init)
+            var safe = true
+            for part in components.path.replacing("\\", with: "/").split(separator: "/", omittingEmptySubsequences: false) {
+                if part == "." { continue }
+                if part == ".." {
+                    if path.isEmpty { safe = false; break }
+                    path.removeLast()
+                } else if part.isEmpty {
+                    safe = false; break
+                } else { path.append(String(part)) }
+            }
+            guard safe, let normalized = try? safetyValidator.normalizedArchivePath(path.joined(separator: "/")) else {
+                result[reference] = .unavailable(.invalidReference); continue
+            }
+            if let cached = entries[normalized] {
+                result[reference] = cached; continue
+            }
+            let resource: MusicXMLImageResource
+            if let entry = archive[normalized] {
+                if entry.type != .file {
+                    resource = .unavailable(.nonFileEntry)
+                } else {
+                    do {
+                        let data = try extractSafely(entry: entry, from: archive)
+                        if Int64(data.count) <= safetyValidator.policy.maximumTotalUncompressedBytes - consumed {
+                            consumed += Int64(data.count)
+                            resource = .available(data, origin: .archiveEntry(normalized))
+                        } else { resource = .unavailable(.rejectedByImportPolicy) }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch let error as MXLReaderError {
+                        if case .rejectedBySafetyPolicy = error { resource = .unavailable(.rejectedByImportPolicy) }
+                        else { resource = .unavailable(.unreadableEntry) }
+                    } catch { resource = .unavailable(.unreadableEntry) }
+                }
+            } else { resource = .unavailable(.missingArchiveEntry) }
+            entries[normalized] = resource
+            result[reference] = resource
+        }
+        return result
+    }
+
+    private func validatedArchive(_ data: Data) throws -> Archive {
+        let archive: Archive
+        do { archive = try Archive(data: data, accessMode: .read) }
+        catch { throw MXLReaderError.invalidArchive }
+        do { try safetyValidator.validateArchive(archive) }
+        catch let rejection as MusicXMLImportSafetyRejection {
+            throw MXLReaderError.rejectedBySafetyPolicy(rejection)
+        }
+        return archive
     }
 
     private func extractSafely(entry: Entry, from archive: Archive) throws -> Data {
