@@ -117,3 +117,24 @@ func repeatWingsAttachToTheirOwnFullStrokesAndReserveInk() throws {
     #expect(split[1].wings.first?.direction == .backward)
     #expect(GrandStaffEngravingMetrics().bounds(for: .repeatDot) == GrandStaffEngravingMetrics().bounds(for: .augmentationDot))
 }
+
+@Test(arguments: [ScoreWrittenBarline.Location.left, .middle, .right],
+    [ScoreWrittenBarline.RepeatDirection.forward, .backward])
+func typedRepeatOwnsItsInkAtEveryWrittenLocation(location: ScoreWrittenBarline.Location,
+    direction: ScoreWrittenBarline.RepeatDirection) throws {
+    let measure = ScoreMeasureOccurrenceID(sourceMeasureID: .init(partID: "P1", sourceMeasureIndex: 1), occurrenceIndex: 0)
+    for staff in [nil, 1, 2] as [Int?] {
+        let bar = ScoreWrittenBarline(measureOccurrenceID: measure, sourceOrdinal: 0, tick: 100,
+            staff: staff, location: location, style: direction == .forward ? .heavyLight : .lightHeavy,
+            color: 0xFFFF0000, repeatDirection: direction, repeatWing: .curved, sourceElementPath: [1, 3])
+        let mark = ScoreNotationProjection.Mark(id: "projected", tick: bar.tick, staff: staff, voice: nil,
+            kind: direction == .forward ? .repeatForward : .repeatBackward, text: nil, placement: nil,
+            sourceLocation: bar.sourceLocation)
+        let expected = GrandStaffBarlineLayout.prepare(implicitTicks: [], written: [bar], marks: [])
+        #expect(GrandStaffBarlineLayout.prepare(implicitTicks: [], written: [bar], marks: [mark]) == expected)
+        let independent = GrandStaffBarlineLayout.prepare(implicitTicks: [], written: [], marks: [mark])
+        #expect(independent[100, default: []].contains { boundary in
+            direction == .forward ? boundary.appearance.forward : boundary.appearance.backward
+        })
+    }
+}
