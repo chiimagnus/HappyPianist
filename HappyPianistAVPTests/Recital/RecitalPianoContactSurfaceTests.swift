@@ -47,6 +47,7 @@ struct RecitalPianoContactSurfaceTests {
             #expect(!key.capTriangleIndices.isEmpty && key.capTriangleIndices.count < originalCount)
             #expect(Set(key.capTriangleIndices).count == key.capTriangleIndices.count)
             counts.append(key.capTriangleIndices.count)
+            let atRest = try RecitalPianoContactSurface.reviewKey(key, depth: 0)
             for depth: Float in [0, 0.5, 1] {
                 let posed = try keyboard.posedKey(midi: key.midi, depth: depth)
                 entity.orientation = simd_quatf(angle: spec.maxAngle * depth, axis: [1, 0, 0])
@@ -63,6 +64,13 @@ struct RecitalPianoContactSurfaceTests {
                 let nativeContact = nativeMatrix * localContact
                 let contact = SIMD3<Double>(Double(nativeContact.x), Double(nativeContact.y), Double(nativeContact.z))
                 let onCap = try #require(try posed.cap.verticalContact(at: contact))
+                let shared = try RecitalPianoContactSurface.reviewKey(atRest, depth: depth)
+                let rebuilt = try RecitalPianoContactSurface.reviewKey(key, depth: depth)
+                #expect(shared.body.surfaceIndex == key.midi - 21)
+                #expect(shared.body.contactToKey == rebuilt.body.contactToKey)
+                #expect(shared.highest == posed.cap.maximum.y)
+                let actual = try #require(try shared.cap.verticalContact(at: contact))
+                #expect(actual.point == onCap.point && actual.geometricNormal == onCap.geometricNormal)
                 maximumReferenceGap = max(maximumReferenceGap, abs(onCap.signedVerticalGapMeters))
                 let margin = try posed.cap.projectedMargin(at: contact)
                 #expect(margin.projectionInside)

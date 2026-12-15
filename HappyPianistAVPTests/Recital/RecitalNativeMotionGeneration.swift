@@ -1891,7 +1891,7 @@ enum RecitalNativeMotionGeneration {
             guard depths.count == restingKeys.count else { throw Failure.input("Keyboard depth count") }
             var keys = restingKeys
             for i in depths.indices where depths[i] != 0 {
-                keys[i] = try RecitalPianoContactSurface.reviewKey(keyboard.keys[i], depth: depths[i])
+                keys[i] = try RecitalPianoContactSurface.reviewKey(restingKeys[i], depth: depths[i])
             }
             return keys
         }
@@ -2138,7 +2138,7 @@ extension RecitalNativeMotionGeneration.Engine {
                         k,
                         depths[k] == 0
                             ? restingKeys[k]
-                            : try RecitalPianoContactSurface.reviewKey(keyboard.keys[k], depth: depths[k])
+                            : try RecitalPianoContactSurface.reviewKey(restingKeys[k], depth: depths[k])
                     )
                 })
         }
