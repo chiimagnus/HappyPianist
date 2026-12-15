@@ -192,22 +192,50 @@ private func prepareTestScorePerformance(
     return try facts.project(performancePlan: facts.performancePlan)
 }
 
-// Opt-in baseline: research scores are local LFS inputs; rendered images are not tracked.
-@MainActor
-@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_REFERENCE_PROBE"] == "1"))
-func notationProfessionalReferenceProbe() async throws {
-    let frozen = try baselineScoreURLs(expected: Set(frozenScoreDigests))
-    let originalSatie = testFixtureURL("NotationFidelity/ReferenceScores/satie-gymnopedie-1.original.musicxml")
-    #expect(baselineDigest(try Data(contentsOf: originalSatie)) ==
-        "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60")
-    let publicFiles = [
-        "bach-invention-8.mxl", "chopin-nocturne-b49.mxl",
-        "chopin-fantaisie-impromptu-op66.mxl", "debussy-arabesque-1.mxl",
+// Each score is a separate Swift Testing case. The private input discovery
+// is immutable and shared; parsing, preparation, and scroll geometry are not.
+private enum ReferenceScoreInput: Sendable, CustomStringConvertible {
+    case frozen(String)
+    case fixture(String)
+
+    var description: String {
+        switch self {
+        case .frozen(let digest): digest
+        case .fixture(let name): name
+        }
+    }
+
+    static let all: [Self] = frozenScoreDigests.map(Self.frozen) + [
+        "satie-gymnopedie-1.original.musicxml", "bach-invention-8.mxl",
+        "chopin-nocturne-b49.mxl", "chopin-fantaisie-impromptu-op66.mxl", "debussy-arabesque-1.mxl",
         "extreme.musicxml", "note-semantics.musicxml", "direction-semantics.musicxml",
-    ]
-    let samples = try frozenScoreDigests.map { digest in
-        try #require(frozen[digest], "Missing frozen reference input")
-    } + [originalSatie] + publicFiles.map { testFixtureURL("NotationFidelity/ReferenceScores/\($0)") }
+    ].map(Self.fixture)
+
+    private static let frozenURLs = Result { try baselineScoreURLs(expected: Set(frozenScoreDigests)) }
+
+    func url() throws -> URL {
+        switch self {
+        case .frozen(let digest):
+            try #require(Self.frozenURLs.get()[digest], "Missing frozen reference input: \(digest)")
+        case .fixture(let name):
+            testFixtureURL("NotationFidelity/ReferenceScores/\(name)")
+        }
+    }
+}
+
+// Opt-in baseline: research scores are local LFS inputs; rendered images are not tracked.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_REFERENCE_PROBE"] == "1"),
+      arguments: ReferenceScoreInput.all)
+@concurrent
+private func notationProfessionalReferenceProbe(_ input: ReferenceScoreInput) async throws {
+    let url = try input.url()
+    let digest = baselineDigest(try Data(contentsOf: url))
+    if case .frozen(let expected) = input {
+        try #require(digest == expected)
+    }
+    if case .fixture("satie-gymnopedie-1.original.musicxml") = input {
+        #expect(digest == "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60")
+    }
     let output: URL
     if let directory = ProcessInfo.processInfo.environment["NOTATION_REFERENCE_OUTPUT_DIRECTORY"] {
         try #require(directory.hasPrefix("/"), "Reference output directory must be absolute")
@@ -217,92 +245,89 @@ func notationProfessionalReferenceProbe() async throws {
     }
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
-    let service = ScorePreparationService()
     let songID = try #require(UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211"))
     let viewModel = GrandStaffNotationPresentationViewModel()
-    for url in samples {
-        let digest = baselineDigest(try Data(contentsOf: url))
-        let parserStart = DispatchTime.now().uptimeNanoseconds
-        do {
-            let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: url)
-            let parseMS = elapsedMilliseconds(since: parserStart)
-            if digest == "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60" {
-                verifySatieWedgeIdentity(score, original: true)
-            } else if digest == "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085" {
-                verifySatieWedgeIdentity(score, original: false)
-            }
-            print("NOTATION_REFERENCE_SOURCE|\(digest)|notes=\(score.notes.count)|wedges=\(score.wedgeEvents.count)|pedals=\(score.pedalEvents.count)|octaves=\(score.octaveShiftEvents.count)|parse_ms=\(parseMS)")
-            let prepareStart = DispatchTime.now().uptimeNanoseconds
-            let model: VisualNotationModel
-            let timeline: ScoreAttributeTimeline
-            let preparationMode: String
-            do {
-                let prepared = try await prepareTestScorePerformance(
-                    songID: songID, from: url, options: .written, preparation: service
-                )
-                timeline = try #require(prepared.attributeTimeline)
-                model = VisualNotationModel(
-                    measureSpans: prepared.measureSpans,
-                    projection: prepared.notationProjection, overlay: .empty,
-                    context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
-                )
-                preparationMode = "product"
-            } catch {
-                // Record the actual product failure, then independently examine the written-score
-                // adapter. A source-only image must not be mistaken for a successful import.
-                print("NOTATION_REFERENCE_PREPARATION_FAILURE|\(digest)|\(error)")
-                Issue.record("Reference product preparation failed: \(digest): \(error)")
-                timeline = try MusicXMLCoreMapping.attributeTimeline(score)
-                model = VisualNotationModel(
-                    measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
-                    projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
-            plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score),
-                    overlay: .empty, context: GrandStaffNotationContext(attributeTimeline: timeline, atTick: 0)
-                )
-                preparationMode = "source-only"
-            }
-            let prepareMS = elapsedMilliseconds(since: prepareStart)
-            let layoutStart = DispatchTime.now().uptimeNanoseconds
-            let preparedLayout = try await viewModel.prepareOffMain(
-                input: .init(projection: model.projection, measureSpans: model.measureSpans)
-            )
-            let layoutMS = elapsedMilliseconds(since: layoutStart)
-            let fallbackCounts = Dictionary(grouping: model.projection.fallbacks, by: { $0.reason.rawValue })
-                .mapValues(\.count)
-            let marks = Dictionary(grouping: model.projection.marks, by: { String(describing: $0.kind) })
-                .mapValues(\.count)
-            let end = try #require(model.measureSpans.map(\.endTick).max())
-            print("NOTATION_REFERENCE_PROJECTION|\(digest)|mode=\(preparationMode)|source_notes=\(model.projection.sourceNotes.count)|occurrences=\(model.projection.performedOccurrences.count)|marks=\(marks.sorted(by: { $0.key < $1.key }))|fallbacks=\(fallbackCounts.sorted(by: { $0.key < $1.key }))|prepare_ms=\(prepareMS)|layout_prepare_ms=\(layoutMS)")
-            if ProcessInfo.processInfo.environment["NOTATION_REFERENCE_SWEEP"] == "1" {
-                referenceScrollSweep(digest: digest, model: model, timeline: timeline,
-                    prepared: preparedLayout, viewModel: viewModel)
-            }
-            var anchors: Set<Int> = [0, end / 2, max(0, end - 1)]
-            if let firstWedge = score.wedgeEvents.first { anchors.insert(firstWedge.tick) }
-            for tick in anchors.sorted() {
-                let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
-                let scrollStart = DispatchTime.now().uptimeNanoseconds
-                let presentation = viewModel.makePresentation(
-                    size: CGSize(width: 800, height: 320), lineSpacing: 14,
-                    prepared: preparedLayout, overlay: .empty, context: context,
-                    focusedHand: nil, scrollTick: Double(tick)
-                )
-                let scrollMS = elapsedMilliseconds(since: scrollStart)
-                let layout = presentation.notationLayout
-                let imageURL = output.appending(path: "\(digest)-\(tick).png")
-                let renderStart = DispatchTime.now().uptimeNanoseconds
-                let snapshot = try visualSnapshot(model: model, scrollTick: Double(tick),
-                    preparedPresentation: presentation, imageURL: imageURL)
-                let renderMS = elapsedMilliseconds(since: renderStart)
-                let measures = model.measureSpans.filter { $0.startTick <= tick && tick < $0.endTick }
-                    .map(\.sourceMeasureNumberToken)
-                print("NOTATION_REFERENCE_VISUAL|\(digest)|tick=\(tick)|measures=\(measures)|items=\(layout.items.count)|rests=\(layout.rests.count)|marks=\(layout.marks.count)|ties=\(layout.ties.count)|slurs=\(layout.slurs.count)|tuplets=\(layout.tuplets.count)|beams=\(layout.beams.count)|scroll_ms=\(scrollMS)|raster_and_write_ms=\(renderMS)|\(snapshot.description)")
-                #expect(snapshot.sampledInkPixelCount > 100)
-            }
-        } catch {
-            print("NOTATION_REFERENCE_FAILURE|\(digest)|\(error)")
-            Issue.record("Reference source or rendering failed: \(digest): \(error)")
+    let parserStart = DispatchTime.now().uptimeNanoseconds
+    do {
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: url)
+        let parseMS = elapsedMilliseconds(since: parserStart)
+        if digest == "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60" {
+            verifySatieWedgeIdentity(score, original: true)
+        } else if digest == "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085" {
+            verifySatieWedgeIdentity(score, original: false)
         }
+        print("NOTATION_REFERENCE_SOURCE|\(digest)|notes=\(score.notes.count)|wedges=\(score.wedgeEvents.count)|pedals=\(score.pedalEvents.count)|octaves=\(score.octaveShiftEvents.count)|parse_ms=\(parseMS)")
+        let prepareStart = DispatchTime.now().uptimeNanoseconds
+        let projection: ScoreNotationProjection
+        let measures: [ScoreMeasureSpan]
+        let timeline: ScoreAttributeTimeline
+        let preparationMode: String
+        do {
+            let prepared = try await prepareTestScorePerformance(songID: songID, from: url, options: .written)
+            timeline = try #require(prepared.attributeTimeline)
+            measures = prepared.measureSpans
+            projection = prepared.notationProjection
+            preparationMode = "product"
+        } catch {
+            // Keep the product failure independent of source-only rendering.
+            print("NOTATION_REFERENCE_PREPARATION_FAILURE|\(digest)|\(error)")
+            Issue.record("Reference product preparation failed: \(digest): \(error)")
+            timeline = try MusicXMLCoreMapping.attributeTimeline(score)
+            measures = score.measures.map(MusicXMLCoreMapping.measure)
+            projection = try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: makeTestScorePerformancePlan(from: score), sourceScore: score, performedScore: score)
+            preparationMode = "source-only"
+        }
+        let prepareMS = elapsedMilliseconds(since: prepareStart)
+        let layoutStart = DispatchTime.now().uptimeNanoseconds
+        let preparedLayout = try await viewModel.prepareOffMain(
+            input: .init(projection: projection, measureSpans: measures)
+        )
+        let layoutMS = elapsedMilliseconds(since: layoutStart)
+        let fallbackCounts = Dictionary(grouping: projection.fallbacks, by: { $0.reason.rawValue }).mapValues(\.count)
+        let marks = Dictionary(grouping: projection.marks, by: { String(describing: $0.kind) }).mapValues(\.count)
+        let end = try #require(measures.map(\.endTick).max())
+        print("NOTATION_REFERENCE_PROJECTION|\(digest)|mode=\(preparationMode)|source_notes=\(projection.sourceNotes.count)|occurrences=\(projection.performedOccurrences.count)|marks=\(marks.sorted(by: { $0.key < $1.key }))|fallbacks=\(fallbackCounts.sorted(by: { $0.key < $1.key }))|prepare_ms=\(prepareMS)|layout_prepare_ms=\(layoutMS)")
+        if ProcessInfo.processInfo.environment["NOTATION_REFERENCE_SWEEP"] == "1" {
+            referenceScrollSweep(digest: digest, measures: measures, timeline: timeline,
+                prepared: preparedLayout, viewModel: viewModel)
+        }
+        var anchors: Set<Int> = [0, end / 2, max(0, end - 1)]
+        if let firstWedge = score.wedgeEvents.first { anchors.insert(firstWedge.tick) }
+        try await renderReferenceAnchors(digest: digest, anchors: anchors.sorted(), output: output,
+            projection: projection, measures: measures, timeline: timeline, prepared: preparedLayout)
+    } catch {
+        print("NOTATION_REFERENCE_FAILURE|\(digest)|\(error)")
+        Issue.record("Reference source or rendering failed: \(digest): \(error)")
+    }
+}
+
+@MainActor
+private func renderReferenceAnchors(digest: String, anchors: [Int], output: URL,
+                                    projection: ScoreNotationProjection, measures: [ScoreMeasureSpan],
+                                    timeline: ScoreAttributeTimeline,
+                                    prepared: GrandStaffNotationLayoutService.Prepared) throws {
+    let viewModel = GrandStaffNotationPresentationViewModel()
+    let model = VisualNotationModel(measureSpans: measures, projection: projection,
+        overlay: .empty, context: .init(attributeTimeline: timeline, atTick: 0))
+    for tick in anchors {
+        let context = GrandStaffNotationContext(attributeTimeline: timeline, atTick: tick)
+        let scrollStart = DispatchTime.now().uptimeNanoseconds
+        let presentation = viewModel.makePresentation(
+            size: CGSize(width: 800, height: 320), lineSpacing: 14,
+            prepared: prepared, overlay: .empty, context: context, focusedHand: nil, scrollTick: Double(tick)
+        )
+        let scrollMS = elapsedMilliseconds(since: scrollStart)
+        let layout = presentation.notationLayout
+        let imageURL = output.appending(path: "\(digest)-\(tick).png")
+        let renderStart = DispatchTime.now().uptimeNanoseconds
+        let snapshot = try visualSnapshot(model: model, scrollTick: Double(tick),
+            preparedPresentation: presentation, imageURL: imageURL)
+        let renderMS = elapsedMilliseconds(since: renderStart)
+        let activeMeasures = measures.filter { $0.startTick <= tick && tick < $0.endTick }
+            .map(\.sourceMeasureNumberToken)
+        print("NOTATION_REFERENCE_VISUAL|\(digest)|tick=\(tick)|measures=\(activeMeasures)|items=\(layout.items.count)|rests=\(layout.rests.count)|marks=\(layout.marks.count)|ties=\(layout.ties.count)|slurs=\(layout.slurs.count)|tuplets=\(layout.tuplets.count)|beams=\(layout.beams.count)|scroll_ms=\(scrollMS)|raster_and_write_ms=\(renderMS)|\(snapshot.description)")
+        #expect(snapshot.sampledInkPixelCount > 100)
     }
 }
 
@@ -2105,15 +2130,14 @@ private func ruleVisualModel(xml: String, tick: Int) throws -> VisualNotationMod
 // Research-only repeated layout timing. Candidate overlaps are deliberately
 // scoped to different onsets on the same staff; chord seconds may overlap by
 // design. This is a geometry lower bound, not a claim about all ink collisions.
-@MainActor
 private func referenceScrollSweep(
     digest: String,
-    model: VisualNotationModel,
+    measures: [ScoreMeasureSpan],
     timeline: ScoreAttributeTimeline,
     prepared: GrandStaffNotationLayoutService.Prepared,
     viewModel: GrandStaffNotationPresentationViewModel
 ) {
-    let ticks = Array(Set(model.measureSpans.map(\.startTick))).sorted()
+    let ticks = Array(Set(measures.map(\.startTick))).sorted()
     for width in [CGFloat(480), 800, 1200] {
         var timings: [Double] = []
         var headPairs = 0
