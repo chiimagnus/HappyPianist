@@ -381,8 +381,10 @@ actor RecitalAudioPlayer {
 
     private func observeMediaServices() {
         #if os(visionOS)
+        // Subscribe before load returns; the task only consumes the notifications.
+        let resets = NotificationCenter.default.notifications(named: AVAudioSession.mediaServicesWereResetNotification)
         mediaResetTask = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: AVAudioSession.mediaServicesWereResetNotification) {
+            for await _ in resets {
                 guard !Task.isCancelled else { return }
                 // The owner rechecks this same task's cancellation after the hop.
                 await self?.suspendForAudioChange(message: "声音服务已重新启动，请继续播放。", audioSessionInactive: true)
