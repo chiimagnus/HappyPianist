@@ -19,9 +19,10 @@
 反复小节线、谱表边界、像素扫描及长谱索引的结果和 Gate4 失效原因见[回归记录](research/p1-contract-recheck-20261215.nJ8Ius/verification.md)。
 [视觉回执](research/p1-contract-recheck-20261215.nJ8Ius/gate5-visual-receipt.json)保留当时标准图和参考曲谱核对，不能替代最新合流或独立阶段审计。
 
-此后装饰音声音声明的原谱保真与书写独立性、单音震音独立字号和颜色取得定向证据。
-[覆盖基线](research/p1-reference/coverage-baseline.md#current-scope-review)记录精确路径、断言和未验证项。
-仍需核对震音两端与单音的显式坐标、成对字号、零主体下的独立字号和其他适用组合。
+此后已定向验证装饰音声音声明的原谱保真和书写独立性，以及单音与双音震音的局部字号、颜色、坐标和零主体组合。
+双音震音共用一组笔画。两端声明冲突时，字号和颜色分别取可见起端的首个显式值，缺省时再取可见止端。最终采用的字号为零时隐藏笔画，两端各保留自己的位置。
+[覆盖基线](research/p1-reference/coverage-baseline.md#current-scope-review)记录精确路径与未验组合。
+已验证的跨谱表双音震音样本中，书写跨度正确，演奏调度仍会拆成两个孤立端点，须独立修复并验证。
 
 当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 

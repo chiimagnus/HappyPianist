@@ -22,6 +22,7 @@ private struct NumericBoundarySnapshot {
     let prepared: GrandStaffNotationLayoutService.Prepared
     let presentation: GrandStaffNotationPresentation
     let scroll: NotationRasterInk
+    let paperRedBounds: CGRect?
     let paperRed: Int
     let paperHash: String
     var source: MusicXMLScore { value.scoreContext.sourceScore }
@@ -59,8 +60,9 @@ private struct NumericBoundarySnapshot {
             bytesPerRow: paper.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
         bitmap.draw(paper, in: CGRect(x: 0, y: 0, width: paper.width, height: paper.height))
         let bytes = UnsafeRawBufferPointer(start: try #require(bitmap.data), count: paper.width * paper.height * 4)
-        paperRed = notationPixelMatches(bytes, width: paper.width, height: paper.height,
-            predicate: VectorPixelRedDominant).count
+        let red = notationPixelMatches(bytes, width: paper.width, height: paper.height, predicate: VectorPixelRedDominant)
+        paperRed = red.count
+        paperRedBounds = red.bounds
         paperHash = notationRasterSHA256(bytes)
         if evidence != nil {
             let destination = try #require(CGImageDestinationCreateWithURL(
@@ -100,6 +102,7 @@ private struct NumericBoundarySnapshot {
                         "nativeAnchor": [Double(x), Double(y)]]
                 },
                 "nativeChords": String(reflecting: presentation.notationLayout.chords),
+                "nativeDoubleTremolos": String(reflecting: presentation.notationLayout.doubleTremolos),
                 "nativeCurves": String(reflecting: presentation.notationLayout.slurs) + String(reflecting: presentation.notationLayout.ties)
             ]
             try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
@@ -1033,5 +1036,207 @@ func localPointFontSizeReachesNativeInk(kind: String, timewise: Bool) async thro
         #expect(zero.scroll.red == 0 && zero.paperRed == 0)
         #expect(Set([ordinary.scroll.hash, small.scroll.hash, large.scroll.hash, zero.scroll.hash]).count == 4)
         #expect(Set([ordinary.paperHash, small.paperHash, large.paperHash, zero.paperHash]).count == 4)
+    }
+}
+
+@MainActor
+private func tremoloSnapshot(_ kind: String, _ timewise: Bool, _ name: String, start: String,
+                             stop: String = "", body: String = "", defaults: String = "",
+                             secondSign: String = "") async throws -> NumericBoundarySnapshot {
+    let paired = kind.hasPrefix("pair")
+    let stem = kind == "stemless" ? "none" : (kind == "down" ? "down" : "up")
+    func note(_ second: Bool) -> String {
+        let staff = second && kind.hasPrefix("pair-cross") ? 2 : 1
+        let octave = second && kind == "pair-cross-low" ? 3 : 4
+        let type = paired ? (second ? "stop" : "start") : (kind == "buzz" ? "unmeasured" : "single")
+        let strokes = type == "unmeasured" ? 0 : 3
+        let style = second ? stop : start
+        let ornament = "<tremolo type=\"\(type)\" \(style)>\(strokes)</tremolo>"
+        let sign = second && !paired ? "" : "<notations><ornaments>\(ornament)\(secondSign)</ornaments></notations>"
+        let rhythm = paired
+            ? "<type>half</type><time-modification><actual-notes>2</actual-notes><normal-notes>1</normal-notes></time-modification>"
+            : "<type>quarter</type>"
+        return "<note \(body)><pitch><step>E</step><octave>\(octave)</octave></pitch><duration>1</duration><voice>1</voice>"
+            + "\(rhythm)<stem>\(stem)</stem><staff>\(staff)</staff>\(sign)</note>"
+    }
+    let xml = numericDocument(note(false) + note(true), defaults: defaults, timewise: timewise)
+    let key = "tremolo-\(kind)-\(timewise ? "timewise" : "partwise")-\(name)"
+    let snapshot = try await NumericBoundarySnapshot(xml: xml, name: key)
+    #expect(snapshot.prepared.symbolFailures.isEmpty && snapshot.prepared.imageFailures.isEmpty)
+    let signs = snapshot.source.notes.flatMap(\.performanceNotations).filter { $0.rawElementToken == "tremolo" }
+    #expect(signs.count == (paired || !secondSign.isEmpty ? 2 : 1))
+    #expect(signs.allSatisfy { $0.sourceID != nil })
+    if paired {
+        let span = try #require(snapshot.projection.doubleTremoloPairing.spans.first)
+        #expect(span.strokes == 3)
+        #expect(span.startEndpoints.first?.notation.sourceID != nil)
+        #expect(span.stopEndpoints.first?.notation.sourceID != nil)
+        let expectedStaff = kind.hasPrefix("pair-cross") ? 2 : 1
+        #expect(snapshot.projection.sourceNotes.compactMap(\.staff) == [1, expectedStaff])
+        let native = snapshot.presentation.notationLayout
+        #expect(native.items.sorted { $0.tick < $1.tick }.map(\.staffNumber) == [1, expectedStaff])
+        if let segment = native.doubleTremolos.first {
+            #expect(segment.start.staffAnchor.staffNumbers == [1])
+            #expect(segment.end.staffAnchor.staffNumbers == Set([expectedStaff]))
+            if expectedStaff == 2 {
+                let geometry = snapshot.presentation.viewportLayout.staffGeometry
+                let start = geometry.topY(atNormalizedX: 0, staffAnchor: segment.start.staffAnchor)
+                let end = geometry.topY(atNormalizedX: 0, staffAnchor: segment.end.staffAnchor)
+                #expect(end - start >= 8 * geometry.unit)
+            }
+        }
+    }
+    print("TREMOLO_INK|\(key)|\(snapshot.scroll.red)|\(snapshot.paperRed)|\(snapshot.scroll.hash)|\(snapshot.paperHash)")
+    return snapshot
+}
+
+@MainActor @Test(arguments: ["pair", "pair-cross"], [false, true])
+private func doubleTremoloSourceTypographyReachesNativeInk(kind: String, timewise: Bool) async throws {
+    let red = "color=\"#FF0000\""
+    let blue = "color=\"#0000FF\""
+    let ordinary = try await tremoloSnapshot(kind, timewise, "ordinary", start: red)
+    if kind == "pair-cross" && !timewise {
+        let low = try await tremoloSnapshot("pair-cross-low", timewise, "ordinary", start: red)
+        #expect(low.scroll.red > 0 && low.paperRed > 0)
+        #expect(low.scroll.hash != ordinary.scroll.hash && low.paperHash != ordinary.paperHash)
+    }
+    let large = try await tremoloSnapshot(kind, timewise, "large", start: red + " font-size=\"xx-large\"")
+    let small = try await tremoloSnapshot(kind, timewise, "small", start: "", stop: red + " font-size=\"xx-small\"")
+    let zero = try await tremoloSnapshot(kind, timewise, "zero", start: red, stop: "font-size=\"0\"")
+    let conflict = try await tremoloSnapshot(kind, timewise, "conflict", start: red + " font-size=\"xx-large\"",
+        stop: blue + " font-size=\"0\"")
+    let source = try #require(conflict.source.notes.first?.performanceNotations.first)
+    #expect(source.line.style.fontSize == .relative(.xxLarge))
+    let raw = try #require(conflict.projection.doubleTremoloPairing.spans.first)
+    #expect(raw.startEndpoints.first?.notation.style.fontSize == .relative(.xxLarge))
+    #expect(raw.stopEndpoints.first?.notation.style.fontSize == .points(0))
+    #expect(raw.stopEndpoints.first?.notation.style.color == 0xFF0000FF)
+    for test in [large, small, zero, conflict] { test.compareSound(ordinary) }
+    for (snapshot, ratio) in [(ordinary, 1.0), (small, 0.6), (large, 1.73), (conflict, 1.73)] {
+        let span = try #require(snapshot.presentation.notationLayout.doubleTremolos.first)
+        #expect(abs(span.scale - ratio) < 0.000001)
+        #expect(span.argb == 0xFFFF0000)
+        #expect(snapshot.scroll.red > 0 && snapshot.paperRed > 0)
+    }
+    #expect(large.scroll.hash == conflict.scroll.hash && large.paperHash == conflict.paperHash)
+    #expect(large.scroll.red > ordinary.scroll.red && ordinary.scroll.red > small.scroll.red)
+    #expect(large.paperRed > ordinary.paperRed && ordinary.paperRed > small.paperRed)
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+    #expect(zero.prepared.doubleTremolos.isEmpty)
+    #expect(zero.presentation.notationLayout.chords.allSatisfy { $0.doubleTremoloStrokes == 0 })
+    #expect(large.prepared.tremoloHeadroomStaffSpaces > ordinary.prepared.tremoloHeadroomStaffSpaces)
+}
+
+@MainActor @Test(arguments: ["up", "down", "stemless", "buzz", "pair", "pair-cross"], [false, true])
+private func tremoloLocalPositiveFontOverridesZeroBody(kind: String, timewise: Bool) async throws {
+    let red = "color=\"#FF0000\""
+    for global in [false, true] {
+        let defaults = global ? "<music-font font-size=\"0\"/>" : ""
+        let body = global ? "" : "font-size=\"0\""
+        let label = global ? "global" : "body"
+        let inherited = try await tremoloSnapshot(kind, timewise, label + "-inherited", start: red,
+            body: body, defaults: defaults)
+        let local = try await tremoloSnapshot(kind, timewise, label + "-local", start: red + " font-size=\"18\"",
+            body: body, defaults: defaults)
+        local.compareSound(inherited)
+        #expect(local.presentation.notationLayout.chords.count == 2)
+        #expect(local.presentation.notationLayout.chords.allSatisfy { $0.glyphScale(metrics: local.metrics) == 0 })
+        #expect(inherited.scroll.red == 0 && inherited.paperRed == 0)
+        #expect(local.scroll.red > 0 && local.paperRed > 0)
+        if kind.hasPrefix("pair") {
+            #expect(local.prepared.doubleTremolos.first?.scale == 2)
+            #expect(inherited.prepared.doubleTremolos.isEmpty)
+        }
+    }
+}
+
+@MainActor @Test(arguments: ["up", "down", "stemless", "buzz", "pair", "pair-cross"], [false, true])
+private func tremoloWrittenCoordinatesMoveNativeInk(kind: String, timewise: Bool) async throws {
+    let paired = kind.hasPrefix("pair")
+    func sample(_ name: String, _ position: String) async throws -> NumericBoundarySnapshot {
+        let style = "color=\"#FF0000\" font-size=\"12\" " + position
+        return try await tremoloSnapshot(kind, timewise, name, start: style, stop: paired ? position : "")
+    }
+    let control = try await sample("position-base", "default-x=\"0\" default-y=\"20\"")
+    let relative = try await sample("position-relative", "default-x=\"0\" default-y=\"20\" relative-x=\"10\" relative-y=\"10\"")
+    let absolute = try await sample("position-absolute", "default-x=\"10\" default-y=\"30\"")
+    control.compareSound(relative)
+    relative.compareSound(absolute)
+    #expect(relative.scroll.hash == absolute.scroll.hash && relative.paperHash == absolute.paperHash)
+    let before = try #require(control.scroll.redBounds)
+    let after = try #require(relative.scroll.redBounds)
+    let unit = control.presentation.viewportLayout.globalUnit
+    #expect(abs(after.midX - before.midX - unit) <= 1.1)
+    #expect(abs(after.midY - before.midY + unit) <= 1.1)
+    let paperBefore = try #require(control.paperRedBounds)
+    let paperAfter = try #require(relative.paperRedBounds)
+    #expect(paperAfter.midX > paperBefore.midX && paperAfter.midY < paperBefore.midY)
+    #expect(abs(paperAfter.midX - paperBefore.midX + paperAfter.midY - paperBefore.midY) <= 1.5)
+}
+
+@MainActor @Test(arguments: ["up", "stemless", "buzz", "pair", "pair-cross"], [false, true])
+private func displacedTremoloInkSurvivesCropping(kind: String, timewise: Bool) async throws {
+    let source = "color=\"#FF0000\" relative-x=\"300\" default-y=\"160\""
+    let snapshot = try await tremoloSnapshot(kind, timewise, "displaced", start: source, stop: "default-y=\"160\"")
+    let before = try #require(snapshot.scroll.redBounds)
+    #expect(before.minY > 0 && snapshot.paperRed > 0)
+    let view = GrandStaffNotationPresentationViewModel()
+    let moved = view.makePresentation(size: .init(width: 440, height: 1200), lineSpacing: 14,
+        prepared: snapshot.prepared, overlay: .empty, context: nil, focusedHand: nil,
+        scrollTick: Double(ScoreTimebase.ticksPerQuarter))
+    let viewport = moved.viewportLayout
+    #expect(moved.notationLayout.items.first { $0.tick == 0 }.map { $0.xPosition < -0.2 } ?? true)
+    let after = try #require(try notationRasterInk(moved).redBounds)
+    #expect(after.minX >= viewport.contentMinX - 1 && after.maxX < viewport.size.width)
+    #expect(abs(after.midY - before.midY) <= 1.1)
+}
+
+@MainActor @Test(arguments: ["up", "stemless"], [false, true])
+private func positionedTremoloDeclarationsKeepIndependentInk(kind: String, timewise: Bool) async throws {
+    let left = "color=\"#FF0000\" default-x=\"-20\" default-y=\"30\""
+    let right = "color=\"#FF0000\" default-x=\"20\" default-y=\"30\""
+    let result = try await tremoloSnapshot(kind, timewise, "separate", start: left,
+        secondSign: "<tremolo type=\"single\" \(right)>3</tremolo>")
+    let chord = try #require(result.presentation.notationLayout.chords.first)
+    #expect(chord.singleTremolos.count == 2)
+    #expect(Set(chord.singleTremolos.flatMap(\.sourceIDs)).count == 2)
+    let ink = try #require(result.scroll.redBounds)
+    let unit = result.presentation.viewportLayout.globalUnit
+    #expect(ink.width > 4 * unit && ink.height < 3 * unit)
+    let paper = try #require(result.paperRedBounds)
+    #expect(paper.width > 2 * paper.height)
+}
+
+@MainActor @Test(arguments: [false, true])
+private func beamedTremoloUsesItsLocalStaffFrame(timewise: Bool) async throws {
+    func sample(_ size: Int, zeroStart: Bool = false, zeroEnd: Bool = false) async throws -> NumericBoundarySnapshot {
+        let details = "<attributes><staff-details number=\"1\"><staff-size scaling=\"\(size)\">75</staff-size></staff-details></attributes>"
+        let tremolo = "<notations><ornaments><tremolo color=\"#FF0000\" font-size=\"12\" default-y=\"0\">3</tremolo></ornaments></notations>"
+        let body = numericNote("D", duration: 2) + details
+            + numericNote("E", attributes: zeroStart ? " font-size=\"0\"" : "", type: "eighth",
+                          suffix: "<beam number=\"1\">begin</beam>" + tremolo)
+            + numericNote("F", attributes: zeroEnd ? " font-size=\"0\"" : "", type: "eighth", suffix: "<beam number=\"1\">end</beam>")
+        let xml = numericDocument(body, timewise: timewise)
+            .replacingOccurrences(of: "<divisions>1</divisions>", with: "<divisions>2</divisions>")
+        let snapshot = try await NumericBoundarySnapshot(xml: xml, name: "tremolo-beam-\(timewise)-\(size)\(zeroStart ? "-zero-start" : "")\(zeroEnd ? "-zero-end" : "")")
+        let chord = try #require(snapshot.presentation.notationLayout.chords.first { !$0.singleTremolos.isEmpty })
+        #expect(snapshot.presentation.beamedChordIDs.contains(chord.id))
+        let layout = snapshot.presentation.viewportLayout
+        let frame = layout.staffGeometry.frame(atTick: chord.tick, atSource: chord.sourceLocation)
+        #expect(frame.staff(1).inkScale == CGFloat(size) / 100)
+        #expect(frame.staff(1).spacing == 0.75 * layout.globalUnit)
+        let bounds = try #require(snapshot.scroll.redBounds)
+        #expect(abs(bounds.midY - frame.staff(1).top - layout.canvasYOffset) < 1.1)
+        return snapshot
+    }
+    let small = try await sample(50), medium = try await sample(100), large = try await sample(150)
+    small.compareSound(medium)
+    large.compareSound(medium)
+    #expect(small.scroll.red < medium.scroll.red && medium.scroll.red < large.scroll.red)
+    #expect(small.paperRed < medium.paperRed && medium.paperRed < large.paperRed)
+    for (first, last) in [(false, true), (true, false), (true, true)] {
+        let zeroBody = try await sample(100, zeroStart: first, zeroEnd: last)
+        zeroBody.compareSound(medium)
+        #expect(zeroBody.scroll.red > 0 && zeroBody.paperRed > 0)
     }
 }
