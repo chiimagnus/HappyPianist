@@ -254,6 +254,16 @@ enum RecitalNativeMotionGeneration {
                 $0.nativeNormalDot <= -0.2 && ($0.nativeNormalY ?? 1) <= -0.2
             }
         }
+
+        func covers(_ events: [Event], at time: Double) -> Bool {
+            var observed = contacts.makeIterator()
+            for event in events where event.start <= time && time <= event.end {
+                guard let contact = observed.next(), contact.occurrenceID == event.id,
+                      contact.hand == event.hand.rawValue, contact.finger == event.finger,
+                      contact.midi == event.midi else { return false }
+            }
+            return observed.next() == nil
+        }
     }
 
     enum CandidateEligibility: String, Codable, Sendable {
@@ -703,6 +713,12 @@ enum RecitalNativeMotionGeneration {
         let encodedPoseMeasurement: Measurement
 
         var isTimedCandidate: Bool { time != nil && candidateEligibility.hasCandidate }
+
+        func eventVerified(for events: [Event]) -> Bool {
+            guard let time, candidateEligibility == .eventSample else { return false }
+            return preconversionMeasurement.passesGeometry && encodedPoseMeasurement.passesGeometry &&
+                preconversionMeasurement.covers(events, at: time) && encodedPoseMeasurement.covers(events, at: time)
+        }
     }
 
     struct FailedSample: Codable, Sendable {
@@ -715,7 +731,38 @@ enum RecitalNativeMotionGeneration {
         let lowerTime: Double
         let upperTime: Double
         let measurement: Measurement?
-        let failure: String?
+        var failure: String?
+
+        struct Repair: Codable, Sendable {
+            let knots: [Sample]
+            let midpoints: [InterpolationSample]
+        }
+        var repair: Repair? = nil
+
+        /// A failed original midpoint remains in the report. Replacement requires
+        /// both native reviews at every inserted knot and a separate sampler check
+        /// of every child interval. A partial trial never reconnects the endpoints.
+        func acceptedInterior(for events: [Event]) -> [Sample]? {
+            guard lowerTime < time, time < upperTime,
+                time == (lowerTime + upperTime) / 2, failure == nil, let measurement,
+                measurement.covers(events, at: time) else { return nil }
+            if measurement.passesGeometry { return repair == nil ? [] : nil }
+            guard let repair, (1...3).contains(repair.knots.count),
+                  repair.midpoints.count == repair.knots.count + 1 else { return nil }
+            var lower = lowerTime
+            for (i, check) in repair.midpoints.enumerated() {
+                let upper: Double
+                if i < repair.knots.count {
+                    let knot = repair.knots[i]
+                    upper = lowerTime + (upperTime - lowerTime) * (Double(i + 1) / Double(repair.midpoints.count))
+                    guard knot.time == upper, knot.eventVerified(for: events) else { return nil }
+                } else { upper = upperTime }
+                guard check.lowerTime == lower, check.upperTime == upper,
+                    check.repair == nil, check.acceptedInterior(for: events) != nil else { return nil }
+                lower = upper
+            }
+            return repair.knots
+        }
     }
 
     struct Report: Codable, Sendable {
@@ -1109,7 +1156,8 @@ enum RecitalNativeMotionGeneration {
             let paths = try binding.jointPaths()
             let morphs = try capturedMorphs(binding: binding, assets: assets)
             let started = ContinuousClock.now
-            let path = try RecitalEventMotion.candidate(eventHands(), request: request, geometry: stage.geometry,
+            let hands = try eventHands()
+            let path = try RecitalEventMotion.candidate(hands, request: request, geometry: stage.geometry,
                                                         duration: request.duration)
             let times = path.map(\.time)
             guard let first = path.first, first.time == request.window.lowerBound,
@@ -1122,6 +1170,18 @@ enum RecitalNativeMotionGeneration {
                 report: report(kind: kind, request: request, budget: budget, samples: [], failures: [], interpolation: [],
                                context: context),
                 scheduledTimes: times, initialValues: first.values)))
+            func eventSample(_ frame: RecitalEventMotion.Sample) throws -> Sample {
+                let instant = ContinuousClock.now
+                let (native, original, encoded, timings) = try inspect(
+                    frame.values, request: request, at: frame.time, prepared: instant, solved: instant, started: instant)
+                let valid = original.passesGeometry && encoded.passesGeometry
+                return .init(time: frame.time, role: valid ? "timed-candidate" : "timed-diagnostic", values: frame.values,
+                    iterations: 0, termination: valid ? "sampleGeometryPassed" : "sampleGeometryFailed",
+                    acceptedStepCount: 0, candidateEligibility: valid ? .eventSample : .eventRejected,
+                    wallSeconds: Self.seconds(instant.duration(to: .now)), timings: timings, solverDiagnostics: nil,
+                    solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: native,
+                    preconversionMeasurement: original, encodedPoseMeasurement: encoded)
+            }
             for frame in path {
                 try Task.checkCancellation()
                 let time = frame.time
@@ -1133,16 +1193,7 @@ enum RecitalNativeMotionGeneration {
                 try checkpoint?(.attempt(.init(time: time, role: "event-pose-audit", initialValues: frame.values)))
                 let sample: Sample
                 do {
-                    let instant = ContinuousClock.now
-                    let (native, original, encoded, timings) = try inspect(
-                        frame.values, request: request, at: time, prepared: instant, solved: instant, started: instant)
-                    let valid = original.passesGeometry && encoded.passesGeometry
-                    sample = .init(time: time, role: valid ? "timed-candidate" : "timed-diagnostic", values: frame.values,
-                        iterations: 0, termination: valid ? "sampleGeometryPassed" : "sampleGeometryFailed",
-                        acceptedStepCount: 0, candidateEligibility: valid ? .eventSample : .eventRejected,
-                        wallSeconds: Self.seconds(instant.duration(to: .now)), timings: timings, solverDiagnostics: nil,
-                        solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: native,
-                        preconversionMeasurement: original, encodedPoseMeasurement: encoded)
+                    sample = try eventSample(frame)
                 } catch is CancellationError { throw CancellationError() }
                 catch {
                     let failure = FailedSample(time: time, reason: String(describing: error))
@@ -1152,6 +1203,60 @@ enum RecitalNativeMotionGeneration {
                 }
                 samples.append(sample)
                 try checkpoint?(.sample(sample))
+            }
+            func midpoint(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
+                try Task.checkCancellation()
+                guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
+                let time = (lower + upper) / 2
+                guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
+                let pose = try RecitalPoseSampling.interpolate(
+                    boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
+                    boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
+                    at: time, using: validation)
+                let native = try nativePose(joints: pose.joints, names: paths)
+                let observation = try measure(native: native, core: doublePositions(native),
+                                              request: request, time: time,
+                                              keys: reviewKeys(request.pianoMotion.keyDepths(at: time)))
+                return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
+            }
+            var capacity = 30_000 - path.count
+            var withinBudget: Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
+            func auditedInterval(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
+                var original = try midpoint(a, b)
+                guard original.measurement?.passesGeometry == false else { return original }
+                let start = RecitalEventMotion.Sample(time: original.lowerTime, values: a.values)
+                let end = RecitalEventMotion.Sample(time: original.upperTime, values: b.values)
+                var errors: [String] = []
+                proposals: for count in 1...3 where count <= capacity {
+                    do {
+                        guard let proposed = try RecitalEventMotion.refine(
+                            start, end, hands: hands, request: request, geometry: stage.geometry, inserting: count)
+                        else { continue }
+                        var knots: [Sample] = []
+                        for frame in proposed {
+                            try Task.checkCancellation()
+                            guard withinBudget else { return original }
+                            let knot = try eventSample(frame)
+                            guard knot.isTimedCandidate else { continue proposals }
+                            knots.append(knot)
+                        }
+                        let segment = [a] + knots + [b]
+                        var checks: [InterpolationSample] = []
+                        for (left, right) in zip(segment, segment.dropFirst()) {
+                            guard withinBudget else { return original }
+                            let edge = try midpoint(left, right)
+                            guard edge.measurement?.passesGeometry == true else { continue proposals }
+                            checks.append(edge)
+                        }
+                        guard withinBudget else { return original }
+                        original.repair = .init(knots: knots, midpoints: checks)
+                        capacity -= knots.count
+                        return original
+                    } catch is CancellationError { throw CancellationError() }
+                    catch { errors.append("Refinement \(count): \(error)") }
+                }
+                if !errors.isEmpty { original.failure = errors.joined(separator: "; ") }
+                return original
             }
             var interpolated: [InterpolationSample] = []
             let timed = samples.filter(\.isTimedCandidate)
@@ -1167,16 +1272,7 @@ enum RecitalNativeMotionGeneration {
                     break
                 }
                 do {
-                    let pose = try RecitalPoseSampling.interpolate(
-                        boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
-                        boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
-                        at: time, using: validation)
-                    let native = try nativePose(joints: pose.joints, names: paths)
-                    let observation = try measure(native: native, core: doublePositions(native),
-                                                  request: request, time: time,
-                                                  keys: reviewKeys(request.pianoMotion.keyDepths(at: time)))
-                    interpolated.append(.init(time: time, lowerTime: lower, upperTime: upper,
-                                              measurement: observation, failure: nil))
+                    interpolated.append(try auditedInterval(a, b))
                 } catch is CancellationError { throw CancellationError() }
                 catch {
                     interpolated.append(.init(time: time, lowerTime: lower, upperTime: upper,
@@ -1423,12 +1519,13 @@ enum RecitalNativeMotionGeneration {
                 times = try Self.sampleTimes(events: report.events, window: window,
                                              maximumInterval: report.budget.maximumFrameInterval)
             }
-            let reviewed = Set(report.interpolationSamples.compactMap { sample -> ClosedRange<Double>? in
-                guard sample.lowerTime < sample.upperTime,
-                      sample.time == (sample.lowerTime + sample.upperTime) / 2,
-                      sample.failure == nil, sample.measurement?.passesGeometry == true else { return nil }
-                return sample.lowerTime...sample.upperTime
-            })
+            var reviewed: [ClosedRange<Double>: [Sample]] = [:]
+            for edge in report.interpolationSamples {
+                guard let interior = edge.acceptedInterior(for: report.events) else { continue }
+                guard reviewed.updateValue(interior, forKey: edge.lowerTime...edge.upperTime) == nil else {
+                    throw Failure.input("Duplicate interval audit")
+                }
+            }
             let scheduledPositions = Dictionary(uniqueKeysWithValues: times.enumerated().map { ($0.element, $0.offset) })
             var runs: [[RecitalCompleteMotionDocument.Pose]] = []
             var run: [RecitalCompleteMotionDocument.Pose] = []
@@ -1445,27 +1542,36 @@ enum RecitalNativeMotionGeneration {
                     rejected.append(.init(time: time, reason: "Unscheduled musical sample"))
                 }
             }
+            func validatedPose(_ sample: Sample) throws -> RecitalCompleteMotionDocument.Pose {
+                guard let time = sample.time else { throw Failure.input("Missing event time") }
+                let pose = try boundPose(sample.pose, time: time, paths: paths, morphs: restMorphs)
+                try validation.validate(pose)
+                return pose
+            }
             for candidates in Self.candidateRuns(report.samples, scheduledPositions: scheduledPositions) {
                 for sample in candidates {
                     guard let time = sample.time else { throw Failure.input("Untimed candidate run") }
+                    var interior: [Sample] = []
                     if report.eventContext != nil {
-                        guard sample.candidateEligibility == .eventSample,
-                              sample.preconversionMeasurement.passesGeometry,
-                              sample.encodedPoseMeasurement.passesGeometry else {
+                        guard sample.eventVerified(for: report.events) else {
                             closeRun()
                             rejected.append(.init(time: time, reason: "Event pose failed native geometry review"))
                             continue
                         }
-                        if let previous = run.last?.time, !reviewed.contains(previous...time) {
-                            closeRun()
-                            rejected.append(.init(time: (previous + time) / 2,
-                                                  reason: "Missing or failed geometric midpoint audit"))
+                        if let previous = run.last?.time {
+                            if let knots = reviewed[previous...time] {
+                                interior = knots
+                            } else {
+                                closeRun()
+                                rejected.append(.init(time: (previous + time) / 2,
+                                                      reason: "Missing or failed geometric midpoint audit"))
+                            }
                         }
                     }
                     do {
-                        let pose = try boundPose(sample.pose, time: time, paths: paths, morphs: restMorphs)
-                        try validation.validate(pose)
-                        run.append(pose)
+                        let endpoint = try validatedPose(sample)
+                        if !interior.isEmpty { run.append(contentsOf: try interior.map(validatedPose)) }
+                        run.append(endpoint)
                     } catch is CancellationError { throw CancellationError() }
                     catch {
                         closeRun()
