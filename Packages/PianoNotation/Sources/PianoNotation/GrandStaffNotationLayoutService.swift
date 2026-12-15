@@ -1503,6 +1503,12 @@ struct GrandStaffNotationLayoutService {
         let restPositionsByID = Dictionary(uniqueKeysWithValues: allPositionedRests.map { ($0.id, $0.xPosition) })
         let visibleRestIDs = Set(positionedRests.map(\.id))
         let markMetrics = prepared.metrics
+        let barlineLocations = Dictionary(grouping: prepared.input.projection.writtenBarlines,
+            by: \.sourceLocation).compactMapValues { declarations -> ScoreWrittenBarline.Location? in
+                guard let location = declarations.first?.location,
+                      declarations.allSatisfy({ $0.location == location }) else { return nil }
+                return location
+            }
         let positionedMarks = prepared.marks.compactMap { mark -> GrandStaffNotationMark? in
             let xPosition: Double
             if let restID = mark.attachedRestID,
@@ -1530,11 +1536,16 @@ struct GrandStaffNotationLayoutService {
                         position = spacing.barlinePosition(atTick: source.horizontalOriginTick, atSource: mark.sourceLocation)
                             ?? spacing.position(at: Double(source.horizontalOriginTick), atSource: mark.sourceLocation)
                     }
+                } else if isBarlineMark(mark.kind) {
+                    let fallback: ScoreWrittenBarline.Location = switch mark.kind {
+                    case .repeatBackward, .endingStop, .endingDiscontinue: .right
+                    default: .left
+                    }
+                    let location = mark.sourceLocation.flatMap { barlineLocations[$0] } ?? fallback
+                    position = spacing.barlinePosition(atTick: mark.tick, atSource: mark.sourceLocation, location: location)
                 } else {
-                    position = isBarlineMark(mark.kind)
-                        ? spacing.barlinePosition(atTick: mark.tick, atSource: mark.sourceLocation)
-                        : spacing.rhythmicPosition(atTick: mark.tick, atSource: mark.sourceLocation)
-                            ?? spacing.position(at: Double(mark.tick), atSource: mark.sourceLocation)
+                    position = spacing.rhythmicPosition(atTick: mark.tick, atSource: mark.sourceLocation)
+                        ?? spacing.position(at: Double(mark.tick), atSource: mark.sourceLocation)
                 }
                 guard let position else { return nil }
                 xPosition = normalized(position)
@@ -1714,10 +1725,17 @@ struct GrandStaffNotationLayoutService {
             else {
                 return nil
             }
-            let continuesFromPrevious = startPosition == nil || startPosition! < lowerPosition ||
-                activeTickRange.map { (startTick ?? Int.min) < $0.lowerBound } == true
-            let continuesToNext = endPosition == nil || endPosition! >= upperPosition ||
-                activeTickRange.map { (endTick ?? Int.max) >= $0.upperBound } == true
+            // Tick interpolation can clamp an active bound to the last note.
+            // Membership remains half-open in source time; only the viewport
+            // determines whether a retained endpoint lies beyond the visible geometry.
+            let startsInSelection = segment.start.map {
+                overlay.contains(tick: $0.tick, source: $0.sourceLocation)
+            } ?? false
+            let endsInSelection = segment.end.map {
+                overlay.contains(tick: $0.tick, source: $0.sourceLocation)
+            } ?? false
+            let continuesFromPrevious = !startsInSelection || startPosition == nil || startPosition! < viewportLower
+            let continuesToNext = !endsInSelection || endPosition == nil || endPosition! >= viewportUpper
             let clippedStart = max(startPosition ?? lowerPosition, lowerPosition)
             let clippedEnd = min(endPosition ?? upperPosition, upperPosition)
             guard clippedStart <= clippedEnd else { return nil }

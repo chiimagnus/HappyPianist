@@ -448,6 +448,14 @@ struct GrandStaffHorizontalSpacingService {
             }
             previous = (column, x)
         }
+        // Retain the first measure's written origin without adding an ink
+        // column or optical gap. Explicit left boundaries already have a column.
+        if let firstVisit = measureSpans.filter({ $0.startTick <= $0.endTick }).map(\.occurrenceIndex).min() {
+            for measure in measureSpans where measure.occurrenceIndex == firstVisit {
+                let origin = BoundaryPosition(tick: measure.startTick, source: .init(measure: measure.occurrenceID))
+                if barlinePositions[origin] == nil { barlinePositions[origin] = 0 }
+            }
+        }
         return .init(rhythmicPositions: rhythmicPositions, barlinePositions: barlinePositions,
                      attributePositions: attributePositions, measureSpans: measureSpans, structuralPartID: structuralPartID)
     }

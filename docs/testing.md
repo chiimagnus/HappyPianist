@@ -70,6 +70,10 @@ swift test --package-path Packages/HappyPianistCore --scratch-path /Volumes/CRH/
 
 `visual-macos.golden.txt` 固定当前 macOS 27.3／Xcode 27.2／Bravura 的严格结果；不自动重录、不按 OS 版本跳过失败、不放宽差异阈值。原 visionOS `visual.golden.txt` 及标准图断言仍保留，历史失败交 R1 原平台补验。相同字体和曲谱的历史源码重放、真实几何变化、跨平台语义颜色差异及独立审图依据见[本地标准图调查与复验](../.github/features/piano-notation-engine/research/p1-golden/verification.md)。当前 macOS 通过只证明该环境的共享引擎结果，不声称复原旧 visionOS 首次出图环境。
 
+2026-12-15 的来源边界收口对两份旧 oracle 作过明确审批的迁移：几何快照按真实小节 owner 分开前小节尾踏板与后小节首音的同 tick 列，纸面按已选书写范围的空间中点居中。
+独立的旧算法回算与原生单因子重放能精确复现原结果，见[因果核验](../.github/features/piano-notation-engine/research/p1-final-golden-diagnosis-20261214/verification.md)；对应实际修订及原测试 Green 见[收口回执](../.github/features/piano-notation-engine/research/p1-gate-source-fixes-20261214/verification.md)。
+只更新 geometry 的横坐标和 macOS 的一条 paper 记录，保留全部严格等式、另外 13 条像素基准及 visionOS 原件；这次批准不授权后续自动重录，最终组合仍须集中 Gate。
+
 ## 运行入口
 
 | 范围 | 命令 |

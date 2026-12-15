@@ -30,11 +30,6 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
         let byMeasure = Dictionary(grouping: relevant, by: \.sourceMeasureID)
         let measureParts = Dictionary(grouping: measures, by: \.partID)
         let noteParts = Dictionary(grouping: notes, by: \.partID)
-        let notePositions = Dictionary(grouping: notes.compactMap { note -> (measure: MusicXMLMeasureID, tick: Int, path: [Int])? in
-            guard let id = note.sourceID, let reference = note.sourceReference else { return nil }
-            return (.init(partID: id.partID, sourceMeasureIndex: id.sourceMeasureIndex,
-                sourceNumberToken: id.sourceMeasureNumberToken), note.tick, reference.partwiseElementPath)
-        }, by: \.measure)
         var result: [MusicXMLMeasureID: [Span]] = [:]
         for (part, partMeasures) in measureParts {
             let declarations = byPart[part] ?? []
@@ -74,12 +69,10 @@ public struct MusicXMLStaffLayoutTimeline: Sendable {
                     let path = declaration.sourceReference?.partwiseElementPath
                     let group = path.map { Array($0.dropLast()) }
                     if offset != start || group != attributePath {
-                        let hasEarlierNote = path.map { boundary in
-                            (notePositions[measure.sourceMeasureID] ?? []).contains {
-                                $0.tick == measure.startTick + start && $0.path.lexicographicallyPrecedes(boundary)
-                            }
-                        } ?? false
-                        emit(from: start, to: offset, includePoint: startReference != nil || hasEarlierNote)
+                        // Every declaration group has an entering state. Source
+                        // order, not the presence of an earlier note, determines
+                        // whether a barline, direction or note consumes it.
+                        emit(from: start, to: offset, includePoint: true)
                         start = offset
                     }
                     attributePath = group
