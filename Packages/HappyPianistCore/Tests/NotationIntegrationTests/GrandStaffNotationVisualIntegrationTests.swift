@@ -6,6 +6,7 @@ import CryptoKit
 import Foundation
 import ImageIO
 import MusicXML
+import NotationRasterTestSupport
 @testable import PianoNotation
 @testable import ScorePreparation
 import SwiftUI
@@ -18,32 +19,13 @@ private struct VisualNotationModel {
     let context: GrandStaffNotationContext
 }
 
-private struct ChromaticInk {
-    var red = 0
-    var green = 0
-    var blue = 0
-    var blueOverGreen = 0
-    var yellow = 0
-    var cyan = 0
-
-    mutating func add(red r: Int, green g: Int, blue b: Int) {
-        red += max(0, r - max(g, b))
-        green += max(0, g - max(r, b))
-        blue += max(0, b - max(r, g))
-        // Blue ink blended with red can remain red-dominant; red and gray have equal green and blue.
-        blueOverGreen += max(0, b - g)
-        yellow += max(0, min(r, g) - b)
-        cyan += max(0, min(g, b) - r)
-    }
-}
-
 private struct VisualSnapshot {
     let name: String
     let width: Int
     let height: Int
     let hash: String
     let sampledInkPixelCount: Int
-    let chromaticInk: ChromaticInk?
+    let chromaticInk: VectorChromaticInk?
     let pixels: Data?
     let contentTranslation: CGPoint?
 
@@ -142,24 +124,11 @@ private func normalizedSnapshot(
     guard let data = bitmap.data else { return nil }
     let bytes = UnsafeRawBufferPointer(start: data, count: byteCount)
 
-    let hash = SHA256.hash(data: Data(bytes)).map {
-        let value = String($0, radix: 16)
-        return value.count == 1 ? "0\(value)" : value
-    }.joined()
-    var sampledInkPixelCount = 0
-    for offset in stride(from: 0, to: byteCount, by: 64) {
-        if bytes[offset] < 250 || bytes[offset + 1] < 250 || bytes[offset + 2] < 250 {
-            sampledInkPixelCount += 1
-        }
-    }
-    var ink: ChromaticInk?
-    if inspectColors {
-        var measured = ChromaticInk()
-        for offset in stride(from: 0, to: byteCount, by: 4) {
-            measured.add(red: Int(bytes[offset]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset + 2]))
-        }
-        ink = measured
-    }
+    let hash = notationRasterSHA256(bytes)
+    let pixelCount = width * height
+    let rgba = data.assumingMemoryBound(to: UInt8.self)
+    let sampledInkPixelCount = vector_sampled_ink(rgba, pixelCount)
+    let ink = inspectColors ? vector_chromatic(rgba, pixelCount) : nil
     return VisualSnapshot(
         name: name,
         width: width,

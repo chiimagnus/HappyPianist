@@ -77,3 +77,41 @@ VectorPaperInk vector_paper(const uint8_t *bytes, size_t width, size_t height) {
     }
     return result;
 }
+
+VectorChromaticInk vector_chromatic(const uint8_t *bytes, size_t pixelCount) {
+    VectorChromaticInk result = {0};
+    size_t i = 0;
+    for (; pixelCount - i >= 16; i += 16) {
+        uint8x16x4_t p = vld4q_u8(bytes + 4*i);
+        uint8x16_t r = p.val[0], g = p.val[1], b = p.val[2];
+        result.red += vaddlvq_u8(vqsubq_u8(r, vmaxq_u8(g, b)));
+        result.green += vaddlvq_u8(vqsubq_u8(g, vmaxq_u8(r, b)));
+        result.blue += vaddlvq_u8(vqsubq_u8(b, vmaxq_u8(r, g)));
+        result.blueOverGreen += vaddlvq_u8(vqsubq_u8(b, g));
+        result.yellow += vaddlvq_u8(vqsubq_u8(vminq_u8(r, g), b));
+        result.cyan += vaddlvq_u8(vqsubq_u8(vminq_u8(g, b), r));
+    }
+    for (; i < pixelCount; i++) {
+        const uint8_t *p = bytes + i*4;
+        int r = p[0], g = p[1], b = p[2];
+        int maxGB = g > b ? g : b, maxRB = r > b ? r : b, maxRG = r > g ? r : g;
+        int minRG = r < g ? r : g, minGB = g < b ? g : b;
+        if (r > maxGB) result.red += (size_t)(r - maxGB);
+        if (g > maxRB) result.green += (size_t)(g - maxRB);
+        if (b > maxRG) result.blue += (size_t)(b - maxRG);
+        if (b > g) result.blueOverGreen += (size_t)(b - g);
+        if (minRG > b) result.yellow += (size_t)(minRG - b);
+        if (minGB > r) result.cyan += (size_t)(minGB - r);
+    }
+    return result;
+}
+
+// Preserve the original every-sixteenth-pixel sampling across row boundaries.
+size_t vector_sampled_ink(const uint8_t *bytes, size_t pixelCount) {
+    size_t count = 0;
+    for (size_t i = 0; i < pixelCount; i += 16) {
+        const uint8_t *p = bytes + i*4;
+        count += p[0] < 250 || p[1] < 250 || p[2] < 250;
+    }
+    return count;
+}
