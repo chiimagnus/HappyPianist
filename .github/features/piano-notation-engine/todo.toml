@@ -156,15 +156,18 @@ title = "选择准确、可维护的 MIDI 解析与推断路线"
 status = "in_progress"
 plan = "plan-p3.md#p3-t1"
 commit = ""
-note = "2026-12-16 经用户授权，与 P1 并行核对不依赖记谱渲染的 MIDI 解析路线与样本。推断、集成和 P2–P4 阶段验收仍待。"
+note = "用户授权并行验证独立 SDK。原生对照复现同刻顺序与长音精度损失，SMF 读取路线见 P3-T2。推断路线与集成仍待，P2–P4 尚未验收。"
 
 [[tasks]]
 id = "P3-T2"
 title = "完整读取标准 MIDI 文件及时间基"
-status = "in_progress"
+status = "completed"
 plan = "plan-p3.md#p3-t2"
-commit = ""
-note = "2026-12-16 经用户授权，独立 MIDIFile reader 与格式测试可先于 P1 渲染验收并行实施。共同时间线、产品接入和 P2–P4 阶段验收仍待。"
+commit = "67e70565c6aded7ecfbdd1620f28e74d8fa0d2ba"
+note = """
+MIDIFile 原始事件、时基与输入边界已独立复验。macOS Debug、Release 各 19 项通过，18 份 SMF、18,705 个事件与 Mido 零差异，独立复验 1,539 \
+项无异常。见 research/p3-smf-reader/verification.md。visionOS 27.2 仅 SDK 类型检查。逻辑钢琴与共同时间线归 P3-T6。\
+"""
 
 [[tasks]]
 id = "P3-T6"
