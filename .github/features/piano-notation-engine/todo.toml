@@ -172,10 +172,10 @@ MIDIFile 原始事件、时基与输入边界已独立复验。macOS Debug、Rel
 [[tasks]]
 id = "P3-T6"
 title = "归并同一钢琴音轨与共同音乐时间线"
-status = "pending"
+status = "completed"
 plan = "plan-p3.md#p3-t6"
-commit = ""
-note = ""
+commit = "7377b667d4682b97133ff1d80ea426a0a5b999b4"
+note = "独立钢琴选轨与共同时间线通过三轮复核。双配置各 40 项测试、五谱 18,322 个通道事件与 42 条声明核对，见 research/p3-track-timeline/review-03.md。"
 
 [[tasks]]
 id = "P3-T3"
