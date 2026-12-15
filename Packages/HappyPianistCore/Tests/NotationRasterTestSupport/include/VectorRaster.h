@@ -41,6 +41,14 @@ typedef struct {
 // Scans only the logical pixels (not row padding). Optional indices have
 // space for count entries and are returned in exact row-major pixel order.
 VectorPixelMatches vector_pixel_matches(const uint8_t *bytes, size_t width,
-    size_t height, size_t bytesPerRow, VectorPixelPredicate predicate, size_t *indices);
+    size_t height, size_t bytesPerRow, VectorPixelPredicate predicate, uint8_t contrast, size_t *indices);
+typedef struct {
+    VectorPixelMatches dots;
+    size_t ledgerCount, ledgerRows, ledgerBands, unexpectedPixels;
+} VectorLayerComparison;
+
+// Exact RGBA equality against the blank and independent layer controls.
+VectorLayerComparison vector_compare_layers(const uint8_t *blank, const uint8_t *dots,
+    const uint8_t *ledger, const uint8_t *combined, size_t width, size_t height);
 #include "MetronomeRaster.h"
 #endif

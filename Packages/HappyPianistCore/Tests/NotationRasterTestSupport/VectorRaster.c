@@ -1,5 +1,6 @@
 #include "VectorRaster.h"
 #include <arm_neon.h>
+#include <string.h>
 
 // RGBA8 channels are interleaved. Saturating subtraction preserves the
 // scalar strict positive-contrast predicates without integer underflow.
@@ -116,9 +117,9 @@ size_t vector_sampled_ink(const uint8_t *bytes, size_t pixelCount) {
     return count;
 }
 
-static inline uint8x16_t pixel_mask(uint8x16x4_t p, VectorPixelPredicate predicate) {
+static inline uint8x16_t pixel_mask(uint8x16x4_t p, VectorPixelPredicate predicate, uint8_t contrast) {
     uint8x16_t r = p.val[0], g = p.val[1], b = p.val[2];
-    const uint8x16_t threshold = vdupq_n_u8(20);
+    const uint8x16_t threshold = vdupq_n_u8(contrast);
     switch (predicate) {
         case VectorPixelRedDominant: return vcgtq_u8(vqsubq_u8(r, vmaxq_u8(g, b)), threshold);
         case VectorPixelRedOverGreen: return vcgtq_u8(vqsubq_u8(r, g), threshold);
@@ -131,21 +132,21 @@ static inline uint8x16_t pixel_mask(uint8x16x4_t p, VectorPixelPredicate predica
             uint8x16_t neutral = vandq_u8(vcleq_u8(vabdq_u8(r, g), vdupq_n_u8(3)),
                 vcleq_u8(vabdq_u8(g, b), vdupq_n_u8(3)));
             return vandq_u8(neutral, predicate == VectorPixelNeutralDark
-                ? vcgtq_u8(r, threshold) : vcltq_u8(r, vdupq_n_u8(235)));
+                ? vcgtq_u8(r, vdupq_n_u8(20)) : vcltq_u8(r, vdupq_n_u8(235)));
         }
     }
     return vdupq_n_u8(0);
 }
 
-static inline int pixel_matches_scalar(const uint8_t *p, VectorPixelPredicate predicate) {
+static inline int pixel_matches_scalar(const uint8_t *p, VectorPixelPredicate predicate, uint8_t contrast) {
     int r = p[0], g = p[1], b = p[2];
     switch (predicate) {
-        case VectorPixelRedDominant: return r > g+20 && r > b+20;
-        case VectorPixelRedOverGreen: return r > g+20;
-        case VectorPixelBlue: return b > r+20 && b > g+20;
-        case VectorPixelGreen: return g > r+20 && g > b+20;
-        case VectorPixelYellow: return r > b+20 && g > b+20;
-        case VectorPixelCyan: return g > r+20 && b > r+20;
+        case VectorPixelRedDominant: return r > g+contrast && r > b+contrast;
+        case VectorPixelRedOverGreen: return r > g+contrast;
+        case VectorPixelBlue: return b > r+contrast && b > g+contrast;
+        case VectorPixelGreen: return g > r+contrast && g > b+contrast;
+        case VectorPixelYellow: return r > b+contrast && g > b+contrast;
+        case VectorPixelCyan: return g > r+contrast && b > r+contrast;
         case VectorPixelNeutralLight:
         case VectorPixelNeutralDark:
             return r-g <= 3 && g-r <= 3 && g-b <= 3 && b-g <= 3 &&
@@ -155,13 +156,13 @@ static inline int pixel_matches_scalar(const uint8_t *p, VectorPixelPredicate pr
 }
 
 VectorPixelMatches vector_pixel_matches(const uint8_t *bytes, size_t width,
-    size_t height, size_t bytesPerRow, VectorPixelPredicate predicate, size_t *indices) {
+    size_t height, size_t bytesPerRow, VectorPixelPredicate predicate, uint8_t contrast, size_t *indices) {
     VectorPixelMatches result = {0, width, height, -1, -1};
     for (size_t y = 0; y < height; y++) {
         const uint8_t *row = bytes + y * bytesPerRow;
         size_t x = 0;
         for (; width - x >= 16; x += 16) {
-            uint8x16_t mask = pixel_mask(vld4q_u8(row + 4*x), predicate);
+            uint8x16_t mask = pixel_mask(vld4q_u8(row + 4*x), predicate, contrast);
             if (!vmaxvq_u8(mask)) continue;
             uint8_t lanes[16];
             vst1q_u8(lanes, mask);
@@ -180,7 +181,7 @@ VectorPixelMatches vector_pixel_matches(const uint8_t *bytes, size_t width,
             }
         }
         for (; x < width; x++) {
-            if (!pixel_matches_scalar(row + 4*x, predicate)) continue;
+            if (!pixel_matches_scalar(row + 4*x, predicate, contrast)) continue;
             if (indices) indices[result.count] = y*width+x;
             result.count++;
             if (x < result.minX) result.minX = x;
@@ -188,6 +189,66 @@ VectorPixelMatches vector_pixel_matches(const uint8_t *bytes, size_t width,
             if (y < result.minY) result.minY = y;
             result.maxY = (ptrdiff_t)y;
         }
+    }
+    return result;
+}
+
+static inline void include_dot(VectorPixelMatches *m, size_t y, size_t first, size_t last) {
+    if (first < m->minX) m->minX = first;
+    if ((ptrdiff_t)last > m->maxX) m->maxX = (ptrdiff_t)last;
+    if (y < m->minY) m->minY = y;
+    m->maxY = (ptrdiff_t)y;
+}
+
+static inline uint32_t load_rgba(const uint8_t *p) {
+    uint32_t pixel;
+    memcpy(&pixel, p, sizeof(pixel));
+    return pixel;
+}
+
+VectorLayerComparison vector_compare_layers(const uint8_t *blank, const uint8_t *dots,
+    const uint8_t *ledger, const uint8_t *combined, size_t width, size_t height) {
+    VectorLayerComparison result = {{0, width, height, -1, -1}, 0, 0, 0, 0};
+    int previousLedgerRow = 0;
+    for (size_t y = 0; y < height; y++) {
+        size_t x = 0, row = y * width * 4;
+        int ledgerRow = 0;
+        for (; width - x >= 4; x += 4) {
+            size_t i = row + x * 4;
+            uint32x4_t a = vreinterpretq_u32_u8(vld1q_u8(blank + i));
+            uint32x4_t b = vreinterpretq_u32_u8(vld1q_u8(dots + i));
+            uint32x4_t c = vreinterpretq_u32_u8(vld1q_u8(ledger + i));
+            uint32x4_t d = vreinterpretq_u32_u8(vld1q_u8(combined + i));
+            uint32x4_t dot = vmvnq_u32(vceqq_u32(a, b));
+            uint32x4_t line = vmvnq_u32(vceqq_u32(a, c));
+            uint32x4_t unexpected = vorrq_u32(vandq_u32(dot, line),
+                vmvnq_u32(vceqq_u32(d, vbslq_u32(dot, b, c))));
+            size_t n = vaddvq_u32(vshrq_n_u32(dot, 31));
+            size_t l = vaddvq_u32(vshrq_n_u32(line, 31));
+            result.dots.count += n;
+            result.ledgerCount += l;
+            result.unexpectedPixels += vaddvq_u32(vshrq_n_u32(unexpected, 31));
+            ledgerRow |= l != 0;
+            if (n) {
+                uint32_t lanes[4]; vst1q_u32(lanes, dot);
+                size_t first = 0, last = 3;
+                while (!lanes[first]) first++;
+                while (!lanes[last]) last--;
+                include_dot(&result.dots, y, x + first, x + last);
+            }
+        }
+        for (; x < width; x++) {
+            size_t i = row + x * 4;
+            uint32_t a = load_rgba(blank+i), b = load_rgba(dots+i);
+            uint32_t c = load_rgba(ledger+i), d = load_rgba(combined+i);
+            int dot = a != b, line = a != c;
+            if (dot) { result.dots.count++; include_dot(&result.dots, y, x, x); }
+            if (line) { result.ledgerCount++; ledgerRow = 1; }
+            if ((dot && line) || d != (dot ? b : c)) result.unexpectedPixels++;
+        }
+        result.ledgerRows += ledgerRow;
+        result.ledgerBands += ledgerRow && !previousLedgerRow;
+        previousLedgerRow = ledgerRow;
     }
     return result;
 }
