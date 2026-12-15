@@ -12,7 +12,7 @@
     "sourceSHA256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
     "rig": {
       "file": "Resources/Performer/Rain/rig.json",
-      "sha256": "e90a68d213aa381da5d8985b035b5c5dc744db6a55e0354f32e37bd9bd88d6c2"
+      "sha256": "7ef6a8fc8756668fb4982dafd4441ac6ad22c2021174815cdd8a77f1a18374be"
     },
     "calibration": {
       "file": "Resources/Performer/Rain/calibration.json",
@@ -20,7 +20,7 @@
     },
     "nativeImportContract": {
       "file": "Resources/Performer/Rain/native-import-contract.json",
-      "sha256": "1ef28acab05a2a9a813c559bbfdaafd9cac991a6a680d1eee91e14aa3f6ef448"
+      "sha256": "88fc23e2737063a9317c09e4c7f5703951fbd0a6abeccb6cb9b262dce6a73adc"
     },
     "binding": "verifiedNativeBinding",
     "jointCount": 393,

@@ -84,10 +84,12 @@ struct RecitalMotionBindingTests {
         old["version"] = 5
         #expect(throws: RecitalCompleteMotionError.shape) { try RecitalPerformerTrack(document: document(old)) }
         var legacyInterpolation = try fixture(jointCount: 3)
-        legacyInterpolation["motionContract"] = ["kind": "complete-local-trs/v1",
-            "interpolation": "linear-position-and-morph/slerp-local-rotation"]
-        #expect(throws: RecitalCompleteMotionError.shape) {
-            try RecitalPerformerTrack(document: document(legacyInterpolation))
+        for interpolation in ["linear-position-and-morph/slerp-local-rotation",
+                              "anatomical-parent-offset/slerp-local-rotation/linear-morph"] {
+            legacyInterpolation["motionContract"] = ["kind": "complete-local-trs/v1", "interpolation": interpolation]
+            #expect(throws: RecitalCompleteMotionError.shape) {
+                try RecitalPerformerTrack(document: document(legacyInterpolation))
+            }
         }
         let joints: [Document.Binding.Joint] = [
             .init(name: "root", parent: nil, rest: rest),
@@ -166,6 +168,50 @@ struct RecitalMotionBindingTests {
             .init(position: [lower.position[0] + 0.001, lower.position[1], 0], rotation: rotation, scale: rest.scale)], morphs: [])
         #expect(throws: RecitalCompleteMotionError.binding) {
             try RecitalPoseSampling.interpolate(a, invalid, at: 0.5, using: binding.poseValidation())
+        }
+    }
+
+    @Test func anatomicalInterpolationKeepsAnUnactuatedJointOrientedToItsParent() throws {
+        let chain = try anatomicalBinding()
+        let finger = Document.Binding.Joint(name: "tip", parent: "root",
+            rest: .init(position: [0.26, 0.32, 0.04], rotation: rest.rotation, scale: rest.scale),
+            anatomicalParent: "lower")
+        let binding = Document.Binding(joints: chain.joints + [finger], morphs: [])
+        let validation = try binding.poseValidation()
+        func row(_ q: simd_quatd) -> [Double] { (0..<4).map { q.vector[$0] } }
+        let identity = simd_quatd(angle: 0, axis: SIMD3(1, 0, 0))
+        let upperA = simd_quatd(angle: 0.65, axis: SIMD3(1, 0, 0))
+        let upperB = simd_quatd(angle: -0.80, axis: SIMD3(0, 1, 0))
+        let distal = simd_quatd(angle: -0.21, axis: SIMD3(1, 0, 0))
+        let held = simd_quatd(angle: 0.42, axis: SIMD3(0, 0, 1))
+        // Also test an independently rotated child on the same anatomical segment.
+        // In the imported hierarchy the child is a sibling, so endpoint native q = parent q × child q.
+        let activeEnd = simd_quatd(angle: 0.37, axis: SIMD3(0, 1, 0)) * held
+        func endpoint(time: Double, upper: simd_quatd, local: simd_quatd, negateChild: Bool = false) throws -> Document.Pose {
+            let child = row(upper * local).map { negateChild ? -$0 : $0 }
+            return .init(time: time, joints: try validation.jointTransforms(rotations: [
+                row(identity), row(upper), child, row(upper * local * distal),
+            ]), morphs: [])
+        }
+        for active in [false, true] {
+            let a = try endpoint(time: 0, upper: upperA, local: held)
+            let b = try endpoint(time: 1, upper: upperB, local: active ? activeEnd : held, negateChild: true)
+            for (time, endpoint) in [(0.0, a), (1.0, b)] {
+                let sample = try RecitalPoseSampling.interpolate(a, b, at: time, using: validation)
+                #expect(sample.joints.map(\.rotation) == endpoint.joints.map(\.rotation))
+            }
+            for time in [0.05, 0.25, 0.5, 0.75, 0.95] {
+                let sample = try RecitalPoseSampling.interpolate(a, b, at: time, using: validation)
+                let parent = simd_quatd(vector: SIMD4(sample.joints[1].rotation))
+                let child = simd_quatd(vector: SIMD4(sample.joints[2].rotation))
+                let actual = parent.inverse * child
+                let expected = simd_slerp(held, active ? activeEnd : held, time)
+                #expect(simd_distance(actual.act(SIMD3(1, 0, 0)), expected.act(SIMD3(1, 0, 0))) < 0.00000001)
+                let finger = simd_quatd(vector: SIMD4(sample.joints[3].rotation))
+                let passive = child.inverse * finger
+                #expect(simd_distance(passive.act(SIMD3(0, 1, 0)), distal.act(SIMD3(0, 1, 0))) < 0.00000001)
+                #expect(sample.joints.map(\.scale) == binding.joints.map(\.rest.scale))
+            }
         }
     }
 

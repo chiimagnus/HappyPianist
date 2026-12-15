@@ -115,6 +115,7 @@ class StageInstallationTests(unittest.TestCase):
             installer.source_file(reference, assets, 1024)
 
     def test_registry_reads_motion_directly_and_matches_music_and_stage(self):
+        prior_interpolation = "anatomical-parent-offset/slerp-local-rotation/linear-morph"
         music = self.root / "Music"
         scores = [{"slug": slug, "source": slug + "/score.musicxml"} for slug in ("song-a", "song-b")]
         music.mkdir()
@@ -125,7 +126,8 @@ class StageInstallationTests(unittest.TestCase):
             for identifier in ("alpha", "beta", "other-stage"):
                 folder = source.parent / "motions" / identifier
                 folder.mkdir(parents=True)
-                motion = {"version": 1, "kind": "research-local-trs/v1", "interpolation": installer.MOTION_INTERPOLATION,
+                motion = {"version": 1, "kind": "research-local-trs/v1",
+                          "interpolation": prior_interpolation if identifier == "other-stage" else installer.MOTION_INTERPOLATION,
                           "title": identifier, "identities": {
                     "score": installer.digest(source), "plan": "b" * 64, "performance": "c" * 64,
                     "physicalConfiguration": ("other" if identifier == "other-stage"
@@ -143,6 +145,9 @@ class StageInstallationTests(unittest.TestCase):
         for path, value in candidates:
             self.assertEqual(value["motion"]["sha256"], installer.digest(path))
             self.assertFalse((path.parent / "manifest.json").exists())
+        prior = music / "song-a/motions/other-stage/motion.json"
+        with self.assertRaisesRegex(ValueError, "interpolation"):
+            installer.motion_metadata(prior, [music / "song-a/score.musicxml"])
         path = music / "song-a/motions/alpha/motion.json"
         value = json.loads(path.read_text())
         path.write_text("corrupt")
@@ -156,7 +161,7 @@ class StageInstallationTests(unittest.TestCase):
         value["title"] = "updated candidate"
         path.write_text(json.dumps(value))
         self.assertEqual(installer.discover_research_motions(music, fixture)[0][1]["title"], "updated candidate")
-        for interpolation in (None, "linear-position-and-morph/slerp-local-rotation", "unknown"):
+        for interpolation in (None, prior_interpolation, "linear-position-and-morph/slerp-local-rotation", "unknown"):
             with self.subTest(interpolation=interpolation):
                 value["interpolation"] = interpolation
                 path.write_text(json.dumps(value))
@@ -245,8 +250,11 @@ class StageInstallationTests(unittest.TestCase):
         before = installer.physical_identity(self.value)
         self.value["presentation"] = {"scale": 0.5, "yawRadians": 0.7}
         self.assertEqual(installer.physical_identity(self.value), before)
-        self.value["performer"]["calibration"]["sha256"] = "0" * 64
-        self.assertNotEqual(installer.physical_identity(self.value), before)
+        for key in ("rig", "calibration", "nativeImportContract"):
+            changed = copy.deepcopy(self.value)
+            changed["performer"][key] = {"file": "identity.json", "sha256": "0" * 64}
+            with self.subTest(key=key):
+                self.assertNotEqual(installer.physical_identity(changed), before)
 
 
 if __name__ == "__main__":

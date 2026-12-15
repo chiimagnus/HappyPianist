@@ -14,6 +14,8 @@ struct RecitalNativeHandRig: Sendable {
             /// Thumb through little finger; each chain starts at the metacarpal.
             let digits: [[String]]
         }
+        struct Geometry: Codable, Sendable { let bridges: [String: String] }
+        var geometry: Geometry?
         let version: Int
         let modelSHA256: String
         let left: Chain
@@ -159,11 +161,46 @@ struct RecitalNativeHandRig: Sendable {
             guard let index = indexes[name] else { throw Failure.missingJoint(name) }
             return index
         }
+        var checkedBinding: NativeBinding? = nil
+        if let binding {
+            let paths = try binding.jointPaths()
+            let validation = try binding.poseValidation()
+            guard Set(paths) == Set(rest.jointNames) else { throw Failure.invalidPose }
+            // The authored anchors remain authoritative even for a structurally valid binding.
+            if let geometry = semantics.geometry {
+                let bridges = Dictionary(uniqueKeysWithValues: binding.joints.compactMap { joint in
+                    joint.anatomicalParent.map { (joint.name, $0) }
+                })
+                guard geometry.bridges.allSatisfy({ bridges[$0.key] == $0.value }) else { throw Failure.invalidPose }
+            }
+            let byPath = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
+            let skinToBinding = skin.joints.map { byPath[$0.name]! }
+            let poseMap = rest.jointNames.map { byPath[$0]! }
+            for i in skin.joints.indices {
+                let b = skinToBinding[i], expected = binding.joints[b]
+                let actual = nativeRest[poseIndexes[skin.joints[i].name]!]
+                let sourceParent = validation.parents[b].map { paths[$0] }
+                let nativeParent = skin.joints[i].parent.map { skin.joints[$0].name }
+                guard sourceParent == nativeParent,
+                      actual.isValid, actual.position == expected.rest.position, actual.scale == expected.rest.scale,
+                      actual.rotation == expected.rest.rotation || actual.rotation == expected.rest.rotation.map({ -$0 }) else {
+                    throw Failure.invalidPose
+                }
+                parents[i] = try validation.geometricParents[b].map { try index(paths[$0]) }
+            }
+            checkedBinding = NativeBinding(validation: validation, skinToBinding: skinToBinding, poseToBinding: poseMap)
+        }
         for side in RecitalSkinSurface.Hand.allCases {
             let chain = semantics.chain(side)
             for names in [chain.arm] + chain.digits.map({ [chain.arm[2]] + $0 }) {
                 for (parent, child) in zip(names, names.dropFirst()) {
-                    parents[try index(child)] = try index(parent)
+                    let i = try index(child), j = try index(parent)
+                    if checkedBinding == nil {
+                        // Unbound hand calibration has no validated native output.
+                        parents[i] = j
+                    } else if parents[i] != j {
+                        throw Failure.invalidPose
+                    }
                 }
             }
         }
@@ -189,29 +226,7 @@ struct RecitalNativeHandRig: Sendable {
             return .init(parent: parent.map { mapped[$0] }, translation: translation,
                          rotation: rotation, scale: scale)
         }
-        if let binding {
-            let paths = try binding.jointPaths()
-            let validation = try binding.poseValidation()
-            guard Set(paths) == Set(rest.jointNames) else { throw Failure.invalidPose }
-            let byPath = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
-            let byName = Dictionary(uniqueKeysWithValues: binding.joints.enumerated().map { ($0.element.name, $0.offset) })
-            let skinMap = skin.joints.map { byPath[$0.name]! }
-            let poseMap = rest.jointNames.map { byPath[$0]! }
-            for i in skin.joints.indices {
-                let b = skinMap[i], expected = binding.joints[b]
-                let actual = nativeRest[poseIndexes[skin.joints[i].name]!]
-                let sourceParent = validation.parents[b].map { paths[$0] }
-                let nativeParent = skin.joints[i].parent.map { skin.joints[$0].name }
-                let expectedAnatomical = expected.anatomicalParent.flatMap { byName[$0] }.map { paths[$0] }
-                let actualAnatomical = parents[i] == skin.joints[i].parent ? nil : parents[i].map { skin.joints[$0].name }
-                guard sourceParent == nativeParent, expectedAnatomical == actualAnatomical,
-                      actual.isValid, actual.position == expected.rest.position, actual.scale == expected.rest.scale,
-                      actual.rotation == expected.rest.rotation || actual.rotation == expected.rest.rotation.map({ -$0 }) else {
-                    throw Failure.invalidPose
-                }
-            }
-            nativeBinding = .init(validation: validation, skinToBinding: skinMap, poseToBinding: poseMap)
-        } else { nativeBinding = nil }
+        nativeBinding = checkedBinding
     }
 
     /// Uses the same shared numerical solver for every calibrated character.

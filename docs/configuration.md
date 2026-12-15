@@ -146,7 +146,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。
 空间描述与几何各限 1 MiB，所选舞台的人物和钢琴 USDZ 各限 256 MiB；完整动作 JSON 上限 64 MiB。
 原生空间归档不引用建筑、房间或捕获环境光；人物与钢琴使用同一舞台的必要照明。
 正式动作使用文档版本 6、`complete-local-trs/v1`，包含全部关节局部 TRS 与逐 primitive 形态权重；
-正式与研究动作均须声明 `anatomical-parent-offset/slerp-local-rotation/linear-morph`：局部旋转使用
+正式与研究动作均须声明 `anatomical-parent-offset/slerp-anatomical-local-rotation/linear-morph`：局部旋转使用
 SLERP、实际形态权重线性插值，许可的解剖父级补偿平移由固定静止偏移和当时父姿态计算；其余平移及全部 scale 固定。
 原始端点先严格校验，旧插值标签拒绝；不要求固定骨数、角色专有骨名或形态通道。
 Debug 的 `research-local-trs/v1` 独立保存研究来源与有效时间范围，正式构造器继续拒绝这类候选。

@@ -281,6 +281,17 @@ struct RecitalNativeHandRigTests {
         #expect(throws: RecitalNativeHandRig.Failure.invalidPose) {
             try RecitalNativeHandRig(semantics: rig.semantics, skin: rig.skin, rest: rig.rest, binding: changedBinding)
         }
+        var detachedJoints = binding.joints
+        let ankle = try #require(detachedJoints.firstIndex { $0.name == "DEF_Foot_R" })
+        #expect(detachedJoints[ankle].anatomicalParent == "DEF_Shin1_R")
+        detachedJoints[ankle].anatomicalParent = nil
+        let detached = RecitalCompleteMotionDocument.Binding(joints: detachedJoints, morphs: binding.morphs)
+        // Same native paths and valid rest channels. Reject the broken authored link at the generator, not at its digest.
+        #expect(try detached.jointPaths() == paths)
+        try detached.poseValidation().validate(rest)
+        #expect(throws: RecitalNativeHandRig.Failure.invalidPose) {
+            try RecitalNativeHandRig(semantics: rig.semantics, skin: rig.skin, rest: rig.rest, binding: detached)
+        }
         print("RAIN_NATIVE_CANONICAL_OUTPUT", "sourceFixedBits", "exact", "maximumCoreNativeErrorM", maximumError)
     }
 

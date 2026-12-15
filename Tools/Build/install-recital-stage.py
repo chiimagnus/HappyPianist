@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 
 
-MOTION_INTERPOLATION = "anatomical-parent-offset/slerp-local-rotation/linear-morph"
+MOTION_INTERPOLATION = "anatomical-parent-offset/slerp-anatomical-local-rotation/linear-morph"
 
 ASSET_LOCATIONS = (
     ("performer", "model", "Models/Performer/performer.usdz", 256 << 20),
@@ -119,7 +119,7 @@ def touch_file(motion):
     return path if path.is_file() else None
 
 
-def motion_metadata(path, scores):
+def motion_metadata(path, scores, *, expected_physical=None):
     """The trajectory itself owns its title and binding; no sidecar manifest."""
     if not 0 < path.stat().st_size <= 64 << 20:
         raise ValueError("invalid motion file size")
@@ -127,9 +127,11 @@ def motion_metadata(path, scores):
     document = json.loads(data)
     if document["version"] != 1 or document["kind"] != "research-local-trs/v1" or not document["title"].strip():
         raise ValueError("invalid research motion format")
+    identities = document["identities"]
+    if expected_physical is not None and identities["physicalConfiguration"] != expected_physical:
+        return None
     if document.get("interpolation") != MOTION_INTERPOLATION:
         raise ValueError("unsupported research motion interpolation")
-    identities = document["identities"]
     if not any(identities["score"] == digest(score) for score in scores):
         raise ValueError("motion belongs to another score or edition")
     return {"title": document["title"], "identities": identities,
@@ -140,8 +142,8 @@ def discover_research_motions(music_root, stage):
     selected = []
     physical = physical_identity(stage)
     for motion, scores, candidate_id in registered_motion_files(music_root):
-        candidate = motion_metadata(motion, scores)
-        if candidate["identities"]["physicalConfiguration"] != physical:
+        candidate = motion_metadata(motion, scores, expected_physical=physical)
+        if candidate is None:
             continue
         candidate["id"] = candidate_id
         touches = touch_file(motion)
