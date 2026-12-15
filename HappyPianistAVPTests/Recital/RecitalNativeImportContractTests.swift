@@ -129,7 +129,16 @@ struct RecitalNativeImportContractTests {
         #expect(imported.partCount == 21)
         #expect(Set(expected.sourceMeshes.map { $0.native.modelID }).count == 16)
         #expect(expected.sourceJoints.count == 393)
-        #expect(expected.sourceJoints.filter { $0.anatomicalParent != nil }.count == 22)
+        #expect(expected.sourceJoints.filter { $0.anatomicalParent != nil }.count == 178)
+        let parents = Dictionary(uniqueKeysWithValues: expected.sourceJoints.compactMap { joint in
+            joint.anatomicalParent.map { (joint.name, $0) }
+        })
+        #expect(parents["DEF_Clavicle_R"] == "DEF_Spine3")
+        #expect(parents["DEF_Upperarm1_R"] == "DEF_Clavicle_R")
+        #expect(parents["DEF_Head"] == "DEF_Neck")
+        #expect(parents["DEF_Shin1_R"] == "DEF_Thigh1_R")
+        #expect(parents["DEF_Foot_R"] == "DEF_Shin1_R")
+        #expect(parents["DEF_Toe_R"] == "DEF_Foot_R")
         let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
         let publisher = try RecitalPerformerPose(imported: imported, assets: assets, binding: binding)
         let rest = binding.joints.map(\.rest)
@@ -139,6 +148,81 @@ struct RecitalNativeImportContractTests {
         }
     }
 
+
+    #if DEBUG
+    @Test func completeAndCompactResearchTracksUseTheSameAnatomicalSampling() async throws {
+        let bundled = try await RecitalStageResources.bundled()
+        let url = try #require(Bundle(for: RainBindingFixtureAnchor.self)
+            .url(forResource: "RainNativeBinding", withExtension: "json"))
+        let data = try Data(contentsOf: url)
+        let contract = try JSONDecoder().decode(Contract.self, from: data)
+        let configData = try JSONEncoder().encode(bundled.configuration)
+        var values = try #require(JSONSerialization.jsonObject(with: configData) as? [String: Any])
+        var performer = try #require(values["performer"] as? [String: Any])
+        performer["nativeImportContract"] = ["file": "NativeImportContract.json", "sha256": RecitalStageResources.digest(data)]
+        performer["binding"] = "verifiedNativeBinding"
+        values["performer"] = performer
+        values["scope"] = "localResearch"
+        let configuration = try JSONDecoder().decode(type(of: bundled.configuration),
+            from: JSONSerialization.data(withJSONObject: values))
+        try configuration.validate(allowResearch: true)
+        let assets = RecitalSpatialAssets(version: 3, units: contract.units, upAxis: contract.upAxis,
+            pianistDirection: contract.pianistDirection,
+            performer: .init(file: configuration.performer.model.file, sha256: contract.performerSHA256),
+            piano: .init(file: configuration.piano.model.file, sha256: contract.pianoSHA256),
+            geometry: .init(file: configuration.piano.geometry.file, sha256: contract.geometrySHA256),
+            performerSourceSha256: contract.performerSourceSha256,
+            rigSourceSha256: contract.rigSourceSha256, meshes: contract.sourceMeshes,
+            pianoSourceSha256: contract.pianoSourceSha256, joints: contract.sourceJoints)
+        try contract.validate(assets: assets)
+        let stage = LoadedRecitalStage(configuration: configuration, configurationSHA256: bundled.configurationSHA256,
+            performerURL: bundled.performerURL, pianoURL: bundled.pianoURL, geometryURL: bundled.geometryURL,
+            geometry: bundled.geometry, assets: assets, nativeImportContract: contract, researchMotionURLs: [:])
+        let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+        let validation = try binding.poseValidation()
+        typealias Doc = RecitalResearchMotion.Document
+        let names = ["DEF_Spine2", "DEF_Upperarm1_R"]
+        let indices = try names.map { name in
+            try #require(binding.joints.firstIndex { $0.name == name })
+        }
+        let rest = binding.joints.map(\.rest.rotation)
+        func rotations(_ u: Double) -> [[Double]] {
+            var result = rest
+            for (index, axis) in zip(indices, [SIMD3<Double>(1, 0, 0), SIMD3<Double>(0, 1, 0)]) {
+                let q = (simd_quatd(vector: SIMD4(rest[index])) * simd_quatd(angle: 0.40 * u, axis: axis)).vector
+                result[index] = [q.x, q.y, q.z, q.w]
+            }
+            return result
+        }
+        let a = rotations(-0.25), b = rotations(1)
+        let frames: [RecitalCompleteMotionDocument.Pose] = [
+            .init(time: 0, joints: try validation.jointTransforms(rotations: a), morphs: []),
+            .init(time: 1, joints: try validation.jointTransforms(rotations: b), morphs: []),
+        ]
+        func track(_ compact: Bool) throws -> RecitalResearchMotion {
+            let digest = String(repeating: "0", count: 64)
+            let document = Doc(version: 1, kind: "research-local-trs/v1", interpolation: RecitalPoseSampling.interpolation,
+                title: "Same two poses", identities: .init(score: digest, plan: digest, performance: digest,
+                    physicalConfiguration: stage.configuration.physicalIdentity),
+                provenance: .init(sourceMotionSHA256: digest, method: "Synthetic", morphs: "None",
+                    limitations: ["No contact claim"]), maximumFrameInterval: 1, binding: binding,
+                frames: compact ? nil : frames, animatedJoints: compact ? names : nil,
+                rotationFrames: compact ? [.init(time: 0, rotations: indices.map { a[$0] }),
+                                           .init(time: 1, rotations: indices.map { b[$0] })] : nil)
+            return try RecitalResearchMotion(document: document, stage: stage)
+        }
+        let full = try track(false), compact = try track(true)
+        for time in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let x = try #require(try full.pose(at: time))
+            let y = try #require(try compact.pose(at: time))
+            #expect(x.joints.map(\.matrix) == y.joints.map(\.matrix))
+        }
+        for time in [-0.0001, 1.0001] {
+            #expect(try full.pose(at: time) == nil)
+            #expect(try compact.pose(at: time) == nil)
+        }
+    }
+    #endif
 
     private func skin(_ change: String = "") -> Contract.Skin {
         // Independent Python struct.pack("<qf", joint, weight) digest. Zero padding

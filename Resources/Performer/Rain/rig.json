@@ -76,5 +76,37 @@
         "RainRoot/DEF_Hand_R/DEF_Pinky4_R"
       ]
     ]
+  },
+  "geometry": {
+    "headAnchor": "DEF_Head",
+    "headExclusivePartIDs": [
+      "GEO_rain_head_001",
+      "GEO_rain_eyebrows_001",
+      "GEO_rain_hair_main_001",
+      "GEO_rain_gums_upper_001",
+      "GEO_rain_gums_lower_001",
+      "GEO_rain_tongue_001"
+    ],
+    "bridges": {
+      "DEF_COR_Clavicle_Front_L": "DEF_Clavicle_L",
+      "DEF_COR_Clavicle_Front_R": "DEF_Clavicle_R",
+      "DEF_COR_Upperarm_Bot_L": "DEF_Upperarm1_L",
+      "DEF_COR_Upperarm_Bot_R": "DEF_Upperarm1_R",
+      "DEF_COR_Upperarm_Front_L": "DEF_Upperarm1_L",
+      "DEF_COR_Upperarm_Front_R": "DEF_Upperarm1_R",
+      "DEF_COR_Upperarm_Top_L": "DEF_Upperarm1_L",
+      "DEF_COR_Upperarm_Top_R": "DEF_Upperarm1_R",
+      "DEF_Clavicle_L": "DEF_Spine3",
+      "DEF_Clavicle_R": "DEF_Spine3",
+      "DEF_Head": "DEF_Neck",
+      "DEF_Scarf1": "DEF_Spine3",
+      "DEF_Scarf2": "DEF_Scarf1",
+      "DEF_Scarf3": "DEF_Scarf2",
+      "DEF_Upperarm1_L": "DEF_Clavicle_L",
+      "DEF_Upperarm1_R": "DEF_Clavicle_R",
+      "DEF_Shin1_R": "DEF_Thigh1_R",
+      "DEF_Foot_R": "DEF_Shin1_R",
+      "DEF_Toe_R": "DEF_Foot_R"
+    }
   }
 }

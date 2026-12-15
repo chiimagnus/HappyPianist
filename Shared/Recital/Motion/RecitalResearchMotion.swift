@@ -5,7 +5,7 @@ import simd
 /// One local-pose interpolation operation for both reviewed performance and
 /// explicitly bounded research. Callers retain their own acceptance gates.
 enum RecitalPoseSampling {
-    static let interpolation = "anatomical-parent-offset/slerp-local-rotation/linear-morph"
+    static let interpolation = "anatomical-parent-offset/slerp-anatomical-local-rotation/linear-morph"
 
     static func interpolate(_ a: RecitalCompleteMotionDocument.Pose,
                             _ b: RecitalCompleteMotionDocument.Pose,
@@ -19,13 +19,7 @@ enum RecitalPoseSampling {
         if time == a.time { return a }
         if time == b.time { return b }
         let u = (time - a.time) / (b.time - a.time)
-        let rotations: [[Double]] = zip(a.joints, b.joints).map { left, right in
-            let q = simd_slerp(simd_quatd(vector: SIMD4(left.rotation)),
-                              simd_quatd(vector: SIMD4(right.rotation)), u).vector
-            return [q.x, q.y, q.z, q.w]
-        }
-        // Interpolating sibling translations would cut across the anatomical arc.
-        // Share the same pinned-channel construction with native motion generation.
+        let rotations = validation.rotations(from: a.joints.map(\.rotation), to: b.joints.map(\.rotation), at: u)
         let joints = try validation.jointTransforms(rotations: rotations)
         let morphs = zip(a.morphs, b.morphs).map { left, right in
             zip(left, right).map { (1 - u) * $0 + u * $1 }
@@ -213,16 +207,19 @@ struct RecitalResearchMotion: Sendable {
         }
         guard let frames = document.rotationFrames else { throw RecitalCompleteMotionError.shape }
         let b = frames[low]
-        var rotations = document.binding.joints.map(\.rest.rotation)
+        func nativeRotations(_ frame: Document.RotationFrame) -> [[Double]] {
+            var rotations = document.binding.joints.map(\.rest.rotation)
+            for (index, value) in zip(animatedIndexes, frame.rotations) { rotations[index] = value }
+            return rotations
+        }
+        let right = nativeRotations(b)
+        let rotations: [[Double]]
         if time == b.time {
-            for (index, value) in zip(animatedIndexes, b.rotations) { rotations[index] = value }
+            rotations = right
         } else {
             let a = frames[low - 1]
             let u = (time - a.time) / (b.time - a.time)
-            for (index, pair) in zip(animatedIndexes, zip(a.rotations, b.rotations)) {
-                let q = simd_slerp(simd_quatd(vector: SIMD4(pair.0)), simd_quatd(vector: SIMD4(pair.1)), u).vector
-                rotations[index] = [q.x, q.y, q.z, q.w]
-            }
+            rotations = poseValidation.rotations(from: nativeRotations(a), to: right, at: u)
         }
         let pose = RecitalCompleteMotionDocument.Pose(
             time: time, joints: try poseValidation.jointTransforms(rotations: rotations), morphs: [])

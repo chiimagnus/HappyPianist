@@ -293,7 +293,7 @@ interruptions. These checks supplement actual App transport and stage inspection
 
 Generate `research-local-trs/v1` against the selected physical stage and exact
 musical archive. Declare the shared interpolation contract
-`anatomical-parent-offset/slerp-local-rotation/linear-morph`; older labels are rejected.
+`anatomical-parent-offset/slerp-anatomical-local-rotation/linear-morph`; older labels are rejected.
 Include the complete joint and morph binding, true source time knots, and all
 frames for the declared interval. The native generator, research player and
 complete-motion player use `RecitalPoseSampling` for the same samples. Keep the

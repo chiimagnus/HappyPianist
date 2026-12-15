@@ -225,6 +225,43 @@ def export(root, capture, contract_path, profile_path, receipt_path):
                     require(child not in anatomical or anatomical[child] == parent, "conflicting anatomical parent")
                     anatomical[child] = parent
     require(len({path.split("/")[-1] for path in native_paths}) == len(native_paths), "binding short names are ambiguous")
+    # Discrete geometric attachments; native path and inverse binding remain immutable.
+    require(isinstance(rig.get("geometry"), dict), "missing calibrated geometry")
+    geometry = rig["geometry"]
+    byShort = {p.rsplit("/", 1)[-1]: p for p in native_paths}
+    attach = geometry["bridges"]
+    require(all(k in byShort and v in byShort for k, v in attach.items()), "unknown geometry attachment")
+    explicit = {byShort[k]: byShort[v] for k,v in attach.items()}
+    nativeRoot, = [p for p,b in native_parents.items() if b is None]
+    head = byShort.get(geometry["headAnchor"])
+    heads = set(geometry["headExclusivePartIDs"])
+    require(head in native_parents and native_parents[head] == nativeRoot, "invalid head anchor")
+    require(heads and heads <= {p["modelID"] for p in model["parts"]}, "unknown head surface scope")
+    families = [None] * len(native_paths)
+    for i,p in enumerate(native_paths):
+        parent = model["skeleton"][i]["parent"]
+        if parent is not None:
+            require(parent < i, "import is not parent-before-child")
+            families[i] = p if native_paths[parent] == nativeRoot else families[parent]
+    uses = {}
+    for part in model["parts"]:
+        for i in {i for i,w in part["buffers"]["influences"] if w > 0}:
+            uses.setdefault(families[i], set()).add(part["modelID"])
+    inferred = {branch: head for branch,members in uses.items()
+                if branch is not None and branch != head and members <= heads}
+    require(set(explicit).isdisjoint(inferred), "multiple geometry sources for one child")
+    for child,parent in (explicit | inferred).items():
+        require(child != nativeRoot and child != parent and native_parents[child] != parent
+                and child not in anatomical, "conflicting geometry attachment")
+        anatomical[child] = parent
+    # A dependency cycle across either the native or semantic parent mixes is invalid.
+    ready = set()
+    while len(ready) < len(native_paths):
+        length = len(ready)
+        for p in native_paths:
+            if all(q is None or q in ready for q in [native_parents[p],anatomical.get(p)]):
+                ready.add(p)
+        require(len(ready) > length, "cycle in native/geometry hierarchy")
     joints = []
     for path in native_paths:
         value = dict(poses[path])

@@ -176,12 +176,41 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
             let joints: [Joint]
             let morphCounts: [Int]
             let parents: [Int?]
+            let geometricParents: [Int?]
             let order: [Int]
             let compensation: [Compensation]
             let compensationIndexes: [Int: Int]
 
             /// Numerical allowance for native Float parentage conversion, not a reach or contact tolerance.
             static let maximumCompensationErrorMeters = 0.000002
+
+            /// Interpolate relative to the calibrated parent, then return native local rotations.
+            /// Translation and scale still go through the same pinned native writer.
+            func rotations(from a: [[Double]], to b: [[Double]], at u: Double) -> [[Double]] {
+                func local(_ worlds: [simd_quatd], parents: [Int?]) -> [simd_quatd] {
+                    worlds.enumerated().map { index, world in
+                        parents[index].map { worlds[$0].inverse * world } ?? world
+                    }
+                }
+                func world(_ locals: [simd_quatd], parents: [Int?]) -> [simd_quatd] {
+                    var result = locals
+                    for i in order {
+                        if let parent = parents[i] { result[i] = result[parent] * locals[i] }
+                    }
+                    return result
+                }
+                func geometric(_ values: [[Double]]) -> [simd_quatd] {
+                    let rotations = values.map { simd_normalize(simd_quatd(vector: SIMD4($0))) }
+                    return local(world(rotations, parents: parents), parents: geometricParents)
+                }
+                let left = geometric(a), right = geometric(b)
+                let sample = zip(left, right).map { simd_slerp($0, $1, u) }
+                let native = local(world(sample, parents: geometricParents), parents: parents)
+                return native.map {
+                    let q = simd_normalize($0).vector
+                    return [q.x, q.y, q.z, q.w]
+                }
+            }
 
             /// Construct from rotations only. Fixed channels come from the captured binding;
             /// serialized poses must still pass validate and are never repaired here.
@@ -266,6 +295,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
                 return .init(joint: index, parent: parent, offset: offset)
             }
             return .init(joints: joints, morphCounts: morphs.map { $0.names.count }, parents: parents,
+                         geometricParents: zip(anatomicalParents, parents).map { $0 ?? $1 },
                          order: order, compensation: compensation,
                          compensationIndexes: Dictionary(uniqueKeysWithValues: compensation.enumerated().map { ($0.element.joint, $0.offset) }))
         }
