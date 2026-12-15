@@ -747,8 +747,26 @@ enum RecitalEventMotion {
         let dl, dr: Double
         let lower, upper: Vars
 
+        private let speed = 11.85
+
+        // A zero update along one axis cannot bring an already infeasible
+        // finger into either velocity ball. Check all three joint groups.
+        func contains(_ s: State, _ j: Int) -> Bool {
+            guard (j..<(j + 4)).allSatisfy({ lower[$0] <= s.x[$0] && s.x[$0] <= upper[$0] }) else {
+                return false
+            }
+            func reaches(_ end: State, _ dt: Double) -> Bool {
+                let radius = speed * dt
+                let u = s.x[j] - end.x[j]
+                let v = s.x[j + 1] - end.x[j + 1]
+                return u * u + v * v <= radius * radius && abs(s.x[j + 2] - end.x[j + 2]) <= radius
+                    && abs(s.x[j + 3] - end.x[j + 3]) <= radius
+            }
+            return reaches(left, dl) && reaches(right, dr)
+        }
+
         @inline(__always) private func cap(
-            _ x: Vars, _ delta: Vars, _ start: Int, _ n: Int, _ speed: Double
+            _ x: Vars, _ delta: Vars, _ start: Int, _ n: Int
         ) -> Double {
             var u = 1.0
             var a = 0.0
@@ -775,9 +793,9 @@ enum RecitalEventMotion {
             return max(0, u)
         }
         func apply(_ s: inout State, _ d: Vars, _ j: Int) {
-            let y = cap(s.x, d, j, 2, 11.85)
-            let z = cap(s.x, d, j + 2, 1, 11.85)
-            let t = cap(s.x, d, j + 3, 1, 11.85)
+            let y = cap(s.x, d, j, 2)
+            let z = cap(s.x, d, j + 2, 1)
+            let t = cap(s.x, d, j + 3, 1)
             s.x[j] += d[j] * y
             s.x[j + 1] += d[j + 1] * y
             s.x[j + 2] += d[j + 2] * z
@@ -1050,6 +1068,118 @@ extension RecitalNativeMotionGeneration.Engine {
                 l1: simd_distance(arm[0], arm[1]), l2: simd_distance(arm[1], arm[2]),
                 digits: digits, axes: Array(directions.prefix(6)), lower: lower, upper: upper)
         }
+    }
+}
+
+extension RecitalEventMotion {
+    /// A measured signed slack (positive is legal) and its derivative for the
+    /// four source axes of one digit. Caller uses actual key and material
+    /// supports. These rows are predictors only; native posterior owns acceptance.
+    struct DigitMarginRow {
+        let signed: Double
+        let derivative: SIMD4<Double>
+        let cap: Bool
+    }
+
+    /// One bounded material candidate for an already identified, single-digit
+    /// failure. No endpoint, event, hand assignment, wrist, or other digit moves.
+    /// The callback obtains local native observations; it need not replay an arc.
+    static func singleDigitMarginCandidate(
+        at sample: Sample, between a: Sample, and b: Sample, hand: Int, digit: Int,
+        hands: [Hand], observe: (Sample) throws -> [DigitMarginRow]?
+    ) throws -> Sample? {
+        guard hands.indices.contains(hand), (0..<5).contains(digit), a.time < sample.time, sample.time < b.time,
+            a.values.count == 54, b.values.count == 54, sample.values.count == 54
+        else { return nil }
+        let h = hands[hand]
+        let offset = hand * 27
+        let j = 7 + 4 * digit
+        func local(_ f: Sample) -> State {
+            var x = State()
+            for i in 0..<27 { x.x[i] = f.values[offset + i] }
+            return x
+        }
+        let window = Window(
+            left: local(a), right: local(b), dl: (sample.time - a.time) / 1.25,
+            dr: (b.time - sample.time) / 1.25, lower: h.lower, upper: h.upper)
+        var state = local(sample)
+        guard window.contains(state, j) else { return nil }
+        func coordinates(_ s: State) -> SIMD4<Double> {
+            .init(s.x[j], s.x[j + 1], s.x[j + 2], s.x[j + 3])
+        }
+        func output(_ s: State) -> Sample {
+            var values = sample.values
+            for i in 0..<4 { values[offset + j + i] = s.x[j + i] }
+            return Sample(time: sample.time, values: values)
+        }
+        func lowest(_ rows: [DigitMarginRow], _ delta: SIMD4<Double>) -> Double {
+            rows.map { $0.signed + simd_dot($0.derivative, delta) }.min() ?? -.infinity
+        }
+        guard var observed = try observe(sample), observed.contains(where: { !$0.cap && $0.signed < 0 }),
+            let capMax = observed.filter(\.cap).map(\.signed).min(), capMax > 0
+        else { return nil }
+        for _ in 0..<6 {
+            try Task.checkCancellation()
+            guard observed.allSatisfy({ $0.signed.isFinite && simd_length_squared($0.derivative).isFinite }) else {
+                return nil
+            }
+            // Share the actual remaining cap slack. The scalar search is on the
+            // local affine rows, not on poses, time, notes or key hypotheses.
+            let origin = coordinates(state)
+            var best = state
+            var bestSlack = lowest(observed, .zero)
+            var lo = 0.0
+            var hi = capMax / 2
+            for _ in 0..<7 {
+                let target = (lo + hi) / 2
+                var projected = state
+                for _ in 0..<64 {
+                    var displaced = false
+                    for w in observed {
+                        let n = simd_length_squared(w.derivative)
+                        if n == 0 { continue }
+                        let deficit = target - w.signed - simd_dot(w.derivative, coordinates(projected) - origin)
+                        if deficit <= 0 { continue }
+                        let step = w.derivative * (deficit / n)
+                        var delta = Vars.zero
+                        for k in 0..<4 { delta[j + k] = step[k] }
+                        let previous = coordinates(projected)
+                        window.apply(&projected, delta, j)
+                        displaced = displaced || coordinates(projected) != previous
+                    }
+                    let m = lowest(observed, coordinates(projected) - origin)
+                    if m > bestSlack {
+                        bestSlack = m
+                        best = projected
+                    }
+                    if m >= target || !displaced { break }
+                }
+                let hit = lowest(observed, coordinates(projected) - origin) >= target
+                if hit { lo = target } else { hi = target }
+            }
+            guard coordinates(best) != coordinates(state) else { break }
+            let start = lowest(observed, .zero)
+            let delta = coordinates(best) - coordinates(state)
+            var accepted = false
+            for fraction in [1.0, 0.5, 0.25] {
+                var x = state
+                var step = Vars.zero
+                for k in 0..<4 { step[j + k] = delta[k] * fraction }
+                window.apply(&x, step, j)
+                guard window.contains(x, j) else { continue }
+                let candidate = output(x)
+                guard let next = try observe(candidate), !next.isEmpty else { continue }
+                let predicted = lowest(next, .zero)
+                if predicted <= start { continue }
+                state = x
+                observed = next
+                accepted = true
+                if predicted > 0 { return candidate }
+                break
+            }
+            if !accepted { break }
+        }
+        return nil
     }
 }
 #endif

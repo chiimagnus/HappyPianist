@@ -159,6 +159,75 @@ struct RecitalNativeMotionGenerationTests {
         #expect(!Generation.CandidateEligibility.eventRejected.hasCandidate)
     }
 
+    @Test func failedOptionalCorrectionCannotEraseAnInspectedEvent() throws {
+        enum Probe: Error { case measurement }
+        let original = try fixtureSample(time: 0.5, value: 0.35, rejectedEvent: true, clear: false)
+        let failed = try original.attemptingCorrection { throw Probe.measurement }
+        #expect(failed.values == original.values && failed.time == original.time)
+        #expect(failed.candidateEligibility == .eventRejected && failed.correctionFailure != nil)
+        #expect(!failed.preconversionMeasurement.passesGeometry && !failed.encodedPoseMeasurement.passesGeometry)
+        #expect(throws: CancellationError.self) {
+            try original.attemptingCorrection { throw CancellationError() }
+        }
+        let mismatched = try original.attemptingCorrection {
+            try fixtureSample(time: 0.6, value: 0.3, event: true)
+        }
+        #expect(mismatched.candidateEligibility == .eventRejected)
+        let corrected = try original.attemptingCorrection {
+            try fixtureSample(time: 0.5, value: 0.3, event: true)
+        }
+        let bytes = try JSONEncoder().encode(Generation.Checkpoint.Record.sample(corrected))
+        guard case .sample(let read) = try JSONDecoder().decode(Generation.Checkpoint.Record.self, from: bytes)
+        else { Issue.record("Missing corrected event"); return }
+        #expect(read.values == [0.3] && read.originalEventRejection?.values == [0.35])
+        #expect(read.originalEventRejection?.encodedPoseMeasurement.surface.clear == false)
+    }
+
+    @Test func aMeasuredCorrectionCannotBorrowAnotherFingerOrInventStrokeTime() throws {
+        typealias M = RecitalEventMotion
+        let hands = [true, false].map {
+            M.Hand(left: $0, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1, digits: [], axes: [],
+                   lower: .init(repeating: -0.01), upper: .init(repeating: 0.01))
+        }
+        let values = [Double](repeating: 0, count: 54)
+        for side in 0...1 {
+            for finger in 0..<5 {
+                let j = 27 * side + 7 + 4 * finger
+                func proposal(gap: Double, room: Double, previous: [Double]? = nil, next: [Double]? = nil) throws -> M.Sample? {
+                    try M.singleDigitMarginCandidate(
+                        at: .init(time: 1, values: values), between: .init(time: 1 - gap, values: previous ?? values),
+                        and: .init(time: 1 + gap, values: next ?? values), hand: side, digit: finger, hands: hands
+                    ) { s in
+                        let x = s.values[j]
+                        return [
+                            .init(signed: x - 0.0001, derivative: [1, 0, 0, 0], cap: false),
+                            .init(signed: room - x, derivative: [-1, 0, 0, 0], cap: true)
+                        ]
+                    }
+                }
+                let proposed = try proposal(gap: 0.01, room: 0.0002)
+                let result = try #require(proposed)
+                #expect(result.time == 1 && result.values[j] > 0.0001 && result.values[j] < 0.0002)
+                #expect(values.indices.filter { result.values[$0] != values[$0] } == [j])
+                #expect(try proposal(gap: 0.01, room: 0.00005) == nil)
+                #expect(try proposal(gap: 0.000001, room: 0.0002) == nil)
+                #expect(try proposal(gap: 0, room: 0.0002) == nil)
+                // Position is repairable along one axis, but the other axes
+                // cannot reach one of the anchors at 1.25× playback.
+                var anchor = values
+                for index in [j + 2, j + 3] {
+                    anchor[index] = 0.01
+                    #expect(try proposal(gap: 0.001, room: 0.0002, previous: anchor) == nil)
+                    #expect(try proposal(gap: 0.001, room: 0.0002, next: anchor) == nil)
+                    anchor[index] = 0
+                }
+                anchor[j] = 0.008
+                anchor[j + 1] = 0.008
+                #expect(try proposal(gap: 0.001, room: 0.0002, next: anchor) == nil)
+            }
+        }
+    }
+
     @Test func fingerCorrectionKeepsClosedJointLimitsAfterRounding() {
         typealias Motion = RecitalEventMotion
         // The fraction to the limit is rounded. Multiplying it back can overshoot by one ULP.
@@ -960,13 +1029,14 @@ struct RecitalNativeMotionGenerationTests {
 
     private func fixtureSample(time: Double, value: Double,
                                termination: PianoHandContactSolver.Termination = .iterationLimit,
-                               acceptedStepCount: Int = 1, event: Bool = false, clear: Bool = true) throws -> Generation.Sample {
+                               acceptedStepCount: Int = 1, event: Bool = false, rejectedEvent: Bool = false,
+                               clear: Bool = true) throws -> Generation.Sample {
         let surface = try JSONDecoder().decode(Generation.SurfaceReview.self, from: Data(
             #"{"clear":\#(clear),"skinStatus":"persistence-test","crossingPairs":[],"crossingKinds":[],"keyWitnesses":[],"issues":[],"reviewedKeyFaces":0,"depthBoundFacetTests":0}"#.utf8))
         let measurement = Generation.Measurement(maximumCoreNativeDifferenceMeters: 0, lowestCoreVertexY: 1,
             lowestNativeVertexY: 1, highestKeyCapY: 0, contacts: [], surface: surface)
-        let eligibility: Generation.CandidateEligibility = event ? .eventSample :
-            Generation.Engine.candidateEligibility(termination: termination, acceptedStepCount: acceptedStepCount)
+        let eligibility: Generation.CandidateEligibility = rejectedEvent ? .eventRejected : (event ? .eventSample :
+            Generation.Engine.candidateEligibility(termination: termination, acceptedStepCount: acceptedStepCount))
         let joint = RecitalCompleteMotionDocument.JointTransform(position: [0, 0, 0],
             rotation: [0, sin(value / 2), 0, cos(value / 2)], scale: [1, 1, 1])
         return .init(time: time, role: eligibility.hasCandidate ? "timed-candidate" : "timed-diagnostic",
