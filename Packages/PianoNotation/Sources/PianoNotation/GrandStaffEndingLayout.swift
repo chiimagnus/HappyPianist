@@ -87,7 +87,7 @@ enum GrandStaffEndingLayout {
             }
         }
         func jogLength(_ endpoint: Endpoint) -> Double {
-            GrandStaffLineStyle.staffSpaces(endpoint.endLength, within: 0...64) ?? 0.8
+            GrandStaffLineStyle.staffSpaces(endpoint.endLength, within: 0...Double.infinity) ?? 0.8
         }
 
         return pairing.performedSpans.flatMap { span -> [GrandStaffEndingSegment] in
@@ -121,21 +121,21 @@ enum GrandStaffEndingLayout {
                 if !enclosure.isEmpty { labelPath.addPath(enclosure) }
                 labelPath = labelPath.applying(.init(scaleX: editorialScale, y: editorialScale))
             }
-            let textX = GrandStaffLineStyle.staffSpaces(start.textX, within: -256...256) ?? 0.35
-            let textY = GrandStaffLineStyle.staffSpaces(start.textY, within: -64...64) ?? -0.85
+            let textX = GrandStaffLineStyle.staffSpaces(start.textX) ?? 0.35
+            let textY = GrandStaffLineStyle.staffSpaces(start.textY) ?? -0.85
+
+            let leadingLength = jogLength(start) * editorialScale
+            let trailingLength = jogLength(end) * metrics.editorialScale(end.editorial)
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent(
+                [textX, textY, x1 + textX, y1 - textY, y1 + leadingLength, y2 + trailingLength]) else { return [] }
 
             return staffNumbers(start).compactMap { staff in
-                // Explicit coordinates cannot reverse the source interval in
-                // a rolling score. Retain its original barline anchors then.
-                let a = GrandStaffLinePoint(x: x1 <= x2 ? x1 : startX,
-                    staffAnchor: .init(staff, atTick: start.tick, atSource: startBoundary.source), y: y1)
-                let b = GrandStaffLinePoint(x: x1 <= x2 ? x2 : endX,
-                    staffAnchor: .init(staff, atTick: end.tick, atSource: endBoundary.source), y: y2)
-                guard a.x <= b.x else { return nil }
+                let a = GrandStaffLinePoint(x: x1, staffAnchor: .init(staff, atTick: start.tick, atSource: startBoundary.source), y: y1)
+                let b = GrandStaffLinePoint(x: x2, staffAnchor: .init(staff, atTick: end.tick, atSource: endBoundary.source), y: y2)
                 let body = GrandStaffLineBody(start: a, end: b, phase: 0)
-                var jogs = [GrandStaffEndingSegment.Jog(anchor: a, length: jogLength(start) * editorialScale, argb: color)]
+                var jogs = [GrandStaffEndingSegment.Jog(anchor: a, length: leadingLength, argb: color)]
                 if end.isPrinted, end.role == .stop {
-                    jogs.append(.init(anchor: b, length: jogLength(end) * metrics.editorialScale(end.editorial), argb: endColor))
+                    jogs.append(.init(anchor: b, length: trailingLength, argb: endColor))
                 }
                 let label: GrandStaffEndingSegment.Label? = labelPath.isEmpty ? nil : .init(
                     anchor: .init(x: a.x + textX, staffAnchor: a.staffAnchor, y: a.y - textY),

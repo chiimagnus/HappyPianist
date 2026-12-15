@@ -13,8 +13,8 @@ struct GrandStaffCurveAppearance: Equatable, Sendable {
 
         init(_ appearance: ScoreCurveAppearance) {
             position = GrandStaffWrittenPosition(appearance.line.style)
-            controlX = GrandStaffLineStyle.staffSpaces(appearance.controlX, within: -256...256)
-            controlY = GrandStaffLineStyle.staffSpaces(appearance.controlY, within: -64...64)
+            controlX = GrandStaffLineStyle.staffSpaces(appearance.controlX)
+            controlY = GrandStaffLineStyle.staffSpaces(appearance.controlY)
         }
 
         var hasControl: Bool { controlX != nil || controlY != nil }

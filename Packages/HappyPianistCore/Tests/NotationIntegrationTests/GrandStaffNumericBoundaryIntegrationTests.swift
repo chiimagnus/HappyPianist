@@ -1,0 +1,977 @@
+import CoreGraphics
+import CryptoKit
+import Foundation
+import ImageIO
+import MusicCore
+import MusicXML
+import PianoPerformance
+import ScorePerformance
+import SwiftUI
+import Testing
+@testable import PianoNotation
+@testable import ScorePreparation
+
+private func numericHash(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}
+
+@MainActor
+private struct NumericBoundarySnapshot {
+    let value: PreparedScorePerformance
+    let prepared: GrandStaffNotationLayoutService.Prepared
+    let presentation: GrandStaffNotationPresentation
+    let scroll: NotationRasterInk
+    let paperRed: Int
+    let paperHash: String
+    var source: MusicXMLScore { value.scoreContext.sourceScore }
+    var projection: ScoreNotationProjection { value.notationProjection }
+    var metrics: GrandStaffEngravingMetrics { presentation.viewportLayout.engravingMetrics }
+
+    init(xml: String, name: String, scrollTick: Double = 0, width: CGFloat = 1100) async throws {
+        try PianoNotationFont.register()
+        let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
+        let directory = evidence.map { URL(filePath: $0) }
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-boundary-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
+        let data = Data(xml.utf8), url = directory.appendingPathComponent(name + ".musicxml")
+        try data.write(to: url)
+        let input = try await ScorePreparationService().preparePerformanceSource(
+            songID: UUID(uuidString: "02130213-1415-4617-8819-AABBCCDDEE00")!,
+            from: url, options: .written)
+        let facts = try input.preparePerformance(handAssignments: PianoHandRouter().assignments(for: input.handRoutingInput))
+        value = try facts.project(performancePlan: facts.performancePlan)
+        #expect(value.scoreContext.sourceScore.source?.originalData == data)
+        let timeline = try #require(value.attributeTimeline)
+        prepared = GrandStaffNotationLayoutService().prepare(
+            input: .init(projection: value.notationProjection, measureSpans: value.measureSpans))
+        presentation = GrandStaffNotationPresentationViewModel().makePresentation(
+            size: .init(width: width, height: 1800), lineSpacing: 14, prepared: prepared, overlay: .empty,
+            context: .init(attributeTimeline: timeline, atTick: Int(scrollTick)), focusedHand: nil, scrollTick: scrollTick)
+        scroll = try notationRasterInk(presentation, exportURL: directory.appendingPathComponent(name + "-scroll.png"))
+        let pages = try await GrandStaffScorePaperRenderer.openingPages(
+            projection: value.writtenNotationProjection, measureSpans: value.writtenMeasureSpans,
+            attributeTimeline: timeline, title: "", composer: "", size: .init(width: 1100, height: 2400), maximumPages: 1)
+        let paper = try #require(pages.first)
+        let info = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        let bitmap = try #require(CGContext(data: nil, width: paper.width, height: paper.height, bitsPerComponent: 8,
+            bytesPerRow: paper.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
+        bitmap.draw(paper, in: CGRect(x: 0, y: 0, width: paper.width, height: paper.height))
+        let bytes = Data(bytes: try #require(bitmap.data), count: paper.width * paper.height * 4)
+        paperRed = bytes.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
+            stride(from: 0, to: p.count, by: 4).reduce(0) { result, i in
+                result + (Int(p[i]) > Int(p[i+1]) + 20 && Int(p[i]) > Int(p[i+2]) + 20 ? 1 : 0)
+            }
+        }
+        paperHash = numericHash(bytes)
+        let destination = try #require(CGImageDestinationCreateWithURL(
+            directory.appendingPathComponent(name + "-paper.png") as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, paper, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let plan = value.performancePlan
+        try encoder.encode(plan).write(to: directory.appendingPathComponent(name + "-performance.json"))
+        let record: [String: Any] = [
+            "inputSHA256": numericHash(data), "scrollSHA256": scroll.hash, "paperSHA256": paperHash,
+            "scrollRed": scroll.red, "paperRed": paperRed,
+            "sourceNotes": value.scoreContext.sourceScore.notes.map { $0.sourceID?.description ?? "" },
+            "sdkDefaults": String(reflecting: value.scoreContext.sourceScore.layoutDefaults),
+            "typedStaffAttributes": String(reflecting: value.scoreContext.sourceScore.writtenAttributes),
+            "neutralStaffLayout": String(reflecting: value.notationProjection.staffLayout),
+            "neutralDefaults": String(reflecting: value.notationProjection.printLayout.engraving),
+            "fallbacks": String(reflecting: value.notationProjection.fallbacks),
+            "nativeNoteLines": String(reflecting: presentation.notationLayout.noteLines),
+            "nativeDirectionLines": String(reflecting: presentation.notationLayout.directionLines),
+            "nativeEndings": String(reflecting: presentation.notationLayout.endings),
+            "preparedEndings": String(reflecting: prepared.endings),
+            "viewport": String(reflecting: presentation.viewportLayout),
+            "symbolFailures": String(reflecting: prepared.symbolFailures),
+            "pointInks": presentation.notationLayout.marks.compactMap { mark -> [String: Any]? in
+                guard let ink = mark.pointInk else { return nil }
+                let layout = presentation.viewportLayout
+                let unit = layout.globalUnit
+                let offset = mark.writtenXOffset == nil ? (mark.rightOffsetStaffSpaces ?? 0) : 0
+                let left = mark.placement == .left ? -mark.dimensions.inkScale : 0
+                let x = layout.xPosition(mark.xPosition, clamped: !mark.hasWrittenPointGeometry(metrics: layout.engravingMetrics)) + (offset + left) * unit
+                let y = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation).staff(mark.staffNumber).bottom
+                    + mark.pointBaselineFromStaffBottom(metrics: layout.engravingMetrics) * unit
+                return ["id": mark.id, "kind": String(reflecting: mark.kind), "path": String(describing: ink.path),
+                    "bounds": [ink.bounds.minX, ink.bounds.minY, ink.bounds.maxX, ink.bounds.maxY],
+                    "nativeAnchor": [Double(x), Double(y)]]
+            },
+            "nativeChords": String(reflecting: presentation.notationLayout.chords),
+            "nativeCurves": String(reflecting: presentation.notationLayout.slurs) + String(reflecting: presentation.notationLayout.ties)
+        ]
+        try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+            .write(to: directory.appendingPathComponent(name + ".json"))
+    }
+
+    func compareSound(_ control: Self) {
+        #expect(value.performancePlan.noteEvents == control.value.performancePlan.noteEvents)
+        #expect(value.performancePlan.tempoEvents == control.value.performancePlan.tempoEvents)
+        #expect(value.performancePlan.controllerEvents == control.value.performancePlan.controllerEvents)
+        #expect(value.performancePlan.physicalKeyPlan == control.value.performancePlan.physicalKeyPlan)
+        #expect(value.scoreContext.handAssignments == control.value.scoreContext.handAssignments)
+        #expect(source.notes.map(\.sourceID) == control.source.notes.map(\.sourceID))
+    }
+}
+
+private func numericNote(_ step: String = "C", staff: Int = 1, prefix: String = "", attributes: String = "",
+                         type: String = "quarter", typeAttributes: String = "", suffix: String = "",
+                         duration: Int? = 1) -> String {
+    "<note\(attributes)>\(prefix)<pitch><step>\(step)</step><octave>4</octave></pitch>"
+        + (duration.map { "<duration>\($0)</duration>" } ?? "")
+        + "<voice>1</voice><type\(typeAttributes)>\(type)</type><staff>\(staff)</staff>\(suffix)</note>"
+}
+
+private func numericDocument(_ content: String, defaults: String = "", timewise: Bool = false,
+                             name: String = "<part-name print-object=\"no\">Piano</part-name>") -> String {
+    let root = timewise ? "score-timewise" : "score-partwise"
+    let header = (defaults.isEmpty ? "" : "<defaults>\(defaults)</defaults>")
+        + "<part-list><score-part id=\"P1\">\(name)</score-part></part-list>"
+    let music = "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>"
+        + "<sound tempo=\"90\" dynamics=\"72\" damper-pedal=\"yes\"/>"
+        + content + "<sound damper-pedal=\"no\"/>"
+    let measure = timewise ? "<measure number=\"1\"><part id=\"P1\">\(music)</part></measure>"
+        : "<part id=\"P1\"><measure number=\"1\">\(music)</measure></part>"
+    return "<\(root) version=\"4.0\">\(header)\(measure)</\(root)>"
+}
+
+@MainActor @Test(arguments: ["words", "music", "name", "lyric", "note"], [false, true])
+private func numericBoundaryZeroFontSizeReachesBothNativeSurfaces(role: String, timewise: Bool) async throws {
+    func xml(_ size: String?) -> String {
+        let font = size.map { " font-size=\"\($0)\"" } ?? ""
+        let text = "<direction><direction-type><words color=\"#FF0000\">dolce</words></direction-type></direction>"
+        let music = "<direction><direction-type><dynamics color=\"#FF0000\"><ff/></dynamics></direction-type></direction>"
+        var defaults = "", name = "<part-name print-object=\"no\">Piano</part-name>", content = ""
+        switch role {
+        case "words": defaults = "<word-font\(font)/>"; content = text
+        case "music": defaults = "<music-font\(font)/>"; content = music
+        case "name":
+            defaults = "<word-font\(font)/>"
+            name += "<part-name-display><display-text color=\"#FF0000\">Piano B</display-text><accidental-text color=\"#FF0000\">flat</accidental-text></part-name-display>"
+        case "lyric": defaults = "<lyric-font\(font)/>"
+        default: break
+        }
+        let lyric = role == "lyric" ? "<lyric><syllabic>single</syllabic><text color=\"#FF0000\">la</text></lyric>" : ""
+        content += numericNote(attributes: role == "note" ? " color=\"#FF0000\"\(font)" : "", suffix: lyric)
+            + numericNote("E")
+        let document = numericDocument(content, defaults: defaults, timewise: timewise, name: name)
+        guard role == "name" else { return document }
+        return document.replacingOccurrences(of: "<part-list>", with:
+            "<part-list><part-group type=\"start\" number=\"1\"><group-name-display><display-text color=\"#FF0000\">Piano B</display-text><accidental-text color=\"#FF0000\">flat</accidental-text></group-name-display></part-group>")
+            .replacingOccurrences(of: "</part-list>", with: "<part-group type=\"stop\" number=\"1\"/></part-list>")
+    }
+    let key = "font-\(role)-\(timewise)"
+    let zero = try await NumericBoundarySnapshot(xml: xml("0"), name: key + "-zero")
+    let missing = try await NumericBoundarySnapshot(xml: xml(nil), name: key + "-missing")
+    let restored = try await NumericBoundarySnapshot(xml: xml("9"), name: key + "-restored")
+    zero.compareSound(missing); zero.compareSound(restored)
+    #expect(missing.scroll.red > 0 && missing.paperRed > 0)
+    #expect(restored.scroll.red > 0 && restored.paperRed > 0)
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0, "A source size of zero has no visible ink")
+    #expect(zero.scroll.hash != missing.scroll.hash && zero.paperHash != missing.paperHash)
+    if role == "words" || role == "name" {
+        #expect(zero.source.layoutDefaults.engraving.wordFont.fontSize == .points(0))
+        #expect(zero.projection.printLayout.engraving.wordFont.fontSize == .points(0))
+        #expect(zero.metrics.wordFontRatio(.points(0), referenceEmStaffSpaces: 0.85) == 0)
+    }
+    if role == "music" { #expect(zero.metrics.musicSizeRatio == 0) }
+}
+
+@MainActor @Test(arguments: [false, true])
+private func numericBoundaryZeroLineWidthSurvivesTypedProjectionAndDrawing(timewise: Bool) async throws {
+    let wedge = "<direction><direction-type><wedge type=\"crescendo\" color=\"#FF0000\"/></direction-type><staff>1</staff></direction>"
+    let stop = "<direction><direction-type><wedge type=\"stop\"/></direction-type><staff>1</staff></direction>"
+    func xml(_ width: String?) -> String {
+        numericDocument(wedge + numericNote() + numericNote("E") + stop,
+            defaults: width.map { "<appearance><line-width type=\"wedge\">\($0)</line-width></appearance>" } ?? "",
+            timewise: timewise)
+    }
+    let key = "width-wedge-\(timewise)"
+    let zero = try await NumericBoundarySnapshot(xml: xml("0"), name: key + "-zero")
+    let missing = try await NumericBoundarySnapshot(xml: xml(nil), name: key + "-missing")
+    let restored = try await NumericBoundarySnapshot(xml: xml("2"), name: key + "-restored")
+    zero.compareSound(missing); zero.compareSound(restored)
+    #expect(zero.source.layoutDefaults.engraving.lineWidths[.wedge] == 0)
+    #expect(zero.projection.printLayout.engraving.lineWidths[.wedge] == 0)
+    #expect(zero.metrics.hairpinThickness == 0)
+    #expect(missing.scroll.red > 0 && missing.paperRed > 0)
+    #expect(restored.scroll.red > 0 && restored.paperRed > 0)
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+}
+
+@MainActor @Test(arguments: ["cue", "grace", "grace-cue", "large"], [false, true])
+private func numericBoundaryZeroNoteSizeSurvivesTypedProjectionAndDrawing(kind: String, timewise: Bool) async throws {
+    let sourceRole: MusicXMLEngravingDefaults.NoteSizeRole = switch kind {
+    case "cue": .cue; case "grace": .grace; case "grace-cue": .graceCue; default: .large
+    }
+    let neutralRole: ScoreNoteSize = switch kind {
+    case "cue": .cue; case "grace": .grace; case "grace-cue": .graceCue; default: .large
+    }
+    let grace = kind.hasPrefix("grace")
+    let prefix = (grace ? "<grace/>" : "") + (kind.contains("cue") ? "<cue/>" : "")
+    let type = kind == "cue" || kind == "large" ? " size=\"\(kind)\"" : ""
+    let content = numericNote(prefix: prefix, attributes: " color=\"#FF0000\"", typeAttributes: type,
+        duration: grace ? nil : 1) + numericNote("E", duration: grace ? 2 : 1)
+    func xml(_ size: String?) -> String {
+        numericDocument(content, defaults: size.map {
+            "<appearance><note-size type=\"\(kind)\">\($0)</note-size></appearance>"
+        } ?? "", timewise: timewise)
+    }
+    let key = "note-size-\(kind)-\(timewise)"
+    let zero = try await NumericBoundarySnapshot(xml: xml("0"), name: key + "-zero")
+    let missing = try await NumericBoundarySnapshot(xml: xml(nil), name: key + "-missing")
+    let restored = try await NumericBoundarySnapshot(xml: xml("100"), name: key + "-restored")
+    zero.compareSound(missing); zero.compareSound(restored)
+    #expect(zero.source.layoutDefaults.engraving.noteSizes[sourceRole] == 0)
+    #expect(zero.projection.printLayout.engraving.noteSizes[neutralRole] == 0)
+    #expect(zero.metrics.noteSizeRatio(neutralRole) == 0)
+    #expect(missing.scroll.red > 0 && missing.paperRed > 0)
+    #expect(restored.scroll.red > 0 && restored.paperRed > 0)
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+}
+
+@MainActor @Test(arguments: ["bracket-length", "ending-length", "ending-text-x", "ending-text-y"])
+private func numericBoundaryLineDecorationCapsReachActualInk(kind: String) async throws {
+    func xml(_ explicit: Bool) -> String {
+        let value = explicit ? (kind == "ending-text-x" ? "2570" : "650") : "8"
+        let notes = numericNote() + numericNote("E")
+        if kind == "bracket-length" {
+            let a = "<direction><direction-type><bracket type=\"start\" line-end=\"down\" end-length=\"\(value)\" color=\"#FF0000\"/></direction-type><staff>1</staff></direction>"
+            let b = "<direction><direction-type><bracket type=\"stop\" line-end=\"down\" end-length=\"\(value)\"/></direction-type><staff>1</staff></direction>"
+            return numericDocument(a + notes + b)
+        }
+        let attribute = kind == "ending-length" ? "end-length" : kind == "ending-text-x" ? "text-x" : "text-y"
+        let a = "<barline location=\"left\"><ending number=\"1\" type=\"start\" \(attribute)=\"\(value)\" color=\"#FF0000\">Prima</ending></barline>"
+        let b = "<barline location=\"right\"><ending number=\"1\" type=\"stop\" color=\"#FF0000\"/></barline>"
+        return numericDocument(a + notes + b)
+    }
+    let source = try await NumericBoundarySnapshot(xml: xml(true), name: kind)
+    let control = try await NumericBoundarySnapshot(xml: xml(false), name: kind + "-control")
+    source.compareSound(control)
+    if kind == "bracket-length" {
+        let line = try #require(source.presentation.notationLayout.directionLines.first)
+        let jog = try #require(line.decorations.first)
+        if case let .jog(values) = jog.kind { #expect(values == [65]) }
+        else { Issue.record("Expected the authored bracket jog") }
+    } else {
+        let ending = try #require((kind == "ending-text-x" ? source.prepared.endings
+            : source.presentation.notationLayout.endings).first)
+        if kind == "ending-length" { #expect(ending.jogs.first?.length == 65) }
+        else {
+            let label = try #require(ending.label), start = try #require(ending.body?.start)
+            if kind == "ending-text-x" {
+                #expect(label.anchor.x - start.x == 257)
+                #expect(source.presentation.notationLayout.endings.first?.label == nil)
+            }
+            else { #expect(label.anchor.y - start.y == -65) }
+        }
+    }
+    #expect(source.scroll.hash != control.scroll.hash)
+    #expect(source.paperHash != control.paperHash)
+}
+
+@MainActor @Test(arguments: ["tied", "slur", "slide", "glissando", "bracket", "dashes", "ending"])
+private func numericBoundaryReversedWrittenEndpointsReachActualInk(kind: String) async throws {
+    func xml(_ explicit: Bool) -> String {
+        let first = explicit ? " default-x=\"120\" default-y=\"20\"" : ""
+        let last = explicit ? " default-x=\"-30\" default-y=\"50\"" : ""
+        let color = " color=\"#FF0000\""
+        if ["tied", "slur", "slide", "glissando"].contains(kind) {
+            let notation1 = "<notations><\(kind) type=\"start\" line-type=\"solid\"\(color)\(first)/></notations>"
+            let notation2 = "<notations><\(kind) type=\"stop\" line-type=\"solid\"\(color)\(last)/></notations>"
+            let content = numericNote(suffix: notation1) + numericNote(kind == "tied" ? "C" : "E", suffix: notation2)
+            return numericDocument(content)
+        }
+        let notes = numericNote() + numericNote("E")
+        if kind == "ending" {
+            let start = explicit ? " relative-x=\"180\" default-y=\"20\"" : ""
+            let end = explicit ? " relative-x=\"-180\" default-y=\"50\"" : ""
+            let a = "<barline location=\"left\"><ending number=\"1\" type=\"start\"\(color)\(start)>Prima</ending></barline>"
+            let b = "<barline location=\"right\"><ending number=\"1\" type=\"stop\"\(color)\(end)/></barline>"
+            return numericDocument(a + notes + b)
+        }
+        let extra = kind == "bracket" ? " line-end=\"down\"" : ""
+        let a = "<direction><direction-type><\(kind) type=\"start\"\(extra)\(color)\(first)/></direction-type><staff>1</staff></direction>"
+        let b = "<direction><direction-type><\(kind) type=\"stop\"\(extra)\(color)\(last)/></direction-type><staff>2</staff></direction>"
+        return numericDocument(a + notes + b)
+    }
+    let source = try await NumericBoundarySnapshot(xml: xml(true), name: "reverse-\(kind)")
+    let control = try await NumericBoundarySnapshot(xml: xml(false), name: "reverse-\(kind)-control")
+    source.compareSound(control)
+    if kind == "slide" || kind == "glissando" {
+        let line = try #require(source.presentation.notationLayout.noteLines.first)
+        #expect(line.start.x > line.end.x)
+    } else if kind == "ending" {
+        let body = try #require(source.presentation.notationLayout.endings.first?.body)
+        #expect(body.start.x > body.end.x)
+    } else if kind == "bracket" || kind == "dashes" {
+        let body = try #require(source.presentation.notationLayout.directionLines.first?.body)
+        #expect(body.start.x > body.end.x)
+    }
+    #expect(source.scroll.red > 0 && source.paperRed > 0)
+    #expect(source.scroll.hash != control.scroll.hash && source.paperHash != control.paperHash)
+}
+
+@MainActor @Test(arguments: ["tied", "slur"], ["solid", "wavy"])
+private func numericBoundaryReverseCurveXWithUnchangedY(kind: String, lineType: String) async throws {
+    func xml(reversed: Bool) -> String {
+        let a = reversed ? "120" : "0", b = reversed ? "-30" : "90"
+        let start = "<notations><\(kind) type=\"start\" color=\"#FF0000\" line-type=\"\(lineType)\" default-x=\"\(a)\" default-y=\"20\"/></notations>"
+        let stop = "<notations><\(kind) type=\"stop\" default-x=\"\(b)\" default-y=\"20\"/></notations>"
+        return numericDocument(numericNote(suffix: start) + numericNote(kind == "tied" ? "C" : "E", suffix: stop))
+    }
+    let key = "reverse-x-only-\(kind)-\(lineType)"
+    let source = try await NumericBoundarySnapshot(xml: xml(reversed: true), name: key)
+    let control = try await NumericBoundarySnapshot(xml: xml(reversed: false), name: key + "-control")
+    source.compareSound(control)
+    #expect(source.scroll.red > 0 && source.paperRed > 0)
+    #expect(control.scroll.red > 0 && control.paperRed > 0)
+    #expect(source.scroll.hash != control.scroll.hash && source.paperHash != control.paperHash,
+        "Only the source X coordinates differ; Y, source identities, style and sound are unchanged")
+}
+
+@MainActor @Test(arguments: ["words", "music", "name"])
+private func numericBoundaryLocalPositiveFontOverridesGlobalZero(role: String) async throws {
+    func xml(globalZero: Bool, localPositive: Bool) -> String {
+        let font = localPositive ? " font-size=\"9\"" : ""
+        let defaults = globalZero ? (role == "music" ? "<music-font font-size=\"0\"/>" : "<word-font font-size=\"0\"/>") : ""
+        var content = ""
+        if role == "words" {
+            content = "<direction><direction-type><words color=\"#FF0000\"\(font)>dolce</words></direction-type></direction>"
+        } else if role == "music" {
+            content = "<direction><direction-type><dynamics color=\"#FF0000\"\(font)><ff/></dynamics></direction-type></direction>"
+        }
+        var document = numericDocument(content + numericNote() + numericNote("E"), defaults: defaults)
+        if role == "name" {
+            let display = "<display-text color=\"#FF0000\"\(font)>Piano B</display-text><accidental-text color=\"#FF0000\"\(font)>flat</accidental-text>"
+            document = document.replacingOccurrences(of: "<part-name print-object=\"no\">Piano</part-name>",
+                with: "<part-name print-object=\"no\">Piano</part-name><part-name-display>\(display)</part-name-display>")
+                .replacingOccurrences(of: "<part-list>", with:
+                    "<part-list><part-group type=\"start\" number=\"1\"><group-name-display>\(display)</group-name-display></part-group>")
+                .replacingOccurrences(of: "</part-list>", with: "<part-group type=\"stop\" number=\"1\"/></part-list>")
+        }
+        return document
+    }
+    let key = "font-local-over-zero-\(role)"
+    let local = try await NumericBoundarySnapshot(xml: xml(globalZero: true, localPositive: true), name: key + "-local")
+    let inherited = try await NumericBoundarySnapshot(xml: xml(globalZero: true, localPositive: false), name: key + "-inherited")
+    let control = try await NumericBoundarySnapshot(xml: xml(globalZero: false, localPositive: true), name: key + "-control")
+    local.compareSound(inherited); local.compareSound(control)
+    #expect(inherited.scroll.red == 0 && inherited.paperRed == 0)
+    #expect(local.scroll.red > 0 && local.paperRed > 0,
+        "The local absolute 9pt value overrides the inherited zero in the same document")
+    #expect(control.scroll.red > 0 && control.paperRed > 0)
+    if role != "music" {
+        #expect(local.scroll.red == control.scroll.red && local.paperRed == control.paperRed)
+    }
+    if role != "name" {
+        let actual = try #require(local.presentation.notationLayout.marks.first(where: { $0.pointInk != nil })?.pointInk)
+        let expected = try #require(control.presentation.notationLayout.marks.first(where: { $0.pointInk != nil })?.pointInk)
+        #expect(actual.path == expected.path)
+        #expect(actual.bounds == expected.bounds)
+    }
+}
+
+@MainActor @Test(arguments: ["dash-length", "space-length"])
+private func numericBoundaryLargeDashValuesReachNativeStroke(attribute: String) async throws {
+    func xml(_ value: String) -> String {
+        let start = "<direction><direction-type><bracket type=\"start\" line-end=\"none\" line-type=\"dashed\" \(attribute)=\"\(value)\" color=\"#FF0000\"/></direction-type></direction>"
+        let stop = "<direction><direction-type><bracket type=\"stop\" line-end=\"none\"/></direction-type></direction>"
+        return numericDocument(start + numericNote() + numericNote("E") + stop)
+    }
+    let source = try await NumericBoundarySnapshot(xml: xml("650"), name: "large-" + attribute)
+    let control = try await NumericBoundarySnapshot(xml: xml("8"), name: "large-" + attribute + "-control")
+    source.compareSound(control)
+    let appearance = try #require(source.presentation.notationLayout.directionLines.first?.appearance)
+    #expect(attribute == "dash-length" ? appearance.dashLength == 65 : appearance.spaceLength == 65)
+    #expect(source.scroll.hash != control.scroll.hash && source.paperHash != control.paperHash)
+}
+
+@MainActor @Test(arguments: ["note", "rest"])
+private func numericBoundaryDotLocalFontOverridesZeroWithoutDivision(kind: String) async throws {
+    func xml(local: Bool, inheritedZero: Bool) -> String {
+        let dot = "<dot color=\"#FF0000\"\(local ? " font-size=\"9\"" : "")/>"
+        let note = kind == "note"
+            ? numericNote(prefix: "<cue/>", typeAttributes: " size=\"cue\"", duration: 3)
+                .replacingOccurrences(of: "</type>", with: "</type>" + dot)
+            : "<note><cue/><rest/><duration>3</duration><voice>1</voice><type size=\"cue\">quarter</type>\(dot)<staff>1</staff></note>"
+        return numericDocument(note + numericNote("E"), defaults: inheritedZero ? "<music-font font-size=\"0\"/>" : "")
+    }
+    let key = "dot-local-over-zero-" + kind
+    let source = try await NumericBoundarySnapshot(xml: xml(local: true, inheritedZero: true), name: key)
+    let zero = try await NumericBoundarySnapshot(xml: xml(local: false, inheritedZero: true), name: key + "-zero")
+    let control = try await NumericBoundarySnapshot(xml: xml(local: true, inheritedZero: false), name: key + "-control")
+    source.compareSound(zero); source.compareSound(control)
+    #expect(source.scroll.red > 0 && source.paperRed > 0)
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+    #expect(control.scroll.red > 0 && control.paperRed > 0)
+    let dots = source.presentation.notationLayout.items.flatMap(\.augmentationDots)
+        + source.presentation.notationLayout.rests.flatMap(\.augmentationDots)
+    #expect(dots.count == 1)
+    #expect(dots.first?.scale == 0.7)
+    #expect(dots.allSatisfy { $0.scale.isFinite && $0.xOffsetStaffSpaces.isFinite && $0.staffStep.isFinite })
+}
+
+@MainActor @Test(arguments: ["stem", "beam", "barline", "tie-solid", "tie-dashed", "enclosure"])
+private func numericBoundaryZeroLineWidthReachesStrokeAndFillConsumers(kind: String) async throws {
+    let roles: [String] = switch kind {
+    case "barline": ["light barline", "heavy barline"]
+    case "tie-solid", "tie-dashed": ["tie middle", "tie tip"]
+    default: [kind]
+    }
+    func xml(width: String?, enclosure: Bool = true) -> String {
+        var content: String
+        switch kind {
+        case "stem":
+            content = numericNote().replacingOccurrences(of: "<staff>", with: "<stem color=\"#FF0000\">up</stem><staff>") + numericNote("E")
+        case "beam":
+            content = numericNote(type: "eighth", suffix: "<beam color=\"#FF0000\" number=\"1\">begin</beam>")
+                + numericNote("E", type: "eighth", suffix: "<beam color=\"#FF0000\" number=\"1\">end</beam>")
+        case "barline":
+            content = numericNote() + numericNote("E") + "<barline location=\"right\"><bar-style color=\"#FF0000\">light-heavy</bar-style></barline>"
+        case "tie-solid", "tie-dashed":
+            let type = kind == "tie-solid" ? "solid" : "dashed"
+            content = numericNote(suffix: "<notations><tied type=\"start\" color=\"#FF0000\" line-type=\"\(type)\"/></notations>")
+                + numericNote(suffix: "<notations><tied type=\"stop\"/></notations>")
+        default:
+            content = "<direction><direction-type><words color=\"#FF0000\" enclosure=\"\(enclosure ? "circle" : "none")\">A</words></direction-type></direction>"
+                + numericNote() + numericNote("E")
+        }
+        let defaults = width.map { value in "<appearance>" + roles.map { "<line-width type=\"\($0)\">\(value)</line-width>" }.joined() + "</appearance>" } ?? ""
+        return numericDocument(content, defaults: defaults)
+    }
+    let key = "zero-width-consumer-" + kind
+    let zero = try await NumericBoundarySnapshot(xml: xml(width: "0"), name: key + "-zero")
+    let missing = try await NumericBoundarySnapshot(xml: xml(width: nil), name: key + "-missing")
+    let restored = try await NumericBoundarySnapshot(xml: xml(width: "2"), name: key + "-restored")
+    zero.compareSound(missing); zero.compareSound(restored)
+    #expect(missing.scroll.red > 0 && missing.paperRed > 0)
+    #expect(restored.scroll.red > 0 && restored.paperRed > 0)
+    if kind == "enclosure" {
+        let without = try await NumericBoundarySnapshot(xml: xml(width: nil, enclosure: false), name: key + "-without")
+        zero.compareSound(without)
+        #expect(zero.scroll.hash == without.scroll.hash && zero.paperHash == without.paperHash)
+        #expect(zero.scroll.red < missing.scroll.red && zero.paperRed < missing.paperRed)
+    } else {
+        #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+    }
+    #expect(zero.prepared.symbolFailures.isEmpty && restored.prepared.symbolFailures.isEmpty)
+}
+
+@MainActor @Test
+private func numericBoundaryAllSupportedWidthRolesRetainTypedZero() async throws {
+    let roles = ["staff", "stem", "wedge", "beam", "leger", "light barline", "heavy barline", "bracket",
+        "enclosure", "ending", "extend", "tuplet bracket", "tie middle", "tie tip", "slur middle", "slur tip",
+        "octave shift", "dashes", "pedal"]
+    let appearance = "<appearance>" + roles.map { "<line-width type=\"\($0)\">0</line-width>" }.joined() + "</appearance>"
+    let zero = try await NumericBoundarySnapshot(xml: numericDocument(numericNote() + numericNote("E"), defaults: appearance), name: "width-table-zero")
+    let missing = try await NumericBoundarySnapshot(xml: numericDocument(numericNote() + numericNote("E")), name: "width-table-missing")
+    zero.compareSound(missing)
+    #expect(zero.source.layoutDefaults.engraving.lineWidths.count == roles.count)
+    #expect(zero.source.layoutDefaults.engraving.lineWidths.values.allSatisfy { $0 == 0 })
+    #expect(zero.projection.printLayout.engraving.lineWidths.count == roles.count)
+    #expect(zero.projection.printLayout.engraving.lineWidths.values.allSatisfy { $0 == 0 })
+    for role in zero.projection.printLayout.engraving.lineWidths.keys {
+        #expect(zero.metrics.lineWidth(role, fallback: 0.16) == 0)
+        #expect(missing.metrics.lineWidth(role, fallback: 0.16) == 0.16)
+    }
+    #expect(zero.scroll.hash != missing.scroll.hash && zero.paperHash != missing.paperHash)
+}
+
+@MainActor @Test
+private func numericBoundaryZeroFontKeepsCanonicalGlyphAvailabilitySeparate() async throws {
+    func xml(font: String, glyph: String) -> String {
+        numericDocument(numericNote(suffix: "<notations><technical><other-technical smufl=\"\(glyph)\" font-size=\"\(font)\" color=\"#FF0000\"/></technical></notations>") + numericNote("E"))
+    }
+    let zero = try await NumericBoundarySnapshot(xml: xml(font: "0", glyph: "pluckedWithFingernails"), name: "symbol-zero-known")
+    let positive = try await NumericBoundarySnapshot(xml: xml(font: "9", glyph: "pluckedWithFingernails"), name: "symbol-positive-known")
+    zero.compareSound(positive)
+    #expect(zero.prepared.symbolFailures.isEmpty && positive.prepared.symbolFailures.isEmpty)
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+    #expect(positive.scroll.red > 0 && positive.paperRed > 0)
+}
+
+@MainActor @Test(arguments: ["key", "meter", "meter-text", "notehead-text"])
+private func numericBoundaryZeroHeaderAndHeadTextFontHasNoInk(role: String) async throws {
+    func xml(_ size: String?, omitText: Bool = false) -> String {
+        let font = size.map { " font-size=\"\($0)\"" } ?? ""
+        let text = "<notehead-text><display-text color=\"#FF0000\"\(font)>A</display-text><accidental-text color=\"#FF0000\"\(font)>sharp</accidental-text></notehead-text>"
+        let first = numericNote().replacingOccurrences(of: "</type>", with: "</type>" + (role == "notehead-text" && !omitText ? text : ""))
+        var document = numericDocument(first + numericNote("E"))
+        if role == "key" {
+            document = document.replacingOccurrences(of: "</divisions>",
+                with: "</divisions><key color=\"#FF0000\"\(font)><fifths>3</fifths></key>")
+        } else if role == "meter" || role == "meter-text" {
+            document = document.replacingOccurrences(of: "<time>", with: "<time color=\"#FF0000\"\(font)>")
+            if role == "meter-text" {
+                document = document.replacingOccurrences(of: "<beats>2</beats><beat-type>4</beat-type>", with: "<senza-misura>libero</senza-misura>")
+            }
+        }
+        return document
+    }
+    let key = "font-extra-" + role
+    let zero = try await NumericBoundarySnapshot(xml: xml("0"), name: key + "-zero")
+    let missing = try await NumericBoundarySnapshot(xml: xml(nil), name: key + "-missing")
+    let restored = try await NumericBoundarySnapshot(xml: xml("9"), name: key + "-restored")
+    zero.compareSound(missing); zero.compareSound(restored)
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+    #expect(missing.scroll.red > 0 && missing.paperRed > 0)
+    #expect(restored.scroll.red > 0 && restored.paperRed > 0)
+    if role == "notehead-text" {
+        let bare = try await NumericBoundarySnapshot(xml: xml(nil, omitText: true), name: key + "-bare")
+        zero.compareSound(bare)
+        #expect(zero.scroll.hash == bare.scroll.hash && zero.paperHash == bare.paperHash,
+            "Removing only zero-sized label ink retains the actual base notehead")
+    }
+}
+
+@MainActor @Test(arguments: ["slide", "glissando"])
+private func numericBoundaryReverseHiddenCrossStaffLineClipsItsActualInk(kind: String) async throws {
+    func xml(explicit: Bool) -> String {
+        let a = explicit ? " default-x=\"1000\" default-y=\"20\"" : ""
+        let b = explicit ? " default-x=\"-500\" default-y=\"20\"" : ""
+        let lineType = kind == "slide" ? "dashed" : "wavy"
+        let start = "<notations><\(kind) type=\"start\" color=\"#FF0000\" line-type=\"\(lineType)\"\(a)/></notations>"
+        let stop = "<notations><\(kind) type=\"stop\"\(b)/></notations>"
+        return numericDocument(numericNote(suffix: start)
+            + numericNote("E", staff: 2, attributes: " print-object=\"no\"", suffix: stop))
+    }
+    let key = "reverse-hidden-clipped-" + kind
+    let source = try await NumericBoundarySnapshot(xml: xml(explicit: true), name: key, width: 300)
+    let control = try await NumericBoundarySnapshot(xml: xml(explicit: false), name: key + "-control", width: 300)
+    source.compareSound(control)
+    let original = try #require(source.prepared.noteLines.first)
+    let visible = try #require(source.presentation.notationLayout.noteLines.first)
+    #expect(original.start.x > original.end.x && visible.start.x > visible.end.x)
+    #expect(original.start.staffAnchor != original.end.staffAnchor)
+    #expect(source.scroll.red > 0 && source.paperRed > 0)
+    #expect(source.scroll.hash != control.scroll.hash && source.paperHash != control.paperHash)
+}
+
+@Test
+private func numericBoundaryLineClipPreservesDirectionAndRejectsUnrepresentableArithmetic() throws {
+    func point(_ x: Double, _ y: Double, _ staff: Int) -> GrandStaffLinePoint {
+        .init(x: x, staffAnchor: .init(staff), y: y)
+    }
+    let reversed = GrandStaffLineBody(start: point(10, 4, 1), end: point(0, 8, 2), phase: 2)
+    let clipped = try #require(reversed.clipped(lower: 2, upper: 8, origin: 2))
+    #expect(clipped.start.x == 6 && clipped.end.x == 0 && clipped.phase == 4)
+    #expect(abs(clipped.start.y - 4.8) < 1e-12 && abs(clipped.end.y - 7.2) < 1e-12)
+    let vertical = GrandStaffLineBody(start: point(5, 4, 1), end: point(5, 8, 2), phase: 0)
+    let upright = try #require(vertical.clipped(lower: 2, upper: 8, origin: 2))
+    #expect(upright.start.x == 3 && upright.end.x == 3)
+    #expect(upright.start.staffAnchor == vertical.start.staffAnchor && upright.end.staffAnchor == vertical.end.staffAnchor)
+    #expect(upright.start.y == 4 && upright.end.y == 8)
+    let pointOnly = GrandStaffLineBody(start: point(5, 4, 1), end: point(5, 4, 1), phase: 0)
+    #expect(pointOnly.clipped(lower: 2, upper: 8, origin: 0) == pointOnly)
+    let enormous = GrandStaffLineBody(start: point(.greatestFiniteMagnitude, 4, 1),
+        end: point(-Double.greatestFiniteMagnitude, 8, 2), phase: 0)
+    #expect(enormous.clipped(lower: 0, upper: 10, origin: 0) == nil)
+    #expect(reversed.clipped(lower: .nan, upper: 8, origin: 0) == nil)
+    #expect(reversed.clipped(lower: 2, upper: 8, origin: .infinity) == nil)
+}
+
+@MainActor @Test(arguments: ["words", "wedge"])
+private func numericBoundaryUnrepresentableSizeRetainsSourceWithoutNativeOverflow(kind: String) async throws {
+    let huge = "1" + String(repeating: "0", count: 20)
+    func xml(_ value: String) -> String {
+        let content: String
+        let defaults: String
+        if kind == "words" {
+            content = "<direction><direction-type><words color=\"#FF0000\">dolce</words></direction-type></direction>"
+                + numericNote() + numericNote("E")
+            defaults = "<word-font font-size=\"\(value)\"/>"
+        } else {
+            content = "<direction><direction-type><wedge type=\"crescendo\" color=\"#FF0000\"/></direction-type></direction>"
+                + numericNote() + numericNote("E")
+                + "<direction><direction-type><wedge type=\"stop\"/></direction-type></direction>"
+            defaults = "<appearance><line-width type=\"wedge\">\(value)</line-width></appearance>"
+        }
+        return numericDocument(content, defaults: defaults)
+    }
+    let key = "native-unrepresentable-" + kind
+    let source = try await NumericBoundarySnapshot(xml: xml(huge), name: key)
+    let zero = try await NumericBoundarySnapshot(xml: xml("0"), name: key + "-zero")
+    let visible = try await NumericBoundarySnapshot(xml: xml("9"), name: key + "-visible")
+    source.compareSound(zero); source.compareSound(visible)
+    #expect(source.scroll.red == 0 && source.paperRed == 0)
+    #expect(visible.scroll.red > 0 && visible.paperRed > 0)
+    #expect(source.prepared.symbolFailures.isEmpty)
+    let value = try #require(Double(huge))
+    if kind == "words" {
+        #expect(source.source.layoutDefaults.engraving.wordFont.fontSize == .points(value))
+        #expect(source.projection.printLayout.engraving.wordFont.fontSize == .points(value))
+    } else {
+        #expect(source.source.layoutDefaults.engraving.lineWidths[.wedge] == value)
+        #expect(source.metrics.hairpinThickness == value / 10)
+    }
+}
+
+@Test
+private func numericBoundaryZeroGlyphSizePreservesUnavailableGlyphFailure() throws {
+    let metrics = GrandStaffEngravingMetrics(defaults: .init(musicFont: .init(fontSize: .points(0))))
+    var failures: [GrandStaffSymbolInk.Failure] = []
+    let known = try #require(GrandStaffSymbolInk.glyph("pluckedWithFingernails", attributes: .init(),
+        metrics: metrics, onFailure: { failures.append($0) }))
+    #expect(known.path.isEmpty && known.advance == 0 && failures.isEmpty)
+    let unknown = GrandStaffSymbolInk.glyph("notAnAvailableMusicGlyph", attributes: .init(), metrics: metrics,
+        onFailure: { failures.append($0) })
+    #expect(unknown == nil && failures == [.unavailableGlyph("notAnAvailableMusicGlyph")])
+}
+
+@Test
+private func numericBoundaryClippingRetainsExactUnclippedSourceEndpoints() throws {
+    let a = GrandStaffLinePoint(x: 1_000_000_000, staffAnchor: .init(1), y: 1_000_000_000)
+    let b = GrandStaffLinePoint(x: 0.1, staffAnchor: .init(2), y: 0.1)
+    let line = GrandStaffLineBody(start: a, end: b, phase: 0)
+    #expect(try #require(line.clipped(lower: -1, upper: 1_000_000_001, origin: 0)) == line)
+}
+
+@MainActor @Test(arguments: ["1000000000000000000", "1500000000000000000"], [false, true])
+private func numericBoundaryWideSourceLineSurvivesSmallNativeViewport(tenths: String, reversed: Bool) async throws {
+    func xml(huge: Bool) -> String {
+        let magnitude = huge ? tenths : "1000"
+        let first = reversed ? magnitude : "-" + magnitude
+        let last = reversed ? "-" + magnitude : magnitude
+        let a = "<notations><slide type=\"start\" color=\"#FF0000\" line-type=\"solid\" default-x=\"\(first)\" default-y=\"20\"/></notations>"
+        let b = "<notations><slide type=\"stop\" default-x=\"\(last)\" default-y=\"20\"/></notations>"
+        return numericDocument(numericNote(suffix: a) + numericNote("E", suffix: b))
+    }
+    let key = "wide-line-clipped-\(tenths)-\(reversed)"
+    let source = try await NumericBoundarySnapshot(xml: xml(huge: true), name: key, width: 300)
+    let control = try await NumericBoundarySnapshot(xml: xml(huge: false), name: key + "-control", width: 300)
+    source.compareSound(control)
+    let original = try #require(source.prepared.noteLines.first)
+    #expect(GrandStaffStaffGeometry.Dimensions.canRepresent([original.start.x, original.end.x]))
+    #expect(abs(original.end.x - original.start.x) == Double(tenths)! / 5)
+    #expect(source.scroll.red > 0 && source.paperRed > 0)
+    #expect(control.scroll.red > 0 && control.paperRed > 0)
+    let visible = try #require(source.presentation.notationLayout.noteLines.first)
+    #expect(reversed ? visible.start.x > visible.end.x : visible.start.x < visible.end.x)
+    #expect(visible.start.y == -2 && visible.end.y == -2)
+}
+
+@Test(arguments: [false, true])
+private func numericBoundaryHorizontalClippingRetainsExactSourceHeight(reversed: Bool) throws {
+    let firstX = 2.0790356504917145, lastX = 7.833
+    let a = GrandStaffLinePoint(x: reversed ? lastX : firstX, staffAnchor: .init(1), y: 9.5)
+    let b = GrandStaffLinePoint(x: reversed ? firstX : lastX, staffAnchor: .init(1), y: 9.5)
+    let line = GrandStaffLineBody(start: a, end: b, phase: 0)
+    let clipped = try #require(line.clipped(lower: 3.04, upper: 5.96, origin: 0))
+    #expect(clipped.start.x == (reversed ? 5.96 : 3.04) && clipped.end.x == (reversed ? 3.04 : 5.96))
+    #expect(clipped.start.y.bitPattern == a.y.bitPattern)
+    #expect(clipped.end.y.bitPattern == b.y.bitPattern)
+}
+
+@Test(arguments: [100_000_000_000_000_000.0, 150_000_000_000_000_000.0], [false, true])
+private func numericBoundaryWideDiagonalClippingKeepsSmallVisibleCoordinates(magnitude: Double, reversed: Bool) throws {
+    let a = GrandStaffLinePoint(x: reversed ? magnitude : -magnitude, staffAnchor: .init(1),
+        y: reversed ? magnitude : -magnitude)
+    let b = GrandStaffLinePoint(x: -a.x, staffAnchor: .init(1), y: -a.y)
+    #expect(GrandStaffStaffGeometry.Dimensions.canRepresent([a.x, a.y, b.x, b.y]))
+    let source = GrandStaffLineBody(start: a, end: b, phase: 0)
+    let clipped = try #require(source.clipped(lower: -1, upper: 1, origin: 0))
+    #expect(clipped.start.x == (reversed ? 1 : -1) && clipped.end.x == (reversed ? -1 : 1))
+    #expect(clipped.start.y == clipped.start.x && clipped.end.y == clipped.end.x)
+    #expect(clipped.phase.isFinite && clipped.phase >= 0)
+}
+
+@MainActor @Test(arguments: [false, true])
+private func numericBoundaryZeroStaffLineWidthKeepsCollapsedStaffHidden(local: Bool) async throws {
+    func xml(_ width: String?) -> String {
+        let localWidth = local ? width.map { " width=\"\($0)\"" } ?? "" : ""
+        let lines = (1...5).map { "<line-detail line=\"\($0)\" color=\"#FF0000\"\(localWidth)/>" }.joined()
+        let details = "<staff-details number=\"1\"><staff-lines>5</staff-lines>\(lines)<staff-size scaling=\"100\">0</staff-size></staff-details>"
+        let defaults = !local ? width.map { "<appearance><line-width type=\"staff\">\($0)</line-width></appearance>" } ?? "<appearance/>" : ""
+        return numericDocument(numericNote() + numericNote("E"), defaults: defaults)
+            .replacingOccurrences(of: "</attributes>", with: details + "</attributes>")
+    }
+    let key = "declared-zero-staff-width-\(local ? "local" : "global")"
+    let zero = try await NumericBoundarySnapshot(xml: xml("0"), name: key + "-zero")
+    let missing = try await NumericBoundarySnapshot(xml: xml(nil), name: key + "-missing")
+    let restored = try await NumericBoundarySnapshot(xml: xml("2"), name: key + "-restored")
+    zero.compareSound(missing); zero.compareSound(restored)
+    #expect(zero.projection.sourceNotes == missing.projection.sourceNotes)
+    #expect(zero.projection.sourceNotes == restored.projection.sourceNotes)
+    #expect(zero.presentation.notationLayout.items == missing.presentation.notationLayout.items)
+    #expect(zero.presentation.notationLayout.items == restored.presentation.notationLayout.items)
+    for value in [zero, missing, restored] {
+        let staff = value.presentation.viewportLayout.staffGeometry.header.staff(1)
+        #expect(staff.dimensions.staffScale == 0 && staff.dimensions.inkScale == 1)
+    }
+    if local {
+        let measure = try #require(zero.source.measures.first)
+        let timeline = try MusicXMLStaffLayoutTimeline(measures: zero.source.measures,
+            attributes: zero.source.writtenAttributes, notes: zero.source.notes)
+        let typed = timeline.definition(measure: measure.sourceMeasureID, offset: 0, staff: 1).lineStyles
+        let neutral = zero.presentation.viewportLayout.staffGeometry.header.staff(1).definition.lineStyles
+        #expect(typed.count == 5 && typed.values.allSatisfy { $0.width == 0 })
+        #expect(neutral.count == 5 && neutral.values.allSatisfy { $0.appearance.width == 0 })
+    } else {
+        #expect(zero.source.layoutDefaults.engraving.lineWidths[.staff] == 0)
+        #expect(zero.projection.printLayout.engraving.lineWidths[.staff] == 0)
+        #expect(zero.metrics.staffLineThickness == 0)
+    }
+    #expect(zero.scroll.red == 0 && zero.paperRed == 0)
+    #expect(missing.scroll.red > 0 && missing.paperRed > 0)
+    #expect(restored.scroll.red > 0 && restored.paperRed > 0)
+}
+
+@MainActor @Test
+private func numericBoundaryLocalStaffLineWidthHasNoArbitraryUpperCap() async throws {
+    func xml(_ explicit: Bool) -> String {
+        let width = explicit ? " width=\"650\"" : ""
+        let details = "<staff-details number=\"1\"><staff-lines>5</staff-lines><line-detail line=\"3\" color=\"#FF0000\"\(width)/></staff-details>"
+        return numericDocument(numericNote() + numericNote("E"))
+            .replacingOccurrences(of: "</attributes>", with: details + "</attributes>")
+    }
+    let source = try await NumericBoundarySnapshot(xml: xml(true), name: "staff-line-width-650")
+    let control = try await NumericBoundarySnapshot(xml: xml(false), name: "staff-line-width-control")
+    source.compareSound(control)
+    let measure = try #require(source.source.measures.first)
+    let timeline = try MusicXMLStaffLayoutTimeline(measures: source.source.measures,
+        attributes: source.source.writtenAttributes, notes: source.source.notes)
+    #expect(timeline.definition(measure: measure.sourceMeasureID, offset: 0, staff: 1)
+        .lineStyles[3]?.width == 650)
+    #expect(source.projection.staffLayout.definition(staffNumber: 1, atTick: 0)?
+        .lineStyles[3]?.appearance.width == 650)
+    #expect(source.presentation.viewportLayout.staffGeometry.header.staff(1)
+        .definition.lineStyles[3]?.appearance.width == 650)
+    #expect(source.scroll.red > control.scroll.red && source.paperRed > control.paperRed)
+    #expect(source.scroll.hash != control.scroll.hash && source.paperHash != control.paperHash)
+}
+
+@MainActor @Test
+private func numericBoundaryWideWaveUsesVisiblePeriodicIndices() async throws {
+    func xml(_ mode: String) -> String {
+        let magnitude = mode == "wide" ? "1500000000000000000" : "1000"
+        let color = mode == "transparent" ? "#00FF0000" : "#FF0000"
+        let start = "<notations><glissando type=\"start\" color=\"\(color)\" font-size=\"0.05\" default-x=\"-\(magnitude)\" default-y=\"20\"/></notations>"
+        let stop = "<notations><glissando type=\"stop\" default-x=\"\(magnitude)\" default-y=\"20\"/></notations>"
+        return numericDocument(numericNote(suffix: start) + numericNote("E", suffix: stop))
+    }
+    let wide = try await NumericBoundarySnapshot(xml: xml("wide"), name: "wide-wave-periodic", width: 300)
+    let ordinary = try await NumericBoundarySnapshot(xml: xml("ordinary"), name: "wide-wave-periodic-control", width: 300)
+    let transparent = try await NumericBoundarySnapshot(xml: xml("transparent"), name: "wide-wave-periodic-transparent", width: 300)
+    wide.compareSound(ordinary); wide.compareSound(transparent)
+    let line = try #require(wide.presentation.notationLayout.noteLines.first)
+    let wave = try #require(line.wave)
+    let glyph = try #require(wide.metrics.lineGlyphMetrics(for: wave.tile))
+    let advance = glyph.advance * Double(wide.presentation.viewportLayout.lineSpacing) * wave.fontScale
+    #expect(advance > 0 && advance < 1)
+    let sourceStart = wide.presentation.viewportLayout.staffLinePoint(x: line.start.x,
+        staffAnchor: line.start.staffAnchor, y: line.start.y)
+    #expect(abs(Double(sourceStart.x)) / advance > Double(Int.max))
+    for value in [wide, ordinary] {
+        #expect(value.presentation.notationLayout.items.map(\.xPosition) == transparent.presentation.notationLayout.items.map(\.xPosition))
+        #expect(value.presentation.viewportLayout.staffGeometry.header.staff(1).top == transparent.presentation.viewportLayout.staffGeometry.header.staff(1).top)
+        #expect(value.scroll.hash != transparent.scroll.hash && value.paperHash != transparent.paperHash,
+            "Small authored wave ink must remain different from making the same line transparent; RGB threshold counts may round subpixel coverage away")
+    }
+}
+
+@Test(arguments: [1.0, 2.0], [false, true])
+private func numericBoundaryWideNonBinarySlopeIntersectionsStayOnSourceLine(endMultiplier: Double, reversed: Bool) throws {
+    let first = CGPoint(x: -1e17, y: -1.1e17)
+    let last = CGPoint(x: endMultiplier * 1e17, y: endMultiplier * 1.1e17)
+    let start = reversed ? last : first, end = reversed ? first : last
+    for lower in [-1.0, 0.0] {
+        let clipped = try #require(GrandStaffLineBody.clippedCoordinates(
+            start: start, end: end, lower: lower, upper: 1))
+        print("NUMERIC_NONBINARY_CLIP|endMultiplier=\(endMultiplier)|reversed=\(reversed)|lower=\(lower)|actualXBits=\(Double(clipped.start.x).bitPattern),\(Double(clipped.end.x).bitPattern)|expectedXBits=\((reversed ? 1.0 : lower).bitPattern),\((reversed ? lower : 1.0).bitPattern)|xDifference=\(Double(clipped.start.x) - (reversed ? 1 : lower)),\(Double(clipped.end.x) - (reversed ? lower : 1))|y=\(clipped.start.y),\(clipped.end.y)")
+        #expect(Double(clipped.start.x) == (reversed ? 1 : lower))
+        #expect(Double(clipped.end.x) == (reversed ? lower : 1))
+        #expect(Double(clipped.start.y) == 1.1 * Double(clipped.start.x))
+        #expect(Double(clipped.end.y) == 1.1 * Double(clipped.end.x))
+        #expect(clipped.leadingDistance.isFinite && clipped.leadingDistance >= 0)
+    }
+}
+
+private struct NumericWaveReferenceRaster {
+    let bounds: CGRect
+    let coverage: Int
+    let hash: String
+    let textAdvance: Double
+    let repeatAdvance: Double
+    let inkAdvance: Double
+}
+
+@MainActor
+private func numericWaveReferenceRaster(_ source: NumericBoundarySnapshot, transparent: NumericBoundarySnapshot,
+                                        reference: Bool, pathControl: Bool = false, pixelScale: CGFloat,
+                                        output: URL) throws -> NumericWaveReferenceRaster {
+    let layout = source.presentation.viewportLayout
+    let size = CGSize(width: layout.size.width, height: ceil(layout.requiredHeight))
+    let line = try #require(source.presentation.notationLayout.noteLines.first)
+    let wave = try #require(line.wave)
+    let glyph = try #require(source.metrics.lineGlyphMetrics(for: wave.tile))
+    let advance = glyph.advance * layout.lineSpacing * wave.fontScale
+    let ink = GrandStaffWrittenTextInk.measure(wave.tile.glyph, attributes: .init(), musicFont: true,
+        referenceEmStaffSpaces: 4, metrics: source.metrics.withMusicSizeRatio(1))
+    var textAdvance = 0.0
+    let content = Canvas { context, _ in
+        GrandStaffNotationRenderer().draw(presentation: reference ? transparent.presentation : source.presentation,
+            in: context, displayScale: 2)
+        let text = Text(wave.tile.glyph)
+            .font(.custom(source.metrics.musicFontResolution.postScriptName, fixedSize: layout.smuflFontSize * wave.fontScale))
+            .foregroundStyle(Color(red: 1, green: 0, blue: 0, opacity: Double(128) / 255 * 0.82))
+        let resolved = context.resolve(text)
+        let measured = resolved.measure(in: size)
+        textAdvance = Double(measured.width)
+        if reference {
+            let start = layout.staffLinePoint(x: line.start.x, staffAnchor: line.start.staffAnchor, y: line.start.y)
+            let end = layout.staffLinePoint(x: line.end.x, staffAnchor: line.end.staffAnchor, y: line.end.y)
+            let dx = end.x - start.x, dy = end.y - start.y, length = hypot(dx, dy)
+            let padding = max(layout.lineSpacing, wave.halfHeight(metrics: source.metrics) * layout.lineSpacing)
+            let baseline = (glyph.bounds.minY + glyph.bounds.maxY) / 2 * layout.lineSpacing * wave.fontScale
+            var local = context
+            local.translateBy(x: 0, y: (layout.canvasYOffset * 2).rounded() / 2)
+            local.clip(to: Path(CGRect(x: layout.contentMinX, y: -layout.canvasYOffset,
+                width: layout.size.width - layout.contentMinX, height: layout.size.height)))
+            local.concatenate(.init(a: dx / length, b: dy / length, c: -dy / length, d: dx / length,
+                tx: start.x, ty: start.y))
+            local.clip(to: Path(CGRect(x: 0, y: -padding, width: length, height: 2 * padding)))
+            // This finite control draws each original SwiftUI Text glyph at its
+            // measured advance-centered baseline. The fixture uses a normal font.
+            for index in 0...Int(ceil(length / advance)) {
+                let center = (Double(index) + 0.5) * advance
+                if pathControl {
+                    let unit = layout.smuflFontSize * wave.fontScale / 4
+                    let transform = CGAffineTransform(a: unit, b: 0, c: 0, d: -unit,
+                        tx: center - measured.width / 2, ty: baseline)
+                    local.fill(Path(ink.path).applying(transform), with: .color(
+                        Color(red: 1, green: 0, blue: 0, opacity: Double(128) / 255 * 0.82)))
+                } else {
+                    local.draw(resolved, at: CGPoint(x: center - measured.width / 2,
+                        y: baseline - resolved.firstBaseline(in: size)), anchor: .topLeading)
+                }
+            }
+        }
+    }
+    .frame(width: size.width, height: size.height)
+    .background(Color.white).foregroundStyle(Color.black)
+    .environment(\.colorScheme, .light).environment(\.displayScale, 2)
+    let renderer = ImageRenderer(content: content)
+    renderer.proposedSize = .init(width: size.width, height: size.height)
+    var result: NumericWaveReferenceRaster?
+    renderer.render(rasterizationScale: pixelScale) { renderedSize, render in
+        let width = Int(ceil(renderedSize.width * pixelScale)), height = Int(ceil(renderedSize.height * pixelScale))
+        guard let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        bitmap.scaleBy(x: pixelScale, y: pixelScale)
+        bitmap.setFillColor(CGColor(gray: 1, alpha: 1))
+        bitmap.fill(CGRect(origin: .zero, size: renderedSize))
+        render(bitmap)
+        guard let raw = bitmap.data, let image = bitmap.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(output as CFURL, "public.png" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        let bytes = Data(bytes: raw, count: width * height * 4)
+        var x1 = width, y1 = height, x2 = -1, y2 = -1, coverage = 0
+        bytes.withUnsafeBytes { (pixels: UnsafeRawBufferPointer) in
+            for offset in stride(from: 0, to: pixels.count, by: 4) {
+                let weight = max(0, Int(pixels[offset]) - max(Int(pixels[offset+1]), Int(pixels[offset+2])))
+                coverage += weight
+                if weight > 20 {
+                    let x = offset / 4 % width, y = offset / 4 / width
+                    x1 = min(x1, x); x2 = max(x2, x); y1 = min(y1, y); y2 = max(y2, y)
+                }
+            }
+        }
+        result = .init(bounds: CGRect(x: x1, y: y1, width: max(0, x2-x1+1), height: max(0, y2-y1+1)),
+            coverage: coverage, hash: numericHash(bytes), textAdvance: textAdvance, repeatAdvance: advance,
+            inkAdvance: ink.advance * layout.lineSpacing * wave.fontScale)
+    }
+    return try #require(result)
+}
+
+@MainActor @Test(arguments: ["forward", "reverse", "cross"])
+private func numericBoundaryWavePatternKeepsSingleGlyphPlacement(direction: String) async throws {
+    let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
+    let directory = evidence.map { URL(filePath: $0) }
+        ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-wave-reference-\(UUID())")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
+    func xml(_ visible: Bool) -> String {
+        let a = direction == "reverse" ? "120" : "0", b = direction == "reverse" ? "-30" : "60"
+        let color = visible ? "#80FF0000" : "#00FF0000"
+        let start = "<notations><ornaments><wavy-line type=\"start\" smufl=\"wiggleCircularConstant\" default-x=\"\(a)\" default-y=\"30\" color=\"\(color)\"/></ornaments></notations>"
+        let stop = "<notations><ornaments><wavy-line type=\"stop\" default-x=\"\(b)\" default-y=\"30\"/></ornaments></notations>"
+        return numericDocument(numericNote(suffix: start) + numericNote("E", staff: direction == "cross" ? 2 : 1, suffix: stop),
+            defaults: "<music-font font-size=\"9\"/>")
+    }
+    let key = "pattern-placement-" + direction
+    let source = try await NumericBoundarySnapshot(xml: xml(true), name: key)
+    let transparent = try await NumericBoundarySnapshot(xml: xml(false), name: key + "-transparent")
+    source.compareSound(transparent)
+    #expect(source.presentation.viewportLayout == transparent.presentation.viewportLayout)
+    #expect(source.scroll.red > 0 && source.paperRed > 0)
+    var records: [[String: Any]] = []
+    for pixelScale in [1.0, 2.0] {
+        let actual = try numericWaveReferenceRaster(source, transparent: transparent, reference: false,
+            pixelScale: pixelScale, output: directory.appendingPathComponent(key + "-\(Int(pixelScale))x-actual.png"))
+        let control = try numericWaveReferenceRaster(source, transparent: transparent, reference: true,
+            pixelScale: pixelScale, output: directory.appendingPathComponent(key + "-\(Int(pixelScale))x-single-glyph-control.png"))
+        #expect(actual.coverage > 0 && control.coverage > 0)
+        let edges = [actual.bounds.minX-control.bounds.minX, actual.bounds.minY-control.bounds.minY,
+            actual.bounds.maxX-control.bounds.maxX, actual.bounds.maxY-control.bounds.maxY]
+        #expect(edges.allSatisfy { abs($0) <= 1 }, "Native pattern must keep the original single-glyph ink bounds within one device pixel")
+        records.append(["pixelScale": pixelScale, "actualHash": actual.hash, "controlHash": control.hash,
+            "actualBounds": [actual.bounds.minX, actual.bounds.minY, actual.bounds.maxX, actual.bounds.maxY],
+            "controlBounds": [control.bounds.minX, control.bounds.minY, control.bounds.maxX, control.bounds.maxY],
+            "edgeDifferences": edges, "actualCoverage": actual.coverage, "controlCoverage": control.coverage,
+            "textAdvance": actual.textAdvance, "repeatAdvance": actual.repeatAdvance, "inkAdvance": actual.inkAdvance])
+        if direction == "forward" {
+            let outline = try numericWaveReferenceRaster(source, transparent: transparent, reference: true,
+                pathControl: true, pixelScale: pixelScale,
+                output: directory.appendingPathComponent(key + "-\(Int(pixelScale))x-single-outline-control.png"))
+            records[records.count - 1]["pathControl"] = ["hash": outline.hash, "coverage": outline.coverage,
+                "bounds": [outline.bounds.minX, outline.bounds.minY, outline.bounds.maxX, outline.bounds.maxY]]
+        }
+    }
+    try JSONSerialization.data(withJSONObject: records, options: [.prettyPrinted, .sortedKeys])
+        .write(to: directory.appendingPathComponent(key + "-native-control.json"))
+}
+
+@MainActor @Test
+private func numericBoundaryTinyWaveUsesNativeRepetitionWithSourceFactsIntact() async throws {
+    func xml(_ visible: Bool) -> String {
+        let color = visible ? "#FF0000" : "#00FF0000"
+        let start = "<notations><glissando type=\"start\" color=\"\(color)\" font-size=\"0.00005\" default-x=\"-1500000000000000000\" default-y=\"20\"/></notations>"
+        let stop = "<notations><glissando type=\"stop\" default-x=\"1500000000000000000\" default-y=\"20\"/></notations>"
+        return numericDocument(numericNote(suffix: start) + numericNote("E", suffix: stop))
+    }
+    let clock = ContinuousClock(), began = ContinuousClock.now
+    let source = try await NumericBoundarySnapshot(xml: xml(true), name: "tiny-native-wave", width: 300)
+    let elapsed = began.duration(to: clock.now)
+    let transparent = try await NumericBoundarySnapshot(xml: xml(false), name: "tiny-native-wave-transparent", width: 300)
+    source.compareSound(transparent)
+    let written = try #require(source.source.notes.first?.performanceNotations.first)
+    #expect(written.line.style.fontSize == .points(0.00005))
+    let line = try #require(source.presentation.notationLayout.noteLines.first)
+    let wave = try #require(line.wave)
+    let glyph = try #require(source.metrics.lineGlyphMetrics(for: wave.tile))
+    #expect(wave.fontScale == source.metrics.musicFontRatio(.points(0.00005)))
+    let advance = glyph.advance * source.presentation.viewportLayout.lineSpacing * wave.fontScale
+    let visibleWidth = source.presentation.viewportLayout.size.width - source.presentation.viewportLayout.contentMinX
+    #expect(advance > 0 && visibleWidth / advance > 1_000_000)
+    #expect(line.sourceWidth == 3e17 && line.start.x < line.end.x)
+    let record: [String: Any] = ["fontSize": 0.00005, "fontScale": wave.fontScale,
+        "nativeAdvance": advance, "visibleWidth": visibleWidth, "logicalVisibleCells": visibleWidth / advance,
+        "sourceRenderSeconds": Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18,
+        "scrollRed": source.scroll.red, "paperRed": source.paperRed,
+        "scrollHash": source.scroll.hash, "paperHash": source.paperHash,
+        "transparentScrollHash": transparent.scroll.hash, "transparentPaperHash": transparent.paperHash,
+        "sdkLine": String(reflecting: written.line), "nativeLine": String(reflecting: line)]
+    let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
+    let directory = evidence.map { URL(filePath: $0) }
+        ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-tiny-wave-\(UUID())")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
+    try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+        .write(to: directory.appendingPathComponent("tiny-native-wave-workload.json"))
+}

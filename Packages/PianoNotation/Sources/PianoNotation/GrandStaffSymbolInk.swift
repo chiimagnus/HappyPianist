@@ -53,14 +53,17 @@ enum GrandStaffSymbolInk {
         guard digits.first.map({ ("1"..."9").contains($0) }) == true,
               digits.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
         let ratio = metrics.musicFontRatio(attributes.fontSize)
+        if ratio == 0 { return .empty }
         let ink = GrandStaffWrittenTextInk.measure(digits, attributes: metrics.wordAttributes(attributes),
             referenceEmStaffSpaces: 0.92, metrics: metrics)
         guard !ink.path.isEmpty, let circle = GrandStaffWrittenTextInk.enclosurePath(.circle,
             bounds: ink.path.boundingBoxOfPath.insetBy(dx: -0.18 * ratio, dy: -0.18 * ratio)) else { return nil }
         let path = CGMutablePath()
         path.addPath(ink.path)
-        path.addPath(circle.copy(strokingWithWidth: metrics.lineWidth(.enclosure, fallback: 0.065 * ratio),
-            lineCap: .butt, lineJoin: .round, miterLimit: 2))
+        let width = metrics.lineWidth(.enclosure, fallback: 0.065 * ratio)
+        if width > 0, GrandStaffStaffGeometry.Dimensions.canRepresent([width]) {
+            path.addPath(circle.copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .round, miterLimit: 2))
+        }
         return GrandStaffWrittenTextInk.scaled(path, advance: path.boundingBoxOfPath.width, by: 1)
     }
 
@@ -68,7 +71,7 @@ enum GrandStaffSymbolInk {
                       metrics: GrandStaffEngravingMetrics,
                       onFailure: ((Failure) -> Void)? = nil) -> GrandStaffWrittenTextInk? {
         let scale = metrics.musicFontRatio(attributes.fontSize)
-        guard scale.isFinite, scale > 0,
+        guard scale.isFinite, scale >= 0,
               GrandStaffStaffGeometry.Dimensions.canRepresent([metrics.stemThickness]) else { return nil }
         var style = attributes
         style.fontSize = nil
@@ -88,7 +91,6 @@ enum GrandStaffSymbolInk {
         let fullBox = full.boundingBoxOfPath, headBox = blackHead.boundingBoxOfPath
         let headWidth = headBox.width, headHeight = headBox.height
         let stroke = metrics.stemThickness * 0.65
-        guard stroke > 0 else { return nil }
         func transformed(_ path: CGPath, angle: Double = 0, x: Double = 0, y: Double = 0) -> CGPath {
             var transform = CGAffineTransform(rotationAngle: angle)
             transform.tx = x; transform.ty = y
@@ -99,7 +101,8 @@ enum GrandStaffSymbolInk {
             return transformed(path, x: -box.midX, y: -box.midY)
         }
         func strokePath(_ path: CGPath) -> CGPath {
-            path.copy(strokingWithWidth: stroke, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
+            stroke > 0 ? path.copy(strokingWithWidth: stroke, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
+                : CGMutablePath()
         }
         func body(_ appearance: ScoreTechnicalArrow.Style, twoHeads: Bool, headOnly: Bool) -> CGPath {
             let length = appearance == .single

@@ -65,7 +65,7 @@ func writtenPointFontSizesScaleInkButNotAbsoluteAnchorsOrPlayback() throws {
                 #expect(baseline.count == 18)
                 for (size, ratio) in [("4.5", 0.5), ("9", 1.0), ("18", 2.0), ("xx-small", 0.6),
                     ("x-small", 0.75), ("small", 0.85), ("medium", 1.0), ("large", 1.2),
-                    ("x-large", 1.44), ("xx-large", 1.73), ("0", 1.0), ("invalid", 1.0)] {
+                    ("x-large", 1.44), ("xx-large", 1.73), ("0", 0.0), ("invalid", 1.0)] {
                     let (plan, layout) = try snapshot(size)
                     #expect(plan.noteEvents == referencePlan.noteEvents)
                     #expect(plan.tempoEvents == referencePlan.tempoEvents)

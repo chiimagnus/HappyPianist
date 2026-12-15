@@ -24,11 +24,12 @@ enum GrandStaffMetronomeInk {
               value.tuplets.allSatisfy({ valid($0.span) && $0.span.start < $0.span.end
                   && $0.actualNotes >= 0 && $0.normalNotes >= 0 && $0.normalDots >= 0 }) else { return nil }
         let fontRatio = metrics.musicFontRatio(attributes.fontSize)
-        guard fontRatio.isFinite, fontRatio > 0,
+        guard fontRatio.isFinite, fontRatio >= 0,
               GrandStaffStaffGeometry.Dimensions.canRepresent([
                 metrics.stemThickness, metrics.beamThickness, metrics.beamSpacing,
                 metrics.lineWidth(.tieTip, fallback: 0.06), metrics.lineWidth(.tieMiddle, fallback: 0.16),
                 metrics.lineWidth(.tupletBracket, fallback: 0.12)]) else { return nil }
+        if fontRatio == 0 { return .empty }
         // Shape at an ordinary scale. Check the measured result before creating
         // any native path with the author's potentially enormous font transform.
         var shapingStyle = attributes
@@ -169,8 +170,11 @@ enum GrandStaffMetronomeInk {
                     bracket.addLine(to: .init(x: right, y: y))
                 }
                 bracket.addLine(to: .init(x: right, y: y - 0.25))
-                path.addPath(bracket.copy(strokingWithWidth: metrics.lineWidth(.tupletBracket, fallback: 0.12) * miniature,
-                    lineCap: .butt, lineJoin: .miter, miterLimit: 2))
+                let width = metrics.lineWidth(.tupletBracket, fallback: 0.12) * miniature
+                if width > 0 {
+                    path.addPath(bracket.copy(strokingWithWidth: width,
+                        lineCap: .butt, lineJoin: .miter, miterLimit: 2))
+                }
             }
             placedTuplets.append((range, y + (number.path.isEmpty ? 0 : box.height / 2)))
         }

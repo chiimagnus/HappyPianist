@@ -111,9 +111,10 @@ import Testing
     for (size, ratio) in relativeSizes {
         #expect(metrics.wordFontRatio(.relative(size), referenceEmStaffSpaces: 0.92) == ratio)
     }
-    for size: ScoreFontSize? in [nil, .points(-3), .points(0), .points(.nan), .points(.infinity)] {
+    for size: ScoreFontSize? in [nil, .points(-3), .points(.nan), .points(.infinity)] {
         #expect(metrics.wordFontRatio(size, referenceEmStaffSpaces: 0.92) == 1)
     }
+    #expect(metrics.wordFontRatio(.points(0), referenceEmStaffSpaces: 0.92) == 0)
     let glyph = GrandStaffGlyphToken.dynamicForte.glyph
     let plainMusic = GrandStaffWrittenTextInk.measure(glyph, attributes: .init(), musicFont: true)
     let styledMusic = GrandStaffWrittenTextInk.measure(glyph, attributes: .init(), musicFont: true, metrics: metrics)

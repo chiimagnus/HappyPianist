@@ -6,9 +6,9 @@ enum GrandStaffWrittenFontSize {
 
     static func explicitRatio(_ size: ScoreFontSize?) -> Double? {
         switch size {
-        case let .points(points) where points.isFinite && points > 0:
+        case let .points(points) where points.isFinite && points >= 0:
             let ratio = points / 9
-            return ratio > 0 ? ratio : nil
+            return ratio >= 0 ? ratio : nil
         case let .relative(size):
             return switch size {
             case .xxSmall: 0.6

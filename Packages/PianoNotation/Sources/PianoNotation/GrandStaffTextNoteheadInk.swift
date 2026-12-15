@@ -60,12 +60,13 @@ struct GrandStaffTextNoteheadInk: Equatable, Sendable {
         base: GrandStaffNoteheadInk?, members: [Member],
         metrics: GrandStaffEngravingMetrics, staffStep: Int, noteSize: ScoreNoteSize
     ) -> Self? {
+        let glyphScale = metrics.glyphScale(size: noteSize)
+        guard glyphScale.isFinite, glyphScale > 0 else { return nil }
         let labels = members.compactMap { measureLabel($0, metrics: metrics) }
         guard !labels.isEmpty else { return nil }
         let baseBounds = base?.baseBounds(metrics: metrics, staffStep: staffStep, noteSize: noteSize)
             ?? metrics.noteheadViewportBounds
         let head = bodyPath(base, bounds: baseBounds, metrics: metrics, staffStep: staffStep, noteSize: noteSize)
-        let glyphScale = metrics.glyphScale(size: noteSize)
         let shared = members.count > 1
         let pitches = Set(members.map(\.staffStep)).sorted()
         let gap = zip(pitches, pitches.dropFirst()).map { Double($1 - $0) / (2 * glyphScale) }.min()

@@ -586,7 +586,7 @@ enum MusicXMLLexical {
     }
     static func fontSize(_ value: String?) -> MusicXMLFontSize? {
         guard let value = xmlToken(value) else { return nil }
-        if let points = finiteNumber(value), points > 0 { return .points(points) }
+        if let points = finiteNumber(value), points >= 0 { return .points(points) }
         return MusicXMLFontSize.Relative(rawValue: value).map(MusicXMLFontSize.relative)
     }
 }

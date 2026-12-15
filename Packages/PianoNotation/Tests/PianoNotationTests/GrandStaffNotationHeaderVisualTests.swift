@@ -93,7 +93,7 @@ private func headerPresentation(
                 count: 1, attributes: [], staffStep: 4, automaticStep: 5,
                 referenceLeft: GrandStaffEngravingMetrics().bounds(for: .restQuarter)!.minX,
                 referenceRight: GrandStaffEngravingMetrics().bounds(for: .restQuarter)!.maxX,
-                noteScale: 1, metrics: GrandStaffEngravingMetrics()),
+                noteSizeScale: 1, metrics: GrandStaffEngravingMetrics()),
             isMeasureRest: false, isHighlighted: true, staffStep: 4, noteSize: .full)] : [],
         ties: all ? [.init(id: "tie", staffNumber: 1, voice: 1, numberToken: nil, appearance: .init(start: .init(line: .init(style: .init(placement: .above))), end: .init()),
             startOccurrenceID: "before", endOccurrenceID: "upper", startXPosition: -0.18, endXPosition: 0.5,

@@ -51,9 +51,9 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
     /// With no physical scale, the role's reference em is the automatic medium size.
     func wordFontRatio(_ token: ScoreFontSize?, referenceEmStaffSpaces: Double) -> Double {
         if let points = physicalStaffSpacePoints, case let .points(size) = token,
-           size.isFinite, size > 0, referenceEmStaffSpaces > 0 {
+           size.isFinite, size >= 0, referenceEmStaffSpaces > 0 {
             let ratio = size / points / referenceEmStaffSpaces
-            if ratio.isFinite, ratio > 0 { return ratio }
+            if ratio.isFinite, ratio >= 0 { return ratio }
         }
         return GrandStaffWrittenFontSize.ratio(token)
     }
@@ -62,9 +62,9 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
     /// that automatic em; a numeric value denotes points in the written score.
     func explicitMusicSizeRatio(_ token: ScoreFontSize?) -> Double? {
         if let points = physicalStaffSpacePoints, case let .points(size) = token,
-           size.isFinite, size > 0 {
+           size.isFinite, size >= 0 {
             let ratio = size / points / smuflEmSize
-            return ratio.isFinite && ratio > 0 ? ratio : nil
+            return ratio.isFinite && ratio >= 0 ? ratio : nil
         }
         return GrandStaffWrittenFontSize.explicitRatio(token)
     }
@@ -81,7 +81,7 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
     }
 
     func lineWidth(_ type: ScoreEngravingDefaults.LineRole, fallback: Double) -> Double {
-        guard let value = defaults.lineWidths[type], value.isFinite, value > 0 else { return fallback }
+        guard let value = defaults.lineWidths[type], value.isFinite, value >= 0 else { return fallback }
         return value
     }
 
@@ -146,7 +146,7 @@ struct GrandStaffEngravingMetrics: Equatable, Sendable {
         case .graceCue: 0.50
         case .large: 1.25
         }
-        guard size != .full, let value = defaults.noteSizes[size], value.isFinite, value > 0 else { return fallback }
+        guard size != .full, let value = defaults.noteSizes[size], value.isFinite, value >= 0 else { return fallback }
         return value
     }
 

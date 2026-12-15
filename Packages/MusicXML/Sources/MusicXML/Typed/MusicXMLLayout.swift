@@ -623,8 +623,8 @@ enum MusicXMLLayoutDecoder {
         for element in child("appearance", in: defaults)?.children ?? [] {
             guard let kind = MusicXMLLexical.xmlToken(element.attributes["type"]), !kind.isEmpty else { continue }
             switch element.name {
-            case "line-width": if let value = positive(number(element.text)) { widths[.init(kind)] = value }
-            case "note-size": if let value = positive(number(element.text)) { sizes[.init(kind)] = value }
+            case "line-width": if let value = nonnegative(number(element.text)) { widths[.init(kind)] = value }
+            case "note-size": if let value = nonnegative(number(element.text)) { sizes[.init(kind)] = value }
             case "distance": if let value = nonnegative(number(element.text)) { distances[.init(kind)] = value }
             case "glyph": if let glyph = MusicXMLLexical.xmlToken(element.text), !glyph.isEmpty { glyphs[.init(kind)] = glyph }
             default: break
