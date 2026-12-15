@@ -230,7 +230,9 @@ func staffLayoutAutomaticLyricExtensionUsesItsEndStaffFrameAfterAttributeChange(
         measureSpans: prepared.measureSpans))
     let connector = try #require(natural.lyrics.connectors.first)
     #expect(connector.ticks.upperBound == endpointTick)
-    #expect(connector.body.end.staffAnchor == .init(3, atTick: endpointTick))
+    let endpointSource = ScoreSourceLocation(measure: prepared.measureSpans[1].occurrenceID,
+        elementPath: [1, 1, 1])
+    #expect(connector.body.end.staffAnchor == .init(3, atTick: endpointTick, atSource: endpointSource))
     #expect(abs(connector.body.end.y - 6.12) < 0.0000001)
     let presentation = GrandStaffNotationPresentationViewModel().makePresentation(
         size: .init(width: 2000, height: 600), lineSpacing: 14, prepared: natural, overlay: .empty,
@@ -240,7 +242,7 @@ func staffLayoutAutomaticLyricExtensionUsesItsEndStaffFrameAfterAttributeChange(
     guard case let .extend(width) = visible.kind else { Issue.record("Expected an automatic extension"); return }
     let raster = try captureStaffProduct(presentation, name: name)
     let layout = presentation.viewportLayout
-    let endpointFrame = layout.staffGeometry.frame(atTick: endpointTick)
+    let endpointFrame = layout.staffGeometry.frame(atTick: endpointTick, atSource: endpointSource)
     let x = Double(layout.contentMinX) + visible.body.end.x * Double(layout.globalUnit) + Double(raster.translation.x)
     // default-y=-60 is six global spaces below the staff top. The extension
     // sits another 0.12 below the baseline: 2.12 below this five-line staff.
@@ -1200,8 +1202,38 @@ func staffLayoutBarlineContinuationKeepsItsMeasureSideAcrossAttributeRestore(sid
     let automatic = try await prepareStaffProduct(document(literal: false), name: name + "-automatic")
     let literal = try await prepareStaffProduct(document(literal: true), name: name + "-literal")
     #expect(automatic.performancePlan.noteEvents == literal.performancePlan.noteEvents)
-    #expect(automatic.notationProjection.sourceNotes == literal.notationProjection.sourceNotes)
-    #expect(automatic.notationProjection.performedOccurrences == literal.notationProjection.performedOccurrences)
+    let automaticPaths = side == "right" ? [[1, 0, 1], [1, 1, 1], [1, 1, 2]]
+        : [[1, 0, 1], [1, 1, 2], [1, 1, 3]]
+    let literalPaths = [[1, 0, 1], [1, 1, 2], [1, 1, 3]]
+    #expect(automatic.notationProjection.sourceNotes.map { $0.sourceLocation?.elementPath } == automaticPaths.map { Optional($0) })
+    #expect(literal.notationProjection.sourceNotes.map { $0.sourceLocation?.elementPath } == literalPaths.map { Optional($0) })
+    #expect(automatic.notationProjection.performedOccurrences.map { $0.sourceLocation?.elementPath } == automaticPaths.map { Optional($0) })
+    #expect(literal.notationProjection.performedOccurrences.map { $0.sourceLocation?.elementPath } == literalPaths.map { Optional($0) })
+    let expectedNotes = try zip(literal.notationProjection.sourceNotes, automaticPaths).map { note, path in
+        let owner = try #require(note.sourceLocation)
+        return ScoreNotationProjection.SourceNote(id: note.id, chordID: note.chordID,
+            writtenOnTick: note.writtenOnTick, writtenDurationTicks: note.writtenDurationTicks,
+            writtenPitch: note.writtenPitch, unpitched: note.unpitched, writtenRhythm: note.writtenRhythm,
+            noteheadToken: note.noteheadToken, appearance: note.appearance, isRest: note.isRest,
+            isMeasureRest: note.isMeasureRest, isPrintObjectVisible: note.isPrintObjectVisible,
+            staff: note.staff, voice: note.voice, voiceToken: note.voiceToken,
+            isGrace: note.isGrace, isCue: note.isCue, graceSlash: note.graceSlash,
+            stem: note.stem, beams: note.beams, articulations: note.articulations,
+            tuplets: note.tuplets, arpeggiates: note.arpeggiates,
+            performanceNotations: note.performanceNotations, fingerings: note.fingerings,
+            keySignature: note.keySignature, meter: note.meter, clef: note.clef,
+            transpose: note.transpose, octaveShifts: note.octaveShifts,
+            sourceLocation: .init(measure: owner.measure, elementPath: path))
+    }
+    let expectedOccurrences = try zip(literal.notationProjection.performedOccurrences, automaticPaths).map { occurrence, path in
+        let owner = try #require(occurrence.sourceLocation)
+        return ScoreNotationProjection.PerformedOccurrence(id: occurrence.id,
+            sourceNoteID: occurrence.sourceNoteID, performanceEventIDs: occurrence.performanceEventIDs,
+            writtenOnTick: occurrence.writtenOnTick, handAssignment: occurrence.handAssignment,
+            sourceLocation: .init(measure: owner.measure, elementPath: path))
+    }
+    #expect(automatic.notationProjection.sourceNotes == expectedNotes)
+    #expect(automatic.notationProjection.performedOccurrences == expectedOccurrences)
     let prepared = GrandStaffNotationLayoutService().prepare(input: .init(projection: automatic.notationProjection, measureSpans: automatic.measureSpans))
     #expect(prepared.noteLines.count == 2)
     let before = try #require(prepared.noteLines.first)
@@ -2805,4 +2837,87 @@ func localPartTremoloAndFanUseTheSameSourceCoordinates(timewise: Bool, performed
             print("ZERO_LOCAL_CONNECTION|\(name)|delta=\(delta)|red=\(red.count)|blue=\(blue.count)|same=\(sameSupport)")
         }
     }
+}
+
+
+@MainActor
+@Test(arguments: [false, true])
+func staffLayoutMultipartLeftBarlineKeepsItsOwnEnteringStaff(timewise: Bool) async throws {
+    try PianoNotationFont.register()
+    let xml = timewise ? ##"<score-timewise version="4.0"><part-list><score-part id="P1"><part-name print-object="no">Piano Right</part-name></score-part><score-part id="P2"><part-name print-object="no">Piano Left</part-name></score-part></part-list><measure number="1"><part id="P1"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>1</staves><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note></part><part id="P2"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>F</sign><line>4</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note><backup><duration>1</duration></backup><note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type><staff>2</staff></note></part></measure><measure number="2"><part id="P1"><note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note></part><part id="P2"><barline location="left"><bar-style color="#FF0000">heavy</bar-style></barline><attributes><staves>1</staves></attributes><note><pitch><step>A</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note></part></measure></score-timewise>"## : ##"<score-partwise version="4.0"><part-list><score-part id="P1"><part-name print-object="no">Piano Right</part-name></score-part><score-part id="P2"><part-name print-object="no">Piano Left</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>1</staves><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note></measure><measure number="2"><note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note></measure></part><part id="P2"><measure number="1"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>F</sign><line>4</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note><backup><duration>1</duration></backup><note><pitch><step>C</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type><staff>2</staff></note></measure><measure number="2"><barline location="left"><bar-style color="#FF0000">heavy</bar-style></barline><attributes><staves>1</staves></attributes><note><pitch><step>A</step><octave>3</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note></measure></part></score-partwise>"##
+    let expectedSHA = timewise
+        ? "b7ab285d073d3b82c5ea799005fdc4d340d2c0b1920205c5a8fca0dd7cb2a63b"
+        : "0f10f144381be9bedc4758e181bc43aa5a13a20c86b253ea298ad36bdcf56f58"
+    #expect(SHA256.hash(data: Data(xml.utf8)).map { String(format: "%02x", $0) }.joined() == expectedSHA)
+    let name = "multipart-left-entering-\(timewise)"
+    // Existing real multi-Part read/filter/prepare/hand-router/project entry.
+    // No synthetic hand assignment, event mutation or fabricated source position.
+    let actual = try await PartGroupSnapshot(xml: xml, name: name,
+        selectedPartIDs: ["P1", "P2"], expectedMembers: [], scrollMeasure: "2")
+    let value = actual.value
+    let source = value.scoreContext.sourceScore
+    let projection = value.notationProjection
+    #expect(Set(value.scoreContext.logicalInstrument.memberPartIDs) == Set(["P1", "P2"]))
+    #expect(source.notes.count == 5)
+    let measure = try #require(source.measures.first {
+        $0.partID == "P2" && $0.sourceMeasureNumberToken == "2"
+    })
+    let original = try #require(source.writtenBarlines.first {
+        $0.sourceMeasureID == measure.sourceMeasureID
+    })
+    let originalReference = try #require(original.sourceReference)
+    #expect(originalReference.partwiseElementPath == [2, 1, 0])
+    let owner = MusicXMLCoreMapping.measureOccurrence(measure.occurrenceID)
+    let before = ScoreSourceLocation(measure: owner, elementPath: originalReference.partwiseElementPath)
+    let typed = try #require(projection.writtenBarlines.first { $0.sourceLocation == before })
+    #expect(typed.location == .left && typed.style == .heavy && typed.color == 0xFFFF0000)
+    #expect(typed.tick == measure.startTick)
+    let afterNote = try #require(source.notes.first {
+        $0.sourceID?.partID == "P2" && $0.sourceID?.sourceMeasureIndex == measure.sourceMeasureIndex
+    })
+    let afterReference = try #require(afterNote.sourceReference)
+    #expect(afterReference.partwiseElementPath == [2, 1, 2])
+    let after = ScoreSourceLocation(measure: owner, elementPath: afterReference.partwiseElementPath)
+    #expect(afterNote.tick == typed.tick)
+    let p2Staves = projection.staffLayout.staffNumbers(inPart: "P2")
+    #expect(p2Staves.count == 2)
+    let lower = try #require(p2Staves.last)
+    #expect(projection.staffLayout.pianoDefinition(staffNumber: lower, atTick: typed.tick, atSource: before).isPresent)
+    #expect(!projection.staffLayout.pianoDefinition(staffNumber: lower, atTick: afterNote.tick, atSource: after).isPresent)
+    let upper = try #require(p2Staves.first)
+    #expect(projection.staffLayout.pianoDefinition(staffNumber: upper, atTick: afterNote.tick, atSource: after).isPresent)
+
+    // Use the real prepared/presented barlines, including the common implicit
+    // owners from BOTH Parts, rather than prepare(written: [typed], measures: []).
+    let presentation = actual.presentation
+    let viewport = presentation.viewportLayout
+    let heavy = GrandStaffBarlineInk(style: .heavy, metrics: viewport.engravingMetrics)
+    let colored = presentation.notationLayout.barlines.filter { barline in
+        barline.tick == typed.tick && barline.appearance.layers.contains {
+            $0.argb == 0xFFFF0000 && $0.ink == heavy
+        }
+    }
+    #expect(!colored.isEmpty)
+    let lowerAnchors = colored.flatMap(\.staffAnchors).filter { $0.staff == lower }
+    #expect(lowerAnchors.contains { $0.tick == typed.tick && $0.sourceLocation == before },
+        "The red heavy lower-staff line must retain P2's own pre-attributes source")
+    // Nonfatal expectations above allow the independent pixel region to run
+    // even when the specific red lower anchor is missing.
+    let raster = try captureStaffProduct(presentation, name: name + "-lower-region")
+    let frame = viewport.staffGeometry.frame(atTick: typed.tick, atSource: before)
+    let staff = frame.staff(lower)
+    #expect(staff.prints)
+    let x = try #require(presentation.notationLayout.barlines.filter { $0.tick == typed.tick }
+        .map { viewport.xPosition($0.xPosition, clamped: false) }.min())
+    let unit = viewport.globalUnit
+    let region = CGRect(x: x + raster.translation.x - unit * 2,
+        y: staff.top + raster.translation.y + unit * 0.5,
+        width: unit * 4, height: staff.height - unit)
+    #expect(region.height > 0)
+    let redInLower = raster.redPixels.filter {
+        region.contains(CGPoint(x: CGFloat($0.0), y: CGFloat($0.1)))
+    }.count
+    #expect(redInLower > 0,
+        "Native Canvas must paint the only red declaration inside P2's entering lower staff")
+    print("STAFF_MULTIPART_BOUNDARY|\(name)|source=\(originalReference.partwiseElementPath)|lower=\(lower)|anchors=\(lowerAnchors)|redInLower=\(redInLower)|region=\(region)")
 }

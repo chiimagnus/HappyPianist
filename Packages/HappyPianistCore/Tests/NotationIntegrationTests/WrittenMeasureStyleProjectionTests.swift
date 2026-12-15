@@ -86,7 +86,35 @@ func measureStyleChangesNativeInkButNotSound(family: String, staff: Int) throws 
         .associatingPerformance(plan: plan, sourceScore: source, performedScore: source)
     let ordinary = try ScoreNotationProjection(sourceScore: control)
         .associatingPerformance(plan: plan, sourceScore: control, performedScore: control)
-    #expect(projection.performedOccurrences == ordinary.performedOccurrences)
+    let bodyNoteIndices = family == "multiple-rest" ? [0, 2, 3, 4, 5] : [0, 1, 2, 3, 5, 6, 7, 8]
+    let ordinaryPaths = (0..<4).flatMap { measure in
+        bodyNoteIndices.map { [1, measure, $0 + (measure == 0 ? 1 : 0)] }
+    }
+    let styledPaths = (0..<4).flatMap { measure in
+        let inserted = measure == 0 || measure == 1 || (measure == 3 && family != "multiple-rest")
+        return bodyNoteIndices.map { [1, measure, $0 + (inserted ? 1 : 0)] }
+    }
+    try #require(control.notes.count == ordinaryPaths.count && source.notes.count == styledPaths.count)
+    #expect(control.notes.map { $0.sourceReference?.partwiseElementPath } == ordinaryPaths.map { Optional($0) })
+    #expect(source.notes.map { $0.sourceReference?.partwiseElementPath } == styledPaths.map { Optional($0) })
+    let ordinaryIDs = try control.notes.map { MusicXMLCoreMapping.noteID(try #require($0.sourceID)) }
+    let styledIDs = try source.notes.map { MusicXMLCoreMapping.noteID(try #require($0.sourceID)) }
+    try #require(ordinaryIDs == styledIDs && Set(ordinaryIDs).count == ordinaryIDs.count)
+    let ordinaryByID = Dictionary(uniqueKeysWithValues: zip(ordinaryIDs, ordinaryPaths))
+    let styledByID = Dictionary(uniqueKeysWithValues: zip(styledIDs, styledPaths))
+    let ordinaryOccurrencePaths = try ordinary.performedOccurrences.map { try #require(ordinaryByID[$0.sourceNoteID]) }
+    let styledOccurrencePaths = try projection.performedOccurrences.map { try #require(styledByID[$0.sourceNoteID]) }
+    #expect(ordinary.performedOccurrences.map { $0.sourceLocation?.elementPath } == ordinaryOccurrencePaths.map { Optional($0) })
+    #expect(projection.performedOccurrences.map { $0.sourceLocation?.elementPath } == styledOccurrencePaths.map { Optional($0) })
+    let expectedOccurrences = try ordinary.performedOccurrences.map { occurrence in
+        let owner = try #require(occurrence.sourceLocation)
+        let path = try #require(styledByID[occurrence.sourceNoteID])
+        return ScoreNotationProjection.PerformedOccurrence(id: occurrence.id,
+            sourceNoteID: occurrence.sourceNoteID, performanceEventIDs: occurrence.performanceEventIDs,
+            writtenOnTick: occurrence.writtenOnTick, handAssignment: occurrence.handAssignment,
+            sourceLocation: .init(measure: owner.measure, elementPath: path))
+    }
+    #expect(projection.performedOccurrences == expectedOccurrences)
     let tick = 6*q
     let model = GrandStaffNotationPresentationViewModel()
     for width in [800, 1600] {

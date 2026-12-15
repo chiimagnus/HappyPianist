@@ -26,18 +26,13 @@ func mappedAttributeTimelinePreservesPianoDefaultAndExplicitScopes(mask: Int, sp
     #expect(source.partMetadata.map(\.partID) == partIDs)
     #expect(source.notes.map(\.partID) == partIDs)
 
-    let expectedPart: String?
-    switch (mask, splitParts) {
-    case (0, _): expectedPart = nil
-    case (_, false): expectedPart = "P1"
-    case (1, true): expectedPart = "P1"
-    case (2, true): expectedPart = "P2"
-    case (4, true): expectedPart = "P3"
-    default: expectedPart = nil
-    }
-    let expected: [Int: ScoreEventScope] = expectedPart.map {
-        [1: .init(partID: $0, staff: 1, voice: nil), 2: .init(partID: $0, staff: 2, voice: nil)]
-    } ?? [:]
+    // Each XML Part defaults to one staff independently of which attributes
+    // it declares; the three source Parts retain their source order.
+    let expected: [Int: ScoreEventScope] = [
+        1: .init(partID: "P1", staff: 1, voice: nil),
+        2: .init(partID: "P2", staff: 1, voice: nil),
+        3: .init(partID: "P3", staff: 1, voice: nil),
+    ]
     #expect(try MusicXMLCoreMapping.attributeTimeline(source).displayStaffScopes == expected)
     #expect(try MusicXMLCoreMapping.attributeTimeline(source, displayStaffScopes: [:]).displayStaffScopes.isEmpty)
     let explicit: [Int: ScoreEventScope] = [7: .init(partID: "P2", staff: 3, voice: 9)]

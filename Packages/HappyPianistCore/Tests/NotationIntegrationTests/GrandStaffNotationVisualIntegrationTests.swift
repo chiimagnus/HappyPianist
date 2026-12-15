@@ -3353,7 +3353,20 @@ func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() th
           <stem>none</stem><notehead\(headColor) parentheses="yes">diamond</notehead><staff>\(staff)</staff></note>
         </measure></part></score-partwise>
         """
-        let value = try ruleVisualModel(xml: xml, tick: 0)
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = staff == 1 ? .right : .left
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         guard highlighted else { return value }
         return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,
             overlay: .init(activeEventIDs: Set(value.projection.performedOccurrences.flatMap(\.performanceEventIDs)),
@@ -3418,12 +3431,26 @@ func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
     } else { output = nil }
 
     func model(_ label: String, type: String, color: String = "#FF0000", active: Bool = false) throws -> VisualNotationModel {
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
             <note><pitch><step>G</step><octave>4</octave></pitch><duration>\(type == "half" ? 2 : 1)</duration>
             <type>\(type)</type><stem>none</stem><notehead color="\(color)">normal</notehead>\(label)</note></measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         guard active else { return value }
         let events = try #require(value.projection.performedOccurrences.first).performanceEventIDs
@@ -3763,11 +3790,25 @@ func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
             <duration>2</duration><type>half</type><stem>none</stem>\(head)</note>
             """
         }.joined()
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
             \(elements)</measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         guard let active else { return value }
         let occurrence = value.projection.performedOccurrences[active]
@@ -3843,11 +3884,25 @@ func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throw
             <notehead color="\(color)"\(fill)\(parens)>\(shape)</notehead></note>
             """
         }.joined()
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions>
             <clef><sign>G</sign><line>2</line></clef></attributes>\(notes)</measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         #expect(value.projection.sourceNotes.count == pitches.count)
         guard let active else { return value }
@@ -3924,11 +3979,25 @@ func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
                 ? "<notehead-text><display-text color=\"#0000FF\">\(index == 1 ? "EXTENDED" : "C\(index)")</display-text><accidental-text color=\"#00FF00\">sharp</accidental-text></notehead-text>" : ""
             return "<note>\(index == 0 ? "" : "<chord/>")<pitch><step>\(pitches[index])</step><octave>4</octave></pitch><duration>2</duration><type>half</type><stem>none</stem>\(head)\(text)</note>"
         }.joined()
-        let value = try ruleVisualModel(xml: """
+        let xml = """
             <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
             <part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
             \(notes)</measure></part></score-partwise>
-            """, tick: 0)
+            """
+        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
+        let hand: ScoreHand = .right
+        let assignments = Dictionary(uniqueKeysWithValues: try score.notes.map {
+            (MusicXMLCoreMapping.noteID(try #require($0.sourceID)),
+             ScoreHandAssignment(hand: hand, provenance: .user))
+        })
+        let plan = makeTestScorePerformancePlan(from: score, handAssignments: assignments)
+        #expect(!plan.noteEvents.isEmpty && plan.noteEvents.allSatisfy { $0.handAssignment.hand == hand })
+        let value = VisualNotationModel(
+            measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            projection: try ScoreNotationProjection(sourceScore: score).associatingPerformance(
+                plan: plan, sourceScore: score, performedScore: score),
+            overlay: .empty,
+            context: .init(attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), atTick: 0))
         #expect(value.projection.fallbacks.isEmpty)
         guard let active else { return value }
         return VisualNotationModel(measureSpans: value.measureSpans, projection: value.projection,

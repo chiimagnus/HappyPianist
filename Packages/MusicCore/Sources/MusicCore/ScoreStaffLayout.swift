@@ -158,26 +158,32 @@ public struct ScoreStaffLayout: Equatable, Sendable {
     }
 
     public func groups(atTick tick: Int, atSource source: ScoreSourceLocation? = nil) -> [GroupSpan] {
+        let active: [GroupSpan]
         if let source {
-            let active = groupSpans.filter {
+            active = groupSpans.filter {
                 contains(tick, source: source, start: $0.startTick, end: $0.endTick,
                               location: $0.sourceLocation)
             }
-            return presentMembers(active.enumerated().filter { index, span in
-                !active.dropFirst(index + 1).contains { $0.identity == span.identity }
-            }.map(\.element), atTick: tick, atSource: source)
+        } else {
+            let interior = groupSpans.filter { $0.startTick <= tick && tick < $0.endTick }
+            if !interior.isEmpty { return presentMembers(interior, atTick: tick, atSource: nil) }
+            guard tick == groupSpans.map(\.endTick).max() else { return [] }
+            active = groupSpans.filter { $0.endTick == tick }
         }
-        let active = groupSpans.filter { $0.startTick <= tick && tick < $0.endTick }
-        if !active.isEmpty { return presentMembers(active, atTick: tick, atSource: nil) }
-        if tick == groupSpans.map(\.endTick).max() {
-            return presentMembers(groupSpans.filter { $0.endTick == tick }, atTick: tick, atSource: nil)
-        }
-        return []
+        // At a source address or the score's final point, several states can
+        // share the same tick. Resolve each group to its last effective state.
+        return presentMembers(active.enumerated().filter { index, span in
+            !active.dropFirst(index + 1).contains { $0.identity == span.identity }
+        }.map(\.element), atTick: tick, atSource: source)
     }
 
     private func presentMembers(_ groups: [GroupSpan], atTick tick: Int,
                                 atSource source: ScoreSourceLocation?) -> [GroupSpan] {
         groups.compactMap { group in
+            // An empty membership is a clearing state, consumed after the last
+            // state for each identity is selected. Explicit none/label/barline
+            // groups with actual members remain valid groups.
+            guard !group.staffNumbers.isEmpty else { return nil }
             guard case .partGroup = group.identity, !staves.isEmpty else { return group }
             // A part-list group keeps its declared candidates. Effective member
             // presence comes from the same staff state used by notes and lines.

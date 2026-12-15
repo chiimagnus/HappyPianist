@@ -46,13 +46,14 @@ func repeatedMeasureRestoresInheritedAttributeInkWithoutChangingNoteIdentity() t
     omitted.clefEvents.removeAll { $0.tick == tick }
     var expected = omitted
     expected.keySignatureEvents += source.keySignatureEvents.filter { $0.tick == 0 }.map {
-        .init(tick: tick, signature: $0.signature, cancellation: $0.cancellation, scope: $0.scope)
+        .init(tick: tick, signature: $0.signature, cancellation: $0.cancellation, scope: $0.scope,
+            measureOccurrenceID: destination.occurrenceID)
     }
     expected.timeSignatureEvents += source.timeSignatureEvents.filter { $0.tick == 0 }.map {
-        .init(tick: tick, meter: $0.meter, scope: $0.scope)
+        .init(tick: tick, meter: $0.meter, scope: $0.scope, measureOccurrenceID: destination.occurrenceID)
     }
     expected.clefEvents += source.clefEvents.filter { $0.tick == 0 }.map {
-        .init(tick: tick, clef: $0.clef, scope: $0.scope)
+        .init(tick: tick, clef: $0.clef, scope: $0.scope, measureOccurrenceID: destination.occurrenceID)
     }
     let plan = makeTestScorePerformancePlan(from: performed)
     let service = GrandStaffNotationLayoutService()
@@ -143,9 +144,14 @@ func fixedHeaderHonorsStaffSpecificKeysAndSharedRestoration() throws {
     let before = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q - 1) }
     let changed = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: q) }
     let restored = timelines.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: 2 * q) }
-    #expect(before.allSatisfy { $0 == before[0] })
-    #expect(restored.allSatisfy { $0 == restored[0] })
-    #expect(changed.indices.allSatisfy { i in changed.indices.allSatisfy { j in i == j || changed[i] != changed[j] } })
+    for contexts in [before, restored] {
+        #expect(contexts.allSatisfy { $0.clefs == contexts[0].clefs })
+        #expect(contexts.allSatisfy { $0.keySignatures == contexts[0].keySignatures })
+        #expect(contexts.allSatisfy { $0.meters == contexts[0].meters })
+    }
+    #expect(changed.indices.allSatisfy { i in changed.indices.allSatisfy { j in
+        i == j || changed[i].keySignatures != changed[j].keySignatures
+    } })
     let model = GrandStaffNotationPresentationViewModel()
     let plan = makeTestScorePerformancePlan(from: variants[0])
     let projection = try ScoreNotationProjection(sourceScore: variants[0])
@@ -708,7 +714,9 @@ func splitPianoHeaderUsesEachWrittenPartAndRestoresItsOwnAttributes(lowerFirst: 
             $0.partID == "upper" && $0.sourceMeasureIndex == visit.sourceMeasureIndex
         })
         let writtenContext = GrandStaffNotationContext(attributeTimeline: writtenTimeline, atTick: written.startTick)
-        #expect(context == writtenContext)
+        #expect(context.clefs == writtenContext.clefs)
+        #expect(context.keySignatures == writtenContext.keySignatures)
+        #expect(context.meters == writtenContext.meters)
 
         let expected = GrandStaffNotationContext(
             trebleClef: .init(signToken: changed ? "C" : "G", line: changed ? 3 : 2, octaveChange: nil, numberToken: nil),
@@ -1071,7 +1079,11 @@ func additionalClefsShareMeasuredColumnAndNativeInkWithoutReplacingPrimary(staff
         let actual = try make(declarations(size, line: 1, hidden: false))
         let differentLine = try make(declarations(size, line: 5, hidden: false))
         let hidden = try make(declarations(size, line: 1, hidden: true))
-        #expect(actual.1 == control.1 && hidden.1 == control.1)
+        for header in [actual.1, hidden.1] {
+            #expect(header.clefs == control.1.clefs)
+            #expect(header.keySignatures == control.1.keySignatures)
+            #expect(header.meters == control.1.meters)
+        }
         let layout = service.makeLayout(prepared: actual.0, context: actual.1,
             viewportWidthStaffSpaces: 100, scrollTick: Double(tick))
         let item = try #require(layout.items.first { $0.tick == tick && $0.staffNumber == staff })
@@ -1251,9 +1263,42 @@ func writtenAttributeFamilyHasIdenticalPartwiseAndTimewiseInk(staff: Int, varian
         return "<\(form) version=\"4.0\">\(partList)" + (timewise ? body : "<part id=\"P1\">\(body)</part>") + "</\(form)>"
     }
     let source = try [false, true].map { try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(document(timewise: $0).utf8)) }
-    #expect(source[0].clefEvents == source[1].clefEvents)
-    #expect(source[0].keySignatureEvents == source[1].keySignatureEvents)
-    #expect(source[0].timeSignatureEvents == source[1].timeSignatureEvents)
+    let clefPaths = [[1, 0, 0, 4], [1, 0, 0, 5], [1, 1, 1, 2], [1, 1, 1, 3]]
+    let keyPaths = [[1, 0, 0, 1], [1, 1, 1, 0]]
+    let timePaths = [[1, 0, 0, 2], [1, 1, 1, 1]]
+    let timewiseClefPaths = [[1, 0, 0, 4], [1, 0, 0, 5], [2, 0, 1, 2], [2, 0, 1, 3]]
+    let timewiseKeyPaths = [[1, 0, 0, 1], [2, 0, 1, 0]]
+    let timewiseTimePaths = [[1, 0, 0, 2], [2, 0, 1, 1]]
+    for score in source {
+        #expect(score.clefEvents.count == clefPaths.count)
+        #expect(score.keySignatureEvents.count == keyPaths.count)
+        #expect(score.timeSignatureEvents.count == timePaths.count)
+    }
+    for (references, paths) in [(source[0].clefEvents.map(\.sourceReference), clefPaths),
+                                (source[0].keySignatureEvents.map(\.sourceReference), keyPaths),
+                                (source[0].timeSignatureEvents.map(\.sourceReference), timePaths)] {
+        let events = try references.map { try #require($0) }
+        #expect(events.map(\.originalElementPath) == paths.map(Optional.some))
+        #expect(events.map(\.partwiseElementPath) == paths)
+    }
+    let expectedClefs = zip(source[0].clefEvents, zip(timewiseClefPaths, clefPaths)).map { event, paths in
+        MusicXMLClefEvent(tick: event.tick, clef: event.clef, scope: event.scope,
+            measureOccurrenceID: event.measureOccurrenceID,
+            sourceReference: .init(originalElementPath: paths.0, partwiseElementPath: paths.1))
+    }
+    let expectedKeys = zip(source[0].keySignatureEvents, zip(timewiseKeyPaths, keyPaths)).map { event, paths in
+        MusicXMLKeySignatureEvent(tick: event.tick, signature: event.signature, cancellation: event.cancellation,
+            scope: event.scope, measureOccurrenceID: event.measureOccurrenceID,
+            sourceReference: .init(originalElementPath: paths.0, partwiseElementPath: paths.1))
+    }
+    let expectedTimes = zip(source[0].timeSignatureEvents, zip(timewiseTimePaths, timePaths)).map { event, paths in
+        MusicXMLTimeSignatureEvent(tick: event.tick, meter: event.meter, scope: event.scope,
+            measureOccurrenceID: event.measureOccurrenceID,
+            sourceReference: .init(originalElementPath: paths.0, partwiseElementPath: paths.1))
+    }
+    #expect(expectedClefs == source[1].clefEvents)
+    #expect(expectedKeys == source[1].keySignatureEvents)
+    #expect(expectedTimes == source[1].timeSignatureEvents)
     let expanded = source.map { MusicXMLStructureExpander().expandStructureIfPossible(score: $0) }
     #expect(expanded.allSatisfy { $0.approximationReason == nil })
     let performed = expanded.map(\.score)
@@ -1308,7 +1353,7 @@ func writtenAttributeFamilyHasIdenticalPartwiseAndTimewiseInk(staff: Int, varian
             let header = try contexts.map { context in
                 let presentation = model.makePresentation(size: size, lineSpacing: 14,
                     projection: ScoreNotationProjection(sourceNotes: []), overlay: .empty,
-                    measureSpans: [], context: context, focusedHand: nil, scrollTick: 0)
+                    measureSpans: [], context: context, focusedHand: nil, scrollTick: Double(tick))
                 return try notationRasterInk(presentation, colorScheme: theme)
             }
             #expect(inline[0].hash == inline[1].hash && header[0].hash == header[1].hash)

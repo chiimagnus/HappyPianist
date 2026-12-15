@@ -124,8 +124,13 @@ private func mappedLineNote(
         boundary(tick: 960, ordinal: 5, glyph: "unknown"), boundary(tick: 0, ordinal: 6),
         boundary(tick: 2400, ordinal: 7)]
     let rejected = try mappedAssociationProjection(notes: notes, sourceBarlineContinuations: invalid).noteLinePairing
-    #expect(rejected.unresolvedBarlineContinuations == invalid.map(mappedAssociationBoundary))
-    #expect(rejected.unpairedBarlineVisits == invalid.map(mappedAssociationBoundary))
+    let expectedInvalid = invalid.map { boundary in
+        MusicXMLCoreMapping.barlineContinuation(boundary,
+            displayStaff: boundary.measureOccurrenceID.sourceMeasureID.partID == "P1" ? 1 : nil)
+    }
+    #expect(expectedInvalid.map(\.displayStaff) == [nil, 1, 1, 1, 1, 1])
+    #expect(rejected.unresolvedBarlineContinuations == expectedInvalid)
+    #expect(rejected.unpairedBarlineVisits == expectedInvalid)
     #expect(rejected.spans.first?.barlineContinuations.isEmpty == true)
     let collision = try mappedAssociationProjection(notes: notes,
         sourceBarlineContinuations: [original, boundary(tick: 960, ordinal: 8)]).noteLinePairing
