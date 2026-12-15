@@ -301,7 +301,7 @@ struct MIDIFileReaderTests {
         #expect(try reader.read(from: file).tracks[0].count == 2)
     }
 
-    @Test func acceptsThePublicAudioToolboxEncoderOutput() throws {
+    @Test func acceptsThePublicChannelEventEncoderOutput() throws {
         let bytes = try MIDIFileEncoder().encode(ticksPerQuarter: 480, quarterBPM: 120, tracks: [[
             .init(beat: 1, status: 0x90, data1: 60, data2: 96),
             .init(beat: 2, status: 0x80, data1: 60, data2: 56),

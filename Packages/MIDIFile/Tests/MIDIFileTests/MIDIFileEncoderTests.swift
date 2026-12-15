@@ -63,7 +63,7 @@ func rejectsUnrepresentableTempo(tempo: Double) {
     }
 }
 
-@Test func rejectsInvalidChannelEventsBeforeNativeEncoding() {
+@Test func rejectsInvalidChannelEventsBeforeEncoding() {
     let invalid: [MIDIFileChannelEvent] = [
         .init(beat: -1, status: 0x90, data1: 60),
         .init(beat: .nan, status: 0x90, data1: 60),
@@ -90,8 +90,7 @@ func rejectsUnrepresentableTempo(tempo: Double) {
     }
 }
 
-// A test-only byte-level oracle for the writer's supported subset. It does not
-// invoke AudioToolbox to decode or implement the future public SMF reader.
+// A byte-level oracle for the channel-event adapter, independent of MIDIFileReader.
 private struct TestSMF {
     struct Event: Equatable {
         let tick: Int

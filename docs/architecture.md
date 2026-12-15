@@ -22,7 +22,7 @@
 | 模块 | 职责与依赖 |
 | --- | --- |
 | MusicXML | 类型化 MusicXML/MXL 文档、格式语义、源关联、结构及文件校验；仅依赖 ZIPFoundation，writer 属后续目标 |
-| MIDIFile | 独立读取 SMF 0/1/2 的原始事件和 PPQN／SMPTE 时基，保留文件字节。AudioToolbox 编码限单一速度的通道事件 |
+| [MIDIFile](../Packages/MIDIFile/README.md) | 按整数 tick 读写 SMF 0/1/2，支持 PPQN 和 SMPTE 时基。读取保留原件字节，回放通过单一速度适配接口编码 |
 | MusicCore | 格式中立的音乐事实、身份及通用规则 |
 | MIDIIO | 独立实时 MIDI 端点及通信（CoreMIDI）；不链接当前欣赏 App |
 | PianoNotation | 排版、字形及绘制；仅依赖 MusicCore |

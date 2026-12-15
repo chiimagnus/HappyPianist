@@ -71,6 +71,15 @@ public struct MIDIFileDocument: Sendable {
         public let data1: UInt8
         public let data2: UInt8?
 
+        /// Supply data2 for every kind except Program Change and Channel Pressure.
+        /// The encoder validates the channel, data widths and message length.
+        public init(kind: Kind, channel: UInt8, data1: UInt8, data2: UInt8? = nil) {
+            self.kind = kind
+            self.channel = channel
+            self.data1 = data1
+            self.data2 = data2
+        }
+
         public var status: UInt8 { kind.rawValue | channel }
         public var isNoteRelease: Bool { kind == .noteOff || (kind == .noteOn && data2 == 0) }
     }

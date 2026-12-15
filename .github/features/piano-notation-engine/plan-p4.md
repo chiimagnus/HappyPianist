@@ -54,7 +54,9 @@
 <a id="p4-t6"></a>
 ### P4-T6 完成标准 MIDI 演奏文件导出
 
-先在 MIDIFile 内验证整数 tick、同刻顺序、完整时基与轨道信息的标准编码，区分原件字节分享与重新编码。面向用户的演奏选择、范围及导出事务待 P3 和 T5 的正式契约接入。
+[MIDIFile](../../../Packages/MIDIFile/README.md) 已实现独立 SMF 0/1/2 编码，接收有序的绝对整数 tick 和消息，支持 PPQN／SMPTE、速度变化及轨内同刻顺序。原件分享直接使用来源字节。现有回放适配器复用该编码器，逐个取整绝对时刻，避免小数间隔的误差累积。
+独立解析、字节对照和无效元事件回归已覆盖 SDK 编码。四份正式归档和一份研究计划按各自的一秒预备时长生成回放，通道事件误差均不超过半个 tick。见[编码复验](research/p4-smf-writer-20261216/post-review/README.md)与[第二次独立审查](research/p4-smf-writer-20261216/independent-review-02/report.md)。
+选曲时根据计划动态生成 MIDI 并渲染本次会话音频。已用一段短音验证采样输出，全曲采样时钟与音画同步仍须由 P4-T3 和 R1 核对。面向用户的演奏版本、选区、反复与文件导出事务仍待 P3 和 T5 接入，T6 尚未完成。
 
 - **位置**：P0 的 MIDIFile package、P3 的原始事件与实际演奏映射、`Shared/Audio/RecitalMIDISequenceBuilder.swift` 的现有 schedule→MIDIFile 编码链及曲库导出消费者。
 - MIDIFile 负责唯一 SMF 编码；产品从明确演奏版本提供目标时间基、实际 tempo、meter/key、轨道/通道、note-on/off、velocity、controller 和所需元数据，保留可追踪的来源与事件精度。不让 writer 推断记谱或决定播放策略；复用独立 MIDIFile 编码与曲库文件导出边界，保留原件分享。现有固定 60 BPM 的回放序列不是保留音乐节拍与轨道语义的交换文件，不得混用。无法表示或不可逆信息明确记录，不静默量化/变更原演奏。
