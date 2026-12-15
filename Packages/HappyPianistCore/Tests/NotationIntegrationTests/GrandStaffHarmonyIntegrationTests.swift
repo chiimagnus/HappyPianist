@@ -474,15 +474,19 @@ private func figuredBassExtensionsKeepActualAdditionalStaffFrames(staff: Int, li
     let line = try #require(prepared.figureExtensions.segments.first)
     let endTick = ScoreTimebase.ticksPerQuarter * 2
     #expect(line.staff == staff && line.ticks == 0...endTick)
-    #expect(line.body.start.staffAnchor == .init(staff, atTick: 0))
-    #expect(line.body.end.staffAnchor == .init(staff, atTick: endTick))
+    let firstMeasure = try #require(value.value.measureSpans.first)
+    let lastMeasure = try #require(value.value.measureSpans.last)
+    let startSource = ScoreSourceLocation(measure: firstMeasure.occurrenceID, elementPath: [1, 0, 2 * staff - 1])
+    let endSource = ScoreSourceLocation(measure: lastMeasure.occurrenceID, elementPath: [1, 2, 2 * staff - 2])
+    #expect(line.body.start.staffAnchor == .init(staff, atTick: 0, atSource: startSource))
+    #expect(line.body.end.staffAnchor == .init(staff, atTick: endTick, atSource: endSource))
     #expect(line.body.start.y == 9.5 && line.body.end.y == 9.5)
     let marks = value.presentation.notationLayout.marks.filter { $0.kind == .figuredBass }
     #expect(marks.count == 2 && marks.allSatisfy { $0.staffNumber == staff })
     #expect(Set(marks.compactMap { $0.pointInk?.source.owner }) == Set([line.startOwner, line.endOwner].compactMap { $0 }))
     let viewport = value.presentation.viewportLayout
-    let lowestStart = viewport.staffGeometry.frame(atTick: 0).staff(staff).bottom
-    let lowestEnd = viewport.staffGeometry.frame(atTick: endTick).staff(staff).bottom
+    let lowestStart = viewport.staffGeometry.frame(atTick: 0, atSource: startSource).staff(staff).bottom
+    let lowestEnd = viewport.staffGeometry.frame(atTick: endTick, atSource: endSource).staff(staff).bottom
     let actual = try #require(value.raster.redBounds)
     #expect(actual.minY >= min(lowestStart, lowestEnd) + viewport.canvasYOffset)
     #expect(value.raster.red > omitted.raster.red && value.paper != omitted.paper)
@@ -500,8 +504,8 @@ private func figuredBassExtensionsKeepActualAdditionalStaffFrames(staff: Int, li
     #expect(clipped.body.start.y == 9.5 && clipped.body.end.y == 9.5)
     let narrowRaster = try notationRasterInk(narrow)
     let narrowInk = try #require(narrowRaster.redBounds)
-    let startTop = narrow.viewportLayout.staffGeometry.frame(atTick: 0).staff(staff).top
-    let endTop = narrow.viewportLayout.staffGeometry.frame(atTick: endTick).staff(staff).top
+    let startTop = narrow.viewportLayout.staffGeometry.frame(atTick: 0, atSource: startSource).staff(staff).top
+    let endTop = narrow.viewportLayout.staffGeometry.frame(atTick: endTick, atSource: endSource).staff(staff).top
     let offset = narrow.viewportLayout.canvasYOffset + 9.5 * narrow.viewportLayout.globalUnit
     #expect(narrowInk.minY >= min(startTop, endTop) + offset - 2)
     #expect(narrowInk.maxY <= max(startTop, endTop) + offset + 2)
