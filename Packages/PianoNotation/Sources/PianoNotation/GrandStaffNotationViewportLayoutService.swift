@@ -35,13 +35,25 @@ struct GrandStaffNotationViewportLayoutService {
         let clefs: [Int: GrandStaffClefInk.Placement]
         let keys: [Int: GrandStaffKeyLayout.Run]
         let meters: [Int: GrandStaffMeterInk.Placement]
+        let groups: GrandStaffGroupLayout
+        let groupMeters: [GrandStaffGroupMeterInk]
         let keyOrigin: Double
         let meterOrigin: Double
         let leading: Double
         let width: Double
 
         init(context: GrandStaffNotationContext?, staffState: GrandStaffStaffGeometry.State = .standard,
-             metrics: GrandStaffEngravingMetrics = .init()) {
+             metrics: GrandStaffEngravingMetrics = .init(), frame: GrandStaffStaffGeometry.Frame? = nil,
+             abbreviations: Bool = false) {
+            let frame = frame ?? .init(state: staffState, origin: 0,
+                gap: GrandStaffStaffGeometry.minimumGap, unit: 1)
+            let groups = GrandStaffGroupLayout(frame: frame, abbreviations: abbreviations, metrics: metrics)
+            self.groups = groups
+            let groupMeters = GrandStaffGroupMeterInk.make((context?.meters ?? [:]).sorted { $0.key < $1.key }.map {
+                .init(id: String($0.key), staff: $0.key, meter: $0.value)
+            }, frame: frame, metrics: metrics)
+            self.groupMeters = groupMeters
+            let groupedStaffs = Set(groupMeters.flatMap(\.sourceIDs))
             var clefs: [Int: GrandStaffClefInk.Placement] = [:]
             var keys: [Int: GrandStaffKeyLayout.Run] = [:]
             var meters: [Int: GrandStaffMeterInk.Placement] = [:]
@@ -51,7 +63,7 @@ struct GrandStaffNotationViewportLayoutService {
                       dimensions.inkScale > 0 else { continue }
                 clefs[staff] = context?.headerClef(staffNumber: staff, dimensions: dimensions, metrics: metrics)
                 keys[staff] = context?.keyRun(staffNumber: staff, dimensions: dimensions, metrics: metrics)
-                if let meter = context?.meters[staff] {
+                if !groupedStaffs.contains(String(staff)), let meter = context?.meters[staff] {
                     meters[staff] = GrandStaffMeterInk.make(meter, metrics: metrics)?.placed(meter.style,
                         automaticX: 0, scale: 1, dimensions: dimensions)
                 }
@@ -65,16 +77,12 @@ struct GrandStaffNotationViewportLayoutService {
             let keyRight = keys.values.map { $0.horizontalBounds(scale: 1).upperBound }.max().map { keyStart + $0 }
             let meterStart = max(5.8, clefRight + 0.8, keyRight.map { $0 + 0.8 } ?? 0)
             meterOrigin = meterStart
-            let meterRight = meters.values.map { $0.bounds.maxX }.max().map { meterStart + $0 }
+            let groupBounds = groupMeters.compactMap { $0.placed(in: frame, metrics: metrics)?.ink.bounds }
+            let meterRight = (meters.values.map { $0.bounds.maxX } + groupBounds.map(\.maxX)).max().map { meterStart + $0 }
             let clefLeft = clefs.values.map(\.minX).min() ?? 0
             let keyLeft = keys.values.map { $0.horizontalBounds(scale: 1).lowerBound + keyStart }.min() ?? 0
-            let meterLeft = meters.values.map { $0.bounds.minX + meterStart }.min() ?? 0
-            let connectorLeft = staffState.symbols.compactMap { symbol -> Double? in
-                guard symbol.kind != .none else { return nil }
-                let position = GrandStaffWrittenPosition(symbol.style)
-                return position?.x(automatic: 0, origin: 0) ?? 0
-            }.min() ?? 0
-            leading = max(0, -min(clefLeft, keyLeft, meterLeft, connectorLeft))
+            let meterLeft = (meters.values.map { $0.bounds.minX } + groupBounds.map(\.minX)).map { $0 + meterStart }.min() ?? 0
+            leading = max(groups.leading, -min(clefLeft, keyLeft, meterLeft))
             width = max(7, max(clefRight, keyRight ?? 0, meterRight ?? 0) + 0.8)
         }
 
@@ -178,6 +186,7 @@ struct GrandStaffNotationViewportLayoutService {
         beams: [GrandStaffNotationBeam] = [],
         marks: [GrandStaffNotationMark] = [],
         writtenPointMarks: [GrandStaffNotationMark] = [],
+        attributeChanges: [GrandStaffNotationAttributeChange] = [],
         wedges: [GrandStaffWedgeSegment] = [],
         noteLines: [GrandStaffNoteLineSegment] = [],
         directionLines: [GrandStaffDirectionLineSegment] = [],
@@ -194,7 +203,6 @@ struct GrandStaffNotationViewportLayoutService {
         contentStaffNumbers: Set<Int> = [],
         engravingMetrics: GrandStaffEngravingMetrics = .init()
     ) -> Layout {
-        let header = measuredHeader ?? Header(context: context, staffState: staffState, metrics: engravingMetrics)
         let unit = max(8, min(Self.maximumLineSpacing, lineSpacing))
         let states = [staffState] + allStaffStates
         let bounds = staffStepBounds ?? {
@@ -248,6 +256,8 @@ struct GrandStaffNotationViewportLayoutService {
             .init(state: state, origin: origin, gap: minimumGap * unit, unit: unit, gaps: gaps)
         }
         let headerFrame = frame(staffState)
+        let header = measuredHeader ?? Header(context: context, staffState: staffState,
+            metrics: engravingMetrics, frame: headerFrame)
         let geometry = GrandStaffStaffGeometry(header: headerFrame, scoreLayout: staffLayout,
             regions: staffRegions, origin: origin, gap: minimumGap * unit, unit: unit, gaps: gaps)
         let frames = states.map(frame).filter(\.isRepresentable)
@@ -326,7 +336,26 @@ struct GrandStaffNotationViewportLayoutService {
                         staff.y(Double(range.lowerBound)) + noteHeight * staff.inkScale * 0.9)
             }
         }
-        let contextBounds = headerClefBounds + headerMeterBounds + headerKeyBounds
+        let groupMeterBounds = header.groupMeters.compactMap { value -> (CGFloat, CGFloat)? in
+            guard let placed = value.placed(in: headerFrame, metrics: engravingMetrics) else { return nil }
+            let center = headerFrame.origin + placed.centerY * unit
+            return (center - placed.ink.bounds.maxY * unit, center - placed.ink.bounds.minY * unit)
+        }
+        let inlineGroupMeterBounds = attributeChanges.flatMap { change in
+            let frame = geometry.frame(atTick: change.tick)
+            return change.groupMeters.compactMap { value -> (CGFloat, CGFloat)? in
+                guard let placed = value.placed(in: frame, metrics: engravingMetrics) else { return nil }
+                let center = frame.origin + placed.centerY * unit
+                return (center - placed.ink.bounds.maxY * unit, center - placed.ink.bounds.minY * unit)
+            }
+        }
+        let groupNameBounds = header.groups.entries.flatMap { entry in
+            entry.name?.placedRuns(in: headerFrame).map { run -> (CGFloat, CGFloat) in
+                let bounds = run.path.boundingBoxOfPath
+                return (headerFrame.origin - bounds.maxY * unit, headerFrame.origin - bounds.minY * unit)
+            } ?? []
+        }
+        let contextBounds = headerClefBounds + headerMeterBounds + headerKeyBounds + groupNameBounds + groupMeterBounds + inlineGroupMeterBounds
             + wedgeBounds + measuredMarkBounds + noteLineBounds + lineBounds
         let finiteBounds = contextBounds.filter {
             GrandStaffStaffGeometry.Dimensions.canRepresent([Double($0.0 / unit), Double($0.1 / unit)])

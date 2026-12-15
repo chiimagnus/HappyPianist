@@ -507,7 +507,8 @@ struct GrandStaffNotationRenderer {
             }
         }
         typealias Interval = (frame: GrandStaffStaffGeometry.Frame, start: CGFloat, end: CGFloat, phase: CGFloat)
-        var intervals: [Interval] = [(geometry.header, 0, min(layout.contentMinX, layout.size.width), 0)]
+        let headerStart = layout.header.groups.entries.contains(where: { $0.name != nil }) ? layout.contextMinX : 0
+        var intervals: [Interval] = [(geometry.header, headerStart, min(layout.contentMinX, layout.size.width), headerStart)]
         if layout.contentMaxX > layout.contentMinX {
             for region in geometry.regions {
                 let originalStart = region.startX.isFinite
@@ -550,19 +551,18 @@ struct GrandStaffNotationRenderer {
     ) {
         let frame = layout.staffGeometry.header
         if frame.isRepresentable {
-            for symbol in frame.state.symbols where symbol.kind != .none {
-                let visible = frame.staffNumbers.filter {
-                    $0 >= symbol.topStaff && $0 <= symbol.bottomStaff && frame.staff($0).definition.printsStaff
-                        && frame.staff($0).dimensions.hasStaffCoordinates
-                }
+            for entry in layout.header.groups.entries {
+                guard entry.drawsSymbol, let symbol = entry.group.symbol else { continue }
+                let visible = entry.group.staffNumbers.filter { frame.staff($0).prints }
                 guard let first = visible.first, let last = visible.last, first != last else { continue }
                 let unit = frame.unit
                 let position = GrandStaffWrittenPosition(symbol.style)
-                let x = layout.contextMinX + (position?.x(automatic: 0, origin: 0) ?? 0) * unit
+                let x = layout.contextMinX + (position?.x(automatic: entry.automaticX, origin: 0) ?? entry.automaticX) * unit
                 let dy = -(position?.y(automatic: 0, origin: 0) ?? 0) * unit
                 let top = frame.staff(first).top + dy
                 let bottom = frame.staff(last).bottom + dy
                 let span = bottom - top
+                guard GrandStaffStaffGeometry.Dimensions.canRepresent([x / unit, top / unit, bottom / unit, span / unit]) else { continue }
                 let argb = symbol.style.color
                 let color = argb.map { writtenColor($0) } ?? Color.primary
                 if symbol.kind == .brace {
@@ -586,8 +586,20 @@ struct GrandStaffNotationRenderer {
             }
         }
         let header = layout.header
+        for entry in header.groups.entries {
+            for run in entry.name?.placedRuns(in: frame) ?? [] {
+                let transform = CGAffineTransform(a: frame.unit, b: 0, c: 0, d: -frame.unit,
+                    tx: layout.contextMinX, ty: frame.origin)
+                context.fill(Path(run.path).applying(transform), with: .color(writtenColor(run.color)))
+            }
+        }
         let keyX = layout.contextMinX + layout.lineSpacing * header.keyOrigin
         let meterX = layout.contextMinX + layout.lineSpacing * header.meterOrigin
+        for value in header.groupMeters {
+            guard let placed = value.placed(in: frame, metrics: engravingMetrics) else { continue }
+            drawTimeSignature(ink: placed.ink, originX: meterX,
+                centerY: frame.origin + placed.centerY * frame.unit, lineSpacing: frame.unit, in: context)
+        }
         for staff in frame.staffNumbers where frame.staff(staff).prints {
             let layout = layout.scoped(to: frame, staffNumber: staff)
             guard layout.lineSpacing > 0 else { continue }
@@ -631,6 +643,7 @@ struct GrandStaffNotationRenderer {
         }
     }
 
+    @discardableResult
     private func drawTimeSignature(
         ink: GrandStaffMeterInk.Placement?, originX: CGFloat, centerY: CGFloat,
         lineSpacing: CGFloat, in context: GraphicsContext
@@ -685,6 +698,12 @@ struct GrandStaffNotationRenderer {
             }
             for run in change.keyLayout.inline { drawRun(run, origin: originX) }
 
+            let frame = layout.currentFrame
+            for value in change.groupMeters {
+                guard let placed = value.placed(in: frame, metrics: engravingMetrics) else { continue }
+                drawTimeSignature(ink: placed.ink, originX: originX,
+                    centerY: frame.origin + placed.centerY * frame.unit, lineSpacing: frame.unit, in: context)
+            }
             drawTimeSignature(
                 ink: change.meterInk, originX: originX,
                 centerY: layout.yPosition(staffStep: layout.staffCenterStep(change.staffNumber), staffNumber: change.staffNumber),

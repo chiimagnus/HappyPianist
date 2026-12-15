@@ -483,6 +483,7 @@ struct GrandStaffNotationAttributeChange: Equatable, Identifiable {
     let barlineXPosition: Double?
     let meter: ScoreMeter?
     let meterInk: GrandStaffMeterInk.Placement?
+    var groupMeters: [GrandStaffGroupMeterInk] = []
     var timeSignatureText: String? { meter?.displayText }
 
 }

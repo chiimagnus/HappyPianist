@@ -18,7 +18,7 @@ public enum GrandStaffScorePaperRenderer {
         let origin: CGPoint
         let measures: ArraySlice<ScoreMeasureSpan>
         let style: ScorePrintLayout.System
-        let names: [PartNameInk]
+        let names: [GrandStaffNameDisplayInk]
 
         var height: CGFloat { ceil(presentation.viewportLayout.requiredHeight * scale) }
         var unit: CGFloat { presentation.viewportLayout.globalUnit * scale }
@@ -128,7 +128,7 @@ public enum GrandStaffScorePaperRenderer {
                 let left = min(frame.content.width * 0.35, (style.leftMargin ?? 0) * frame.unit)
                 let right = min(frame.content.width * 0.35, (style.rightMargin ?? 0) * frame.unit)
                 let names = start.partLabels.compactMap { label in
-                    nameInk(systemIndex == 0 ? label.name : label.abbreviation, staffNumbers: label.staffNumbers, metrics: prepared.metrics)
+                    GrandStaffNameDisplayInk.make(systemIndex == 0 ? label.name : label.abbreviation, staffNumbers: label.staffNumbers, metrics: prepared.metrics)
                 }
                 let nameWidth = (names.map(\.leftExtent).max() ?? 0) * frame.unit
                 let x = max(0, frame.content.minX + left, frame.content.minX + min(frame.content.width * 0.25, nameWidth + (nameWidth > 0 ? frame.unit : 0)))
@@ -170,7 +170,7 @@ public enum GrandStaffScorePaperRenderer {
                             size: CGSize(width: width, height: size.height), lineSpacing: lineSpacing,
                             prepared: prepared, overlay: overlay, context: context, focusedHand: nil,
                             scrollTick: Double(lower) + Double(upper - lower) / 2,
-                            writtenStaffDistances: style.staffDistances
+                            writtenStaffDistances: style.staffDistances, useAbbreviatedGroupNames: systemIndex > 0
                         )
                         let layout = presentation.notationLayout
                         let anchors = layout.items.map(\.xPosition) + layout.rests.map(\.xPosition)
@@ -345,41 +345,6 @@ public enum GrandStaffScorePaperRenderer {
                     automaticY: 1, unit: system.unit, metrics: layout.engravingMetrics, in: context)
             }
         }
-    }
-
-    private struct PartNameInk {
-        struct Run {
-            let ink: GrandStaffWrittenTextInk
-            let style: ScoreWrittenStyle
-            let x: Double
-        }
-        let staffNumbers: [Int]
-        let runs: [Run]
-        let leftExtent: Double
-    }
-
-    private static func nameInk(_ name: ScorePrintLayout.NameDisplay?, staffNumbers: [Int], metrics: GrandStaffEngravingMetrics) -> PartNameInk? {
-        guard let name, name.isVisible else { return nil }
-        let shaped: [(ink: GrandStaffWrittenTextInk, style: ScoreWrittenStyle)] = name.runs.compactMap { run in
-            let text: String
-            if run.isAccidental {
-                guard let glyph = run.accidental?.glyph else { return nil }
-                text = glyph
-            } else { text = run.text }
-            return (GrandStaffWrittenTextInk.measure(text, attributes: run.style,
-                musicFont: run.isAccidental, referenceEmStaffSpaces: run.isAccidental ? 4 : 0.85, metrics: metrics), run.style)
-        }
-        guard shaped.contains(where: { !$0.ink.path.isEmpty }) else { return nil }
-        var pen = -0.5 - shaped.reduce(0.0) { $0 + $1.ink.advance }
-        let runs: [PartNameInk.Run] = shaped.compactMap { run in
-            let automatic = pen + run.ink.alignmentPoint.x
-            pen += run.ink.advance
-            guard !run.ink.path.isEmpty else { return nil }
-            let anchor = GrandStaffWrittenPosition(run.style)?.x(automatic: automatic, origin: 0) ?? automatic
-            return .init(ink: run.ink, style: run.style, x: anchor - run.ink.alignmentPoint.x)
-        }
-        let left = runs.map { -($0.x + $0.ink.path.boundingBoxOfPath.minX) }.max() ?? 0
-        return .init(staffNumbers: staffNumbers, runs: runs, leftExtent: max(0, left))
     }
 
     private static func drawPartName(_ system: System, frame: PageFrame, in context: GraphicsContext) {

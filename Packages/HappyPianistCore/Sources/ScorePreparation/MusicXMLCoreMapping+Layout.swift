@@ -219,11 +219,13 @@ extension MusicXMLCoreMapping {
                                                        style: style(symbol.style))
                 }
                 groups.append(.init(identity: .partGroup(sourceOrdinal: group.start.sourceOrdinal, number: group.start.number),
-                    memberPartIDs: members, staffNumbers: numbers, startTick: start, endTick: end,
+                    memberPartIDs: group.memberPartIDs, staffNumbers: numbers, startTick: start, endTick: end,
                     symbol: symbol,
                     barline: group.start.barline.map { value in
                         switch value { case .yes: .yes; case .no: .no; case .mensurstrich: .mensurstrich }
-                    }, barlineColor: group.start.barlineStyle.color))
+                    }, barlineColor: group.start.barlineStyle.color,
+                    name: group.start.name.map(nameDisplay), abbreviation: group.start.abbreviation.map(nameDisplay),
+                    hasGroupTime: group.start.hasGroupTime))
             }
         }
         var compactGroups: [ScoreStaffLayout.GroupSpan] = []
@@ -234,11 +236,13 @@ extension MusicXMLCoreMapping {
             for span in sorted {
                 if let last = compactGroups.last, last.identity == identity, last.endTick == span.startTick,
                    last.symbol == span.symbol, last.staffNumbers == span.staffNumbers,
-                   last.barline == span.barline, last.barlineColor == span.barlineColor {
+                   last.barline == span.barline, last.barlineColor == span.barlineColor,
+                   last.name == span.name, last.abbreviation == span.abbreviation, last.hasGroupTime == span.hasGroupTime {
                     compactGroups[compactGroups.count - 1] = .init(identity: identity,
                         memberPartIDs: span.memberPartIDs, staffNumbers: span.staffNumbers,
                         startTick: last.startTick, endTick: span.endTick, symbol: span.symbol,
-                        barline: span.barline, barlineColor: span.barlineColor)
+                        barline: span.barline, barlineColor: span.barlineColor,
+                        name: span.name, abbreviation: span.abbreviation, hasGroupTime: span.hasGroupTime)
                 } else { compactGroups.append(span) }
             }
         }
