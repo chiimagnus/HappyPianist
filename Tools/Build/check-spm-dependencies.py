@@ -231,7 +231,7 @@ class Graph:
                 key = f"{package}/{module}"
                 require(module not in {"Practice", "PracticeTests"}, f"retired Practice target: {key}")
                 require(key not in self.targets, f"duplicate target {key}")
-                test = item["type"] == "test" or module in {"HappyPianistTestFixtures", "RoamerAutomation"}
+                test = item["type"] == "test" or module in {"HappyPianistTestFixtures", "NotationRasterTestSupport", "RoamerAutomation"}
                 sources = set()
                 # Roamer is a sibling repository; check its product graph, not its unrelated CLI source.
                 if package != "roamer":

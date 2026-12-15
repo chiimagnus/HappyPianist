@@ -6,6 +6,7 @@ import CryptoKit
 import Foundation
 import ImageIO
 import MusicXML
+import NotationRasterTestSupport
 @testable import PianoNotation
 @testable import ScorePreparation
 import SwiftUI
@@ -18,22 +19,11 @@ private struct VisualNotationModel {
     let context: GrandStaffNotationContext
 }
 
-private struct ChromaticInk {
-    var red = 0
-    var green = 0
-    var blue = 0
-    var blueOverGreen = 0
-    var yellow = 0
-    var cyan = 0
-
-    mutating func add(red r: Int, green g: Int, blue b: Int) {
-        red += max(0, r - max(g, b))
-        green += max(0, g - max(r, b))
-        blue += max(0, b - max(r, g))
-        // Blue ink blended with red can remain red-dominant; red and gray have equal green and blue.
-        blueOverGreen += max(0, b - g)
-        yellow += max(0, min(r, g) - b)
-        cyan += max(0, min(g, b) - r)
+private func visualColoredBounds(_ snapshot: VisualSnapshot, red: Bool = true) throws -> CGRect {
+    let pixels = try #require(snapshot.pixels)
+    return pixels.withUnsafeBytes {
+        notationPixelMatches($0, width: snapshot.width, height: snapshot.height,
+            predicate: red ? VectorPixelRedDominant : VectorPixelBlue, contrast: 8).bounds ?? .null
     }
 }
 
@@ -43,7 +33,7 @@ private struct VisualSnapshot {
     let height: Int
     let hash: String
     let sampledInkPixelCount: Int
-    let chromaticInk: ChromaticInk?
+    let chromaticInk: VectorChromaticInk?
     let pixels: Data?
     let contentTranslation: CGPoint?
 
@@ -142,24 +132,11 @@ private func normalizedSnapshot(
     guard let data = bitmap.data else { return nil }
     let bytes = UnsafeRawBufferPointer(start: data, count: byteCount)
 
-    let hash = SHA256.hash(data: Data(bytes)).map {
-        let value = String($0, radix: 16)
-        return value.count == 1 ? "0\(value)" : value
-    }.joined()
-    var sampledInkPixelCount = 0
-    for offset in stride(from: 0, to: byteCount, by: 64) {
-        if bytes[offset] < 250 || bytes[offset + 1] < 250 || bytes[offset + 2] < 250 {
-            sampledInkPixelCount += 1
-        }
-    }
-    var ink: ChromaticInk?
-    if inspectColors {
-        var measured = ChromaticInk()
-        for offset in stride(from: 0, to: byteCount, by: 4) {
-            measured.add(red: Int(bytes[offset]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset + 2]))
-        }
-        ink = measured
-    }
+    let hash = notationRasterSHA256(bytes)
+    let pixelCount = width * height
+    let rgba = data.assumingMemoryBound(to: UInt8.self)
+    let sampledInkPixelCount = vector_sampled_ink(rgba, pixelCount)
+    let ink = inspectColors ? vector_chromatic(rgba, pixelCount) : nil
     return VisualSnapshot(
         name: name,
         width: width,
@@ -985,42 +962,35 @@ func notationHiddenPrintoutComponentsDrawOnlyIndependentInk() throws {
                 let ledger = try #require(snapshots[2].pixels)
                 let combined = try #require(snapshots[3].pixels)
                 let pixelWidth = snapshots[0].width
-                var dotBounds = CGRect.null
-                var ledgerRows = Set<Int>()
-                var dotCount = 0
-                var ledgerCount = 0
-                var unexpectedPixels = 0
-                for offset in stride(from: 0, to: blank.count, by: 4) {
-                    let range = offset ..< offset + 4
-                    let background = blank[range]
-                    let dotChanged = dots[range] != background
-                    let ledgerChanged = ledger[range] != background
-                    let x = (offset / 4) % pixelWidth
-                    let y = (offset / 4) / pixelWidth
-                    if dotChanged {
-                        dotCount += 1
-                        dotBounds = dotBounds.union(CGRect(x: x, y: y, width: 1, height: 1))
-                    }
-                    if ledgerChanged {
-                        ledgerCount += 1
-                        ledgerRows.insert(y)
-                    }
-                    if dotChanged && ledgerChanged
-                        || combined[range] != (dotChanged ? dots[range] : ledger[range]) {
-                        unexpectedPixels += 1
+                let height = snapshots[0].height
+                try #require(snapshots.allSatisfy { $0.width == pixelWidth && $0.height == height })
+                try #require([blank, dots, ledger, combined].allSatisfy { $0.count == pixelWidth * height * 4 })
+                let comparison = blank.withUnsafeBytes { a in
+                    dots.withUnsafeBytes { b in
+                        ledger.withUnsafeBytes { c in
+                            combined.withUnsafeBytes { d in
+                                vector_compare_layers(a.bindMemory(to: UInt8.self).baseAddress,
+                                    b.bindMemory(to: UInt8.self).baseAddress,
+                                    c.bindMemory(to: UInt8.self).baseAddress,
+                                    d.bindMemory(to: UInt8.self).baseAddress, pixelWidth, height)
+                            }
+                        }
                     }
                 }
+                let dotBounds = comparison.dots.bounds ?? .null
+                let dotCount = comparison.dots.count
+                let ledgerCount = comparison.ledgerCount
+                let unexpectedPixels = comparison.unexpectedPixels
                 #expect(dotCount > 0)
                 #expect(dotBounds.width < viewportLayout.lineSpacing && dotBounds.height < viewportLayout.lineSpacing)
                 if isRest {
                     #expect(ledgerCount == 0)
                 } else {
-                    let rowGroups = ledgerRows.filter { !ledgerRows.contains($0 - 1) }.count
                     #expect(ledgerCount > 0)
-                    #expect(rowGroups == 2)
+                    #expect(comparison.ledgerBands == 2)
                 }
                 #expect(unexpectedPixels == 0)
-                print("NOTATION_HIDDEN_PRINTOUT|rest=\(isRest)|width=\(width)|theme=\(theme)|dot=\(dotCount)|dotBounds=\(dotBounds.size)|ledger=\(ledgerCount)|rows=\(ledgerRows.count)|unexpected=\(unexpectedPixels)|hashes=\(snapshots.map(\.hash).joined(separator: ","))")
+                print("NOTATION_HIDDEN_PRINTOUT|rest=\(isRest)|width=\(width)|theme=\(theme)|dot=\(dotCount)|dotBounds=\(dotBounds.size)|ledger=\(ledgerCount)|rows=\(comparison.ledgerRows)|unexpected=\(unexpectedPixels)|hashes=\(snapshots.map(\.hash).joined(separator: ","))")
             }
         }
     }
@@ -1158,30 +1128,15 @@ func notationAugmentationDotsUseIndependentWrittenInk() throws {
                     let transparent = try render(first, second.replacingOccurrences(of: "#0000FF", with: "#000000FF"))
                     let suppressed = try render(first, second, suppressed: true)
 
-                    func coloredBounds(_ image: VisualSnapshot, red: Bool) throws -> CGRect {
-                        let bytes = try #require(image.pixels)
-                        return bytes.withUnsafeBytes { raw -> CGRect in
-                            let pixels = raw.bindMemory(to: UInt8.self)
-                            var bounds = CGRect.null
-                            for index in stride(from: 0, to: pixels.count, by: 4) {
-                                let r = Int(pixels[index]), g = Int(pixels[index + 1]), b = Int(pixels[index + 2])
-                                if (red ? r - max(g, b) : b - max(r, g)) > 8 {
-                                    bounds = bounds.union(CGRect(x: index / 4 % image.width,
-                                        y: index / 4 / image.width, width: 1, height: 1))
-                                }
-                            }
-                            return bounds
-                        }
-                    }
-                    let red = try coloredBounds(base, red: true)
-                    let blue = try coloredBounds(base, red: false)
-                    let movedRed = try coloredBounds(moved, red: true)
-                    let placedRed = try coloredBounds(placement, red: true)
-                    let largerBlue = try coloredBounds(larger, red: false)
+                    let red = try visualColoredBounds(base, red: true)
+                    let blue = try visualColoredBounds(base, red: false)
+                    let movedRed = try visualColoredBounds(moved, red: true)
+                    let placedRed = try visualColoredBounds(placement, red: true)
+                    let largerBlue = try visualColoredBounds(larger, red: false)
                     #expect(!red.isNull && !blue.isNull)
                     #expect(abs(movedRed.midX - red.midX - 14) <= 1)
                     #expect(abs(abs(movedRed.midY - red.midY) - 14) <= 1)
-                    #expect(try coloredBounds(moved, red: false) == blue)
+                    #expect(try visualColoredBounds(moved, red: false) == blue)
                     if onLine {
                         #expect(abs(abs(placedRed.midY - red.midY) - 14) <= 1)
                     } else {
@@ -1189,7 +1144,7 @@ func notationAugmentationDotsUseIndependentWrittenInk() throws {
                     }
                     #expect(abs(largerBlue.width - blue.width * 2) <= 2)
                     #expect(abs(largerBlue.height - blue.height * 2) <= 2)
-                    #expect(try coloredBounds(larger, red: true) == red)
+                    #expect(try visualColoredBounds(larger, red: true) == red)
                     let baseBlue = try #require(base.chromaticInk?.blue)
                     let halfBlue = try #require(half.chromaticInk?.blue)
                     #expect(baseBlue > halfBlue && halfBlue > 0)
@@ -1239,37 +1194,23 @@ func notationWrittenStemsUseIndependentColorAndEndpoints() throws {
                     let slanted = try render(opaque + #" relative-x="10""#)
                     let hidden = try render(opaque, hidden: true)
                     let hiddenPlain = try render("", hidden: true)
-                    func redBounds(_ image: VisualSnapshot) throws -> CGRect {
-                        let bytes = try #require(image.pixels)
-                        return bytes.withUnsafeBytes { raw -> CGRect in
-                            let pixels = raw.bindMemory(to: UInt8.self)
-                            var bounds = CGRect.null
-                            for index in stride(from: 0, to: pixels.count, by: 4) {
-                                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
-                                    bounds = bounds.union(CGRect(x: index / 4 % image.width,
-                                        y: index / 4 / image.width, width: 1, height: 1))
-                                }
-                            }
-                            return bounds
-                        }
-                    }
                     let red = try #require(base.chromaticInk?.red)
                     let halfRed = try #require(half.chromaticInk?.red)
                     #expect(red > halfRed && halfRed > 0)
                     #expect(transparent.chromaticInk?.red == 0)
                     #expect(hidden.chromaticInk?.red == 0)
                     #expect(hidden.hash == hiddenPlain.hash)
-                    let baseBounds = try redBounds(base)
-                    let extendedBounds = try redBounds(extended)
-                    let shortenedBounds = try redBounds(shortened)
-                    let slantedBounds = try redBounds(slanted)
+                    let baseBounds = try visualColoredBounds(base)
+                    let extendedBounds = try visualColoredBounds(extended)
+                    let shortenedBounds = try visualColoredBounds(shortened)
+                    let slantedBounds = try visualColoredBounds(slanted)
                     #expect(!baseBounds.isNull)
                     #expect(extendedBounds.height > baseBounds.height)
                     if !beamed {
                         #expect(abs(extendedBounds.height - baseBounds.height - 21) <= 2)
                         #expect(abs(baseBounds.height - shortenedBounds.height - 21) <= 2)
                     }
-                    #expect(try redBounds(reversed).size == baseBounds.size)
+                    #expect(try visualColoredBounds(reversed).size == baseBounds.size)
                     #expect(slantedBounds.width > baseBounds.width)
                     print("NOTATION_STEM_STYLE|direction=\(direction)|staff=\(staff)|beam=\(beamed)|width=\(width)|theme=\(theme)|base=\(baseBounds)|extended=\(extendedBounds)|shortened=\(shortenedBounds)|slanted=\(slantedBounds)|alpha=\(red),\(halfRed)|hashes=\([base,half,transparent,extended,shortened,reversed,slanted,hidden,hiddenPlain].map(\.hash).joined(separator: ","))")
                 }
@@ -1353,20 +1294,6 @@ func notationNoteColorInheritsIntoNativeInkWithIndependentOverrides() throws {
 @Test
 func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
     let metrics = GrandStaffEngravingMetrics()
-    func redBounds(_ snapshot: VisualSnapshot) throws -> CGRect {
-        let data = try #require(snapshot.pixels)
-        return data.withUnsafeBytes { raw in
-            let pixels = raw.bindMemory(to: UInt8.self)
-            var bounds = CGRect.null
-            for index in stride(from: 0, to: pixels.count, by: 4) {
-                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
-                    bounds = bounds.union(CGRect(x: index / 4 % snapshot.width, y: index / 4 / snapshot.width,
-                        width: 1, height: 1))
-                }
-            }
-            return bounds
-        }
-    }
     let fixed = #" default-x="-25" default-y="20""#
     let controls: [(String, String, Bool)] = [
         ("automatic", "", false),
@@ -1411,7 +1338,7 @@ func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
                         let snapshot = try visualSnapshot(model: model, scrollTick: 0, preparedPresentation: presentation,
                             viewport: viewport, fullCanvas: true, inspectColors: true, capturePixels: true, colorScheme: theme)
                         hashes[name] = snapshot.hash
-                        let box = try redBounds(snapshot)
+                        let box = try visualColoredBounds(snapshot)
                         if hidden {
                             #expect(box.isNull && snapshot.chromaticInk?.red == 0)
                             continue
@@ -1798,20 +1725,6 @@ func notationSatieWedgeSpansChangePixels() throws {
 @MainActor
 @Test
 func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
-    func redBounds(_ snapshot: VisualSnapshot) throws -> CGRect {
-        let data = try #require(snapshot.pixels)
-        return data.withUnsafeBytes { raw in
-            let pixels = raw.bindMemory(to: UInt8.self)
-            var bounds = CGRect.null
-            for index in stride(from: 0, to: pixels.count, by: 4) {
-                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
-                    bounds = bounds.union(CGRect(x: index / 4 % snapshot.width, y: index / 4 / snapshot.width,
-                        width: 1, height: 1))
-                }
-            }
-            return bounds
-        }
-    }
     for crossStaff in [false, true] {
         for shared in [false, true] {
             let lowerStaff = crossStaff ? 2 : 1
@@ -1862,7 +1775,7 @@ func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
                         colors[name] = snapshot.chromaticInk?.red ?? 0
                         let marks = presentation.notationLayout.marks.filter { if case .arpeggio = $0.kind { true } else { false } }
                         #expect(marks.count == (suppressed ? 0 : shared ? 1 : 2))
-                        let box = try redBounds(snapshot)
+                        let box = try visualColoredBounds(snapshot)
                         if suppressed || name == "transparent" {
                             #expect(box.isNull)
                             continue
@@ -1924,20 +1837,6 @@ func notationArpeggiateGroupsUseWrittenEndpointsAndColors() throws {
 @MainActor
 @Test
 func notationNonArpeggiateStylesUseMeasuredBracketInk() throws {
-    func redBounds(_ snapshot: VisualSnapshot) throws -> CGRect {
-        let data = try #require(snapshot.pixels)
-        return data.withUnsafeBytes { raw in
-            let pixels = raw.bindMemory(to: UInt8.self)
-            var bounds = CGRect.null
-            for index in stride(from: 0, to: pixels.count, by: 4) {
-                if Int(pixels[index]) - max(Int(pixels[index + 1]), Int(pixels[index + 2])) > 8 {
-                    bounds = bounds.union(CGRect(x: index / 4 % snapshot.width, y: index / 4 / snapshot.width,
-                        width: 1, height: 1))
-                }
-            }
-            return bounds
-        }
-    }
     let controls: [(String, String, String, Bool, Bool)] = [
         ("plain", "", "", false, false),
         ("opaque", ##" color="#FF0000""##, "", false, false),
@@ -1988,7 +1887,7 @@ func notationNonArpeggiateStylesUseMeasuredBracketInk() throws {
                     colors[name] = snapshot.chromaticInk?.red ?? 0
                     let marks = presentation.notationLayout.marks.filter { $0.kind == .nonArpeggiate }
                     #expect(marks.count == (hidden ? 0 : 1))
-                    let box = try redBounds(snapshot)
+                    let box = try visualColoredBounds(snapshot)
                     if hidden || ["plain", "transparent", "invalid"].contains(name) {
                         #expect(box.isNull)
                         continue

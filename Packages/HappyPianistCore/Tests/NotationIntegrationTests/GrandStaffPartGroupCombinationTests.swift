@@ -124,7 +124,7 @@ private func groupView(_ value: PreparedScorePerformance, measure: String, name:
     let view = GrandStaffNotationPresentationViewModel().makePresentation(
         size: .init(width: 1100, height: 800), lineSpacing: 16, prepared: prepared, overlay: .empty,
         context: .init(attributeTimeline: timeline, atTick: tick), focusedHand: nil, scrollTick: Double(tick))
-    _ = try notationRasterInk(view, exportURL: PartGroupOriginals.directory().appendingPathComponent(name + "-scroll.png"))
+    _ = try notationRasterInk(view, exportURL: PartGroupOriginals.evidenceDirectory()?.appendingPathComponent(name + "-scroll.png"))
     return view
 }
 
