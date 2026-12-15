@@ -42376,7 +42376,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/detached-legato/@font-style",
@@ -42601,7 +42601,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/doit/@font-style",
@@ -42910,7 +42910,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/falloff/@font-style",
@@ -43444,7 +43444,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/plop/@font-style",
@@ -43753,7 +43753,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/scoop/@font-style",
@@ -44044,7 +44044,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/soft-accent/@font-style",
@@ -44251,7 +44251,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/spiccato/@font-style",
@@ -44458,7 +44458,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/staccatissimo/@font-style",
@@ -44665,7 +44665,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/staccato/@font-style",
@@ -44872,7 +44872,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/stress/@font-style",
@@ -45079,7 +45079,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/strong-accent/@font-style",
@@ -45308,7 +45308,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/tenuto/@font-style",
@@ -45515,7 +45515,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/articulations/unstress/@font-style",
@@ -48319,7 +48319,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/delayed-inverted-turn/@font-style",
@@ -49057,7 +49057,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/haydn/@font-style",
@@ -49447,7 +49447,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-mordent/@font-style",
@@ -49816,7 +49816,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-turn/@font-style",
@@ -50185,7 +50185,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/inverted-vertical-turn/@font-style",
@@ -51130,7 +51130,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/schleifer/@font-style",
@@ -51376,7 +51376,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/shake/@font-style",
@@ -51685,7 +51685,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/tremolo/@font-style",
@@ -51973,7 +51973,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/trill-mark/@font-style",
@@ -52690,7 +52690,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/ornaments/vertical-turn/@font-style",
@@ -104133,7 +104133,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/breath-mark/@font-style",
@@ -104347,7 +104347,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/caesura/@font-style",
@@ -104554,7 +104554,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/detached-legato/@font-style",
@@ -104779,7 +104779,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/doit/@font-style",
@@ -105088,7 +105088,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/falloff/@font-style",
@@ -105622,7 +105622,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/plop/@font-style",
@@ -105931,7 +105931,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/scoop/@font-style",
@@ -106222,7 +106222,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/soft-accent/@font-style",
@@ -106429,7 +106429,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/spiccato/@font-style",
@@ -106636,7 +106636,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/staccatissimo/@font-style",
@@ -106843,7 +106843,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/staccato/@font-style",
@@ -107050,7 +107050,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/stress/@font-style",
@@ -107257,7 +107257,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/strong-accent/@font-style",
@@ -107486,7 +107486,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/tenuto/@font-style",
@@ -107693,7 +107693,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/articulations/unstress/@font-style",
@@ -110497,7 +110497,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-inverted-turn/@font-style",
@@ -110866,7 +110866,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/delayed-turn/@font-style",
@@ -111235,7 +111235,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/haydn/@font-style",
@@ -111625,7 +111625,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-mordent/@font-style",
@@ -111994,7 +111994,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-turn/@font-style",
@@ -112363,7 +112363,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/inverted-vertical-turn/@font-style",
@@ -112753,7 +112753,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/mordent/@font-style",
@@ -113308,7 +113308,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/schleifer/@font-style",
@@ -113554,7 +113554,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/shake/@font-style",
@@ -113863,7 +113863,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/tremolo/@font-style",
@@ -114151,7 +114151,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/trill-mark/@font-style",
@@ -114868,7 +114868,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; actual local point font-size on typed source note notation, product preparation, native Canvas/paper ink, absent/xx-small/xx-large/zero controls, both staves and document forms; unchanged performance; tremolo limited to single and unmeasured buzzRoll (paired measured tremolo remains open); Debug/Release localPointFontSizeReachesNativeInk (60 cases each), 480 paired XSD-valid fixtures; exact evidence: ../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json; other font values and attribute combinations not exhausted"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/ornaments/vertical-turn/@font-style",

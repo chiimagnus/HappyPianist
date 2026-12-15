@@ -3,10 +3,14 @@ import MusicCore
 import Testing
 
 private func notation(_ symbol: ScoreSingleTremolo,
-                      visible: Bool = true, ordinal: Int = 0) -> ScorePerformanceNotation {
-    .init(sourceID: .init(sourceNoteID: .init(partID: "P1", sourceMeasureIndex: 0,
+                      visible: Bool = true, ordinal: Int = 0,
+                      fontSize: ScoreFontSize? = nil, color: UInt32? = nil) -> ScorePerformanceNotation {
+    var style = ScoreWrittenStyle(placement: .above)
+    style.fontSize = fontSize
+    style.color = color
+    return .init(sourceID: .init(sourceNoteID: .init(partID: "P1", sourceMeasureIndex: 0,
         sourceMeasureNumberToken: "1", staff: 1, voice: 1, sourceOrdinal: ordinal), sourceOrdinal: 0),
-        kind: .tremolo, lineAppearance: .init(style: .init(placement: .above)),
+        kind: .tremolo, lineAppearance: .init(style: style),
         isPrintObjectVisible: visible, writtenSingleTremolo: symbol)
 }
 
@@ -46,4 +50,31 @@ private func notation(_ symbol: ScoreSingleTremolo,
     #expect(merged.count == 2)
     #expect(Set(merged[0].sourceIDs) == Set(first.sourceIDs + second.sourceIDs))
     #expect(merged[1] == other)
+}
+
+@Test func singleTremoloLocalFontReplacesInheritedScaleAndPreservesIndependentRuns() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    let symbol = ScoreSingleTremolo.measured(strokes: 3)
+    let red: UInt32 = 0x80FF0000
+    let blue: UInt32 = 0xFF0000FF
+    let large = ScoreFontSize.relative(.xxLarge)
+    let first = try #require(GrandStaffSingleTremolo(notation: notation(symbol, fontSize: large, color: red)))
+    let duplicate = try #require(GrandStaffSingleTremolo(notation: notation(symbol, ordinal: 1, fontSize: large, color: red)))
+    let differentColor = try #require(GrandStaffSingleTremolo(notation: notation(symbol, ordinal: 2, fontSize: large, color: blue)))
+    let inherited = try #require(GrandStaffSingleTremolo(notation: notation(symbol, ordinal: 3, color: red)))
+    let merged = GrandStaffSingleTremolo.merged([first, duplicate, differentColor, inherited])
+    #expect(merged.count == 3)
+    #expect(Set(merged[0].sourceIDs) == Set(first.sourceIDs + duplicate.sourceIDs))
+    let ink = GrandStaffSingleTremoloEngraving(signs: merged, metrics: metrics, inheritedMusicRatio: 2)
+    #expect(ink.runs.map(\.argb) == [red, blue, red])
+    #expect(ink.runs.allSatisfy { $0.glyphs.count == 3 })
+    let ratio = try #require(metrics.explicitMusicSizeRatio(large))
+    #expect(ink.runs[0].glyphs.allSatisfy { abs($0.scale * 2 - ratio) < 0.000001 })
+    #expect(ink.runs[1].glyphs.allSatisfy { abs($0.scale * 2 - ratio) < 0.000001 })
+    #expect(ink.runs[2].glyphs.allSatisfy { $0.scale == 1 })
+    #expect(GrandStaffSingleTremolo(notation: notation(symbol, fontSize: .points(0))) == nil)
+    let plain = GrandStaffSingleTremoloEngraving(signs: [inherited], metrics: metrics)
+    let authored = GrandStaffSingleTremoloEngraving(signs: [first], metrics: metrics)
+    #expect(authored.height > plain.height)
+    #expect(authored.horizontalExtent > plain.horizontalExtent)
 }

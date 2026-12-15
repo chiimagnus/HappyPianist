@@ -147,7 +147,7 @@ private struct EditorialSpanSnapshot {
             let ink = GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: metrics)
             let scale = try #require(ink.glyphs.first).scale
             #expect(ink.glyphs.allSatisfy { $0.scale == scale })
-            return (scale, [ink.enclosure])
+            return (scale, ink.runs.map(\.enclosure))
         case .doubleTremolo:
             let span = try #require(layout.doubleTremolos.first)
             return (span.scale / metrics.musicSizeRatio, [span.leadingEnclosure, span.trailingEnclosure])
