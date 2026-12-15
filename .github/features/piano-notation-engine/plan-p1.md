@@ -14,6 +14,8 @@
 四方向与属性契约依据 MusicXML 官方定义，实际呈现另由共享原生渲染、严格断言与独立审图验证；具体参考限制见上述回执。
 当前继续[已确认的剩余工作](#remaining-semantics)，不重复第 82–83 批；P1-T1/T3/T4/T6 与阶段 Gate 尚未完成。
 
+2026-12-15 集中回归：`d3cb152a`、`9f8c457c` 修复反复小节线重复绘制及谱表/首小节测试契约；冻结 Core Debug/Release 各 702 定义/2387 实例、Notation 各 187/956，零失败零跳过，13 源/39 sweep/44 visual、冷纸面、默认迁移与依赖门禁通过；其余三包复用未变闭包。`c31f51a3` 测试扫描复用 SIMD，定向通过及 72 个像素 hash 不变，尚待完整双配置复验。详见[回执](research/p1-contract-recheck-20261215.nJ8Ius/verification.md)。仍有 3,555 条适用/条件适用索引路径仅 family-routed，独立阶段审计尚缺；不得将全量回归通过等同 P1 完成。
+
 当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 
 参考：[MusicXML 4.0](https://www.w3.org/2021/06/musicxml40/)、[wedge](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/wedge/)、[SMuFL 1.4](https://www.w3.org/2021/03/smufl14/)、[MuseScore](https://github.com/musescore/MuseScore)、[LilyPond](https://lilypond.org/)、[Verovio](https://github.com/rism-digital/verovio)。当前字体固定为 Bravura 1.392，canonical 名称与同版 metadata／许可证身份见[冻结来源](research/p1-metronome-20261214/canonical-symbols/upstream/sources.json)。外部引擎是独立对照而非绝对真值；规范、原谱与专家判断共同裁定。不开源的 Logic Pro 不作为源码依赖。
