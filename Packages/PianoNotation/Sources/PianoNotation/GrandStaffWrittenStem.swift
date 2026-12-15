@@ -24,9 +24,11 @@ struct GrandStaffWrittenStem: Equatable, Sendable {
         position?.x(automatic: automatic, origin: noteheadLeft) ?? automatic
     }
 
-    func horizontalBounds(automatic: Double, halfStroke: Double) -> ClosedRange<Double> {
+    func horizontalBounds(automatic: Double, halfStroke: Double) -> ClosedRange<Double>? {
         let tip = tipX(automatic: automatic)
-        return (min(automatic, tip) - halfStroke)...(max(automatic, tip) + halfStroke)
+        let lower = min(automatic, tip) - halfStroke, upper = max(automatic, tip) + halfStroke
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent([lower, upper, upper - lower]) else { return nil }
+        return lower...upper
     }
 
     /// Positive relative-y extends either stem direction. A shortening request

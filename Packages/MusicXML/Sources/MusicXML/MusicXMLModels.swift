@@ -200,14 +200,12 @@ public struct MusicXMLFermataEvent: Equatable, Sendable {
     /// Placement and local glyph orientation are separate written facts.
     public var resolvedPlacement: MusicXMLPlacement? {
         if let appearance, let orientation = appearance.orientation {
-            if !appearance.hasExplicitOrientation, sourceNoteID == nil, placementToken == "below" {
+            if !appearance.hasExplicitOrientation, sourceNoteID == nil, MusicXMLLexical.xmlToken(placementToken) == "below" {
                 return .below
             }
             return orientation == .upright ? .above : .below
         }
-        return placementToken.flatMap {
-            MusicXMLPlacement(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-        }
+        return MusicXMLLexical.xmlToken(placementToken).flatMap(MusicXMLPlacement.init(rawValue:))
     }
 
     public init(
@@ -274,17 +272,16 @@ public struct MusicXMLTempoDeclaration: Equatable, Sendable {
     public let quarterBPM: Double
     public let scope: MusicXMLScope
     public let placementToken: String?
-    public let notationBeatUnitToken: String?
-    public let notationBeatUnitDotCount: Int
+    /// Ordered note values joined by ties in the written metronome beat.
+    public let notationBeatUnits: [MusicXMLBeatUnit]
     public let notationPerMinute: Double?
     public init(sourceID: MusicXMLDirectionID? = nil, source: MusicXMLTempoSource,
                 tick: Int, quarterBPM: Double, scope: MusicXMLScope,
-                placementToken: String? = nil, notationBeatUnitToken: String? = nil,
-                notationBeatUnitDotCount: Int = 0, notationPerMinute: Double? = nil) {
+                placementToken: String? = nil, notationBeatUnits: [MusicXMLBeatUnit] = [],
+                notationPerMinute: Double? = nil) {
         self.sourceID = sourceID; self.source = source; self.tick = tick
         self.quarterBPM = quarterBPM; self.scope = scope; self.placementToken = placementToken
-        self.notationBeatUnitToken = notationBeatUnitToken
-        self.notationBeatUnitDotCount = notationBeatUnitDotCount; self.notationPerMinute = notationPerMinute
+        self.notationBeatUnits = notationBeatUnits; self.notationPerMinute = notationPerMinute
     }
 }
 
@@ -301,12 +298,13 @@ public struct MusicXMLTempoEvent: Equatable, Sendable {
     public let quarterBPM: Double
     public let scope: MusicXMLScope
     public let placementToken: String?
-    public let notationBeatUnitToken: String?
-    public let notationBeatUnitDotCount: Int
+    /// Ordered note values joined by ties in the written metronome beat.
+    public let notationBeatUnits: [MusicXMLBeatUnit]
     public let notationPerMinute: Double?
 
-    public var hasVisibleNotationMark: Bool {
-        notationBeatUnitToken != nil && notationPerMinute != nil
+    /// Indicates written rate data; print-object visibility belongs to writtenDirections.
+    public var hasWrittenMetronomeNotation: Bool {
+        !notationBeatUnits.isEmpty && notationPerMinute != nil
     }
 
     public init(
@@ -316,8 +314,7 @@ public struct MusicXMLTempoEvent: Equatable, Sendable {
         quarterBPM: Double,
         scope: MusicXMLScope,
         placementToken: String? = nil,
-        notationBeatUnitToken: String? = nil,
-        notationBeatUnitDotCount: Int = 0,
+        notationBeatUnits: [MusicXMLBeatUnit] = [],
         notationPerMinute: Double? = nil,
         source: MusicXMLTempoSource = .sound,
         sourceDeclarations: [MusicXMLTempoDeclaration] = []
@@ -328,8 +325,7 @@ public struct MusicXMLTempoEvent: Equatable, Sendable {
         self.quarterBPM = quarterBPM
         self.scope = scope
         self.placementToken = placementToken
-        self.notationBeatUnitToken = notationBeatUnitToken
-        self.notationBeatUnitDotCount = max(0, notationBeatUnitDotCount)
+        self.notationBeatUnits = notationBeatUnits
         self.notationPerMinute = notationPerMinute
         self.source = source
         self.sourceDeclarations = sourceDeclarations

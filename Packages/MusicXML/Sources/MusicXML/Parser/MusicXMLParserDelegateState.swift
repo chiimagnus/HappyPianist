@@ -20,6 +20,7 @@ struct MusicXMLParserDelegateState {
         let numberToken: String?
         let placementToken: String?
         var textToken: String?
+        var dynamicsElement: MusicXMLWrittenElement? = nil
         let attributes: [String: String]
         let isPrintObjectVisible: Bool
         let accidentalAttachment: PendingAccidentalAttachment?
@@ -151,8 +152,7 @@ struct MusicXMLParserDelegateState {
         let source: TempoSource
         let staff: Int?
         let placementToken: String?
-        let notationBeatUnitToken: String?
-        let notationBeatUnitDotCount: Int
+        let notationBeatUnits: [MusicXMLBeatUnit]
         let notationPerMinute: Double?
     }
 
@@ -293,7 +293,6 @@ struct MusicXMLParserDelegateState {
     var noteSourceReference: MusicXMLSourceReference?
     var noteIsGrace = false
     var noteIsCue = false
-    var noteType: String?
     var noteTypeToken: String?
     var noteTypeSizeToken: String?
     var noteDotAttributes: [[String: String]] = []
@@ -320,11 +319,6 @@ struct MusicXMLParserDelegateState {
     var noteFingerings: [PendingFingering] = []
     var currentFingeringIndex: Int?
     var isInTechnical = false
-
-    var isInDirectionTypeMetronome = false
-    var metronomeBeatUnit: String?
-    var metronomeBeatUnitDotCount = 0
-    var metronomePerMinute: Double?
 
     var rawTempoEventsByPart: [String: [RawTempoEvent]] = [:]
 

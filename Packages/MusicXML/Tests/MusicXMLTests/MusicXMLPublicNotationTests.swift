@@ -35,21 +35,27 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
     #expect(notations.map(\.kind) == [.other, .turn])
     #expect(notations.map(\.rawElementToken) == [name, "turn"])
     #expect(notations.map(\.sourceID?.sourceOrdinal) == [0, 1])
-    #expect(notations.map(\.textToken) == ["token", nil])
+    // Source text preserves the empty element; playback treats it separately.
+    #expect(notations.map(\.textToken) == ["token", ""])
     #expect(notations[0].sourceAttributes == .init(["id": "x"]))
     #expect(notations[0].ornament == nil && notations[1].ornament == .turn(isInverted: false, isSlashed: false, isDelayed: false))
     #expect(score.source?.originalData == data)
 }
 
 @Test func publicFingeringKeepsDeclaredIdentityAndResolvedPlacementSeparate() throws {
-    let tokens: [String?] = [nil, "", " ", "above", "below", "Above", "Below", "ABOVE", "BELOW", " below ", " unknown "]
-    for token in tokens {
+    // above-below is case-sensitive xs:token; only XML whitespace collapses.
+    let cases: [(String?, MusicXMLPlacement?, MusicXMLPlacement?)] = [
+        (nil, nil, nil), ("", .unsupported(""), nil), (" ", .unsupported(""), nil),
+        ("above", .above, .above), ("below", .below, .below),
+        ("Above", .unsupported("Above"), nil), ("Below", .unsupported("Below"), nil),
+        ("ABOVE", .unsupported("ABOVE"), nil), ("BELOW", .unsupported("BELOW"), nil),
+        (" below ", .below, .below), (" unknown ", .unsupported("unknown"), nil),
+        ("\u{00A0}below\u{00A0}", .unsupported("\u{00A0}below\u{00A0}"), nil)
+    ]
+    for (token, expected, resolved) in cases {
         let attr = token.map { "placement=\"\($0)\"" } ?? ""
         let parsed = try publicNotationScore(publicNotationNote("<technical><fingering \(attr) default-y=\"12.5\" color=\"#80112233\" font-size=\"13.5\" font-weight=\"bold\">2</fingering></technical>"))
         let fingering = try #require(parsed.notes.first?.fingerings.first)
-        let trimmed = token?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let expected = trimmed.flatMap { $0.isEmpty ? nil : MusicXMLPlacement(rawValue: $0) ?? .unsupported($0) }
-        let resolved = trimmed.flatMap { MusicXMLPlacement(rawValue: $0.lowercased()) }
         #expect(fingering.placement == expected && fingering.placementToken == expected?.rawValue)
         #expect(fingering.appearance.resolvedPlacement == resolved)
         #expect(fingering.appearance.style.sourceAttributes.sourceValue(for: "placement") == token)
@@ -63,7 +69,7 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
     let upper = MusicXMLFingering(text: "2", appearance: .init(style: .init(placement: .unsupported("BELOW"))))
     let lower = MusicXMLFingering(text: "2", appearance: .init(style: .init(placement: .below)))
     #expect(upper != lower && Set([upper, lower]).count == 2)
-    #expect(upper.appearance.resolvedPlacement == .below && lower.appearance.resolvedPlacement == .below)
+    #expect(upper.appearance.resolvedPlacement == nil && lower.appearance.resolvedPlacement == .below)
 }
 
 @Test func publicEmptyHiddenAndReferenceFingeringsKeepOriginalOrdinals() throws {
@@ -89,7 +95,7 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
     let roots: [String?] = [nil, "above", "below", " below ", "BELOW", "", "unknown"]
     let locals: [String?] = [nil, "upright", "inverted", " inverted ", "UPRIGHT", "", "unknown"]
     let expectedLocal: [MusicXMLFermataAppearance.Orientation?] = [.upright, .upright, .inverted, .inverted, nil, nil, nil]
-    let fallback: [MusicXMLPlacement?] = [nil, .above, .below, .below, .below, nil, nil]
+    let fallback: [MusicXMLPlacement?] = [nil, .above, .below, .below, nil, nil, nil]
     for (index, local) in locals.enumerated() {
         let localAttr = local.map { " type=\"\($0)\"" } ?? ""
         let parsed = try publicNotationScore(publicNotationNote("<fermata\(localAttr) color=\"#112233\">square</fermata>"))
@@ -105,7 +111,7 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
                         placementToken: root, sourceNoteID: attached ? original.sourceNoteID : nil,
                         appearance: appearance, editorial: editorial)
                     let expected: MusicXMLPlacement?
-                    if index == 0 && !attached && rootIndex == 2 { expected = .below }
+                    if index == 0 && !attached && (rootIndex == 2 || rootIndex == 3) { expected = .below }
                     else if let orientation = expectedLocal[index] { expected = orientation == .upright ? .above : .below }
                     else { expected = fallback[rootIndex] }
                     #expect(event.resolvedPlacement == expected)
@@ -128,16 +134,14 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
             + "<barline><wavy-line type=\"continue\" \(attr) default-y=\"bad\" relative-y=\"NaN\"/></barline>")
         let line = try #require(score.notes.first?.performanceNotations.first)
         let normalized = token?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let expectedNote = normalized.flatMap { value -> MusicXMLPlacement? in
-            value.isEmpty ? nil : MusicXMLPlacement(rawValue: value) ?? .unsupported(value)
-        }
+        let expectedNote = normalized.map { MusicXMLPlacement(rawValue: $0) ?? .unsupported($0) }
         #expect(line.placement == expectedNote)
         #expect(line.sourceAttributes.sourceValue(for: "placement") == token)
         #expect(line.line.style.position.defaultY == nil && line.line.style.position.relativeY == nil)
         #expect(line.line.style.declaredFields.isSuperset(of: [.defaultY, .relativeY]))
         let bar = try #require(score.writtenBarlines.first)
         let continuation = try #require(bar.lineContinuations.first)
-        let expectedBar = token.map { MusicXMLPlacement(rawValue: $0) ?? .unsupported($0) }
+        let expectedBar = expectedNote // The same above-below XSD type applies at the barline.
         #expect(continuation.content.style.style.placement == expectedBar)
         #expect(continuation.content.style.style.declaredFields.isSuperset(of: [.defaultY, .relativeY]))
     }
@@ -154,11 +158,11 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
         let display = normalized.flatMap(MusicXMLTupletDisplayMode.init(rawValue:))
         #expect(tuplet.showNumber == display && tuplet.showType == display)
         // An omitted declaration defaults to actual; an unsupported explicit one stays hidden.
-        let declared = normalized.flatMap { $0.isEmpty ? nil : $0 }
-        #expect(tuplet.resolvedShowNumber == (display ?? (declared == nil ? .actual : .none)))
+        #expect(tuplet.showNumberToken == token && tuplet.showTypeToken == token && tuplet.lineShapeToken == token)
+        #expect(tuplet.resolvedShowNumber == (display ?? (token == nil ? .actual : .none)))
         #expect(tuplet.resolvedShowType == (display ?? .none))
         #expect(tuplet.resolvedLineShape == .straight)
-        if let normalized, !normalized.isEmpty {
+        if token != nil {
             #expect(tuplet.unsupportedDisplayTokens.count == (display == nil ? 3 : 1))
         } else { #expect(tuplet.unsupportedDisplayTokens.isEmpty) }
     }
@@ -177,12 +181,13 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
                 + publicNotationNote(""))
             let content = try #require(parsed.writtenDirections.first?.content)
             let line = try #require(content.line)
-            let expected: Bool? = token == "yes" ? true : token == "no" ? false
+            let validYes = token == "yes" || token == " yes " // yes-no derives from xs:token.
+            let expected: Bool? = validYes ? true : token == "no" ? false
                 : token == nil ? (role == "start" ? false : nil) : role != "start"
             #expect(line.printsLine == expected)
             for inherited in [false, true] {
                 let point = content.resolvedPoint(pedalLine: inherited)
-                let hasLine = token == "yes" || (token == nil && inherited)
+                let hasLine = validYes || (token == nil && inherited)
                 let expectedPoint = role != "continue" && !hasLine
                 #expect((point != nil) == expectedPoint)
             }
@@ -191,7 +196,7 @@ func publicGuardedMetadataNamesKeepTheFrozenUnknownOrnamentFallback(name: String
     for token in tokens {
         let attr = token.map { "sign=\"\($0)\"" } ?? ""
         let content = try #require(publicNotationScore("<direction><direction-type><pedal type=\"start\" line=\"yes\" \(attr)/></direction-type></direction>" + publicNotationNote("")).writtenDirections.first?.content)
-        #expect((content.resolvedPoint() != nil) == (token == "yes"))
+        #expect((content.resolvedPoint() != nil) == (token == "yes" || token == " yes "))
     }
 }
 

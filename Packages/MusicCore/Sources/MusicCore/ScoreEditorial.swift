@@ -1,23 +1,34 @@
 /// Editorial annotations and their resolved visual/reference state.
 public struct ScoreEditorial: Equatable, Hashable, Sendable {
     public struct Display: Equatable, Hashable, Sendable {
-        public var parenthesized: Bool?
-        public var bracketed: Bool?
+        public var parenthesized: Bool? {
+            didSet { hasParenthesized = parenthesized != nil }
+        }
+        public var bracketed: Bool? {
+            didSet { hasBracketed = bracketed != nil }
+        }
+        public var hasParenthesized: Bool
+        public var hasBracketed: Bool
         public var size: ScoreNoteSize?
         public var hasSize: Bool
 
-        public init(parenthesized: Bool? = nil, bracketed: Bool? = nil, size: ScoreNoteSize? = nil, hasSize: Bool? = nil) {
+        public init(parenthesized: Bool? = nil, bracketed: Bool? = nil, size: ScoreNoteSize? = nil, hasSize: Bool? = nil,
+                    hasParenthesized: Bool? = nil, hasBracketed: Bool? = nil) {
             self.parenthesized = parenthesized
             self.bracketed = bracketed
+            self.hasParenthesized = hasParenthesized ?? (parenthesized != nil)
+            self.hasBracketed = hasBracketed ?? (bracketed != nil)
             self.size = size
             self.hasSize = hasSize ?? (size != nil)
         }
-        public var isEmpty: Bool { parenthesized == nil && bracketed == nil && !hasSize }
+        public var isEmpty: Bool { !hasParenthesized && !hasBracketed && !hasSize }
 
         public func merging(_ explicit: Self) -> Self {
-            .init(parenthesized: explicit.parenthesized ?? parenthesized,
-                  bracketed: explicit.bracketed ?? bracketed,
-                  size: explicit.hasSize ? explicit.size : size, hasSize: hasSize || explicit.hasSize)
+            .init(parenthesized: explicit.hasParenthesized ? explicit.parenthesized : parenthesized,
+                  bracketed: explicit.hasBracketed ? explicit.bracketed : bracketed,
+                  size: explicit.hasSize ? explicit.size : size, hasSize: hasSize || explicit.hasSize,
+                  hasParenthesized: hasParenthesized || explicit.hasParenthesized,
+                  hasBracketed: hasBracketed || explicit.hasBracketed)
         }
     }
 

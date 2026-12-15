@@ -38,8 +38,9 @@ enum MusicXMLCoreMapping {
             sourceMeasureIndex: value.sourceMeasureIndex, sourceMeasureNumberToken: value.sourceMeasureNumberToken,
             occurrenceIndex: value.occurrenceIndex, startTick: value.startTick, endTick: value.endTick, repeatPass: value.repeatPass)
     }
-    static func pitch(_ value: MusicXMLPitch) -> ScoreWrittenPitch {
-        .init(step: value.step, octave: value.octave, alter: value.alter, accidentalToken: value.accidentalToken)
+    static func pitch(_ value: MusicXMLPitch) -> ScoreWrittenPitch? {
+        guard let step = value.typedStep else { return nil }
+        return .init(step: step.rawValue, octave: value.octave, alter: value.alter, accidentalToken: value.accidentalToken)
     }
     static func noteType(_ value: MusicXMLNoteType) -> ScoreNoteType {
         switch value {

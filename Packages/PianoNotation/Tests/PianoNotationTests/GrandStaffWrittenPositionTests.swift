@@ -18,7 +18,7 @@ func writtenPositionResolvesEachAxisIndependentlyInGlobalTenths() throws {
             #expect(combined.y(automatic: automatic, origin: origin) == origin - 6.5)
         }
     }
-    for value: Double? in [nil, .nan, .infinity, -.infinity, 1e20] {
+    for value: Double? in [nil, .nan, .infinity, -.infinity] {
         #expect(GrandStaffWrittenPosition(.init(position: .init(defaultX: value, defaultY: value))) == nil)
         let partial = try #require(GrandStaffWrittenPosition(.init(position: .init(defaultX: value, relativeY: 10))))
         #expect(!partial.hasHorizontal && partial.x(automatic: 2, origin: 5) == 2)
@@ -30,7 +30,17 @@ func writtenPositionResolvesEachAxisIndependentlyInGlobalTenths() throws {
     for value in [-640.0, 640.0] {
         #expect(GrandStaffWrittenPosition(.init(position: .init(defaultY: value))) != nil)
     }
-    #expect(GrandStaffWrittenPosition(.init(position: .init(defaultX: 2560.1, relativeY: 640.1))) == nil)
+    // Finite source distances remain global tenths even beyond an ordinary
+    // page. The owning geometry validates the composed result for rendering.
+    for value in [-1e20, -2560.1, 2560.1, 1e20] {
+        let position = try #require(GrandStaffWrittenPosition(.init(position: .init(defaultX: value))))
+        #expect(position.defaultX == value / 10)
+        #expect(position.x(automatic: 2, origin: 0) == value / 10)
+    }
+    for value in [-640.1, 640.1] {
+        let position = try #require(GrandStaffWrittenPosition(.init(position: .init(relativeY: value))))
+        #expect(position.y(automatic: 0, origin: 4) == value / 10)
+    }
 }
 
 @Test

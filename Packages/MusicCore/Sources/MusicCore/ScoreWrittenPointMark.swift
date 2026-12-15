@@ -11,6 +11,10 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
         }
     }
 
+    public enum HorizontalOrigin: Equatable, Sendable {
+        case measureBoundary, musicalPosition
+    }
+
     public enum OctaveDirection: String, Equatable, Hashable, Sendable {
         case up, down
     }
@@ -19,6 +23,8 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
         case text(String, style: ScoreWrittenStyle = .init())
         case dynamic(String)
         case beat(ScoreNoteType, dots: Int)
+        case rhythm(ScoreMetronomeRhythm)
+        case metronomeArrow(isLeading: Bool)
         case symbol(String)
         case octaveShift(size: Int, direction: OctaveDirection, continuation: Bool)
         case fermata
@@ -26,7 +32,8 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
 
     public let owner: Owner
     public let sourceElementOrdinal: Int
-    /// Absolute-x positions are relative to this owner's musical origin.
+    /// Absolute-x positions use this column at the recorded source tick.
+    public let horizontalOrigin: HorizontalOrigin
     public let horizontalOriginTick: Int
     public let style: ScoreWrittenStyle
     public let runs: [Run]
@@ -34,10 +41,17 @@ public struct ScoreWrittenPointMark: Equatable, Sendable {
 
     public init(owner: Owner, sourceElementOrdinal: Int,
                 horizontalOriginTick: Int, style: ScoreWrittenStyle, runs: [Run],
-                editorial: ScoreEditorial? = nil) {
+                editorial: ScoreEditorial? = nil, horizontalOrigin: HorizontalOrigin? = nil) {
         self.owner = owner
         self.sourceElementOrdinal = sourceElementOrdinal
         self.horizontalOriginTick = horizontalOriginTick
+        if let horizontalOrigin {
+            self.horizontalOrigin = horizontalOrigin
+        } else if case .note = owner {
+            self.horizontalOrigin = .musicalPosition
+        } else {
+            self.horizontalOrigin = .measureBoundary
+        }
         self.style = style
         self.runs = runs
         self.editorial = editorial

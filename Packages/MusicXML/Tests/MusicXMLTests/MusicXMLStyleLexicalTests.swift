@@ -236,7 +236,9 @@ func keySourceStylesKeepTheOriginalSizeAndColorTable(mixed: Bool) throws {
     #expect(orphan.sourceSpans.isEmpty && orphan.unresolvedSourceEndpoints == [start])
     let blank = MusicXMLEndingPairing(source: [ending("start", " "), ending("discontinue", "")])
     #expect(blank.sourceSpans.count == 1)
-    #expect(blank.sourceSpans.first?.start.content.label == " " && blank.sourceSpans.first?.end.content.label == "")
+    // The source number remains distinct while its xs:token value collapses to empty.
+    #expect(blank.sourceSpans.first?.start.content.label == "" && blank.sourceSpans.first?.end.content.label == "")
+    #expect(blank.sourceSpans.first?.start.content.style.sourceAttributes.sourceValue(for: "number") == " ")
 }
 
 @Test func fermataShapeAndOrientationKeepTheCompleteWrittenVocabulary() {

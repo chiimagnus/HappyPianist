@@ -27,10 +27,20 @@
 
 记谱引擎的研发与阶段验收在 macOS 独立闭环执行，不启动 Vision Pro Simulator 或真机，不以 App 启动为前提。此约定只适用于 `piano-notation-engine`，不改变 R1 的 visionOS 产品验收、部署目标或已有失败记录。
 
-- 独立格式、事实与排版模块运行对应 `swift test --package-path Packages/<包名>`；PianoNotation 仅依赖 MusicCore。用实际字体、布局、Canvas / ImageRenderer 和纸面输出验证真实像素，不只断言中间模型。
-- `swift test --package-path Packages/HappyPianistCore` 核对 MusicXML、ScorePreparation、演奏事实与实际谱面渲染；执行受影响包完整回归及 `make check:dependencies`。历史 Host 断言若仅验证共享引擎，则按职责迁入现有包测试，保持原夹具、参数、严格像素/事件判据与实际执行数；不新建平行渲染器。确需原平台的 golden 单独保留，不直接用 macOS 哈希覆盖。
+- 独立格式、事实与排版模块使用 `swift test --package-path Packages/<包名>`；PianoNotation 仅依赖 MusicCore。用实际字体、布局、Canvas / ImageRenderer 和纸面输出验证真实像素，不只断言中间模型。
+- HappyPianistCore 的共享集成测试核对 MusicXML、ScorePreparation、演奏事实与实际谱面渲染。历史 Host 断言若仅验证共享引擎，则按职责迁入现有包测试，保持原夹具、参数、严格像素/事件判据与实际执行数；不新建平行渲染器。确需原平台的 golden 单独保留，不直接用 macOS 哈希覆盖。
 - Debug/Release 的语义、几何、实际像素、完整曲谱、导出文件、取消/恢复与性能按对应阶段核销，参考成熟制谱输出并进行专业视觉审查。macOS 离屏结果不证明 visionOS 帧率、空间交互或显示一致性；这些专属条件交 R1 补验。
 - 仅当共享测试不能验证且现有 [macOS App](configuration.md#mac-recital) 已提供真实选曲、乐谱、导航、无障碍或播放等入口时，使用该 App 核验，优先隔离测试数据。当前 Mac 欣赏入口没有 AVP 曲库导入/修订 UI；真实文件事务和编码输出在隔离测试中执行，AVP 独有文件选择、导出、导航与空间交互归 R1。不得为测试新增 Mac 产品入口、专用 App 或 GUI 框架。未覆盖的 macOS 产品条件及专业引擎条件仍如实记录；独立引擎阶段不以 AVP Host、Roamer 或真机为门禁。
+
+### 选择性测试与集中回归
+
+| 时机 | 执行范围 |
+| --- | --- |
+| 日常实现与工作包交付 | 默认 `swift test --package-path Packages/<包名> --filter '<实际 suite 或测试名正则>'`。先 Red→Green，再覆盖变更及共享 helper 的全部受影响测试、跨包真实消费者和必要原生墨迹；通常先用 Debug，涉及优化行为、数值、时序或 Release 专属路径时补 Release。依赖契约变化执行 `make check:dependencies`。 |
+| 多工作包合流 | 由集成者按实际变更闭包合并回归范围，在共享接口稳定的合流检查点统一执行受影响包完整回归；不因每个候选或原子提交重复同一套双配置构建。共享基础契约变化、影响范围无法可靠确定或定向回归出现关联失败时，提前扩大到必要完整套件及配置。 |
+| 各阶段 Gate | 对最终组合源码执行对应阶段要求的完整 Debug／Release、实际曲谱、离屏绘制及适用性能／导出验收，开启全部适用 opt-in，执行依赖门禁。缺少必要结果不得给 Go。 |
+
+选择测试入口不缩减受影响功能的参数、异常、边界、极端条件及可行组合；也不放宽 oracle 或删除测试。昂贵的全语料和视觉 sweep 默认集中在合流及阶段验收，当前改动直接影响这些条件时执行相关专项。记录选择依据、源码／配置身份、实际执行数、失败／跳过及退出状态；仅在能证明未受影响且环境、输入、断言仍适用时复用旧证据。定向通过不等于全量通过，尚未执行的必要回归如实记录。
 
 `GrandStaffNotationVisualGoldenIntegrationTests` 在 macOS 专属测试中保留标准视口的原始 `800×320`、谱距 `14`、滚动 tick `960`、显示倍率 `2` 和栅格倍率 `1`；另验 `640/800/1200` 点宽、明暗主题、`1×/2×` 的完整双谱表及真实纸面输出，共 14 份像素基准。原生 Canvas 直接渲染到不透明 sRGB 位图，逐字节 SHA-256、采样墨迹和同进程重绘必须完全一致；纸面仍调用实际 `GrandStaffScorePaperRenderer`。`standard-visual.musicxml` 与 AVP 原测试共享，独立 Verovio 制谱与人工审图核对音符、休止、谱号、调拍号及高亮身份。此夹具回归不代替复杂曲目覆盖或 P2 排版质量验收。
 

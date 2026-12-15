@@ -3,7 +3,6 @@ import ScorePerformance
 import Foundation
 import MusicCore
 @testable import MusicXML
-@testable import HappyPianistAVP
 import Testing
 
 @Test

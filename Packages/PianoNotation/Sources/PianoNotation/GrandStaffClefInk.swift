@@ -23,9 +23,8 @@ struct GrandStaffClefInk: Equatable, Sendable {
               dimensions: GrandStaffStaffGeometry.Dimensions = .standard,
               metrics: GrandStaffEngravingMetrics = .init()) {
             guard source.isPrintObjectVisible else { return nil }
-            let writtenGlyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
-                octaveChange: source.octaveChange)
-            guard let baseGlyph = writtenGlyph ?? headerStaff.map({ $0 >= 2 ? .fClef : .gClef }) else { return nil }
+            guard let baseGlyph = GrandStaffClefPlacement.glyphToken(signToken: source.signToken,
+                octaveChange: source.octaveChange) else { return nil }
             let glyph = metrics.glyph(for: baseGlyph)
             self.source = source
             self.dimensions = dimensions
@@ -55,6 +54,9 @@ struct GrandStaffClefInk: Equatable, Sendable {
             let baseline = dimensions.baseline(staffStep)
             verticalOffset = (written?.y(automatic: baseline, origin: dimensions.height) ?? baseline) - baseline
             argb = source.style.color
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent([scale, self.x, verticalOffset,
+                minX, maxX, baseline + verticalOffset + ink.bounds.minY * scale,
+                baseline + verticalOffset + ink.bounds.maxY * scale]) else { return nil }
         }
 
         var minX: Double { x + Double(ink.bounds.minX) * scale }

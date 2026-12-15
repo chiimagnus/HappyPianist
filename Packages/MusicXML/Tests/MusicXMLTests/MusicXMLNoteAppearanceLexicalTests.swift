@@ -59,9 +59,10 @@ import Testing
     for kind in MusicXMLAccidentalKind.allCases {
         #expect(MusicXMLAccidental(token: kind.rawValue, attributes: [:]).kind == kind)
     }
-    #expect(MusicXMLAccidental(token: "double-flat", attributes: [:]).kind == .doubleFlat)
+    // accidental-value restricts xs:string; only the standard flat-flat spelling is written.
+    #expect(MusicXMLAccidental(token: "flat-flat", attributes: [:]).kind == .doubleFlat)
     #expect(MusicXMLAccidental(token: "sharp", attributes: [:]).kind == .sharp)
-    for token: String? in [nil, "other", "SHARP", "", "unknown"] {
+    for token: String? in [nil, "other", "SHARP", "", "unknown", "double-flat", " flat-flat ", "\u{00A0}flat-flat\u{00A0}"] {
         let accidental = MusicXMLAccidental(token: token, attributes: [:])
         #expect(accidental.kind == nil)
         #expect(accidental.rawToken == token)

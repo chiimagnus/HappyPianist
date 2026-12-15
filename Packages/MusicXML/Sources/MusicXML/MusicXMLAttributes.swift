@@ -24,7 +24,8 @@ public struct MusicXMLMeter: Equatable, Sendable {
         init(components: [Component], symbolToken: String?, separatorToken: String?, relationToken: String?) {
             self.components = components; self.symbolToken = symbolToken
             self.separatorToken = separatorToken; self.relationToken = relationToken
-            symbol = symbolToken.flatMap(Symbol.init(rawValue:)); separator = separatorToken.flatMap(Separator.init(rawValue:))
+            symbol = MusicXMLLexical.xmlToken(symbolToken).flatMap(Symbol.init(rawValue:))
+            separator = MusicXMLLexical.xmlToken(separatorToken).flatMap(Separator.init(rawValue:))
             relation = relationToken.flatMap(Relation.init(rawValue:))
         }
     }
@@ -56,8 +57,9 @@ public struct MusicXMLMeter: Equatable, Sendable {
         self.components = components; self.symbolToken = symbolToken; self.separatorToken = separatorToken
         self.printObjectToken = printObjectToken; self.isSenzaMisura = isSenzaMisura; self.approximation = approximation
         self.senzaMisuraText = senzaMisuraText; self.interchangeable = interchangeable; self.editorial = editorial
-        symbol = symbolToken.flatMap(Symbol.init(rawValue:)); separator = separatorToken.flatMap(Separator.init(rawValue:))
-        isPrintObjectVisible = printObjectToken != "no"; style = .init(attributes: attributes)
+        symbol = MusicXMLLexical.xmlToken(symbolToken).flatMap(Symbol.init(rawValue:))
+        separator = MusicXMLLexical.xmlToken(separatorToken).flatMap(Separator.init(rawValue:))
+        isPrintObjectVisible = MusicXMLLexical.yesNo(printObjectToken) != false; style = .init(attributes: attributes)
     }
 }
 public struct MusicXMLTimeSignatureEvent: Equatable, Sendable {
@@ -76,7 +78,7 @@ public struct MusicXMLKeyOctave: Equatable, Sendable {
         self.number = number; self.octave = octave; self.cancellation = cancellation; cancelToken = nil
     }
     init(number: Int, octave: Int, cancelToken: String?) {
-        self.number = number; self.octave = octave; self.cancelToken = cancelToken; cancellation = cancelToken == "yes"
+        self.number = number; self.octave = octave; self.cancelToken = cancelToken; cancellation = MusicXMLLexical.yesNo(cancelToken) == true
     }
 }
 public struct MusicXMLKeyAlteration: Equatable, Sendable {
@@ -89,7 +91,7 @@ public struct MusicXMLKeyAlteration: Equatable, Sendable {
         self.step = step; self.alter = alter; self.accidental = accidental; accidentalToken = nil; smuflName = accidental.smuflName
     }
     init(step: String, alter: Double, accidentalToken: String?, smuflName: String?) {
-        self.step = step; self.alter = alter; self.accidentalToken = accidentalToken; self.smuflName = smuflName
+        self.step = step; self.alter = alter; self.accidentalToken = accidentalToken; self.smuflName = MusicXMLLexical.xmlToken(smuflName)
         accidental = .init(token: accidentalToken, attributes: smuflName.map { ["smufl":$0] } ?? [:])
     }
 }
@@ -111,12 +113,12 @@ public struct MusicXMLKeySignature: Equatable, Sendable {
     init(fifths: Int, modeToken: String? = nil, attributes: [String:String] = [:],
          octaves: [MusicXMLKeyOctave] = [], editorial: MusicXMLEditorial? = nil) {
         self.init(content: .traditional(fifths: fifths, modeToken: modeToken), style: .init(attributes: attributes),
-                  isPrintObjectVisible: attributes["print-object"] != "no", octaves: octaves, editorial: editorial)
+                  isPrintObjectVisible: MusicXMLLexical.yesNo(attributes["print-object"]) != false, octaves: octaves, editorial: editorial)
     }
     init(alterations: [MusicXMLKeyAlteration], attributes: [String:String] = [:],
          octaves: [MusicXMLKeyOctave] = [], editorial: MusicXMLEditorial? = nil) {
         self.init(content: .nonTraditional(alterations), style: .init(attributes: attributes),
-                  isPrintObjectVisible: attributes["print-object"] != "no", octaves: octaves, editorial: editorial)
+                  isPrintObjectVisible: MusicXMLLexical.yesNo(attributes["print-object"]) != false, octaves: octaves, editorial: editorial)
     }
     public var fifths: Int? { if case let .traditional(value, _) = content { value } else { nil } }
     public var modeToken: String? { if case let .traditional(_, value) = content { value } else { nil } }
@@ -172,10 +174,10 @@ public struct MusicXMLClef: Equatable, Sendable {
     init(signToken: String?, line: Int?, octaveChange: Int?, numberToken: String?,
          attributes: [String:String] = [:], editorial: MusicXMLEditorial? = nil) {
         self.signToken = signToken; self.line = line; self.octaveChange = octaveChange; self.numberToken = numberToken
-        sign = signToken.flatMap(Sign.init(rawValue:)); staffNumber = numberToken.flatMap(Int.init) ?? 1
-        isAdditional = attributes["additional"] == "yes"
-        isAfterBarline = attributes["after-barline"] == "yes"
-        isPrintObjectVisible = attributes["print-object"] != "no" && signToken?.lowercased() != "none"
+        sign = signToken.flatMap(Sign.init(rawValue:)); staffNumber = MusicXMLLexical.xmlToken(numberToken).flatMap(Int.init) ?? 1
+        isAdditional = MusicXMLLexical.yesNo(attributes["additional"]) == true
+        isAfterBarline = MusicXMLLexical.yesNo(attributes["after-barline"]) == true
+        isPrintObjectVisible = MusicXMLLexical.yesNo(attributes["print-object"]) != false && signToken != "none"
         style = .init(attributes: attributes); self.editorial = editorial
     }
 }
@@ -188,6 +190,8 @@ public struct MusicXMLClefEvent: Equatable, Sendable {
     public let clef: MusicXMLClef
     public let scope: MusicXMLScope
     public var signToken: String? { clef.signToken ?? clef.sign?.rawValue }
+    /// Historical instrument classification only; written clefs consume the exact `clef.sign`.
+    public var playbackSignToken: String? { MusicXMLLexical.nonempty(signToken)?.uppercased() }
     public var line: Int? { clef.line }
     public var octaveChange: Int? { clef.octaveChange }
     public var numberToken: String? { clef.numberToken }
@@ -250,8 +254,8 @@ public struct MusicXMLPartSymbol: Equatable, Sendable {
     }
     init?(element: MusicXMLWrittenElement) {
         guard let kind = Kind(rawValue: element.text) else { return nil }
-        self.init(kind: kind, topStaff: element.attributes["top-staff"].flatMap(Int.init),
-            bottomStaff: element.attributes["bottom-staff"].flatMap(Int.init),
+        self.init(kind: kind, topStaff: MusicXMLLexical.xmlToken(element.attributes["top-staff"]).flatMap(Int.init),
+            bottomStaff: MusicXMLLexical.xmlToken(element.attributes["bottom-staff"]).flatMap(Int.init),
             hasTopStaff: element.attributes["top-staff"] != nil, hasBottomStaff: element.attributes["bottom-staff"] != nil,
             style: .init(attributes: element.attributes))
     }

@@ -55,7 +55,7 @@ extension ScoreNotationProjection {
             return SourceNote(
                 id: canonical.sourceID, chordID: canonical.chordID,
                 writtenOnTick: note.tick, writtenDurationTicks: note.durationTicks,
-                writtenPitch: note.writtenPitch.map(MusicXMLCoreMapping.pitch),
+                writtenPitch: note.writtenPitch.flatMap(MusicXMLCoreMapping.pitch),
                 writtenRhythm: MusicXMLCoreMapping.rhythm(note),
                 noteheadToken: note.noteheadToken,
                 appearance: MusicXMLCoreMapping.noteAppearance(note.appearance),
@@ -225,6 +225,10 @@ extension ScoreNotationProjection {
         var marks = score.resolvedPointDirections(linePairing: directionLines).map {
             MusicXMLCoreMapping.pointMark($0, displayStaff: projectedStaff($0.declaration.scope))
         }
+        marks.append(contentsOf: score.notes.flatMap { note in
+            MusicXMLCoreMapping.noteDynamics(note, displayStaff: displayStaff(
+                sourceStaff: note.staff ?? 1, partID: note.partID, grandStaffRoles: grandStaffRoles))
+        })
         marks.append(contentsOf: score.writtenFermataEvents.enumerated().map { index, event in
             let attachedNoteID = event.sourceNoteID.map {
                 ScoreNoteOccurrenceID(sourceID: MusicXMLCoreMapping.noteID($0), occurrenceIndex: event.performedOccurrenceIndex)
@@ -386,6 +390,10 @@ extension ScoreNotationProjection {
         for (index, source) in sources.enumerated() {
             let note = notes[source.noteIndex]
             let appearance = mappedNotes[index].appearance
+            if let pitch = note.writtenPitch, pitch.typedStep == nil {
+                result.append(.init(sourceID: source.sourceID, kind: .pitch, sourceKindToken: pitch.step,
+                    reason: .unsupportedPitchStep, placeholderPolicy: .reserveRhythmicSpace))
+            }
             if source.sourceID == source.chordID, let members = fanSourcesByChordID[source.chordID] {
                 let fans = Set(members.flatMap { notes[$0.noteIndex].beams }
                     .filter { $0.value == .begin || $0.value == .continue }.compactMap(\.fan))
@@ -401,9 +409,10 @@ extension ScoreNotationProjection {
                     reason: .unsupportedNoteheadToken, placeholderPolicy: .reserveRhythmicSpace))
             }
             for run in note.appearance.noteheadTextRuns where run.kind == .accidentalText {
-                guard run.accidental.flatMap(MusicXMLCoreMapping.accidental) == nil else { continue }
+                let hasUnsupportedToken = run.accidental?.hasUnsupportedToken == true
+                guard hasUnsupportedToken || run.accidental.flatMap(MusicXMLCoreMapping.accidental) == nil else { continue }
                 result.append(.init(sourceID: source.sourceID, kind: .accidental,
-                    sourceKindToken: run.style.smuflName ?? run.text,
+                    sourceKindToken: hasUnsupportedToken ? run.text : run.style.smuflName ?? run.text,
                     reason: .unsupportedAccidentalToken, placeholderPolicy: .omit))
             }
             if let token = note.appearance.unsupportedNoteTypeSizeToken {
@@ -420,15 +429,16 @@ extension ScoreNotationProjection {
                 case let .symbol(value): value
                 case .unsupported: nil
                 }
-                if symbol == nil {
+                let declared = note.appearance.accidental
+                if declared.hasUnsupportedToken || symbol == nil {
                     let reason: Fallback.Reason
-                    if pitch.accidentalToken != nil || note.appearance.accidental.smuflName != nil {
+                    if declared.hasUnsupportedToken || pitch.accidentalToken != nil || declared.smuflName != nil {
                         reason = .unsupportedAccidentalToken
                     } else if pitch.alter.isFinite && pitch.alter.rounded() != pitch.alter {
                         reason = .microtonalAccidental
                     } else { reason = .unsupportedAccidentalValue }
                     result.append(.init(sourceID: source.sourceID, kind: .accidental,
-                        sourceKindToken: note.appearance.accidental.smuflName ?? pitch.accidentalToken,
+                        sourceKindToken: declared.hasUnsupportedToken ? declared.rawToken : declared.smuflName ?? pitch.accidentalToken,
                         reason: reason, placeholderPolicy: .omit))
                 }
             }
@@ -457,8 +467,14 @@ extension ScoreNotationProjection {
             let notations = mappedNotes[index].performanceNotations
             let ornamentIDs = Set(notations.compactMap { $0.writtenOrnament == nil ? nil : $0.sourceID })
             for (declared, notation) in zip(note.performanceNotations, notations) {
+                let hasSupportedAccidental = notation.writtenAccidentalMark?.hasSupportedAttachment(ornamentIDs: ornamentIDs) == true
+                if hasSupportedAccidental, declared.accidental?.hasUnsupportedToken == true {
+                    result.append(.init(sourceID: source.sourceID, sourceNotationID: notation.sourceID, kind: .accidental,
+                        sourceKindToken: declared.accidental?.rawToken,
+                        reason: .unsupportedAccidentalToken, placeholderPolicy: .omit))
+                }
                 guard notation.writtenOrnament == nil, !notation.isDoubleTremoloEndpoint, notation.noteLineKind == nil,
-                      notation.writtenAccidentalMark?.hasSupportedAttachment(ornamentIDs: ornamentIDs) != true,
+                      !hasSupportedAccidental, notation.writtenDynamics == nil,
                       notation.writtenPauseAppearance?.writtenArticulation == nil,
                       note.isRest || notation.writtenSingleTremolo == nil else { continue }
                 result.append(.init(sourceID: source.sourceID, sourceNotationID: notation.sourceID, kind: .mark,

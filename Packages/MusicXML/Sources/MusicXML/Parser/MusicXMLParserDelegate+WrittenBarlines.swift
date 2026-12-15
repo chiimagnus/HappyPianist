@@ -13,7 +13,7 @@ extension MusicXMLParserDelegate {
             partID: state.currentPartID, sourceMeasureIndex: state.currentMeasureIndex,
             sourceNumberToken: state.currentMeasureNumberToken)
         let tick: Int
-        switch element.attributes["location"]?.trimmingCharacters(in: .whitespacesAndNewlines) {
+        switch MusicXMLLexical.xmlToken(element.attributes["location"]) {
         case "left":
             tick = state.currentMeasureStartTick
         case "middle":
@@ -38,14 +38,15 @@ extension MusicXMLParserDelegate {
             let attributes = child.attributes
             switch child.name {
             case "repeat":
-                guard let raw = attributes["direction"],
+                guard let raw = MusicXMLLexical.xmlToken(attributes["direction"]),
                       let direction = MusicXMLRepeatDirection(rawValue: raw) else { continue }
                 state.repeatDirectives.append(.init(
                     partID: state.currentPartID, measureNumber: state.currentMeasureNumber,
-                    direction: direction, times: attributes["times"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil },
-                    afterJump: attributes["after-jump"].flatMap { ["yes": true, "no": false][$0] }))
+                    direction: direction, times: MusicXMLLexical.xmlToken(attributes["times"]).flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil },
+                    afterJump: MusicXMLLexical.yesNo(attributes["after-jump"])))
             case "ending":
-                guard let number = attributes["number"], let raw = attributes["type"],
+                guard let number = MusicXMLLexical.xmlToken(attributes["number"]),
+                      let raw = MusicXMLLexical.xmlToken(attributes["type"]),
                       let type = MusicXMLEndingType(rawValue: raw) else { continue }
                 state.endingDirectives.append(.init(
                     partID: state.currentPartID, measureNumber: state.currentMeasureNumber,
