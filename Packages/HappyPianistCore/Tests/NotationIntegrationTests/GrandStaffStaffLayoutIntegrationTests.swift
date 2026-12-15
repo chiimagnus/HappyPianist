@@ -187,8 +187,9 @@ private func expectedVerticalSignSupport(_ mark: GrandStaffNotationMark, present
         context.addLine(to: .init(x: x1, y: y1)); context.addLine(to: .init(x: x2, y: y2))
         context.addLine(to: .init(x: x2 + hook, y: y2)); context.strokePath()
     }
-    let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
-    return Set((0..<(raster.width * raster.height)).filter { Int(bytes[$0 * 4]) - Int(bytes[$0 * 4 + 1]) > 20 })
+    let bytes = UnsafeRawBufferPointer(start: try #require(context.data), count: raster.width * raster.height * 4)
+    return Set(notationPixelIndices(bytes, width: raster.width, height: raster.height,
+        predicate: VectorPixelRedOverGreen).indices)
 }
 
 private func staffDocument(_ measures: [String], timewise: Bool) -> String {
