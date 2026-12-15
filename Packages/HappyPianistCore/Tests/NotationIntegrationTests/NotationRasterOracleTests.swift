@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import NotationRasterTestSupport
 import Testing
 
@@ -15,7 +16,8 @@ struct NotationRasterOracleTests {
             [120, 100, 100, 255], [121, 100, 100, 0], [100, 100, 121, 255],
             [100, 140, 100, 255], [100, 141, 100, 0], [141, 100, 141, 127],
             [140, 100, 140, 255], [255, 0, 0, 255], [255, 255, 255, 255],
-            [0, 0, 0, 0]
+            [0, 0, 0, 0], [20, 23, 26, 255], [21, 24, 27, 255],
+            [234, 231, 228, 255], [235, 232, 229, 255], [150, 100, 170, 255]
         ]
         check(random, width: width, height: height)
         for index in 0..<(width * height) {
@@ -61,6 +63,45 @@ struct NotationRasterOracleTests {
         }
         func bands(_ rows: Set<Int>) -> Int {
             rows.filter { !rows.contains($0 - 1) }.count
+        }
+        // Include a padded source row and test the exact logical coordinate
+        // order, not just a count. Adjacent channel deltas intentionally differ
+        // from the max-minus-min neutral criterion.
+        let predicates: [(VectorPixelPredicate, (Int, Int, Int) -> Bool)] = [
+            (VectorPixelRedDominant, { $0 > $1 + 20 && $0 > $2 + 20 }),
+            (VectorPixelRedOverGreen, { r, g, _ in r > g + 20 }),
+            (VectorPixelBlue, { $2 > $0 + 20 && $2 > $1 + 20 }),
+            (VectorPixelGreen, { $1 > $0 + 20 && $1 > $2 + 20 }),
+            (VectorPixelYellow, { min($0, $1) > $2 + 20 }),
+            (VectorPixelCyan, { min($1, $2) > $0 + 20 }),
+            (VectorPixelNeutralLight, { abs($0 - $1) <= 3 && abs($1 - $2) <= 3 && $0 < 235 }),
+            (VectorPixelNeutralDark, { abs($0 - $1) <= 3 && abs($1 - $2) <= 3 && $0 > 20 })
+        ]
+        let stride = width * 4 + 8
+        var padded = [UInt8](repeating: 255, count: stride * height)
+        for y in 0..<height {
+            padded.replaceSubrange(y * stride..<y * stride + width * 4,
+                with: pixels[y * width * 4..<(y + 1) * width * 4])
+        }
+        for (predicate, scalar) in predicates {
+            let expected = (0..<(width * height)).filter { index in
+                let i = index * 4
+                return scalar(Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+            }
+            let actual = pixels.withUnsafeBytes {
+                notationPixelIndices($0, width: width, height: height, predicate: predicate)
+            }
+            #expect(actual.indices == expected)
+            #expect(actual.matches.count == expected.count)
+            let xs = expected.map { $0 % width }, ys = expected.map { $0 / width }
+            let bounds = xs.min().map { x in
+                CGRect(x: x, y: ys.min()!, width: xs.max()! - x + 1, height: ys.max()! - ys.min()! + 1)
+            }
+            #expect(actual.matches.bounds == bounds)
+            let strided = padded.withUnsafeBytes {
+                notationPixelMatches($0, width: width, height: height, bytesPerRow: stride, predicate: predicate)
+            }
+            #expect(strided.count == expected.count && strided.bounds == bounds)
         }
         pixels.withUnsafeBufferPointer { bytes in
             let canvas = vector_canvas(bytes.baseAddress, width, height)

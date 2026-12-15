@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import MusicCore
 import MusicXML
+import NotationRasterTestSupport
 import ScorePerformance
 @testable import PianoNotation
 @testable import ScorePreparation
@@ -332,40 +333,23 @@ private struct PointCoordinateSnapshot {
         nativeGlyphOracle = nativeOracle
         canvasTranslation = translation
         darkBackground = dark
-        func bounds(red: Bool) -> CGRect? {
-            var minX = renderedImage.width, minY = renderedImage.height, maxX = -1, maxY = -1
-            var offset = 0
-            while offset < pixels.count {
-                let r = Int(pixels[offset]), g = Int(pixels[offset + 1]), b = Int(pixels[offset + 2])
-                // The blue owner and neutral fixture background have R == G.
-                // R - G also detects red glyph coverage composited over that blue ink.
-                if red ? r > g + 20 : b > r + 20 && b > g + 20 {
-                    let x = offset / 4 % renderedImage.width, y = offset / 4 / renderedImage.width
-                    minX = min(minX, x); minY = min(minY, y)
-                    maxX = max(maxX, x); maxY = max(maxY, y)
-                }
-                offset += 4
-            }
-            return maxX >= minX ? .init(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1) : nil
-        }
-        let red = bounds(red: true)
-        if requireRed { #expect(red != nil, "This fixture must draw actual red point ink") }
-        redBounds = red ?? .zero
-        let blue = bounds(red: false)
+        let width = renderedImage.width, height = renderedImage.height
+        let red = pixels.withUnsafeBytes { notationPixelIndices($0, width: width, height: height,
+            predicate: VectorPixelRedOverGreen) }
+        let blue = pixels.withUnsafeBytes { notationPixelMatches($0, width: width, height: height,
+            predicate: VectorPixelBlue).bounds }
+        if requireRed { #expect(red.matches.bounds != nil, "This fixture must draw actual red point ink") }
+        redBounds = red.matches.bounds ?? .zero
         if requireBlue { #expect(blue != nil, "This fixture must draw the actual blue owning note or rest") }
         blueBounds = blue ?? .zero
-        var colored: [CGPoint] = [], neutral: [CGPoint] = [], green: [CGPoint] = []
-        for offset in stride(from: 0, to: pixels.count, by: 4) {
-            let r = Int(pixels[offset]), g = Int(pixels[offset + 1]), b = Int(pixels[offset + 2])
-            let point = CGPoint(x: Double(offset / 4 % renderedImage.width) + 0.5,
-                y: Double(offset / 4 / renderedImage.width) + 0.5)
-            if r > g + 20 { colored.append(point) }
-            if g > r + 20 && g > b + 20 { green.append(point) }
-            if abs(r - g) <= 3 && abs(g - b) <= 3 && (dark ? r > 20 : r < 235) { neutral.append(point) }
+        func points(_ indices: [Int]) -> [CGPoint] {
+            indices.map { CGPoint(x: Double($0 % width) + 0.5, y: Double($0 / width) + 0.5) }
         }
-        redPixels = colored
-        darkPixels = neutral
-        greenPixels = green
+        redPixels = points(red.indices)
+        darkPixels = pixels.withUnsafeBytes { points(notationPixelIndices($0, width: width, height: height,
+            predicate: dark ? VectorPixelNeutralDark : VectorPixelNeutralLight).indices) }
+        greenPixels = pixels.withUnsafeBytes { points(notationPixelIndices($0, width: width, height: height,
+            predicate: VectorPixelGreen).indices) }
         // Sample well to the right of the single note, away from clefs and bars.
         let columns = [0.65, 0.70, 0.75, 0.80].map { Int(Double(renderedImage.width) * $0) }
         let rows = (0..<renderedImage.height).filter { y in
@@ -425,16 +409,15 @@ private struct PointCoordinateSnapshot {
         #expect(redPixels.allSatisfy { point in
             boxes.contains { $0.contains(point) } || hasNativeCoverage(Int(point.x), Int(point.y))
         }, "\(label): actual red \(redBounds), measured outlines \(boxes): every pixel must intersect an outline cell or native CoreText glyph support")
-        if bytes != nil, !nativeGlyphOracle.hasPathInk {
+        if let bytes, !nativeGlyphOracle.hasPathInk {
             let actual = Set(redPixels.map { Int($0.y) * image.width + Int($0.x) })
-            var expected = Set<Int>()
-            for y in 0..<image.height {
-                for x in 0..<image.width where hasNativeCoverage(x, y) { expected.insert(y * image.width + x) }
-            }
+            let raw = UnsafeRawBufferPointer(start: bytes, count: image.width * image.height * 4)
+            let expected = Set(notationPixelIndices(raw, width: image.width, height: image.height,
+                predicate: VectorPixelRedOverGreen).indices)
             let matches = actual == expected
             #expect(matches,
                 "\(label): product glyph pixels must equal independently rasterized CoreText support; missing \(expected.subtracting(actual).count), extra \(actual.subtracting(expected).count)")
-            if !matches, let rgba = image.dataProvider?.data as Data?, let bytes {
+            if !matches, let rgba = image.dataProvider?.data as Data? {
                 let differences = actual.symmetricDifference(expected).sorted().prefix(8).map { index in
                     let offset = index * 4
                     let observed = Int(rgba[offset]) - Int(rgba[offset + 1])

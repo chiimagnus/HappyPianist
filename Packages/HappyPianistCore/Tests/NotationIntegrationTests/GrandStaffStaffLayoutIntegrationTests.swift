@@ -6,6 +6,7 @@ import HappyPianistTestFixtures
 import ImageIO
 import MusicCore
 import MusicXML
+import NotationRasterTestSupport
 import PianoPerformance
 import ScorePerformance
 @testable import PianoNotation
@@ -75,23 +76,15 @@ private struct StaffRaster {
     let translation: CGPoint
     // Every non-red fixture color has R == G, including blue noteheads. R-G
     // therefore isolates red coverage even where red overlaps its blue owner.
-    var redPixels: [(Int, Int)] { pixels { r, g, _ in r - g > 20 } }
-    var bluePixels: [(Int, Int)] { pixels { r, g, b in b - max(r, g) > 20 } }
-    var yellowPixels: [(Int, Int)] { pixels { r, g, b in min(r, g) - b > 20 } }
-    var cyanPixels: [(Int, Int)] { pixels { r, g, b in min(g, b) - r > 20 } }
-    private func pixels(_ predicate: (Int, Int, Int) -> Bool) -> [(Int, Int)] {
-        var result: [(Int, Int)] = []
-        var y = 0, i = 0
-        while y < height {
-            var x = 0
-            while x < width {
-                if predicate(Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2])) { result.append((x, y)) }
-                x += 1
-                i += 4
-            }
-            y += 1
+    var redPixels: [(Int, Int)] { pixels(VectorPixelRedOverGreen) }
+    var bluePixels: [(Int, Int)] { pixels(VectorPixelBlue) }
+    var yellowPixels: [(Int, Int)] { pixels(VectorPixelYellow) }
+    var cyanPixels: [(Int, Int)] { pixels(VectorPixelCyan) }
+    private func pixels(_ predicate: VectorPixelPredicate) -> [(Int, Int)] {
+        bytes.withUnsafeBytes {
+            notationPixelIndices($0, width: width, height: height, predicate: predicate).indices
+                .map { ($0 % width, $0 / width) }
         }
-        return result
     }
     func redLineCenters(at x: Int) -> [Double] {
         let rows = (0..<height).filter { y in

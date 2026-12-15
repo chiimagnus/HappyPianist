@@ -1,8 +1,8 @@
-import CryptoKit
 import Foundation
 import ImageIO
 import MusicCore
 import MusicXML
+import NotationRasterTestSupport
 import ScorePerformance
 @testable import PianoNotation
 @testable import ScorePreparation
@@ -38,18 +38,10 @@ private struct PointCoordinatePaperSnapshot {
         bitmap.draw(renderedImage, in: CGRect(x: 0, y: 0, width: renderedImage.width, height: renderedImage.height))
         let raw = try #require(bitmap.data)
         let pixels = UnsafeRawBufferPointer(start: raw, count: renderedImage.width * renderedImage.height * 4)
-        func coloredBounds(red: Bool) -> CGRect? {
-            var x0 = renderedImage.width, y0 = renderedImage.height, x1 = -1, y1 = -1
-            for i in stride(from: 0, to: pixels.count, by: 4) {
-                let r = Int(pixels[i]), g = Int(pixels[i + 1]), b = Int(pixels[i + 2])
-                guard red ? r > g + 20 && r > b + 20 : b > r + 20 && b > g + 20 else { continue }
-                let x = i / 4 % renderedImage.width, y = i / 4 / renderedImage.width
-                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
-            }
-            return x1 >= x0 ? .init(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1) : nil
-        }
-        red = try #require(coloredBounds(red: true))
-        blue = try #require(coloredBounds(red: false))
+        red = try #require(notationPixelMatches(pixels, width: renderedImage.width,
+            height: renderedImage.height, predicate: VectorPixelRedDominant).bounds)
+        blue = try #require(notationPixelMatches(pixels, width: renderedImage.width,
+            height: renderedImage.height, predicate: VectorPixelBlue).bounds)
         // The single note occupies the middle of the system; sample clear staff
         // pixels to its right so colored note/mark ink cannot hide a line.
         let columns = [0.70, 0.75, 0.80, 0.85].map { Int(Double(renderedImage.width) * $0) }
@@ -63,7 +55,7 @@ private struct PointCoordinatePaperSnapshot {
             else { groups.append([y]) }
         }
         rows = groups.map { Double($0.reduce(0, +)) / Double($0.count) }
-        hash = SHA256.hash(data: Data(pixels)).map { String(format: "%02x", $0) }.joined()
+        hash = notationRasterSHA256(pixels)
     }
 
     func unit(staff: Int) throws -> Double {
