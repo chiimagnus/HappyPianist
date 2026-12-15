@@ -12,6 +12,38 @@ import simd
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
+    @Test func jointGridPreservesBothStrokesAndPrepositioningAcrossHands() throws {
+        let long = try event("long", hand: .left, start: 0.3, strike: 0.354, release: 1.24, end: 1.315)
+        let chord = try event("other", hand: .right, start: 0.3, strike: 0.354, release: 0.52, end: 0.58)
+        let grid = try RecitalEventMotion.times([long, chord], within: 0...2)
+        #expect(grid.first == 0 && grid.last == 2)
+        #expect(grid == grid.sorted() && grid.count == Set(grid).count)
+        let gaps = zip(grid, grid.dropFirst()).map { $1 - $0 }
+        #expect(try #require(gaps.max()) <= 0.1000000001)
+        for e in [long, chord] {
+            for (a, b) in [(e.start, e.strike), (e.release, e.end)] {
+                #expect(grid.contains(a) && grid.contains(b))
+                #expect(grid.filter { a <= $0 && $0 <= b }.count >= 9)
+            }
+            #expect(grid.contains(e.start - 0.140))
+            #expect(grid.contains(e.end + 0.065))
+        }
+        #expect(try RecitalEventMotion.times([chord, long], within: 0...2) == grid)
+        #expect(throws: Generation.Failure.self) {
+            try RecitalEventMotion.times([], within: 0...3001)
+        }
+    }
+
+    @Test func jointGridKeepsAdjacentRepresentableEventsWithoutDuplicateKnots() throws {
+        let start = 0.5, strike = start.nextUp
+        let release = strike.nextUp, end = release.nextUp
+        let short = try event("short", hand: .left, start: start, strike: strike, release: release, end: end)
+        let times = try RecitalEventMotion.times([short], within: start...end)
+        #expect(times == [start, strike, release, end])
+        #expect(Generation.CandidateEligibility.eventSample.hasCandidate)
+        #expect(!Generation.CandidateEligibility.eventRejected.hasCandidate)
+    }
+
     @Test func physicalBoundariesRemainExactAndHandsKeepIndependentTiming() throws {
         let events = try [
             event("left", hand: .left, start: 0.101, strike: 0.133, release: 0.683, end: 0.731),
@@ -523,8 +555,8 @@ struct RecitalNativeMotionGenerationTests {
         print("RAIN_NATIVE_RESEARCH_CLIPS", publication.clips.count, "rejectedFrames", publication.rejectedFrames.count)
     }
 
-    /// Explicitly selected research operation. The first run uses zero iterations
-    /// unless the coordinator supplies a bounded exploration budget.
+    /// Generate event motion for a real catalog entry. Iteration limits apply
+    /// only to the old solver's diagnostic and frozen-replay operations.
     @MainActor
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_RAIN_MOTION_MODE"] != nil))
     func actualRainNativeGeneration() async throws {
@@ -566,12 +598,14 @@ struct RecitalNativeMotionGenerationTests {
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let catalog = try await loader.catalog()
-        let references = catalog.filter { $0.manifest == "SeedScores/R1Reference/manifest.json" }
+        let manifest = environment["HAPPYPIANIST_RAIN_MOTION_MANIFEST"] ?? "SeedScores/R1Reference/manifest.json"
+        let references = catalog.filter { $0.manifest == manifest }
         try #require(references.count == 1)
         let entry = try #require(references.first)
         let program = try await loader.load(entry)
         let stage = try #require(program.stage)
-        let through = try Generation.Request.openingEndOccurrence(in: program)
+        let through = try environment["HAPPYPIANIST_RAIN_MOTION_THROUGH"]
+            ?? Generation.Request.openingEndOccurrence(in: program)
         let request = try Generation.Request(program: program, throughOccurrenceID: through)
         let engine = try await Generation.Engine.capture(stage: stage)
         let directory = URL(fileURLWithPath: outputRoot, isDirectory: true)
@@ -758,9 +792,14 @@ struct RecitalNativeMotionGenerationTests {
             print("RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC", "actual-rest-only", "midpoint", middle,
                   "joints", diagnosticPose.joints.count, "notPlayingFrames", diagnostic.frames.count)
         }
-        if mode == "generate", stage.assets != nil, stage.nativeImportContract != nil {
+        if mode == "generate" {
+            let context = try #require(report.eventContext)
+            #expect(report.kind == "native-event/v2")
+            #expect(context.duration == program.duration && context.solveSeconds >= 0)
+            #expect(report.events == request.events)
             let publication = try engine.publication(report: report, stage: stage, title: "Rain 原生连续短段研究")
-            try Self.writePublication(publication, stage: stage, program: program, directory: directory)
+            try Self.writePublication(publication, stage: stage, program: program, directory: directory,
+                                      sourceReportSHA256: RecitalStageResources.digest(try Data(contentsOf: reportURL)))
         }
         // Assertions protect truthful evidence, not musical/physical quality.
         #expect(report.samples.allSatisfy { $0.values.allSatisfy(\.isFinite) })

@@ -304,20 +304,12 @@ The actual Rain import binding and its capture/export procedure are owned by
 The native research implementations live in the existing
 `HappyPianistAVPTests/Recital` Host target, which imports the production binding with
 `@testable`; the App targets keep only runtime capture, binding, and playback.
-The native research entry remains
-`RecitalNativeMotionGenerationTests.actualRainNativeGeneration` in the Debug
-`stage-rain-research.json` configuration. Its test-host environment uses
-`HAPPYPIANIST_RAIN_MOTION_MODE` (`probe` or `generate`),
-`HAPPYPIANIST_RAIN_MOTION_ITERATIONS` and `HAPPYPIANIST_RAIN_MOTION_OUTPUT`.
-The driver resolves the unique installed catalog entry whose manifest is
-`SeedScores/R1Reference/manifest.json`; it does not assume an installed piece ID.
-Use the build and test-host recipe in [testing](../../docs/testing.md).
-A probe records actual binding, solver and decoded-pose measurements without
-publishing a performance. The rest-contract diagnostic is also never a performance.
-Entry-rejected samples and samples marked `noAcceptedUpdate` remain diagnostics.
-Only eligible, adjacent original-grid samples can form a candidate; missing or
-rejected samples split the candidate range. Keep the report and incremental
-checkpoint with the output so interrupted work and uncomputed times stay explicit.
+Use the [native research runbook](../Testing/rain-research.md) for the Debug
+Host entry, catalog selection, event generation, and frozen diagnostic replay.
+Generation fits joint targets in the full musical context and audits the requested
+window. A clip must contain a complete note and pass both the native and
+serialized geometric checks, including shared-sampler midpoints. A passing test with
+no clips is not a playable candidate.
 
 Place the result inside the corresponding music directory's `motions/<version>/`
 and use [the registration and playback guide](../../Resources/Music/README.md#研究动作版本).

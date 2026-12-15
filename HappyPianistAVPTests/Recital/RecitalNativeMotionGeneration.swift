@@ -8,8 +8,8 @@ import RealityKit
 import simd
 @testable import HappyPianistAVP
 
-/// A bounded research consumer of the native material solver. Numerical iterations
-/// are never animation frames; each recorded time has its own actual solve.
+/// Generates research motion in the joint domain, auditing posed material separately.
+/// The previous per-pose solver remains available for frozen diagnostic replay only.
 enum RecitalNativeMotionGeneration {
     enum Failure: Error, Equatable {
         case input(String)
@@ -69,6 +69,7 @@ enum RecitalNativeMotionGeneration {
         let window: ClosedRange<Double>
         let identities: Identities
         let pianoMotion: RecitalPianoMotion
+        let duration: Double
 
         init(program: LoadedRecital, throughOccurrenceID: String) throws {
             guard let stage = program.stage,
@@ -85,6 +86,7 @@ enum RecitalNativeMotionGeneration {
                 throw Failure.missingOccurrence(throughOccurrenceID)
             }
             guard last.end <= program.duration else { throw Failure.input("Window exceeds actual music") }
+            duration = program.duration
             window = 0...last.end
             identities = .init(score: program.manifest.score.sha256, plan: program.manifest.plan.sha256,
                 performance: program.manifest.performance.sha256,
@@ -109,6 +111,7 @@ enum RecitalNativeMotionGeneration {
     }
 
     struct Budget: Codable, Sendable {
+        // Iterations, probe spacing and hover height describe the legacy diagnostic solver only.
         var maximumIterations = 80
         var maximumFrameInterval = 1.0 / 60
         var maximumSeconds = 30.0 * 60
@@ -243,12 +246,20 @@ enum RecitalNativeMotionGeneration {
         let highestKeyCapY: Double
         let contacts: [ContactMeasurement]
         let surface: SurfaceReview
+        // Match the frozen T24 contact test at each actual sample. This is not
+        // proof of either pose continuity or a comfortable fingering.
+        var passesGeometry: Bool {
+            surface.clear && contacts.allSatisfy {
+                $0.nativeDistanceMeters <= 0.0004 && $0.nativeProjectionInside &&
+                $0.nativeNormalDot <= -0.2 && ($0.nativeNormalY ?? 1) <= -0.2
+            }
+        }
     }
 
     enum CandidateEligibility: String, Codable, Sendable {
-        case converged, acceptedUpdate, entryRejected, noAcceptedUpdate
+        case converged, acceptedUpdate, entryRejected, noAcceptedUpdate, eventSample, eventRejected
 
-        var hasCandidate: Bool { self == .converged || self == .acceptedUpdate }
+        var hasCandidate: Bool { self == .converged || self == .acceptedUpdate || self == .eventSample }
     }
 
     struct SolveTimings: Codable, Sendable {
@@ -683,8 +694,8 @@ enum RecitalNativeMotionGeneration {
         let timings: SolveTimings?
         /// Absent in earlier evidence; never substitutes a missing timed candidate.
         let solverDiagnostics: SolverDiagnostics?
-        let solverContactDistanceMeters: Double
-        let solverPointTargetDistanceMeters: Double
+        let solverContactDistanceMeters: Double?
+        let solverPointTargetDistanceMeters: Double?
         let pose: NativePose
         /// Direct nativePose output before encoding; this is not published contact evidence.
         let preconversionMeasurement: Measurement
@@ -720,6 +731,11 @@ enum RecitalNativeMotionGeneration {
         let failures: [FailedSample]
         let interpolationSamples: [InterpolationSample]
         let remainingRequirements: [String]
+        struct EventContext: Codable, Sendable {
+            let duration: Double
+            let solveSeconds: Double
+        }
+        var eventContext: EventContext? = nil
     }
 
     /// Samples include quality failures. Missing numerical output stays an explicit gap.
@@ -948,7 +964,7 @@ enum RecitalNativeMotionGeneration {
                     events: source.events, budget: source.budget, parameters: source.parameters,
                     materialParts: source.materialParts, regions: source.regions, samples: samples,
                     failures: failures, interpolationSamples: interpolations,
-                    remainingRequirements: source.remainingRequirements)
+                    remainingRequirements: source.remainingRequirements, eventContext: source.eventContext)
             }
             let last = samples.last(where: { $0.candidateEligibility.hasCandidate })
             return .init(report: report, summary: .init(identities: header?.report.identities,
@@ -1082,46 +1098,57 @@ enum RecitalNativeMotionGeneration {
         func generate(request: Request, stage: LoadedRecitalStage, budget: Budget,
                       checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) throws -> Report {
             try budget.validate()
-            let kind = "native-timed-solve/v1"
+            let kind = "native-event/v2"
             guard stage.configuration.physicalIdentity == request.identities.physicalConfiguration,
                   let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
             let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
             let validation = try binding.poseValidation()
             let paths = try binding.jointPaths()
             let morphs = try capturedMorphs(binding: binding, assets: assets)
-            let times = try Self.sampleTimes(events: request.events, window: request.window,
-                                             maximumInterval: budget.maximumFrameInterval)
+            let started = ContinuousClock.now
+            let path = try RecitalEventMotion.candidate(eventHands(), request: request, geometry: stage.geometry,
+                                                        duration: request.duration)
+            let times = path.map(\.time)
+            guard let first = path.first, first.time == request.window.lowerBound,
+                  times.last == request.window.upperBound else { throw Failure.input("Incomplete event grid") }
+            let context = Report.EventContext(duration: request.duration,
+                                              solveSeconds: Self.seconds(started.duration(to: .now)))
             let scheduledPositions = Dictionary(uniqueKeysWithValues: times.enumerated().map { ($0.element, $0.offset) })
-            let clock = ContinuousClock(), started = ContinuousClock.now
             var samples: [Sample] = [], failures: [FailedSample] = []
-            var values = Array(repeating: 0.0, count: parameters.count)
             try checkpoint?(.header(.init(
-                report: report(kind: kind, request: request, budget: budget, samples: [], failures: [], interpolation: []),
-                scheduledTimes: times, initialValues: values)))
-            if let entry = try recordedSolve(request: request, time: nil, initial: values, budget: budget,
-                                              samples: &samples, failures: &failures, checkpoint: checkpoint) {
-                values = entry.values
-            }
-            guard let entry = samples.first, entry.preconversionMeasurement.surface.clear,
-                  entry.encodedPoseMeasurement.surface.clear else {
-                failures.append(.init(time: request.window.lowerBound,
-                    reason: "The complete preconversion or encoded surface review is not clear; this timed window has no generated frames"))
-                try checkpoint?(.failure(failures.last!))
-                return report(kind: "native-timed-solve/v1", request: request, budget: budget,
-                              samples: samples, failures: failures, interpolation: [])
-            }
-            for time in times {
+                report: report(kind: kind, request: request, budget: budget, samples: [], failures: [], interpolation: [],
+                               context: context),
+                scheduledTimes: times, initialValues: first.values)))
+            for frame in path {
                 try Task.checkCancellation()
-                if Self.seconds(started.duration(to: clock.now)) >= budget.maximumSeconds {
+                let time = frame.time
+                if Self.seconds(started.duration(to: .now)) >= budget.maximumSeconds {
                     failures.append(.init(time: time, reason: "Generation budget exhausted; remaining window has no output"))
                     try checkpoint?(.failure(failures.last!))
                     break
                 }
-                if let sample = try recordedSolve(request: request, time: time, initial: values, budget: budget,
-                                                   samples: &samples, failures: &failures, checkpoint: checkpoint) {
-                    // A numerical quality failure remains visible; it never substitutes old frames.
-                    values = sample.values
+                try checkpoint?(.attempt(.init(time: time, role: "event-pose-audit", initialValues: frame.values)))
+                let sample: Sample
+                do {
+                    let instant = ContinuousClock.now
+                    let (native, original, encoded, timings) = try inspect(
+                        frame.values, request: request, at: time, prepared: instant, solved: instant, started: instant)
+                    let valid = original.passesGeometry && encoded.passesGeometry
+                    sample = .init(time: time, role: valid ? "timed-candidate" : "timed-diagnostic", values: frame.values,
+                        iterations: 0, termination: valid ? "sampleGeometryPassed" : "sampleGeometryFailed",
+                        acceptedStepCount: 0, candidateEligibility: valid ? .eventSample : .eventRejected,
+                        wallSeconds: Self.seconds(instant.duration(to: .now)), timings: timings, solverDiagnostics: nil,
+                        solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: native,
+                        preconversionMeasurement: original, encodedPoseMeasurement: encoded)
+                } catch is CancellationError { throw CancellationError() }
+                catch {
+                    let failure = FailedSample(time: time, reason: String(describing: error))
+                    failures.append(failure)
+                    try checkpoint?(.failure(failure))
+                    continue
                 }
+                samples.append(sample)
+                try checkpoint?(.sample(sample))
             }
             var interpolated: [InterpolationSample] = []
             let timed = samples.filter(\.isTimedCandidate)
@@ -1131,7 +1158,7 @@ enum RecitalNativeMotionGeneration {
                       Self.consecutiveSamples(lower, upper, scheduledPositions: scheduledPositions) else { continue }
                 let time = (lower + upper) / 2
                 if time == lower || time == upper { continue }
-                if Self.seconds(started.duration(to: clock.now)) >= budget.maximumSeconds {
+                if Self.seconds(started.duration(to: .now)) >= budget.maximumSeconds {
                     failures.append(.init(time: time, reason: "Interpolation audit budget exhausted"))
                     try checkpoint?(.failure(failures.last!))
                     break
@@ -1153,8 +1180,8 @@ enum RecitalNativeMotionGeneration {
                 }
                 try checkpoint?(.interpolation(interpolated.last!))
             }
-            return report(kind: "native-timed-solve/v1", request: request, budget: budget,
-                          samples: samples, failures: failures, interpolation: interpolated)
+            return report(kind: kind, request: request, budget: budget, samples: samples,
+                          failures: failures, interpolation: interpolated, context: context)
         }
 
         static func sampleTimes(events: [Event], window: ClosedRange<Double>,
@@ -1168,8 +1195,15 @@ enum RecitalNativeMotionGeneration {
                     boundaries.insert(time)
                 }
             }
+            return try subdivide(boundaries, maximumInterval: maximumInterval)
+        }
+
+        static func subdivide(_ boundaries: Set<Double>, maximumInterval: Double) throws -> [Double] {
             let ordered = boundaries.sorted()
-            var result = [window.lowerBound]
+            guard let start = ordered.first, ordered.count >= 2, ordered.count <= 30_000,
+                  start >= 0, ordered.allSatisfy(\.isFinite),
+                  maximumInterval.isFinite, maximumInterval > 0 else { throw Failure.input("Time grid") }
+            var result = [start]
             for (start, end) in zip(ordered, ordered.dropFirst()) {
                 let steps = ceil((end - start) / maximumInterval)
                 guard steps.isFinite, steps <= 30_000, Double(result.count) + steps <= 30_000 else {
@@ -1286,7 +1320,25 @@ enum RecitalNativeMotionGeneration {
                 pointTargets: targets, maximumIterations: budget.maximumIterations,
                 surfaceConstraints: time == nil ? nil : surface)
             let solved = ContinuousClock.now
-            let evaluation = try kinematics.evaluate(values: solution.values, points: materials)
+            let (stored, measured, encodedMeasurement, timings) = try inspect(
+                solution.values, request: request, at: seconds, prepared: prepared, solved: solved, started: started)
+            let eligibility = Self.candidateEligibility(termination: solution.termination,
+                                                        acceptedStepCount: solution.steps.count)
+            let diagnostics = SolverDiagnostics(solution, initialValues: initial)
+            return .init(time: time,
+                role: time == nil ? "untimed-entry-preparation" : (eligibility.hasCandidate ? "timed-candidate" : "timed-diagnostic"),
+                values: solution.values, iterations: solution.iterations, termination: String(describing: solution.termination),
+                acceptedStepCount: solution.steps.count, candidateEligibility: eligibility,
+                wallSeconds: Self.seconds(started.duration(to: .now)), timings: timings,
+                solverDiagnostics: diagnostics,
+                solverContactDistanceMeters: solution.maximumContactDistanceMeters,
+                solverPointTargetDistanceMeters: solution.maximumPointTargetDistanceMeters,
+                pose: stored, preconversionMeasurement: measured, encodedPoseMeasurement: encodedMeasurement)
+        }
+        private func inspect(_ values: [Double], request: Request, at seconds: Double,
+                             prepared: ContinuousClock.Instant, solved: ContinuousClock.Instant,
+                             started: ContinuousClock.Instant) throws -> (NativePose, Measurement, Measurement, SolveTimings) {
+            let evaluation = try kinematics.evaluate(values: values, points: materials)
             let output = try rig.nativeOutput(worlds: evaluation.worldMatrices)
             let native = output.surface
             let core = evaluation.pointPositions.map {
@@ -1306,19 +1358,9 @@ enum RecitalNativeMotionGeneration {
                 terminalEvaluationAndNativeSeconds: Self.seconds(solved.duration(to: evaluated)),
                 preconversionMeasurementSeconds: Self.seconds(evaluated.duration(to: preMeasured)),
                 encodedReconstructionAndMeasurementSeconds: Self.seconds(preMeasured.duration(to: encodedMeasured)))
-            let eligibility = Self.candidateEligibility(termination: solution.termination,
-                                                        acceptedStepCount: solution.steps.count)
-            let diagnostics = SolverDiagnostics(solution, initialValues: initial)
-            return .init(time: time,
-                role: time == nil ? "untimed-entry-preparation" : (eligibility.hasCandidate ? "timed-candidate" : "timed-diagnostic"),
-                values: solution.values, iterations: solution.iterations, termination: String(describing: solution.termination),
-                acceptedStepCount: solution.steps.count, candidateEligibility: eligibility,
-                wallSeconds: Self.seconds(started.duration(to: .now)), timings: timings,
-                solverDiagnostics: diagnostics,
-                solverContactDistanceMeters: solution.maximumContactDistanceMeters,
-                solverPointTargetDistanceMeters: solution.maximumPointTargetDistanceMeters,
-                pose: stored, preconversionMeasurement: measured, encodedPoseMeasurement: encodedMeasurement)
+            return (stored, measured, encodedMeasurement, timings)
         }
+
 
         /// Actual bound rest at two diagnostic timestamps. This only exercises
         /// the JSON/loader/sampler contract and must never be registered as playing motion.
@@ -1349,7 +1391,8 @@ enum RecitalNativeMotionGeneration {
         /// Export only actual timed samples. A failed solve's measured residuals remain
         /// in the source report; a missing/invalid native pose splits the authored range.
         func publication(report: Report, stage: LoadedRecitalStage, title: String) throws -> Publication {
-            guard report.kind == "native-timed-solve/v1",
+            guard (report.kind == "native-timed-solve/v1" && report.eventContext == nil) ||
+                    (report.kind == "native-event/v2" && report.eventContext != nil),
                   report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
                   stage.configuration.scope == .localResearch,
                   let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
@@ -1363,9 +1406,24 @@ enum RecitalNativeMotionGeneration {
             guard report.requestedWindow.count == 2,
                   report.requestedWindow[0].isFinite, report.requestedWindow[1].isFinite,
                   report.requestedWindow[0] < report.requestedWindow[1] else { throw Failure.input("Reported sample window") }
-            let times = try Self.sampleTimes(events: report.events,
-                window: report.requestedWindow[0]...report.requestedWindow[1],
-                maximumInterval: report.budget.maximumFrameInterval)
+            let window = report.requestedWindow[0]...report.requestedWindow[1]
+            let times: [Double]
+            if let context = report.eventContext {
+                guard context.duration.isFinite, context.duration >= window.upperBound else {
+                    throw Failure.input("Event context")
+                }
+                times = try RecitalEventMotion.times(report.events, within: 0...context.duration)
+                    .filter { window.contains($0) }
+            } else {
+                times = try Self.sampleTimes(events: report.events, window: window,
+                                             maximumInterval: report.budget.maximumFrameInterval)
+            }
+            let reviewed = Set(report.interpolationSamples.compactMap { sample -> ClosedRange<Double>? in
+                guard sample.lowerTime < sample.upperTime,
+                      sample.time == (sample.lowerTime + sample.upperTime) / 2,
+                      sample.failure == nil, sample.measurement?.passesGeometry == true else { return nil }
+                return sample.lowerTime...sample.upperTime
+            })
             let scheduledPositions = Dictionary(uniqueKeysWithValues: times.enumerated().map { ($0.element, $0.offset) })
             var runs: [[RecitalCompleteMotionDocument.Pose]] = []
             var run: [RecitalCompleteMotionDocument.Pose] = []
@@ -1385,6 +1443,20 @@ enum RecitalNativeMotionGeneration {
             for candidates in Self.candidateRuns(report.samples, scheduledPositions: scheduledPositions) {
                 for sample in candidates {
                     guard let time = sample.time else { throw Failure.input("Untimed candidate run") }
+                    if report.eventContext != nil {
+                        guard sample.candidateEligibility == .eventSample,
+                              sample.preconversionMeasurement.passesGeometry,
+                              sample.encodedPoseMeasurement.passesGeometry else {
+                            closeRun()
+                            rejected.append(.init(time: time, reason: "Event pose failed native geometry review"))
+                            continue
+                        }
+                        if let previous = run.last?.time, !reviewed.contains(previous...time) {
+                            closeRun()
+                            rejected.append(.init(time: (previous + time) / 2,
+                                                  reason: "Missing or failed geometric midpoint audit"))
+                        }
+                    }
                     do {
                         let pose = try boundPose(sample.pose, time: time, paths: paths, morphs: restMorphs)
                         try validation.validate(pose)
@@ -1404,6 +1476,11 @@ enum RecitalNativeMotionGeneration {
                     continue
                 }
                 let first = run[0]
+                if report.eventContext != nil,
+                   !report.events.contains(where: { first.time <= $0.start && $0.end <= run[run.count - 1].time }) {
+                    rejected.append(.init(time: first.time, reason: "No complete physical note in event interval"))
+                    continue
+                }
                 let moves = run.dropFirst().contains { pose in
                     zip(first.joints, pose.joints).contains {
                         $0.0.position != $0.1.position || $0.0.rotation != $0.1.rotation
@@ -1416,7 +1493,9 @@ enum RecitalNativeMotionGeneration {
                 let maximumGap = zip(run, run.dropFirst()).map { $0.1.time - $0.0.time }.max()!
                 clips.append(.init(title: "\(title) · \(clips.count + 1)", identities: report.identities,
                     provenance: .init(sourceMotionSHA256: sourceDigest,
-                        method: "PianoHandContactSolver with actual native Rain material and complete key surfaces",
+                        method: report.eventContext == nil
+                            ? "PianoHandContactSolver with actual native Rain material and complete key surfaces"
+                            : "Rain joint event fit; sampled posed-key, pad and self-intersection checks",
                         morphs: "Unchanged captured named native weights",
                         limitations: report.remainingRequirements + [
                             "Per-time solver termination, contact residuals, original-face witnesses and failed windows are in source report \(sourceDigest).",
@@ -1682,9 +1761,11 @@ enum RecitalNativeMotionGeneration {
         }
 
         private func report(kind: String, request: Request, budget: Budget, samples: [Sample],
-                            failures: [FailedSample], interpolation: [InterpolationSample]) -> Report {
+                            failures: [FailedSample], interpolation: [InterpolationSample],
+                            context: Report.EventContext? = nil) -> Report {
             .init(kind: kind, identities: request.identities, requestedWindow: [request.window.lowerBound, request.window.upperBound],
-                events: request.events.filter { $0.start <= request.window.upperBound }, budget: budget,
+                events: context == nil ? request.events.filter { $0.start <= request.window.upperBound } : request.events,
+                budget: budget,
                 parameters: parameters.map { .init(joint: $0.joint, axis: [$0.axis.x, $0.axis.y, $0.axis.z],
                     minimumRadians: $0.range.lowerBound, maximumRadians: $0.range.upperBound) },
                 materialParts: materialParts, regions: regions,
@@ -1692,12 +1773,14 @@ enum RecitalNativeMotionGeneration {
                 remainingRequirements: [
                     "Research candidates include measured failures; no complete-performance acceptance.",
                     "preconversionMeasurement precedes local-TRS encoding; encodedPoseMeasurement rechecks the exact nativeTransform matrices used by publication.",
-                    "Entry-rejected and no-accepted-update diagnostic samples never become authored frames; zero-step residual-converged candidates remain eligible.",
+                    context == nil
+                        ? "Only legacy convergence or an accepted solver update is eligible."
+                        : "The event grid resolves strokes at eighths and fills gaps to 100 ms. Only the wall-clock limit in budget applies; per-sample iterations and step counts refer to the unused legacy solver.",
                     "Interpolation audit samples the shared \(RecitalPoseSampling.interpolation) sampler at interval midpoints only.",
                     "No continuous collision proof, hand/body containment, calibrated natural-domain acceptance or GPU vertex readback.",
                     "Fixed captured morph weights; shoulder/elbow/wrist parameters do not establish full-body, seat or pedal-foot quality.",
                     "No real-time native presentation, music synchronization, sustained 60 FPS or professional visual/listening acceptance."
-                ])
+                ], eventContext: context)
         }
 
         private static func doubleMatrix(_ m: simd_float4x4) -> simd_double4x4 {

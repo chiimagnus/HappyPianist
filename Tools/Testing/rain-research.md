@@ -9,13 +9,16 @@
 在独占的冻结源码副本中核对 Rain／钢琴资产、原生绑定、真实曲谱、演奏计划及依赖身份。
 使用已核对的 visionOS 27.2 专用 Simulator，配置 `Tools/Build/stage-rain-research.json`。
 
-将变量写入副本的 Scheme `TestAction.EnvironmentVariables`，
-由 `RecitalNativeMotionGenerationTests.actualRainNativeGeneration()` 读取。
+将变量写入副本的 Scheme `TestAction.EnvironmentVariables`，也可在 `build-for-testing` 后
+复制同目录 `.xctestrun`，只给 `HappyPianistAVPTests` 的 `EnvironmentVariables` 注入变量，再 `test-without-building`。
+由 `RecitalNativeMotionGenerationTests.actualRainNativeGeneration()` 读取。不改共享 Scheme。
 
 | 变量 | 用途 |
 | --- | --- |
-| `HAPPYPIANIST_RAIN_MOTION_MODE` | `probe`：准备与首音入口；`generate`：首窗连续时间格；`replay`：复验原检查点前态；`source-export`：导出已有相邻候选 |
-| `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 每次 solve 的上限 0–200；0 用于绑定与初态诊断 |
+| `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断；`replay`、`source-export`：旧检查点复验与导出 |
+| `HAPPYPIANIST_RAIN_MOTION_MANIFEST` | 曲库唯一的相对 manifest 路径，默认 `SeedScores/R1Reference/manifest.json`。不读外部路径 |
+| `HAPPYPIANIST_RAIN_MOTION_THROUGH` | 完全松开即截止的物理音 ID。默认取首手、另一手、首手首次返回；无此结构时指定实际 ID |
+| `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 仅旧求解器每次 0–200 次迭代；不控制事件求解 |
 | `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
 | `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | replay／source-export：已停止追加的原 checkpoint.jsonl 绝对路径 |
 | `HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256` | replay／source-export：原检查点完整 SHA-256 |
@@ -57,11 +60,17 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | 模式 | 核验 |
 | --- | --- |
 | probe | `RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP`、`RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
-| generate | 报告、顺序追加的检查点及恢复摘要；端点 probe 不代表整窗连续路径 |
+| generate | `native-event/v2` 报告、检查点、恢复摘要和拒绝记录。分别核对求解耗时、检查范围、实际 `motion-N.json` 数量与起止 |
 | replay | `RAIN_NATIVE_REPLAY_STARTED`／`RAIN_NATIVE_REPLAY_COMPLETE`、replay-source.json 和每格 replay-native-record-ID.json；核对原 Attempt 前态、材料身份与实际 TRS，不拼接发布或自动续算 |
 | source-export | `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE` 与 `RAIN_NATIVE_RESEARCH_CLIPS`；原报告逐字一致，来源、范围、拒绝与新增数可追溯，不执行新 solve |
 
-检查点恢复摘要不等于自动续算；acceptedUpdate 只是数值候选资格。原约束行残差不是完整原生表面穿透测量；
+`generate` 使用整曲上下文，按机械边界、按下／抬起各八等分及相邻准备点布置关节目标，余隙最多 100 ms。
+`eventContext.solveSeconds` 计入手部标定与整曲关节拟合，不含舞台捕获、验证、导出；`budget` 只适用总时限。
+仅对请求窗口复验原生表面与局部 TRS 回读，端点均通过后再测同版播放器插值中点。
+失败、缺样或未验证的中点切断连续段；只有含完整机械音的非静止连续段才可作研究预览。
+零个片段也是有效的失败回执，不得补旧轨或把有限采样当作连续碰撞证明。
+
+旧检查点恢复摘要不等于自动续算；acceptedUpdate 只是数值候选资格。原约束行残差不是完整原生表面穿透测量；
 完整表面、候选资格及真实原生写出须独立核验。保留真实最后接受步及已记录试探，不将缺失记录解释为零或通过。
 
 ## 研究动作预览

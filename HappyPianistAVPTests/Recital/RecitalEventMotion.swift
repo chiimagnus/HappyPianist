@@ -1,0 +1,939 @@
+#if DEBUG
+import Foundation
+import PianoPerformance
+import RecitalAssets
+import simd
+@testable import HappyPianistAVP
+
+/// Builds candidate joint angles, never accepted poses. Only the production rigid
+/// chain, native skin and posed-key measurements may certify or publish a frame.
+enum RecitalEventMotion {
+    typealias Generation = RecitalNativeMotionGeneration
+    typealias Event = Generation.Event
+
+    struct Sample: Sendable {
+        let time: Double
+        let values: [Double]
+    }
+
+    struct Key {
+        let x, width, front, top, maxAngle: Double
+        let black: Bool
+        let pivot: V
+        init(_ source: PianoGeometry.Key) {
+            x = Double(source.x)
+            width = Double(source.width)
+            front = Double(source.front)
+            top = Double(source.top)
+            maxAngle = Double(source.maxAngle)
+            black = source.black
+            pivot = V(source.pivot.map(Double.init))
+        }
+    }
+
+    // Resolve the key stroke before dividing the spaces between musical boundaries.
+    // Preserve real times even when ULP-sized intervals collapse internal fractions.
+    static func times(_ events: [Event], within window: ClosedRange<Double>) throws -> [Double] {
+        var marks = Set([window.lowerBound, window.upperBound])
+        func include(_ t: Double) { if window.contains(t) { marks.insert(t) } }
+        for e in events where e.end >= window.lowerBound && e.start <= window.upperBound {
+            for (start, end) in [(e.start, e.strike), (e.release, e.end)] {
+                include(start)
+                include(end)
+                for n in 1..<8 { include(start + (end - start) * (Double(n) / 8)) }
+            }
+            for dt in [0.065, 0.140] {
+                include(e.start - dt)
+                include(e.end + dt)
+            }
+            guard marks.count <= 30_000 else { throw Generation.Failure.input("Frame budget") }
+        }
+        return try Generation.Engine.subdivide(marks, maximumInterval: 0.10)
+    }
+
+    static func candidate(
+        _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry, duration: Double
+    ) throws -> [Sample] {
+        guard hands.count == 2, hands[0].left, !hands[1].left,
+            duration.isFinite, duration >= request.window.upperBound,
+            !request.events.isEmpty, request.events.allSatisfy({ $0.end <= duration })
+        else {
+            throw Generation.Failure.input("Invalid event motion source")
+        }
+        try geometry.validate()
+        let keys = geometry.keys.map(Key.init)
+        guard keys.count == 88, keys.contains(where: { $0.black }),
+            keys.contains(where: { !$0.black })
+        else {
+            throw Generation.Failure.input("Missing keyboard groups")
+        }
+        // Use the full music as context: the next attack controls where an idle
+        // finger waits. Do not turn the review window into a fictitious final rest.
+        var occupied = Array(repeating: -Double.infinity, count: 10)
+        for event in request.events {
+            let i = (event.hand == .left ? 0 : 5) + event.finger - 1
+            guard occupied[i] < event.start else {
+                throw Generation.Failure.input("Overlapping mechanical gates at \(event.id)")
+            }
+            occupied[i] = event.end
+        }
+        let clock = try times(request.events, within: 0...duration)
+        let depths = clock.map { request.pianoMotion.keyDepths(at: $0) }
+        let paths = try hands.map { h in
+            let targets = goals(h, keys, request.events, clock, depths)
+            return try solve(h, targets)
+        }
+        return try clock.indices.compactMap { i -> Sample? in
+            guard request.window.contains(clock[i]) else { return nil }
+            let values = paths.flatMap { samples in (0..<27).map { samples[i].x[$0] } }
+            guard values.allSatisfy(\.isFinite) else { throw Generation.Failure.unsupportedPose }
+            return .init(time: clock[i], values: values)
+        }
+    }
+
+    typealias V = SIMD3<Double>
+    typealias Q = simd_quatd
+    typealias Vars = SIMD32<Double>
+    private static let unit = Q(vector: [0, 0, 0, 1])
+    private static let down = V(0, -1, 0)
+    private static let keyAxis = V(1, 0, 0)
+    struct PadVertex {
+        var a, b: V
+        var wa, wb: Double
+        @inline(__always) func point(_ mid: V, _ tip: V, _ rm: simd_double3x3, _ rt: simd_double3x3)
+            -> V
+        {
+            (mid * wa + rm * a) + (tip * wb + rt * b)
+        }
+    }
+    struct Ray {
+        let proximal, middle, tip: V
+        let weights: V
+    }
+    struct HitLimit {
+        var mass = 1.0, distance = 0.0, p = V.zero, pip = V.zero, dip = V.zero
+        mutating func consider(_ dist: Double, _ point: V, _ mid: V, _ tip: V, _ w: V) {
+            if dist > distance {
+                mass = w.sum()
+                distance = dist
+                p = point
+                pip = mid
+                dip = tip
+            }
+        }
+    }
+    struct Digit {
+        let edges: [Ray]
+        let pivots: [V]
+        let axes: [V]
+        let vertices: [PadVertex]
+        let restMark: V
+    }
+    struct Hand {
+        let left: Bool
+        let shoulder, elbow, wrist: V
+        let l1, l2: Double
+        let digits: [Digit]
+        let axes: [V]
+        let lower, upper: Vars
+    }
+
+    struct ArmFrame {
+        let shoulderX, shoulderY, shoulderZ: V
+        let elbowBend, elbowTwist, wristFlex, wristSpread: V
+        let qA, qB, qH: Q
+        let elbow, wrist: V
+        init(_ h: Hand, _ x: Vars) {
+            shoulderX = h.axes[0]
+            let rx = Q(angle: x[0], axis: shoulderX)
+            shoulderY = rx.act(h.axes[1])
+            let rxy = rx * Q(angle: x[1], axis: h.axes[1])
+            shoulderZ = rxy.act(h.axes[2])
+            qA = rxy * Q(angle: x[2], axis: h.axes[2])
+            elbow = h.shoulder + qA.act(h.elbow - h.shoulder)
+            elbowBend = qA.act(h.axes[3])
+            let bending = qA * Q(angle: x[3], axis: h.axes[3])
+            elbowTwist = bending.act(h.axes[4])
+            qB = bending * Q(angle: x[4], axis: h.axes[4])
+            wrist = elbow + qB.act(h.wrist - h.elbow)
+            wristFlex = qB.act(h.axes[5])
+            let flexing = qB * Q(angle: x[5], axis: h.axes[5])
+            wristSpread = flexing.act(down)
+            qH = flexing * Q(angle: x[6], axis: down)
+        }
+        func jacobian(_ h: Hand, _ point: V, _ dir: V) -> Vars {
+            var g = Vars.zero
+            let arm = simd_cross(point - h.shoulder, dir)
+            g[0] = simd_dot(arm, shoulderX)
+            g[1] = simd_dot(arm, shoulderY)
+            g[2] = simd_dot(arm, shoulderZ)
+            let fore = simd_cross(point - elbow, dir)
+            g[3] = simd_dot(fore, elbowBend)
+            g[4] = simd_dot(fore, elbowTwist)
+            let palm = simd_cross(point - wrist, dir)
+            g[5] = simd_dot(palm, wristFlex)
+            g[6] = simd_dot(palm, wristSpread)
+            return g
+        }
+    }
+    private static func clamp(_ x: Double, _ a: Double, _ b: Double) -> Double { min(b, max(a, x)) }
+    private static func smooth(_ x: Double) -> Double {
+        let u = clamp(x, 0, 1)
+        return u * u * u * (10 + u * (6 * u - 15))
+    }
+    private static let zero = V.zero
+    struct FingerPose {
+        let a, b, c: V
+        let q0, q1, q2: Q
+        let flex0, spread, flex1, flex2: V
+
+        // Exact lowest fixed-pad vertex along the key normal, plus a smoother
+        // lateral marker from an ex ante fixed rest-pad vertex.
+        func clearance(_ d: Digit, _ t: Target, _ g: Goal) -> (HitLimit, HitLimit, HitLimit, HitLimit) {
+            let r0 = simd_double3x3(q0)
+            let r1 = simd_double3x3(q1)
+            let r2 = simd_double3x3(q2)
+            var low = HitLimit()
+            var high = HitLimit()
+            var front = HitLimit()
+            var height = HitLimit()
+            let width = t.key.width / 2 + 0.00055
+            let edge = t.key.front + 0.0005
+            let white = g.whiteTop + 0.00035
+            for v in d.edges {
+                let w = v.weights
+                let tip = r2 * v.tip
+                let mid = r1 * v.middle
+                let p = (a * w.x + r0 * v.proximal) + (b * w.y + mid) + (c * w.z + tip)
+                let dy = white - p.y
+                let dz = edge - p.z
+                if dy <= 0 || dz <= 0 { continue }
+                let x = p.x - t.key.x
+                let dx = abs(x) - width
+                if dx <= 0 { continue }
+                let pip = (c - b) * w.z + mid + tip
+                if dz < min(dx, dy) {
+                    front.consider(dz, p, pip, tip, w)
+                } else if dy < dx {
+                    height.consider(dy, p, pip, tip, w)
+                } else if x > 0 {
+                    high.consider(dx, p, pip, tip, w)
+                } else {
+                    low.consider(dx, p, pip, tip, w)
+                }
+            }
+            return (low, high, front, height)
+        }
+        func bounds(_ d: Digit, front: Double, white: Double) -> (
+            back: V, left: V, right: V, backB: V, leftB: V, rightB: V
+        ) {
+            let r1 = simd_double3x3(q1)
+            let r2 = simd_double3x3(q2)
+            var backB = zero
+            var leftB = zero
+            var rightB = zero
+            var back = V(repeating: .infinity)
+            var left = back
+            var right = V(repeating: -.infinity)
+            for v in d.vertices {
+                let p = v.point(b, c, r1, r2)
+                if p.y < front && p.z < back.z {
+                    back = p
+                    backB = r2 * v.b
+                }
+                if p.y < white {
+                    if p.x < left.x {
+                        left = p
+                        leftB = r2 * v.b
+                    }
+                    if p.x > right.x {
+                        right = p
+                        rightB = r2 * v.b
+                    }
+                }
+            }
+            return (back, left, right, backB, leftB, rightB)
+        }
+        func samples(_ d: Digit, _ normal: V) -> (V, V, V) {
+            let r1 = simd_double3x3(q1)
+            let r2 = simd_double3x3(q2)
+            var low = Double.infinity
+            var hit = zero
+            var tip = zero
+            for v in d.vertices {
+                let p = v.point(b, c, r1, r2)
+                let y = simd_dot(p, normal)
+                if y < low {
+                    hit = p
+                    low = y
+                    tip = r2 * v.b
+                }
+            }
+            return (hit, c + r2 * (d.restMark - d.pivots[2]), tip)
+        }
+    }
+    struct State {
+        var x = Vars.zero
+        var p = V.zero
+        var q = unit
+        func forward(_ h: Hand, _ f: Int) -> FingerPose {
+            let d = h.digits[f]
+            let i = 7 + 4 * f
+            let a = p + q.act(d.pivots[0] - h.wrist)
+            let bend = q * Q(angle: x[i], axis: d.axes[0])
+            let q0 = bend * Q(angle: x[i + 1], axis: down)
+            let b = a + q0.act(d.pivots[1] - d.pivots[0])
+            let q1 = q0 * Q(angle: x[i + 2], axis: d.axes[1])
+            let c = b + q1.act(d.pivots[2] - d.pivots[1])
+            let q2 = q1 * Q(angle: x[i + 3], axis: d.axes[2])
+            return .init(
+                a: a, b: b, c: c, q0: q0, q1: q1, q2: q2,
+                flex0: q.act(d.axes[0]), spread: bend.act(down),
+                flex1: q0.act(d.axes[1]), flex2: q1.act(d.axes[2]))
+        }
+        mutating func limit(_ h: Hand) {
+            for k in 0..<27 { x[k] = clamp(x[k], h.lower[k], h.upper[k]) }
+            let arm = ArmFrame(h, x)
+            p = arm.wrist
+            q = arm.qH
+        }
+    }
+    private static let scales: Vars = {
+        var v = Vars(repeating: 0.17)
+        v[0] = 0.085
+        v[1] = 0.085
+        v[2] = 0.085
+        v[3] = 0.115
+        v[4] = 0.095
+        v[5] = 0.135
+        v[6] = 0.125
+        for f in 0..<5 {
+            v[8 + 4 * f] = 0.13
+            v[10 + 4 * f] = 0.11
+        }
+        return v
+    }()
+
+    // Damped normal equations with a progressively identified box active set.
+    // Five individual MP/spread/PIP/DIP blocks couple through one wrist.
+    struct Update {
+        // Only store the lower triangle. Reverse elimination removes each
+        // four-axis finger before its common wrist, avoiding inter-finger fill.
+        var matrix = [Double](repeating: 0, count: 27 * 27)
+        var rhs = Vars.zero
+        mutating func reset(_ to: Vars) {
+            for i in matrix.indices { matrix[i] = 0 }
+            for i in 0..<27 { matrix[i * 28] = 1 }
+            rhs = to
+        }
+        @inline(__always) mutating func add(_ g: Vars, _ e: Double, _ sigma: Double, _ f: Int) {
+            let start = 7 + 4 * f
+            let d = 1 / sigma
+            var row = Vars.zero
+            for i in 0..<7 { row[i] = g[i] * scales[i] * d }
+            for i in start..<(start + 4) { row[i] = g[i] * scales[i] * d }
+            for i in 0..<7 {
+                for j in 0...i { matrix[i * 27 + j] += row[i] * row[j] }
+                rhs[i] += row[i] * (e * d)
+            }
+            for i in start..<(start + 4) {
+                for j in 0..<7 { matrix[i * 27 + j] += row[i] * row[j] }
+                for j in start...i { matrix[i * 27 + j] += row[i] * row[j] }
+                rhs[i] += row[i] * (e * d)
+            }
+        }
+        func step(_ h: Hand, _ state: State) -> Vars {
+            var block = matrix
+            var b = rhs
+            var dx = Vars.zero
+            for pass in 0..<4 {
+                var a = block
+                var y = b
+                for i in (1..<27).reversed() {
+                    let ii = i * 27
+                    let inv = 1 / a[ii + i]
+                    let start = i < 7 ? 0 : 7 + 4 * ((i - 7) / 4)
+                    for j in start..<i {
+                        let t = a[ii + j] * inv
+                        for k in 0...j { a[j * 27 + k] -= a[ii + k] * t }
+                        y[j] -= t * y[i]
+                    }
+                    if start > 0 {
+                        for j in 0..<7 {
+                            let t = a[ii + j] * inv
+                            for k in 0...j { a[j * 27 + k] -= a[ii + k] * t }
+                            y[j] -= t * y[i]
+                        }
+                    }
+                }
+                for i in 0..<27 {
+                    var t = y[i]
+                    for j in 0..<i { t -= a[i * 27 + j] * dx[j] }
+                    dx[i] = t / a[i * 28]
+                }
+                if pass == 3 { break }
+                var capped = false
+                for j in 0..<27 where block[j * 28] > 1 {
+                    let target = state.x[j] + dx[j] * scales[j]
+                    let bound = clamp(target, h.lower[j], h.upper[j])
+                    if target == bound { continue }
+                    let step = (bound - state.x[j]) / scales[j]
+                    for i in 0..<27 {
+                        let k = max(i, j) * 27 + min(i, j)
+                        b[i] -= block[k] * step
+                        block[k] = 0
+                    }
+                    block[j * 28] = 1
+                    b[j] = step
+                    capped = true
+                }
+                if !capped { break }
+            }
+            return dx * scales
+        }
+    }
+    struct Target {
+        let key: Key
+        let weight: Double
+        let center, normal: V
+        let phase: Double
+        var active: Bool { phase == 0 }
+    }
+    struct Goal {
+        let t: Double
+        let blackFront, whiteTop, blackTop: Double
+        var targets: [Target?]
+        let anchor: Bool
+        let seed: State
+        let nominal: V
+    }
+
+    private static func goals(
+        _ h: Hand, _ keys: [Key], _ events: [Event], _ times: [Double], _ depths: [[Float]]
+    ) -> [Goal] {
+        let notes = events.filter { ($0.hand == .left) == h.left }
+        let lists = (1...5).map { f in notes.filter { $0.finger == f } }
+        var cursors = Array(repeating: 0, count: 5)
+        let blackFront = keys.filter(\.black).map(\.front).max()!
+        let blackTop = keys.filter(\.black).map(\.top).max()!
+        let whiteTop = keys.filter { !$0.black }.map(\.top).max()!
+        return times.enumerated().map { (i, t) in
+            var primary = false
+            var targets = [Target?](repeating: nil, count: 5)
+            var seed = State()
+            var mean = zero
+            var denom = 0.0
+            var nearest = Double.infinity
+            for f in 0..<5 {
+                let col = lists[f]
+                while cursors[f] < col.count && col[cursors[f]].end < t { cursors[f] += 1 }
+                let c = cursors[f]
+                let before = c > 0 ? t - col[c - 1].end : .infinity
+                let after = c < col.count ? max(0, col[c].start - t) : .infinity
+                guard min(before, after).isFinite else { continue }
+                let n = col[before < after ? c - 1 : c]
+                let gap = min(before, after)
+                if t == n.start || t == n.strike || t == n.release || t == n.end {
+                    primary = true
+                }
+                nearest = min(nearest, gap)
+                let k = keys[n.midi - 21]
+                let depth = gap == 0 ? depths[i][n.midi - 21] : 0
+                let turn = Q(angle: Double(Float(k.maxAngle) * depth), axis: keyAxis)
+                let pivot = k.pivot
+                let normal = turn.act(-down)
+                let desiredZ =
+                    k.black ? k.front - 0.012 : k.front - [0.010, 0.026, 0.029, 0.027, 0.021][f]
+                let pt = pivot + turn.act(V(k.x, k.top, desiredZ) - pivot)
+                let center = pt + normal * (0.00018 + 0.018 * smooth(gap / 0.10))
+                let w = 1 - smooth(gap / 0.185)
+                if w > 0 {
+                    targets[f] = Target(key: k, weight: w, center: center, normal: normal, phase: gap)
+                }
+                let weight = 1 - smooth(gap / 0.48)
+                mean += (pt - (h.digits[f].restMark - h.wrist)) * weight
+                denom += weight
+            }
+            let hold = 1 - smooth(nearest / 0.48)
+            let relaxed = h.wrist + V(h.left ? 0.046 : -0.046, 0.02, 0.068)
+            let anchor = denom > 0 ? mean / denom : relaxed
+            var nominal = simd_mix(
+                relaxed, V(anchor.x, whiteTop + 0.074, anchor.z - 0.014), V(repeating: hold))
+            nominal.y += 0.014 * smooth(nearest / 0.16) * hold
+            for f in 0..<5 {
+                let j = 7 + 4 * f
+                seed.x[j] = f == 0 ? 0.015 : 0.075
+                seed.x[j + 2] = f == 0 ? 0.055 : 0.205
+                seed.x[j + 3] = f == 0 ? 0.04 : 0.115
+            }
+            seed.limit(h)
+            return Goal(
+                t: t, blackFront: blackFront, whiteTop: whiteTop, blackTop: blackTop, targets: targets,
+                anchor: primary, seed: seed, nominal: nominal)
+        }
+    }
+
+    private static func fit(
+        _ h: Hand, _ goal: Goal, _ start: State, _ prior: State, steps: Int, _ update: inout Update
+    ) -> State {
+        var s = start
+        s.limit(h)
+        for _ in 0..<steps {
+            update.reset((prior.x - s.x) / scales)
+            let arm = ArmFrame(h, s.x)
+            for axis in [keyAxis, -down, V(0, 0, 1)] {
+                update.add(arm.jacobian(h, s.p, axis), simd_dot(goal.nominal - s.p, axis), 0.037, 0)
+            }
+            for f in 0..<5 {
+                let d = h.digits[f]
+                let finger = s.forward(h, f)
+                let tar = goal.targets[f]
+                let normal = tar?.normal ?? -down
+                let (hit, mark, tip) = finger.samples(d, normal)
+                func grad(_ p: V, _ dir: V, _ tip: V? = nil) -> Vars {
+                    var g = arm.jacobian(h, p, dir)
+                    let j = 7 + 4 * f
+                    let a = simd_cross(p - finger.a, dir)
+                    g[j] = simd_dot(finger.flex0, a)
+                    g[j + 1] = simd_dot(finger.spread, a)
+                    g[j + 2] = simd_dot(finger.flex1, simd_cross(p - finger.b, dir))
+                    g[j + 3] = simd_dot(finger.flex2, simd_cross(tip ?? p - finger.c, dir))
+                    return g
+                }
+                // Reduce inward crowding of adjacent non-thumb rays. Linearize
+                // each endpoint against the current adjacent posture so the wrist
+                // remains the only shared block in the local normal equations.
+                if f > 0 {
+                    let j = 8 + f * 4
+                    let inward = h.left ? 1.0 : -1.0
+                    var g = Vars.zero
+                    g[j] = 1
+                    for other in [f - 1, f + 1] where other > 0 && other < 5 {
+                        let k = 8 + 4 * other
+                        let sign = f > other ? inward : -inward
+                        let squeeze = (s.x[j] - s.x[k]) * sign
+                        let flexGap = abs(s.x[j - 1] - s.x[k - 1])
+                        let ceiling = 0.014 + 0.060 * min(0.6, flexGap)
+                        if squeeze > ceiling {
+                            update.add(g, -0.56 * sign * (squeeze - ceiling), 0.006, f)
+                        }
+                    }
+                }
+                if let t = tar {
+                    let gap = smooth(t.phase / 0.115)
+                    let xSigma = (t.key.black ? 0.00080 : 0.0015) + 0.015 * gap
+                    let zSigma = (t.key.black ? 0.004 : 0.006) + 0.012 * gap
+                    let ySigma = 0.00011 + 0.006 * gap
+                    let center = t.center
+                    let side = mark
+                    update.add(grad(side, keyAxis), center.x - side.x, xSigma / t.weight, f)
+                    if !t.key.black && t.phase < 0.08 {
+                        if t.active {
+                            let (lo, hi, z, y) = finger.clearance(d, t, goal)
+                            func resolve(_ lim: HitLimit, _ dir: V) {
+                                guard lim.distance > 0 else { return }
+                                var change = grad(lim.p / lim.mass, dir, lim.dip / lim.mass) * lim.mass
+                                change[9 + 4 * f] = simd_dot(finger.flex1, simd_cross(lim.pip, dir))
+                                update.add(change, lim.distance, 0.00055, f)
+                            }
+                            resolve(lo, keyAxis)
+                            resolve(hi, -keyAxis)
+                            resolve(z, V(0, 0, 1))
+                            resolve(y, -down)
+                        }
+                        let b = finger.bounds(d, front: goal.blackTop + 0.001, white: goal.whiteTop + 0.0005)
+                        let edge = goal.blackFront + 0.0015
+                        if b.back.z < edge {
+                            update.add(
+                                grad(b.back, V(0, 0, 1), b.backB), edge - b.back.z, 0.00100 + 0.008 * gap, f)
+                        }
+                        if b.left.x.isFinite {
+                            let mid = (b.left + b.right) * 0.5
+                            let inset = max(0, (t.key.width - b.right.x + b.left.x) * 0.5 - 0.00045)
+                            let err = t.key.x - mid.x
+                            update.add(
+                                grad(mid, keyAxis, (b.leftB + b.rightB) * 0.5), err - clamp(err, -inset, inset),
+                                0.00077 + 0.008 * gap, f)
+                        }
+                    }
+                    update.add(grad(hit, normal, tip), simd_dot(center - hit, normal), ySigma / t.weight, f)
+                    update.add(grad(mark, V(0, 0, 1)), center.z - mark.z, zSigma / t.weight, f)
+                }
+                if (tar?.phase ?? .infinity) > 0.080 {
+                    let floor =
+                        hit.z < goal.blackFront + 0.014 ? goal.blackTop + 0.006 : goal.whiteTop + 0.008
+                    if hit.y < floor { update.add(grad(hit, -down), floor - hit.y, 0.002, f) }
+                }
+            }
+            let step = update.step(h, s)
+            s.x += step * 0.80
+            s.limit(h)
+            if (abs(step[0]) + abs(step[1]) + abs(step[2])) < 0.000001 && step.max() < 0.00005
+                && step.min() > -0.00005
+            {
+                break
+            }
+        }
+        return s
+    }
+
+    private static func solve(_ h: Hand, _ goals: [Goal]) throws -> [State] {
+        var u = Update()
+        var knots = [0]
+        for i in 1..<goals.count {
+            if goals[i].anchor || i == goals.count - 1 || goals[i].t - goals[knots.last!].t >= 0.16 {
+                knots.append(i)
+            }
+        }
+        var keyStates = knots.map { i in fit(h, goals[i], goals[i].seed, goals[i].seed, steps: 10, &u)
+        }
+        for pass in 0..<2 {
+            try Task.checkCancellation()
+            let old = keyStates
+            let radius = pass == 0 ? 0.180 : 0.100
+            var a = 0
+            for k in knots.indices {
+                let i = knots[k]
+                let t = goals[i].t
+                while goals[knots[a]].t < t - radius { a += 1 }
+                var j = a
+                var den = 0.0
+                var mean = Vars.zero
+                while j < knots.count && goals[knots[j]].t <= t + radius {
+                    let dt = min(
+                        0.065,
+                        (goals[knots[min(j + 1, knots.count - 1)]].t - goals[knots[max(j - 1, 0)]].t) / 2)
+                    let w = (1 - smooth(abs(t - goals[knots[j]].t) / radius)) * dt
+                    mean += old[j].x * w
+                    den += w
+                    j += 1
+                }
+                let prior = State(x: mean / den)
+                keyStates[k] = fit(h, goals[i], prior, prior, steps: 7, &u)
+            }
+        }
+        var states = goals.map(\.seed)
+        for k in 1..<knots.count {
+            let i = knots[k - 1]
+            let j = knots[k]
+            let t0 = goals[i].t
+            let t1 = goals[j].t
+            states[i] = keyStates[k - 1]
+            for m in (i + 1)..<j {
+                let fraction = (goals[m].t - t0) / (t1 - t0)
+                let prior = State(x: keyStates[k - 1].x * (1 - fraction) + keyStates[k].x * fraction)
+                states[m] = fit(h, goals[m], prior, prior, steps: 3, &u)
+            }
+        }
+        states[states.count - 1] = keyStates.last!
+        return try repair(h, states, goals)
+    }
+
+    // Intersect the scalar correction with the two adjacent velocity balls.
+    // All updates start feasible. Digit range and rate constraints are convex.
+    struct Window {
+        let left: State, right: State
+        let dl, dr: Double
+        @inline(__always) func cap(
+            _ h: Hand, _ x: Vars, _ delta: Vars, _ start: Int, _ n: Int, _ speed: Double
+        ) -> Double {
+            var u = 1.0
+            var a = 0.0
+            for j in start..<(start + n) {
+                a += delta[j] * delta[j]
+                do {
+                    if delta[j] > 0 { u = min(u, (h.upper[j] - x[j]) / delta[j]) }
+                    if delta[j] < 0 { u = min(u, (h.lower[j] - x[j]) / delta[j]) }
+                }
+            }
+            if a < 1e-22 { return 0 }
+            func restrict(_ neighbor: State, _ radius: Double) {
+                var b = 0.0
+                var c = -radius * radius
+                for j in start..<(start + n) {
+                    let r = x[j] - neighbor.x[j]
+                    b += delta[j] * r
+                    c += r * r
+                }
+                if a * u * u + 2 * b * u + c > 0 {
+                    u = min(u, (sqrt(max(0, b * b - a * min(0, c))) - b) / a)
+                }
+            }
+            restrict(left, speed * dl)
+            restrict(right, speed * dr)
+            return max(0, u)
+        }
+        func apply(_ h: Hand, _ s: inout State, _ d: Vars, _ j: Int) {
+            let y = cap(h, s.x, d, j, 2, 11.85)
+            let z = cap(h, s.x, d, j + 2, 1, 11.85)
+            let t = cap(h, s.x, d, j + 3, 1, 11.85)
+            s.x[j] += d[j] * y
+            s.x[j + 1] += d[j + 1] * y
+            s.x[j + 2] += d[j + 2] * z
+            s.x[j + 3] += d[j + 3] * t
+        }
+    }
+
+    private static func repair(_ h: Hand, _ source: [State], _ goals: [Goal]) throws -> [State] {
+        var x = source
+        for pass in 0..<30 {
+            try Task.checkCancellation()
+            if pass < 12 {
+                redistribute(h, &x, goals, false)
+                redistribute(h, &x, goals, true)
+            }
+            if pass == 12 {
+                for _ in 0..<4 {
+                    redistribute(h, &x, goals, true)
+                    redistribute(h, &x, goals, false)
+                }
+                redistribute(h, &x, goals, false, final: true)
+            }
+            for ii in 0..<x.count {
+                let i = pass % 2 == 0 ? ii : x.count - 1 - ii
+                let a = max(0, i - 1)
+                let b = min(x.count - 1, i + 1)
+                let window = Window(
+                    left: x[a], right: x[b], dl: a == i ? 1 : (goals[i].t - goals[a].t) / 1.25,
+                    dr: b == i ? 1 : (goals[b].t - goals[i].t) / 1.25)
+                var s = x[i]
+                for fi in 0..<5 {
+                    let f = pass % 2 == 0 ? fi : 4 - fi
+                    guard let t = goals[i].targets[f], t.active else { continue }
+                    let d = h.digits[f]
+                    let j = 7 + 4 * f
+                    let finger = s.forward(h, f)
+                    let (hit, mark, tip) = finger.samples(d, t.normal)
+                    let v = t.center - hit
+                    let along = simd_dot(v, t.normal)
+                    var dz = clamp(hit.z, 0.006, t.key.front - 0.003) - hit.z
+                    var dx = abs(v.x) > 0.39 * t.key.width ? (t.center.x - (mark.x + hit.x) * 0.5) : 0
+                    if !t.key.black && (pass < 9 || (12...18).contains(pass)) {
+                        let goal = goals[i]
+                        let b = finger.bounds(
+                            d, front: goal.blackTop + 0.0005, white: goal.whiteTop + 0.00075)
+                        if b.back.z < goal.blackFront + 0.0012 {
+                            dz = min(0.015, goal.blackFront + 0.0012 - b.back.z)
+                        }
+                        if b.left.x.isFinite {
+                            let centerX = (b.left.x + b.right.x) * 0.5
+                            let inset = max(0, (t.key.width - b.right.x + b.left.x) * 0.5 - 0.00082)
+                            let err = t.key.x - centerX
+                            dx = err - clamp(err, -inset, inset)
+                        }
+                    }
+                    if abs(along) < 0.000045 && dx == 0 && dz == 0 { continue }
+                    let m = simd_cross(finger.flex0, hit - finger.a)
+                    let r = simd_cross(finger.spread, hit - finger.a)
+                    let c = simd_cross(finger.flex1, hit - finger.b)
+                    let e = simd_cross(finger.flex2, tip)
+                    var dX = Vars.zero
+                    func add(_ dir: V, _ value: Double, _ weight: Double) {
+                        let da = simd_dot(dir, m)
+                        let db = simd_dot(dir, r)
+                        let dc = simd_dot(dir, c)
+                        let dd = simd_dot(dir, e)
+                        let q = value / (weight + da * da + db * db + dc * dc + dd * dd)
+                        if pass < 12 {
+                            let g = ArmFrame(h, s.x).jacobian(h, hit, dir)
+                            var norm = 0.00012
+                            for k in 0..<7 { norm += g[k] * g[k] }
+                            for k in 0..<7 { dX[k] += weight * q * g[k] / norm }
+                        }
+                        dX[j] += q * da
+                        dX[j + 1] += q * db
+                        dX[j + 2] += q * dc
+                        dX[j + 3] += q * dd
+                    }
+                    if pass < 9 || (12...18).contains(pass) {
+                        add(keyAxis, 0.54 * dx, 0.00092)
+                        add(V(0, 0, 1), 0.55 * dz, 0.0024)
+                    }
+                    add(t.normal, 0.84 * along, pass < 12 ? 0.0015 : 0.000015)
+                    if pass < 12 {
+                        s.x += dX
+                        s.limit(h)
+                    } else {
+                        window.apply(h, &s, dX, j)
+                    }
+                }
+                x[i] = s
+            }
+        }
+        return x
+    }
+
+    // Speed in world space and decoded local joints must both be bounded.
+    // Bound the wrist's deviation from its secant using the maximum sum
+    // of both arcs' accelerations; joint angle increments bound local rates.
+    private static func armCost(_ h: Hand, _ x: Vars, _ y: Vars) -> Double {
+        let a = ArmFrame(h, x)
+        let b = ArmFrame(h, y)
+        func angle(_ p: Q, _ q: Q) -> Double {
+            let d = q * p.inverse
+            return 2 * atan2(simd_length(d.imag), abs(d.real))
+        }
+        let ra = angle(a.qA, b.qA)
+        let rb = angle(a.qB, b.qB)
+        let rw = angle(a.qH, b.qH)
+        let extra = 0.5 * (h.l1 * ra * ra + h.l2 * rb * rb)
+        let d = y - x
+        return max(
+            (simd_distance(a.wrist, b.wrist) + extra) / 2.4,
+            max(ra, rb, rw, hypot(d[3], d[4]), hypot(d[5], d[6])) / 5.85)
+    }
+    private static func redistribute(
+        _ h: Hand, _ states: inout [State], _ goals: [Goal], _ reverse: Bool, final: Bool = false
+    ) {
+        for q in 1..<states.count {
+            let i = reverse ? states.count - q : q
+            let dt = (goals[i].t - goals[i - 1].t) / 1.25
+            var a = states[i - 1].x
+            var b = states[i].x
+            func reduce(_ j: Int, _ n: Int, _ cost: Double, _ share: Double) {
+                if cost <= dt { return }
+                let ratio = 1 - dt / cost
+                for k in j..<(j + n) {
+                    let step = ratio * (b[k] - a[k])
+                    a[k] += share * step
+                    b[k] -= (1 - share) * step
+                }
+            }
+            var wa = 1.0
+            var wb = 1.0
+            for f in 0..<5 {
+                let aa = goals[i - 1].targets[f]?.active == true
+                let bb = goals[i].targets[f]?.active == true
+                wa += aa ? 3 : 0
+                wb += bb ? 3 : 0
+                let u = final ? 0.0 : aa == bb ? 0.5 : (aa ? 0.10 : 0.90)
+                let j = 7 + 4 * f
+                reduce(j, 2, hypot(a[j] - b[j], a[j + 1] - b[j + 1]) / 11.65, u)
+                reduce(j + 2, 1, abs(a[j + 2] - b[j + 2]) / 11.65, u)
+                reduce(j + 3, 1, abs(a[j + 3] - b[j + 3]) / 11.65, u)
+            }
+            for _ in 0..<(final ? 10 : 1) {
+                let required = armCost(h, a, b)
+                if required <= dt { break }
+                reduce(0, 7, 1.003 * required, final ? 0.0 : wb / (wa + wb))
+            }
+            states[i - 1].x = a
+            states[i].x = b
+        }
+        for i in states.indices { states[i].limit(h) }
+    }
+
+}
+
+extension RecitalNativeMotionGeneration.Engine {
+    /// Calibrates the reduced event model from the same immutable native material and anatomical rig as Engine.
+    /// No stage, note, key, pose, or motion is authored here. The reduced rays are search-only.
+    nonisolated func eventHands() throws -> [RecitalEventMotion.Hand] {
+        typealias V = SIMD3<Double>
+        typealias E = RecitalEventMotion
+        let invalid = RecitalNativeMotionGeneration.Failure.input("Event hand calibration does not match native Rain")
+        let neutral = try kinematics.evaluate(values: Array(repeating: 0, count: parameters.count), points: [])
+            .worldMatrices
+        let stage = rig.modelToContact
+        let stageWorlds = neutral.map { stage * $0 }
+        func xyz(_ p: SIMD4<Double>) -> V { .init(p.x, p.y, p.z) }
+        func axis(_ p: V) throws -> V {
+            let length = simd_length(p)
+            guard length.isFinite && length > 0 else { throw invalid }
+            return p / length
+        }
+
+        // Engine builds these two ordered arrays together; a parameter name and its
+        // existing kinematics index identify the same semantic joint, not a second hierarchy.
+        guard parameters.count == kinematics.rotations.count else { throw invalid }
+        var semanticIndex = [String: Int]()
+        for (parameter, rotation) in zip(parameters, kinematics.rotations) {
+            if let prev = semanticIndex.updateValue(rotation.joint, forKey: parameter.joint), prev != rotation.joint {
+                throw invalid
+            }
+        }
+        func indices(_ paths: [String]) throws -> [Int] {
+            try paths.map { path in
+                guard let i = semanticIndex[path] else { throw invalid }
+                return i
+            }
+        }
+        func ray(_ point: PianoHandKinematics.MaterialPoint, _ joints: [Int], _ pivots: [V]) throws -> E.Ray? {
+            var a = V.zero
+            var b = V.zero
+            var c = V.zero
+            var w = V.zero
+            for influence in point.influences where influence.weight > 0 {
+                guard let j = joints.firstIndex(of: influence.joint) else { return nil }
+                guard influence.localPosition.w == 1 else { throw invalid }
+                let offset =
+                    (xyz(stageWorlds[influence.joint] * influence.localPosition) - pivots[j]) * influence.weight
+                w[j] += influence.weight
+                if j == 0 { a += offset } else if j == 1 { b += offset } else { c += offset }
+            }
+            guard point.cmcCorrection == nil, abs(w.sum() - 1) < 0.000001 else { throw invalid }
+            return E.Ray(proximal: a, middle: b, tip: c, weights: w)
+        }
+
+        let sides = RecitalSkinSurface.Hand.allCases
+        let laneCount = 27
+        guard parameters.count == sides.count * laneCount else { throw invalid }
+        return try sides.enumerated().map { handIndex, side in
+            let chain = rig.semantics.chain(side)
+            let expected =
+                [chain.arm[0], chain.arm[0], chain.arm[0], chain.arm[1], chain.arm[1], chain.arm[2], chain.arm[2]]
+                + chain.digits.flatMap { digit in
+                    let last = Array(digit.suffix(3))
+                    return [last[0], last[0], last[1], last[2]]
+                }
+            let scopeStart = handIndex * laneCount
+            let scope = Array(parameters[scopeStart..<scopeStart + laneCount])
+            // Arm then flex, spread, PIP, DIP for each digit are the event solver's lane order.
+            guard scope.map(\.joint) == expected else { throw invalid }
+            var lower = E.Vars.zero
+            var upper = E.Vars.zero
+            var directions = [V]()
+            for i in 0..<laneCount {
+                let parameter = scope[i]
+                let rotation = kinematics.rotations[scopeStart + i]
+                guard parameter.axis == rotation.axis, parameter.range == rotation.range else { throw invalid }
+                lower[i] = parameter.range.lowerBound
+                upper[i] = parameter.range.upperBound
+                directions.append(try axis(xyz(stageWorlds[rotation.joint] * SIMD4(rotation.axis, 0))))
+            }
+            let arm = try indices(chain.arm).map { xyz(stageWorlds[$0].columns.3) }
+            let sideParts = rig.skin.parts.indices.filter { rig.skin.parts[$0].hand == side }
+            let digits = try chain.digits.enumerated().map { finger, chain -> E.Digit in
+                let joints = try indices(Array(chain.suffix(3)))
+                let pivots = joints.map { xyz(stageWorlds[$0].columns.3) }
+                let i = 7 + 4 * finger
+                let axes = [directions[i], directions[i + 2], directions[i + 3]]
+                guard let pad = pads.first(where: { $0.hand == side && $0.finger == finger + 1 }),
+                    !pad.material.isEmpty
+                else { throw invalid }
+                var mark = V(repeating: .infinity)
+                let vertices = try pad.material.map { point -> E.PadVertex in
+                    guard let r = try ray(point, joints, pivots), r.weights.x == 0 else { throw invalid }
+                    let p = (pivots[1] * r.weights.y + r.middle) + (pivots[2] * r.weights.z + r.tip)
+                    if p.y < mark.y { mark = p }
+                    return E.PadVertex(a: r.middle, b: r.tip, wa: r.weights.y, wb: r.weights.z)
+                }
+                var edges = [E.Ray]()
+                for p in sideParts {
+                    let start = partOffsets[p]
+                    let stop = start + rig.skin.parts[p].positions.count
+                    for point in materials[start..<stop] {
+                        if let r = try ray(point, joints, pivots) { edges.append(r) }
+                    }
+                }
+                guard edges.count >= vertices.count else { throw invalid }
+                return E.Digit(edges: edges, pivots: pivots, axes: axes, vertices: vertices, restMark: mark)
+            }
+            return E.Hand(
+                left: side == .left, shoulder: arm[0], elbow: arm[1], wrist: arm[2],
+                l1: simd_distance(arm[0], arm[1]), l2: simd_distance(arm[1], arm[2]),
+                digits: digits, axes: Array(directions.prefix(6)), lower: lower, upper: upper)
+        }
+    }
+}
+#endif
