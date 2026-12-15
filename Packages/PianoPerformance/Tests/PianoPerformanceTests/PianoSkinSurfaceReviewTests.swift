@@ -107,6 +107,59 @@ import Testing
         #expect(issue.vertexIndex == nil)
     }
 
+    @Test(arguments: [-1, 1])
+    func equalRationalSliceEndpointsRemainBoundaryContacts(_ sign: Int) throws {
+        // On the x-axis, [-7/3, -2/3] and [-2/3, 5/3] meet at exactly one point.
+        let a: [Point] = [[-2, 1, 0], [2, -2, 0], [-3, -2, 0]]
+        let endpoint: Float = -2
+        let variants: [(Float, String)] = [
+            (endpoint.nextDown, "crossing"), (endpoint, "boundaryContact"), (endpoint.nextUp, "separated"),
+        ]
+        for (x, expected) in variants {
+            let b: [Point] = [[0, 0, 1], [x, 0, -2], [5, 0, -2]]
+            for order in Self.permutations {
+                let mirror = Point(Float(sign), 1, 1)
+                for swapped in [false, true] {
+                    let first = order.map { (swapped ? b : a)[$0] * mirror }
+                    let second = order.reversed().map { (swapped ? a : b)[$0] * mirror }
+                    let report = try Self.pair(first, second)
+                    #expect(report.issues.isEmpty)
+                    #expect(Self.classification(report) == expected)
+                    #expect(report.status == (expected == "crossing" ? .violation : .clear))
+                }
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func straddlingSharedVertexCannotHideTheNormalCrossProductCapacity(_ swapped: Bool) throws {
+        // Each face fits its exact lattice; both planes straddle and the two
+        // normals require products wider than Int128. A shared vertex is not a pass.
+        let a: [Point] = [
+            .zero,
+            [-1.2276837825775146, 0.00012893197708763182, -1.2031646966934204],
+            [0.6276787519454956, -0.7439528703689575, -0.00019503323710523546],
+        ]
+        let b: [Point] = [
+            .zero,
+            [0.0002078191755572334, 1.480087399482727, -0.8140650391578674],
+            [-1.5155766010284424, 0.44590386748313904, 1.4623903036117554],
+        ]
+        for order in Self.permutations {
+            let first = order.map { (swapped ? b : a)[$0] }
+            let second = order.reversed().map { (swapped ? a : b)[$0] }
+            let report = try Self.pair(first, second, shared: [.zero])
+            #expect(report.status == .unresolved)
+            #expect(report.metrics.unresolvedPairs == 1)
+            #expect(report.metrics.sharedVertexPairs == 0)
+            #expect(report.intersections.isEmpty)
+            let issue = try #require(report.issues.first)
+            #expect(issue.reason == .exactArithmeticCapacity)
+            #expect(issue.firstTriangleIndex == 0 && issue.secondTriangleIndex == 1)
+            #expect(issue.vertexIndex == nil)
+        }
+    }
+
     @Test func treeFindsEveryPairOnceAndKeepsSourceIdentities() throws {
         var vertices: [Point] = [], triangles: [SIMD3<Int>] = []
         for i in 0..<128 {

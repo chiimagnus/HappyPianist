@@ -463,6 +463,11 @@ private extension PianoSkinSurfaceReview {
     }
 
     static func gcd(_ first: Int128, _ second: Int128) -> Int128 {
+        // Most native dyadics fit one word; both paths are the same Euclidean algorithm.
+        if var a = UInt64(exactly: first.magnitude), var b = UInt64(exactly: second.magnitude) {
+            while b != 0 { let remainder = a % b; a = b; b = remainder }
+            return Int128(a)
+        }
         var a = abs(first), b = abs(second)
         while b != 0 { let remainder = a % b; a = b; b = remainder }
         return a
@@ -477,27 +482,18 @@ private extension PianoSkinSurfaceReview {
             self.numerator = numerator / divisor * sign
             self.denominator = denominator / divisor * sign
         }
+        init(reducedNumerator: Int128, positiveDenominator: Int128) {
+            numerator = reducedNumerator
+            denominator = positiveDenominator
+        }
+
         static func < (a: Self, b: Self) -> Bool {
-            if a.numerator < 0 && b.numerator >= 0 { return true }
-            if a.numerator >= 0 && b.numerator < 0 { return false }
-            let order = comparePositive(abs(a.numerator), a.denominator,
-                                        abs(b.numerator), b.denominator)
-            return a.numerator < 0 ? order > 0 : order < 0
+            if a.denominator == b.denominator { return a.numerator < b.numerator }
+            let x = a.numerator.multipliedFullWidth(by: b.denominator)
+            let y = b.numerator.multipliedFullWidth(by: a.denominator)
+            return x.high == y.high ? x.low < y.low : x.high < y.high
         }
-        /// Continued fractions compare exact ratios without an overflowing cross product.
-        static func comparePositive(_ an: Int128, _ ad: Int128, _ bn: Int128, _ bd: Int128) -> Int {
-            var an = an, ad = ad, bn = bn, bd = bd, direction = 1
-            while true {
-                let aq = an / ad, bq = bn / bd
-                if aq != bq { return (aq < bq ? -1 : 1) * direction }
-                let ar = an % ad, br = bn % bd
-                if ar == 0 || br == 0 {
-                    if ar == br { return 0 }
-                    return (ar == 0 ? -1 : 1) * direction
-                }
-                an = ad; ad = ar; bn = bd; bd = br; direction = -direction
-            }
-        }
+
     }
     static func slice(_ triangle: UnsafeBufferPointer<Vector>, distances: UnsafeBufferPointer<Int128>, axis: Int,
                       into points: UnsafeMutableBufferPointer<Fraction>) throws -> Int {
@@ -515,7 +511,9 @@ private extension PianoSkinSurfaceReview {
             let denominator = fraction.denominator / divisor
             let numerator = try add(multiply(triangle[i][axis], denominator),
                                     multiply(delta / divisor, fraction.numerator))
-            points[count] = Fraction(numerator, denominator); count += 1
+            // After cancelling gcd(delta, denominator), the remaining delta and
+            // fraction numerator are both coprime to the remaining denominator.
+            points[count] = Fraction(reducedNumerator: numerator, positiveDenominator: denominator); count += 1
         }
         return count
     }
