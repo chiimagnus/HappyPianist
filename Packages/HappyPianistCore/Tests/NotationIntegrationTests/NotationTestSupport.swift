@@ -91,3 +91,9 @@ func notationTestPlan(_ plan: ScorePerformancePlan, events: [ScorePerformanceNot
 func testFixtureURL(_ name: String) -> URL {
     HappyPianistTestFixtures.url(named: name)
 }
+
+// SwiftPM child processes on macOS may resolve Foundation's temporary
+// directory independently of TMPDIR. The shard runner owns this directory.
+let notationTestTemporaryDirectory = ProcessInfo.processInfo.environment["NOTATION_TEST_TEMP_DIRECTORY"]
+    .map { URL(filePath: $0, directoryHint: .isDirectory) }
+    ?? FileManager.default.temporaryDirectory

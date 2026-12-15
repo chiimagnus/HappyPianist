@@ -65,9 +65,9 @@ def main():
         parser.error("test names must be unique exact function names (no regular expressions)")
     if any(not evidence_variable(n) for n in args.evidence):
         parser.error("unsupported evidence environment variable")
-    inherited = sorted(k for k in os.environ if evidence_variable(k))
+    inherited = sorted(k for k in os.environ if evidence_variable(k) or k == "NOTATION_TEST_TEMP_DIRECTORY")
     if inherited:
-        parser.error("shared evidence paths are not allowed; unset these and use --evidence: " + ", ".join(inherited))
+        parser.error("shared test output paths are not allowed; unset these and use --evidence for explicit evidence: " + ", ".join(inherited))
     output = args.output.resolve()
     if output.exists():
         parser.error("--output must not exist")
@@ -112,7 +112,7 @@ def main():
             directory.mkdir()
             temp = directory / "tmp"
             temp.mkdir()
-            env = dict(os.environ, TMPDIR=str(temp) + "/")
+            env = dict(os.environ, TMPDIR=str(temp) + "/", NOTATION_TEST_TEMP_DIRECTORY=str(temp))
             for key in args.evidence:
                 destination = directory / "evidence" / key
                 destination.mkdir(parents=True, exist_ok=True)

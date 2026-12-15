@@ -12,7 +12,7 @@ import Testing
 
 private let scopeOutput = ProcessInfo.processInfo.environment["P1_SCOPE_OUTPUT"]
     .map { URL(fileURLWithPath: $0) }
-    ?? FileManager.default.temporaryDirectory.appendingPathComponent(
+    ?? notationTestTemporaryDirectory.appendingPathComponent(
         "NumericCoordinateRegression-" + UUID().uuidString)
 
 @MainActor

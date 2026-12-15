@@ -32,7 +32,7 @@ struct GrandStaffUnpitchedIntegrationTests {
             directory = URL(fileURLWithPath: output)
             ownsTemporaryDirectory = false
         } else {
-            directory = FileManager.default.temporaryDirectory.appendingPathComponent("Unpitched-\(UUID())")
+            directory = notationTestTemporaryDirectory.appendingPathComponent("Unpitched-\(UUID())")
             ownsTemporaryDirectory = true
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

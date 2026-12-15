@@ -67,7 +67,7 @@ private struct ImageSnapshot {
     let paper: Data
 
     init(xml: String) async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "GrandStaffImageTests-\(UUID().uuidString)")
+        let folder = notationTestTemporaryDirectory.appending(path: "GrandStaffImageTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try ImageFixture.archive(xml: xml, folder: folder)
