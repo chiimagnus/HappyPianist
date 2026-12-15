@@ -98,6 +98,63 @@ struct NotationRasterOracleTests {
         }
     }
 
+    @Test(arguments: [1, 2, 3, 15, 16, 17, 31, 32, 33, 1100], [1, 5])
+    func printPaperInkMatchesScalarOracle(width: Int, height: Int) {
+        var rng: UInt64 = 0x5A19AC
+        var pixels = (0..<(width * height * 4)).map { _ -> UInt8 in
+            rng = rng &* 6364136223846793005 &+ 1
+            return UInt8(truncatingIfNeeded: rng >> 32)
+        }
+        let palette: [[UInt8]] = [
+            [244,244,244,255], [245,245,245,255], [130,100,100,255], [131,100,100,0],
+            [100,100,130,255], [100,100,131,255], [255,255,255,255], [0,0,0,255],
+            [255,0,0,255], [0,0,255,255]
+        ]
+        for mode in 0..<5 {
+            if mode == 1 {
+                for i in 0..<(width * height) {
+                    pixels.replaceSubrange(i*4..<i*4+4, with: palette[i % palette.count])
+                }
+            } else if mode >= 2 {
+                for y in 0..<height {
+                    for x in 0..<width {
+                        let color: [UInt8] = mode == 2 ? [255,255,255,255] :
+                            (mode == 3 ? (x % 2 == 0 ? [255,255,255,255] : [0,0,0,255]) :
+                                (y % 3 != 1 ? [0,0,0,255] : [255,255,255,255]))
+                        let i = (y * width + x) * 4
+                        pixels.replaceSubrange(i..<i+4, with: color)
+                    }
+                }
+            }
+            var red = 0, blue = 0, dark = 0, redX = 0, redY = 0, blueX = 0, blueY = 0
+            var lines: [Int] = [], previousLine = -2
+            for y in 0..<height {
+                var lineInk = 0
+                for x in stride(from: 0, to: width, by: 2) {
+                    let i = (y * width + x) * 4
+                    let r = Int(pixels[i]), g = Int(pixels[i+1]), b = Int(pixels[i+2])
+                    if max(r,g,b) < 245 { lineInk += 1; dark += 1 }
+                    if r > g+30 && r > b+30 { red += 1; redX += x; redY += y }
+                    if b > r+30 && b > g+30 { blue += 1; blueX += x; blueY += y }
+                }
+                if lineInk > width / 10 {
+                    if y > previousLine + 1 { lines.append(y) }
+                    previousLine = y
+                }
+            }
+            var actualLines = [Int](repeating: 0, count: height)
+            let result = pixels.withUnsafeBufferPointer { p in
+                actualLines.withUnsafeMutableBufferPointer {
+                    vector_print_paper(p.baseAddress, width, height, $0.baseAddress)
+                }
+            }
+            let actual: [Int] = [result.red, result.blue, result.dark, result.redX, result.redY, result.blueX, result.blueY]
+            let expected: [Int] = [red, blue, dark, redX, redY, blueX, blueY]
+            #expect(actual == expected)
+            #expect(Array(actualLines.prefix(result.lineCount)) == lines)
+        }
+    }
+
     private func check(_ pixels: [UInt8], width: Int, height: Int) {
         var red = 0, blue = 0, coverage = 0
         var greenCoverage = 0, blueCoverage = 0, blueOverGreen = 0, yellow = 0, cyan = 0, sampled = 0

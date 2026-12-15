@@ -50,5 +50,12 @@ typedef struct {
 // Exact RGBA equality against the blank and independent layer controls.
 VectorLayerComparison vector_compare_layers(const uint8_t *blank, const uint8_t *dots,
     const uint8_t *ledger, const uint8_t *combined, size_t width, size_t height);
+typedef struct {
+    size_t red, blue, dark, redX, redY, blueX, blueY, lineCount;
+} VectorPrintPaperInk;
+
+// Preserve the print-layout probe's even-column sampling and exact thresholds.
+// lineStarts has room for height entries.
+VectorPrintPaperInk vector_print_paper(const uint8_t *bytes, size_t width, size_t height, size_t *lineStarts);
 #include "MetronomeRaster.h"
 #endif

@@ -4,6 +4,7 @@ import Foundation
 import MusicCore
 import ScorePerformance
 import MusicXML
+import NotationRasterTestSupport
 @testable import PianoNotation
 @testable import ScorePreparation
 import SwiftUI
@@ -122,30 +123,15 @@ private func paperInk(_ image: CGImage) throws -> PaperInk {
         bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
     bitmap.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     let data = try #require(bitmap.data)
-    let bytes = UnsafeRawBufferPointer(start: data, count: width * height * 4)
-    var lines: [Int] = []
-    var previousLine = -2
-    var red = 0, dark = 0, blue = 0
-    var redX = 0, redY = 0, blueX = 0, blueY = 0
-    for y in 0..<height {
-        var lineInk = 0
-        for x in stride(from: 0, to: width, by: 2) {
-            let i = (y * width + x) * 4
-            let r = Int(bytes[i]), g = Int(bytes[i+1]), b = Int(bytes[i+2])
-            if max(r, g, b) < 245 { lineInk += 1; dark += 1 }
-            if r > g + 30 && r > b + 30 { red += 1; redX += x; redY += y }
-            if b > r + 30 && b > g + 30 { blue += 1; blueX += x; blueY += y }
-        }
-        if lineInk > width / 10 {
-            if y > previousLine + 1 { lines.append(y) }
-            previousLine = y
-        }
+    var lines = [Int](repeating: 0, count: height)
+    let ink = lines.withUnsafeMutableBufferPointer {
+        vector_print_paper(data.assumingMemoryBound(to: UInt8.self), width, height, $0.baseAddress)
     }
     func center(_ x: Int, _ y: Int, _ count: Int) -> CGPoint? {
         count > 0 ? CGPoint(x: Double(x) / Double(count), y: Double(y) / Double(count)) : nil
     }
-    return .init(staffLines: lines, red: red, dark: dark,
-        redCenter: center(redX, redY, red), blueCenter: center(blueX, blueY, blue))
+    return .init(staffLines: Array(lines.prefix(ink.lineCount)), red: ink.red, dark: ink.dark,
+        redCenter: center(ink.redX, ink.redY, ink.red), blueCenter: center(ink.blueX, ink.blueY, ink.blue))
 }
 
 private func paperFingerprint(_ image: CGImage) throws -> String {
