@@ -33,6 +33,8 @@ JSON 与 TSV 逐行一致，再生成字节不变；回执及完整逐路径差�
 
 当前 applicable 仅 family-routed 为 2,578，conditional 为 640，合计 3,218（原 3,555）；全索引仅 family-routed 合计 5,514。此处计数仅表示已关联有界证据，未验证组合、完整产品准备链、独立色彩／继承及纸面条件仍须按实际断言补齐。详见 [和声回执](../p1-contract-recheck-20261215.nJ8Ius/coverage-reconciliation-20261215.json) 与 [点记号回执](../p1-contract-recheck-20261215.nJ8Ius/point-coverage/coverage-reconciliation.json)。
 
+Gate5 后串行追加：音符附属力度 49 条、条件钢琴技术记号 57 条，双配置档案 XML 87+72 份逐字相同且均过冻结 XSD，对应 Gate5 Core 测试通过；未变化的 SDK 证据复用 Gate2。再次生成两次字节一致，7,070 行中仅 106 条 verification 变化。现 applicable 2,532、conditional 580 仍为 family-routed，合计 3,112（较本日开始减少 443），全索引 5,408。具体输入、断言层及未覆盖条件见 [力度和技术核对回执](../p1-contract-recheck-20261215.nJ8Ius/note-technical-coverage-reconciliation.json)。
+
 初次范围审查的 2,306 行归属／说明变化、1,058 行 scope 变化和 1,132 行 task 变化仍按原回执保留，verification 变化为零。
 CA03 补充将 open-string 的 22 行由无条件 non-target 改为 authored inside-piano 条件下的 conditional；原谱须明确开放弦／无节点触碰的零形书写，显示不推导音高或手指动作。
 本次两轮实际生成及逐行核对见[生成回执](../p1-lexical-20261214/conditional-technical/scope-followup/generation-receipt.json)与[规则差量](../p1-lexical-20261214/conditional-technical/scope-followup/rule-validation.json)：其余 7,048 行完全不变，全部 7,070 条 verification 原文保留，不把范围修订批量计为可见规则通过。
