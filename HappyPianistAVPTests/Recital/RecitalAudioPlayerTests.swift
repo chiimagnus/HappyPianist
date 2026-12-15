@@ -341,6 +341,38 @@ struct RecitalAudioPlayerTests {
         #expect(closed.seconds == 0 && !closed.playing && !closed.finished)
     }
 
+    @Test func researchRangeQuantizesBothBoundsInwardOnTheSourceClock() async throws {
+        for (rate, first, last) in [(48_000.0, 65_543.0, 83_280.0), (44_100.0, 65_543.0, 65_559.0)] {
+            let url = try makeRecitalTestAudio(sampleRate: rate, channels: 1)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let player = RecitalAudioPlayer()
+            try await player.load(url: url, expected: .init(sampleRate: rate, channels: 1,
+                                                           frameCount: Int64(12 * rate)))
+            // 48 kHz 的结尾来自实际萨蒂研究轨；另一采样率也覆盖乘法舍入。
+            let authored = (first / rate).nextUp...(last / rate).nextDown
+            let range = try await player.setPlaybackRange(authored)
+            #expect(range == (first + 1) / rate...(last - 1) / rate)
+            #expect(authored.contains(await player.snapshot().seconds))
+            try await player.seek(to: 12)
+            let end = await player.snapshot()
+            #expect(end.finished && !end.playing && end.seconds == range.upperBound)
+            #expect(authored.contains(end.seconds))
+            #expect(!(await player.hasOutputGraph))
+
+            let exact = first / rate...(first + 2) / rate
+            #expect(try await player.setPlaybackRange(exact) == exact)
+            let shorterThanTwoSourceSamples = exact.lowerBound.nextUp...exact.upperBound.nextDown
+            await #expect(throws: RecitalAudioError.self) {
+                try await player.setPlaybackRange(shorterThanTwoSourceSamples)
+            }
+            #expect(await player.snapshot().seconds == exact.lowerBound)
+            #expect(try await player.setPlaybackRange(nil) == 0...12)
+            try await player.seek(to: 12)
+            #expect(await player.snapshot().seconds == 12)
+            await player.close()
+        }
+    }
+
     @Test func researchRangeSurvivesMediaResetAtItsFirstSample() async throws {
         let sampleRate = 44_100.0
         let url = try makeRecitalTestAudio(sampleRate: sampleRate, channels: 1)
