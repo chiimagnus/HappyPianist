@@ -31,10 +31,9 @@ enum PartGroupOriginals {
         "time-timewise": (##"<score-timewise version="4.0"><part-list><part-group type="start" number="piano ensemble"><group-symbol>square</group-symbol><group-time/></part-group><score-part id="R"><part-name print-object="no">Piano Right</part-name></score-part><score-part id="L"><part-name print-object="no">Piano Left</part-name></score-part><part-group type="stop" number="piano ensemble"/></part-list><measure number="1"><part id="R"><attributes><divisions>1</divisions><time color="#FF0000"><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction><direction-type><words>Andante</words></direction-type><sound tempo="80" dynamics="72"/></direction><note color="#0000FF"><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part><part id="L"><attributes><divisions>1</divisions><time color="#FF0000"><beats>2</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes><direction><direction-type><words>Andante</words></direction-type><sound tempo="80" dynamics="72"/></direction><note color="#0000FF"><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part></measure><measure number="2"><part id="R"><print new-system="yes"/><note color="#0000FF"><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part><part id="L"><print new-system="yes"/><note color="#0000FF"><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part></measure></score-timewise>"##, "1cbb55a77db89137dee2227799c0869fb0c4cfe3b31314b2d0a4f54d264b9603"),
         "time-timewise-control": (##"<score-timewise version="4.0"><part-list><part-group type="start" number="piano ensemble"><group-symbol>square</group-symbol></part-group><score-part id="R"><part-name print-object="no">Piano Right</part-name></score-part><score-part id="L"><part-name print-object="no">Piano Left</part-name></score-part><part-group type="stop" number="piano ensemble"/></part-list><measure number="1"><part id="R"><attributes><divisions>1</divisions><time color="#FF0000"><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction><direction-type><words>Andante</words></direction-type><sound tempo="80" dynamics="72"/></direction><note color="#0000FF"><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part><part id="L"><attributes><divisions>1</divisions><time color="#FF0000"><beats>2</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes><direction><direction-type><words>Andante</words></direction-type><sound tempo="80" dynamics="72"/></direction><note color="#0000FF"><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part></measure><measure number="2"><part id="R"><print new-system="yes"/><note color="#0000FF"><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part><part id="L"><print new-system="yes"/><note color="#0000FF"><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type><staff>1</staff></note></part></measure></score-timewise>"##, "cf5f7aabe00bff6c619062da6daf13e9d48be7f54a49338432d36049879958f3"),
     ]
-    static func directory() throws -> URL {
-        let directory = ProcessInfo.processInfo.environment["HAPPYPIANIST_GROUP_EVIDENCE"]
-            .map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("PartGroup-" + String(ProcessInfo.processInfo.processIdentifier))
+    static func evidenceDirectory() throws -> URL? {
+        guard let path = ProcessInfo.processInfo.environment["HAPPYPIANIST_GROUP_EVIDENCE"] else { return nil }
+        let directory = URL(fileURLWithPath: path)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
@@ -52,7 +51,10 @@ struct PartGroupSnapshot {
     init(xml: String, name: String, secondSystem: Bool = false, selectedPartIDs: Set<String>? = nil,
          expectedMembers: [[String]]? = nil, scrollMeasure: String? = nil,
          maximumPaperPages: Int = 1, paperHeight: CGFloat = 1500) async throws {
-        let directory = try PartGroupOriginals.directory()
+        let evidence = try PartGroupOriginals.evidenceDirectory()
+        let directory = evidence ?? FileManager.default.temporaryDirectory.appendingPathComponent("PartGroup-" + UUID().uuidString)
+        if evidence == nil { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
         let data = Data(xml.utf8)
         let url = directory.appendingPathComponent(name + ".musicxml")
         try data.write(to: url)
@@ -80,7 +82,7 @@ struct PartGroupSnapshot {
         presentation = GrandStaffNotationPresentationViewModel().makePresentation(
             size: .init(width: 1100, height: 800), lineSpacing: 16, prepared: prepared, overlay: .empty,
             context: .init(attributeTimeline: timeline, atTick: tick), focusedHand: nil, scrollTick: Double(tick))
-        scroll = try notationRasterInk(presentation, exportURL: directory.appendingPathComponent(name + "-scroll.png"))
+        scroll = try notationRasterInk(presentation, exportURL: evidence?.appendingPathComponent(name + "-scroll.png"))
         let pages = try await GrandStaffScorePaperRenderer.openingPages(
             projection: value.writtenNotationProjection, measureSpans: value.writtenMeasureSpans,
             attributeTimeline: timeline, title: "Part groups", composer: "",
@@ -101,30 +103,34 @@ struct PartGroupSnapshot {
             for (color, count) in bands { noteBands[color, default: 0] += count }
             let hash = notationRasterSHA256(pixels)
             hashes.append(hash)
-            let suffix = index == 0 ? "-paper.png" : "-paper-\(index + 1).png"
-            let destination = try #require(CGImageDestinationCreateWithURL(directory.appendingPathComponent(name + suffix) as CFURL,
-                "public.png" as CFString, 1, nil))
-            CGImageDestinationAddImage(destination, paper, nil)
-            #expect(CGImageDestinationFinalize(destination))
-            pageRecords.append(["page": index + 1, "rawSHA256": hash, "noteRowBands": bands])
+            if let evidence {
+                let suffix = index == 0 ? "-paper.png" : "-paper-\(index + 1).png"
+                let destination = try #require(CGImageDestinationCreateWithURL(evidence.appendingPathComponent(name + suffix) as CFURL,
+                    "public.png" as CFString, 1, nil))
+                CGImageDestinationAddImage(destination, paper, nil)
+                #expect(CGImageDestinationFinalize(destination))
+                pageRecords.append(["page": index + 1, "rawSHA256": hash, "noteRowBands": bands])
+            }
         }
         paperRed = redCount
         paperHash = hashes.count == 1 ? hashes[0]
             : SHA256.hash(data: Data(hashes.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
         paperNoteRowBands = noteBands
-        var record: [String: Any] = [
-            "inputSHA256": SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
-            "scrollTick": tick, "scrollRawSHA256": scroll.hash, "paperRawSHA256": paperHash, "scrollRed": scroll.red, "paperRed": paperRed,
-            "sourceNotes": source.notes.map { $0.sourceID?.description ?? "" },
-            "parts": value.scoreContext.logicalInstrument.memberPartIDs,
-            "groupMembers": source.partGroups.map { $0.memberPartIDs },
-            "groupTimeDeclarations": source.partGroups.map { $0.start.hasGroupTime },
-            "notes": value.performancePlan.noteEvents.count, "tempo": value.performancePlan.tempoEvents.count,
-            "controllers": value.performancePlan.controllerEvents.count
-        ]
-        if maximumPaperPages > 1 { record["paperPages"] = pageRecords }
-        try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
-            .write(to: directory.appendingPathComponent(name + ".json"))
+        if let evidence {
+            var record: [String: Any] = [
+                "inputSHA256": SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
+                "scrollTick": tick, "scrollRawSHA256": scroll.hash, "paperRawSHA256": paperHash, "scrollRed": scroll.red, "paperRed": paperRed,
+                "sourceNotes": source.notes.map { $0.sourceID?.description ?? "" },
+                "parts": value.scoreContext.logicalInstrument.memberPartIDs,
+                "groupMembers": source.partGroups.map { $0.memberPartIDs },
+                "groupTimeDeclarations": source.partGroups.map { $0.start.hasGroupTime },
+                "notes": value.performancePlan.noteEvents.count, "tempo": value.performancePlan.tempoEvents.count,
+                "controllers": value.performancePlan.controllerEvents.count
+            ]
+            if maximumPaperPages > 1 { record["paperPages"] = pageRecords }
+            try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+                .write(to: evidence.appendingPathComponent(name + ".json"))
+        }
     }
 
     func compareSound(_ control: Self) {

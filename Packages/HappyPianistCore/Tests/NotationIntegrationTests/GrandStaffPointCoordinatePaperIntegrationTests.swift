@@ -17,7 +17,6 @@ private struct PointCoordinatePaperSnapshot {
     let red: CGRect
     let blue: CGRect
     let rows: [Double]
-    let hash: String
 
     init(_ xml: String) async throws {
         let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
@@ -55,7 +54,6 @@ private struct PointCoordinatePaperSnapshot {
             else { groups.append([y]) }
         }
         rows = groups.map { Double($0.reduce(0, +)) / Double($0.count) }
-        hash = notationRasterSHA256(pixels)
     }
 
     func unit(staff: Int) throws -> Double {
