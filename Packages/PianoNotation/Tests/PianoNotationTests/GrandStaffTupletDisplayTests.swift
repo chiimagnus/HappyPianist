@@ -83,6 +83,7 @@ func tupletGraphicalUnitsCoverEveryWrittenNoteType() {
                 bracket: true, actual: .init(number: 3))])
     }
     let staff = ScoreStaffLayout(staffSpans: [
+        .init(staffNumber: 1, startTick: 0, endTick: 240, definition: .init()),
         .init(staffNumber: 1, startTick: 240, endTick: 480, definition: .init(isVisible: false)),
         .init(staffNumber: 1, startTick: 480, endTick: 1200, definition: .init())
     ])

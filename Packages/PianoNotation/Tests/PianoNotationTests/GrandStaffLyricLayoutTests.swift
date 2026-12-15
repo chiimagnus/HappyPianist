@@ -79,6 +79,7 @@ private func preparedLyrics(_ notes: [ScoreNotationProjection.SourceNote],
         #expect(result.labels.count == 1 && result.connectors.count == 1)
         #expect(connector.endOwner.sourceID == notes[nextIsVisible ? 3 : 2].id)
         let zeroInk = ScoreStaffLayout(staffSpans: [
+            .init(staffNumber: 1, startTick: 0, endTick: 1920, definition: .init()),
             .init(staffNumber: 1, startTick: 1920, endTick: 2880,
                 definition: .init(notationSizePercent: 0)),
             .init(staffNumber: 1, startTick: 2880, endTick: 4800, definition: .init())
@@ -87,6 +88,7 @@ private func preparedLyrics(_ notes: [ScoreNotationProjection.SourceNote],
         let scaledConnector = try #require(scaled.connectors.first)
         #expect(scaledConnector.endOwner.sourceID == notes[nextIsVisible ? 3 : 1].id)
         let hidden = ScoreStaffLayout(staffSpans: [
+            .init(staffNumber: 1, startTick: 0, endTick: 1920, definition: .init()),
             .init(staffNumber: 1, startTick: 1920, endTick: 2880, definition: .init(isVisible: false)),
             .init(staffNumber: 1, startTick: 2880, endTick: 4800, definition: .init())
         ])
