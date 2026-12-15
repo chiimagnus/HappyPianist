@@ -44,7 +44,86 @@ def run(binary, arguments, log):
     return result
 
 
-def benchmark(piece, plan):
+def longest_hand_rest(notes):
+    # Attack starts can be reordered relative to note-ons. Merge occupied
+    # intervals in mechanical order and require an opposite-hand witness.
+    result = None
+    attacks = sorted(notes, key=lambda n: n["attackStart"])
+    for hand in ("left", "right"):
+        other = iter(n for n in attacks if n["hand"] != hand)
+        witness = next(other, None)
+        last = None
+        for n in attacks:
+            if n["hand"] != hand:
+                continue
+            if last and n["attackStart"] > last["releaseEnd"]:
+                gap = n["attackStart"] - last["releaseEnd"]
+                while witness and witness["releaseEnd"] <= last["releaseEnd"]:
+                    witness = next(other, None)
+                if witness and witness["attackStart"] < n["attackStart"] and (result is None or gap > result[0]):
+                    result = gap, last, witness, n
+            if last is None or n["releaseEnd"] > last["releaseEnd"]:
+                last = n
+    return result
+
+
+def add_mechanical_windows(notes, groups, geometry, add):
+    # Sweep actual mechanical intervals. A pedal tail does not occupy a finger;
+    # an earlier held note can keep a hand busy across several later attacks.
+    keys = {k["midi"]: k for k in geometry["keys"]}
+    held = repeat = transfer = None
+    last_on_key = {}
+    last_by_finger = {}
+    active = {"left": [], "right": []}
+    for n in sorted(notes, key=lambda n: n["time"]):
+        hand, t = n["hand"], n["time"]
+        active[hand] = [a for a in active[hand] if a["release"] > t]
+        for a in active[hand]:
+            if a["time"] < t and a["midi"] != n["midi"]:
+                overlap = min(a["release"], n["release"]) - t
+                if held is None or overlap > held[0]:
+                    held = overlap, a, n
+        active[hand].append(n)
+        prev = last_on_key.get(n["midi"])
+        if prev and prev["hand"] == hand:
+            interval = t - prev["time"]
+            if repeat is None or interval < repeat[0]:
+                repeat = interval, prev, n
+        last_on_key[n["midi"]] = n
+        finger = (hand, n["finger"])
+        prev = last_by_finger.get(finger)
+        last_by_finger[finger] = n
+        if prev and prev["midi"] != n["midi"]:
+            a, b = keys[prev["midi"]], keys[n["midi"]]
+            gap = max(0, abs(a["x"] - b["x"]) - (a["width"] + b["width"]) / 2)
+            free = n["attackStart"] - prev["releaseEnd"]
+            # Window ranking only. Key separation is not fingertip or wrist travel.
+            urgency = gap / free if free > 0 else float("inf")
+            if transfer is None or urgency > transfer[0]:
+                transfer = urgency, prev, n, gap, free
+    if transfer:
+        _, a, b, gap, free = transfer
+        hand = a["hand"]
+        add("same-finger-transfer", groups[hand, a["tick"]] + groups[hand, b["tick"]],
+            hand=hand, finger=a["finger"], fromID=a["id"], toID=b["id"],
+            keyGapMeters=gap, freeSeconds=free)
+    if held:
+        overlap, a, b = held
+        add("new-attack-during-held-note", [a, b], hand=a["hand"], overlapSeconds=overlap)
+    if repeat:
+        interval, a, b = repeat
+        hand = a["hand"]
+        add("repeated-key", groups[hand, a["tick"]] + groups[hand, b["tick"]],
+            hand=hand, midi=a["midi"], intervalSeconds=interval,
+            freeSeconds=b["attackStart"] - a["releaseEnd"])
+    rest = longest_hand_rest(notes)
+    if rest:
+        gap, last, witness, n = rest
+        add("one-hand-rest", [last, witness] + groups[n["hand"], n["tick"]], hand=n["hand"],
+            freeSeconds=gap, freeStartSeconds=last["releaseEnd"])
+
+
+def benchmark(piece, plan, geometry):
     notes = piece["notes"]
     if len(notes) != len(plan["physicalKeyPlan"]["strokes"]) or len(piece["logicalNotes"]) != len(plan["noteEvents"]):
         raise ValueError("Complete logical/physical note count differs from native plan")
@@ -86,13 +165,7 @@ def benchmark(piece, plan):
         if distance >= 12:
             add("large-register-transition", a+b, hand=hand, meanPitchDistanceSemitones=distance,
                 onsetIntervalSeconds=delta)
-    held = [(a, b) for hand in ordered for a in notes if a["hand"] == hand
-            for b in notes if b["hand"] == hand and a["midi"] != b["midi"]
-            and a["time"] < b["time"] < a["release"]]
-    if held:
-        a, b = max(held, key=lambda pair: pair[0]["release"]-pair[1]["time"])
-        add("new-attack-during-held-note", [a,b], hand=a["hand"],
-            overlapSeconds=min(a["release"],b["release"])-b["time"])
+    add_mechanical_windows(notes, groups, geometry, add)
     reversals = []
     for hand, gs in ordered.items():
         for a, b in zip(gs, gs[1:]):
@@ -143,7 +216,8 @@ def export(args):
     else:
         geometry = args.keyboard_geometry.resolve()
         candidate_options = ["--keyboard-geometry", geometry]
-    keyboard_hash = digest(geometry)
+    geometry_bytes = geometry.read_bytes()
+    keyboard_hash = hashlib.sha256(geometry_bytes).hexdigest()
     output.mkdir(parents=True)
     reports = []
     for manifest in selected:
@@ -195,7 +269,7 @@ def export(args):
             performance = archive_path.parent / "performance.json"
             plan_path = archive_path.parent / "plan.json"
             save(archive_path, spec)
-            metrics=benchmark(piece,plan)
+            metrics = benchmark(piece, plan, json.loads(geometry_bytes))
             metrics.update(id=piece["id"],sourceSHA256=digest(source),performanceSHA256=digest(performance),
                            planSHA256=digest(plan_path),keyboardSHA256=keyboard_hash)
             if stage_selection:

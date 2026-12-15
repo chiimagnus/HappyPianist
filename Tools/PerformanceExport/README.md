@@ -253,12 +253,15 @@ by the CLI's default candidate 0. Other pieces receive only reviewed provenance
 metadata after candidate generation, followed by full native-plan reconstruction.
 The App generates music-desk textures from the selected written score. The exporter does not generate or copy pre-rendered score images.
 
-The experiment directory (not the App bundle) contains each `benchmark.json`, which records all logical/physical notes, complete duration, pedal and
-expanded measure counts, pitch range, and common event-ID-based windows for chords,
-octaves, held-note overlap, register changes and adjacent onsets. The stage receipt
-is recorded separately from musical identities. A finger-order reversal is only a
-discrete study candidate. A rolled chord's very short interval must not be presented
-as a sustained playing-speed requirement or a difficulty rating.
+Each experiment's `benchmark.json` stays outside the App. It records piece and
+keyboard identities, optional stage metadata, score counts and event-ID anchors.
+In addition to chords, octaves, held-note overlap, register changes and adjacent
+onsets, it selects the fastest consecutive same-hand restrike, the most urgent
+same-finger key change (nominal key-edge gap per free second), and the longest
+one-hand rest overlapping play by the other hand. Free time runs from release end
+to the next attack start, independent of pedal resonance. Replay **all** events
+inside each window, not just its anchors. These are comparison windows, not
+verified motion, thumb crossings or playing-speed requirements.
 
 The generator never overwrites source resources. Review the output, then copy
 accepted per-song recital directories back into their matching music directories.
@@ -362,6 +365,7 @@ swift build --package-path Tools/PerformanceExport --triple arm64-apple-macosx15
 HP_EXPORT_BIN="$(swift build --package-path Tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 --show-bin-path)/PerformanceExport"
 python3 Tools/PerformanceExport/test_recital_plan.py "$HP_EXPORT_BIN"
+python3 Tools/PerformanceExport/test_recital_benchmark.py
 ```
 
 The suite runs the real Swift executable against authored fixtures, exact source/keyboard hashes, complete canonical ownership, protected output paths and real score reconstruction. The historical 469-note Satie JSON is retained solely as a negative regression fixture; it is not a default performance.
