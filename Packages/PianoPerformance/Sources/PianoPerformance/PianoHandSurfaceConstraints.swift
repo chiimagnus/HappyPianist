@@ -215,19 +215,58 @@ public struct PianoHandSurfaceConstraints: Sendable {
         }
         // Invalid native input cannot be passed to the independent key classifier.
         if issues.isEmpty {
-            for key in keys {
-                let mapped = vertices.map { p -> SIMD3<Double> in
+            let batch = try RepeatedKeyBatch(vertices: vertices, keys: keys, triangles: triangles, parts: parts)
+            var lazyMap = batch == nil ? [] : [SIMD3<Double>](repeating: .zero, count: vertices.count)
+            var mappedAt = batch == nil ? [] : [Int](repeating: -1, count: vertices.count)
+            for (keyIndex, key) in keys.enumerated() {
+                func keyPoint(_ p: SIMD3<Float>) -> SIMD3<Double> {
                     let q = key.contactToKey * SIMD4(SIMD3<Double>(p), 1)
                     return [q.x, q.y, q.z]
                 }
+                let useBatch = batch?.eligible[keyIndex] ?? false
+                let mapped = useBatch ? [] : vertices.map(keyPoint)
                 for (partIndex, part) in parts.enumerated() {
                     try Task.checkCancellation()
-                    let faces = part.triangles.map { index -> PianoContactGeometry.Triangle in
-                        let ids = triangles[index]
-                        return .init(mapped[ids.x], mapped[ids.y], mapped[ids.z])
+                    let result: PianoSurfaceContactReview.Report
+                    if useBatch, let batch {
+                        var retained: [(offset: Int, element: PianoContactGeometry.Triangle)] = []
+                        var proved = 0
+                        let c = key.contactToKey[3], shift = SIMD3(c.x, c.y, c.z)
+                        func point(_ i: Int) -> SIMD3<Double> {
+                            if mappedAt[i] != keyIndex {
+                                mappedAt[i] = keyIndex; lazyMap[i] = keyPoint(vertices[i])
+                            }
+                            return lazyMap[i]
+                        }
+                        for tile in batch.tiles[partIndex] {
+                            let outside =
+                                tile.certified != 0
+                                && key.review.separatedTranslatedBox(
+                                    tile.lo, tile.hi, by: shift, slack: RepeatedKeyBatch.slack)
+                            if outside && tile.certified == tile.all {
+                                proved += tile.range.count
+                                continue
+                            }
+                            for index in tile.range {
+                                if outside && tile.certified & (1 << (index - tile.range.lowerBound)) != 0 {
+                                    proved += 1
+                                    continue
+                                }
+                                let ids = triangles[index]
+                                retained.append(
+                                    (index - part.triangles.lowerBound, .init(point(ids.x), point(ids.y), point(ids.z)))
+                                )
+                            }
+                        }
+                        result = key.review.reviewIndexed(
+                            skinTriangleCount: part.triangles.count, knownSeparated: proved, entries: retained)
+                    } else {
+                        let faces = part.triangles.map { index -> PianoContactGeometry.Triangle in
+                            let ids = triangles[index]
+                            return .init(mapped[ids.x], mapped[ids.y], mapped[ids.z])
+                        }
+                        result = key.review.review(skinTriangles: faces, maximumStoredResults: Int.max)
                     }
-                    // Keep every identity; the original predicate, 0.05 mm limit, and work limit are unchanged.
-                    let result = key.review.review(skinTriangles: faces, maximumStoredResults: Int.max)
                     reviewed += result.metrics.reviewedTriangles
                     boundTests += result.metrics.depthBoundFacetTests
                     witnesses += result.witnesses.map {
@@ -444,5 +483,75 @@ public struct PianoHandSurfaceConstraints: Sendable {
             }
             return ids.sorted()
         }
+    }
+}
+
+private struct RepeatedKeyBatch {
+    struct Basis: Hashable {
+        let x, y, z: SIMD4<UInt64>
+        init(_ matrix: simd_double4x4) {
+            func bits(_ x: SIMD4<Double>) -> SIMD4<UInt64> {
+                .init(x.x.bitPattern, x.y.bitPattern, x.z.bitPattern, x.w.bitPattern)
+            }
+            (x, y, z) = (bits(matrix[0]), bits(matrix[1]), bits(matrix[2]))
+        }
+    }
+    struct Tile {
+        let range: Range<Int>
+        let lo, hi: SIMD3<Double>
+        let certified, all: UInt64
+    }
+    // For |p| <= 2, |A| <= 4, |t| <= 4, each product is <=8 and the
+    // magnitude of any partial sum <=28. Seven binary64 ops (fewer with
+    // FMA), including outward rounding, cost much less than this margin.
+    static let slack = 0x1p-38
+    let tiles: [[Tile]]
+    let eligible: [Bool]
+
+    init?(
+        vertices: [SIMD3<Float>], keys: [PianoHandSurfaceConstraints.Key], triangles: [SIMD3<Int>],
+        parts: [PianoHandSurfaceConstraints.Part]
+    ) throws {
+        let bases: [Basis?] = keys.map {
+            let m = $0.contactToKey
+            guard
+                (0..<4).allSatisfy({ j in
+                    (0..<3).allSatisfy { m[j][$0].isFinite && abs(m[j][$0]) <= 4 }
+                })
+            else { return nil }
+            return Basis(m)
+        }
+        let counts = bases.compactMap { $0 }.reduce(into: [Basis: Int]()) { $0[$1, default: 0] += 1 }
+        let maximum = counts.values.max() ?? 0
+        guard maximum >= 4, let index = bases.firstIndex(where: { $0.flatMap { counts[$0] } == maximum }),
+            let basis = bases[index],
+            vertices.allSatisfy({
+                $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && simd_reduce_max(simd_abs($0)) <= 2
+            })
+        else { return nil }
+        var matrix = keys[index].contactToKey
+        matrix[3] = SIMD4(0, 0, 0, 1)
+        let reference = try vertices.enumerated().map { i, p -> SIMD3<Double> in
+            if i % 1024 == 0 { try Task.checkCancellation() }
+            let q = matrix * SIMD4(SIMD3<Double>(p), 1)
+            return .init(q.x, q.y, q.z)
+        }
+        tiles = try parts.map { part in
+            try stride(from: part.triangles.lowerBound, to: part.triangles.upperBound, by: 64).map { i in
+                try Task.checkCancellation()
+                let range = i..<min(i + 64, part.triangles.upperBound)
+                var lo = SIMD3<Double>(repeating: .infinity), hi = -lo, mask: UInt64 = 0
+                for index in range {
+                    let f = triangles[index], a = reference[f.x], b = reference[f.y], c = reference[f.z]
+                    lo = simd_min(lo, simd_min(a, simd_min(b, c)))
+                    hi = simd_max(hi, simd_max(a, simd_max(b, c)))
+                    if PianoSurfaceContactReview.certifiesTranslatedTriangle(a, b, c, slack: Self.slack) {
+                        mask |= 1 << (index - i)
+                    }
+                }
+                return Tile(range: range, lo: lo, hi: hi, certified: mask, all: UInt64.max >> (64 - range.count))
+            }
+        }
+        eligible = bases.map { $0 == basis }
     }
 }
