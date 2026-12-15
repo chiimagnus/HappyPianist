@@ -490,6 +490,7 @@ public struct MusicXMLStructureExpander {
                         durationTicks: note.durationTicks,
                         hasExplicitDuration: note.hasExplicitDuration,
                         writtenPitch: note.writtenPitch,
+                        unpitched: note.unpitched,
                         writtenRhythm: note.writtenRhythm,
                         noteheadToken: note.noteheadToken,
                         appearance: note.appearance,

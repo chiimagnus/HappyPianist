@@ -4,6 +4,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     public struct Fallback: Equatable, Sendable {
         public enum Kind: String, Equatable, Hashable, Sendable {
             case pitch
+            case unpitched
             case accidental
             case notehead
             case rest
@@ -20,6 +21,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             case unsupportedAccidentalToken
             case unsupportedNoteheadToken
             case invalidRestDisplayPosition
+            case invalidUnpitchedDisplayPosition
             case unsupportedNoteSize
             case unresolvedNoteType
             case unsupportedBeamValue
@@ -254,6 +256,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
         public let writtenOnTick: Int
         public let writtenDurationTicks: Int
         public let writtenPitch: ScoreWrittenPitch?
+        public let unpitched: ScoreUnpitchedDisplay?
         public let writtenRhythm: ScoreWrittenRhythm?
         public let noteheadToken: String?
         public let appearance: ScoreNoteAppearance
@@ -292,6 +295,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             writtenOnTick: Int,
             writtenDurationTicks: Int,
             writtenPitch: ScoreWrittenPitch?,
+            unpitched: ScoreUnpitchedDisplay? = nil,
             writtenRhythm: ScoreWrittenRhythm?,
             noteheadToken: String? = nil,
             appearance: ScoreNoteAppearance = .init(),
@@ -322,6 +326,7 @@ public struct ScoreNotationProjection: Equatable, Sendable {
             self.writtenOnTick = writtenOnTick
             self.writtenDurationTicks = writtenDurationTicks
             self.writtenPitch = writtenPitch
+            self.unpitched = unpitched
             self.writtenRhythm = writtenRhythm
             self.noteheadToken = noteheadToken
             self.appearance = appearance

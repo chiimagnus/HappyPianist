@@ -91,7 +91,10 @@ canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 
 准备结果可追踪不等于App提示；P4资源授权／事务、集中合流与父任务继续未完成。
 钢琴逻辑乐器选择的两源修复已接入；多钢琴歧义、明确左右手合同及实际曲谱证据见 plan 对应行，T1 仍未完成。
 CA01／CA03 的七类技术书写已接入；open-string 的 22 条范围改为明确 inside-piano 条件，原 verification 不改。职责、证据及未完边界见 plan \
-条件技术工作包和 research/p1-lexical-20261214/conditional-technical/verification.md，T1／P1 未完成。\
+条件技术工作包和 research/p1-lexical-20261214/conditional-technical/verification.md，T1／P1 未完成。
+CA02 的原始审计、纯书写及显式临时记号 Red→Green 已闭环；条件、分版证据与未完边界见 plan 无固定音高工作包及 \
+research/p1-lexical-20261214/unpitched/verification.md，其他规则与 P1 门禁仍未完成。
+\
 """
 
 [[tasks]]
@@ -129,7 +132,10 @@ source01历史全量与最终专项分开归属，原件、闭包及实际输出
 canonical／可见技术与声部分谱符号共 29 路径接入；五份原始 scope 缺陷、四种 other 扩展与 single 开放 V 头已闭环。固定 SMuFL 1.4／Bravura \
 1.392、分版选择性证据复用及独立参考限制见 plan 的合并工作包；其他规则、集中合流与父任务均未完成。
 本包闭合技术声明、原始 owner／反复关联、实际 Canvas／paper 及 note-owned 符号共同默认定位，保留显式位置和演奏事实。分版证据与 CA02 等未完边界见 plan \
-条件技术工作包及 research/p1-lexical-20261214/conditional-technical/verification.md。\
+条件技术工作包及 research/p1-lexical-20261214/conditional-technical/verification.md。
+CA02 接入独立无音高显示位置和既有符头／节奏／附属记号，纯谱使用 prepareWritten，不创建音高或声音事件。显式 accidental 不污染后续 F4 natural；证据见 \
+plan 无固定音高工作包，T3 保持进行中。
+\
 """
 
 [[tasks]]
