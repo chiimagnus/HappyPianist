@@ -77,7 +77,7 @@ private func preparedFingeringMarks(_ placements: [String?], voice: Int) async t
     <notations><technical>\(fingerings)</technical></notations></note>
     </measure></part></score-partwise>
     """
-    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let folder = notationTestTemporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let url = folder.appending(path: "fingering.musicxml")

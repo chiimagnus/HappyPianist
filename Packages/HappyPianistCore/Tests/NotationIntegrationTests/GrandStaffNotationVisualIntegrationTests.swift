@@ -213,7 +213,7 @@ func notationProfessionalReferenceProbe() async throws {
         try #require(directory.hasPrefix("/"), "Reference output directory must be absolute")
         output = URL(fileURLWithPath: directory, isDirectory: true)
     } else {
-        output = FileManager.default.temporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
+        output = notationTestTemporaryDirectory.appending(path: "PianoNotationReference", directoryHint: .isDirectory)
     }
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     print("NOTATION_REFERENCE_OUTPUT|\(output.path)")
@@ -438,7 +438,7 @@ func notationFeatheredBeamsPreserveWrittenFanAndTiming() throws {
     let names = ["accel", "rit", "mixed", "parallel", "stop", "secondary"]
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationFeatheredBeam")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationFeatheredBeam")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_FEATHERED_BEAM_OUTPUT|\(directory.path)")
         output = directory
@@ -505,7 +505,7 @@ func notationCrossMeasureBeamOccurrencesKeepHiddenFanAndContinuousInk() throws {
 
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationBeamOccurrences")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationBeamOccurrences")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_BEAM_OCCURRENCE_OUTPUT|\(directory.path)")
         output = directory
@@ -599,7 +599,7 @@ func notationNonArpeggiateBracketsPreserveWrittenEndpoints() throws {
 func notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationDoubleTremolos")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationDoubleTremolos")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_DOUBLE_TREMOLO_OUTPUT|\(directory.path)")
         output = directory
@@ -686,7 +686,7 @@ func notationDoubleTremolosPreserveDetachedStrokesAcrossWrittenOccurrences() thr
 func notationSingleTremolosRetainStrokeCountAndUnmeasuredGlyphs() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationSingleTremolos")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationSingleTremolos")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_SINGLE_TREMOLO_OUTPUT|\(directory.path)")
         output = directory
@@ -790,7 +790,7 @@ func notationNestedTupletsPreserveOuterAndInnerLayersAcrossOccurrences() throws 
     let timeline = try MusicXMLCoreMapping.attributeTimeline(expanded)
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNestedTuplets")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNestedTuplets")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NESTED_TUPLET_OUTPUT|\(directory.path)")
         output = directory
@@ -2206,7 +2206,7 @@ func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async t
       </part>
     </score-partwise>
     """
-    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let directory = notationTestTemporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appending(path: "dal-segno.musicxml")
@@ -2278,7 +2278,7 @@ func notationDalSegnoKeepsOrphanEndpointsWithoutInventingInkOrVelocity() async t
 @MainActor
 @Test
 func notationMalformedWedgeAppearanceKeepsSourceFactsButUsesSafeNativeGeometry() async throws {
-    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let directory = notationTestTemporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let huge = String(repeating: "9", count: 310)
@@ -2546,7 +2546,7 @@ func notationCommonOrnamentsRetainWrittenIdentityAndVisibleInkWithoutChangingPla
 func notationArticulationsAndPausesKeepTheirWrittenShapesAndVisibleInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationArticulations")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationArticulations")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_ARTICULATION_OUTPUT|\(directory.path)")
         output = directory
@@ -2754,7 +2754,7 @@ private func verifyMeasuredMarkClearance(_ mark: GrandStaffNotationMark, in layo
 func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationAccidentalMarks")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationAccidentalMarks")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_ACCIDENTAL_MARK_OUTPUT|\(directory.path)")
         output = directory
@@ -2893,7 +2893,7 @@ func notationWrittenAccidentalMarksUseOwnedGlyphInkAndVisibility() throws {
 func notationExtendedPointOrnamentsUseExactMeasuredGlyphsAndVisibility() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationExtendedPointOrnaments")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationExtendedPointOrnaments")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_EXTENDED_ORNAMENT_OUTPUT|\(directory.path)")
         output = directory
@@ -3016,7 +3016,7 @@ func notationExtendedPointOrnamentsUseExactMeasuredGlyphsAndVisibility() throws 
 func notationCompoundOrnamentsPreserveEveryModifierAndDelayedPositionInActualInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationCompoundOrnaments")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationCompoundOrnaments")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_COMPOUND_ORNAMENT_OUTPUT|\(directory.path)")
         output = directory
@@ -3103,7 +3103,7 @@ func notationCompoundOrnamentsPreserveEveryModifierAndDelayedPositionInActualInk
 func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNoteLines")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNoteLines")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NOTE_LINE_OUTPUT|\(directory.path)")
         output = directory
@@ -3260,7 +3260,7 @@ func notationNoteLinesRenderExactWrittenStylesAndWiggleGlyphs() throws {
 func notationExtendedHeadsAndCanonicalNamesRenderActualInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationExtendedHeads")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationExtendedHeads")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_EXTENDED_HEAD_OUTPUT|\(directory.path)")
         output = directory
@@ -3334,7 +3334,7 @@ func notationExtendedHeadsAndCanonicalNamesRenderActualInk() throws {
 func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationWrittenColors")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationWrittenColors")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_WRITTEN_COLOR_OUTPUT|\(directory.path)")
         output = directory
@@ -3424,7 +3424,7 @@ func notationExplicitHeadAndAccidentalColorsPreserveInkAndPlaybackHighlight() th
 func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextHeads")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextHeads")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_HEAD_OUTPUT|\(directory.path)")
         output = directory
@@ -3497,7 +3497,7 @@ func notationNoteheadTextRendersNativeLetterAndAccidentalInk() throws {
 func notationNamedAccidentalTextUsesEveryCanonicalGlyph() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedAccidentalText")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNamedAccidentalText")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NAMED_ACCIDENTAL_TEXT_OUTPUT|\(directory.path)")
         output = directory
@@ -3573,7 +3573,7 @@ func notationNamedAccidentalTextUsesEveryCanonicalGlyph() throws {
 func notationNamedAccidentalsUseSharedInkOutsideTheHead() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedOutsideAccidentals")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNamedOutsideAccidentals")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NAMED_OUTSIDE_OUTPUT|\(directory.path)")
         output = directory
@@ -3660,7 +3660,7 @@ func notationNamedAccidentalsUseSharedInkOutsideTheHead() throws {
 func notationTextPositionsUseGlobalTenthsAndWrittenAnchors() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextPosition")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextPosition")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_POSITION_OUTPUT|\(directory.path)")
         output = directory
@@ -3725,7 +3725,7 @@ func notationTextPositionsUseGlobalTenthsAndWrittenAnchors() throws {
 func notationTextHeadTypographyUsesWrittenLinesAndEnclosures() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextTypography")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextTypography")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_TYPOGRAPHY_OUTPUT|\(directory.path)")
         output = directory
@@ -3776,7 +3776,7 @@ func notationTextHeadTypographyUsesWrittenLinesAndEnclosures() throws {
 func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationNamedClusters")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationNamedClusters")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_NAMED_CLUSTER_OUTPUT|\(directory.path)")
         output = directory
@@ -3866,7 +3866,7 @@ func notationNamedClustersRenderCanonicalInkAndCoherentAssemblies() throws {
 func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPrimitiveHeads")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPrimitiveHeads")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_PRIMITIVE_HEAD_OUTPUT|\(directory.path)")
         output = directory
@@ -3956,7 +3956,7 @@ func notationPrimitiveHeadsUseMeasuredNativeInkAndSharedClusterHighlight() throw
 func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationClusterText")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationClusterText")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_CLUSTER_TEXT_OUTPUT|\(directory.path)")
         output = directory
@@ -4042,7 +4042,7 @@ func notationClusterTextKeepsOneBodyAndAllWrittenLabels() throws {
 func notationTextFontSizesSurviveNativeHeadFitting() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationTextSize")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationTextSize")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_TEXT_SIZE_OUTPUT|\(directory.path)")
         output = directory
@@ -4099,7 +4099,7 @@ func notationTextFontSizesSurviveNativeHeadFitting() throws {
 func notationPointMarksUseIndependentWrittenColorsAndAlpha() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointColors")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPointColors")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_POINT_COLORS_OUTPUT|\(directory.path)")
         output = directory
@@ -4183,7 +4183,7 @@ func notationPointMarksUseIndependentWrittenColorsAndAlpha() throws {
 func notationPointPositionsUseWrittenOriginsAndActualInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointPosition")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPointPosition")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_POINT_POSITION_OUTPUT|\(directory.path)")
         output = directory
@@ -4259,7 +4259,7 @@ private func pointMarkVisualModel(family: String, staff: Int, below: Bool, rest:
 func notationPointFontSizesUseMeasuredInk() throws {
     let output: URL?
     if ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1" {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "PianoNotationPointSize")
+        let directory = notationTestTemporaryDirectory.appending(path: "PianoNotationPointSize")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         print("NOTATION_POINT_SIZE_OUTPUT|\(directory.path)")
         output = directory

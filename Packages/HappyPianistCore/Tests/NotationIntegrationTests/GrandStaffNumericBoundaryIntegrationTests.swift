@@ -32,7 +32,7 @@ private struct NumericBoundarySnapshot {
         try PianoNotationFont.register()
         let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
         let directory = evidence.map { URL(filePath: $0) }
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-boundary-\(UUID())")
+            ?? notationTestTemporaryDirectory.appendingPathComponent("numeric-boundary-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
         let data = Data(xml.utf8), url = directory.appendingPathComponent(name + ".musicxml")
@@ -885,7 +885,7 @@ private func numericWaveReferenceRaster(_ source: NumericBoundarySnapshot, trans
 private func numericBoundaryWavePatternKeepsSingleGlyphPlacement(direction: String) async throws {
     let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
     let directory = evidence.map { URL(filePath: $0) }
-        ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-wave-reference-\(UUID())")
+        ?? notationTestTemporaryDirectory.appendingPathComponent("numeric-wave-reference-\(UUID())")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
     func xml(_ visible: Bool) -> String {
@@ -961,7 +961,7 @@ private func numericBoundaryTinyWaveUsesNativeRepetitionWithSourceFactsIntact() 
         "sdkLine": String(reflecting: written.line), "nativeLine": String(reflecting: line)]
     let evidence = ProcessInfo.processInfo.environment["HAPPYPIANIST_NUMERIC_EVIDENCE"]
     let directory = evidence.map { URL(filePath: $0) }
-        ?? FileManager.default.temporaryDirectory.appendingPathComponent("numeric-tiny-wave-\(UUID())")
+        ?? notationTestTemporaryDirectory.appendingPathComponent("numeric-tiny-wave-\(UUID())")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { if evidence == nil { try? FileManager.default.removeItem(at: directory) } }
     try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])

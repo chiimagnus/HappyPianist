@@ -31,7 +31,7 @@ struct GrandStaffConditionalTechnicalIntegrationTests {
         let env = ProcessInfo.processInfo.environment
         let exportDirectory = env["HAPPYPIANIST_TECHNICAL_EVIDENCE"]
         let directory = exportDirectory.map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("ConditionalTechnical-" + UUID().uuidString)
+            ?? notationTestTemporaryDirectory.appendingPathComponent("ConditionalTechnical-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { if exportDirectory == nil { try? FileManager.default.removeItem(at: directory) } }
         let inputURL = directory.appendingPathComponent(name + ".musicxml")

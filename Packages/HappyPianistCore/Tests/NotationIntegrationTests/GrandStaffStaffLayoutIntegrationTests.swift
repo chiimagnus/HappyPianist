@@ -17,7 +17,7 @@ import Testing
 private func staffEvidenceDirectory() throws -> URL {
     let directory = ProcessInfo.processInfo.environment["HAPPYPIANIST_STAFF_LAYOUT_EVIDENCE"]
         .map { URL(filePath: $0, directoryHint: .isDirectory) }
-        ?? FileManager.default.temporaryDirectory.appending(path: "HappyPianistStaffLayout-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+        ?? notationTestTemporaryDirectory.appending(path: "HappyPianistStaffLayout-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     return directory
 }
