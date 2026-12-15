@@ -72,7 +72,12 @@ struct GrandStaffStaffGeometry: Equatable {
             self.groups = groups
         }
 
-        init(_ layout: ScoreStaffLayout, at tick: Int, atSource source: ScoreSourceLocation? = nil) {
+        init(_ layout: ScoreStaffLayout, at tick: Int, atSource source: ScoreSourceLocation? = nil,
+             writtenMeasures: GrandStaffWrittenMeasureLayout = .init()) {
+            if writtenMeasures.hasIndependentBoundaries, source != nil, !layout.staves.isEmpty {
+                self = Self.mapped(layout, at: tick, source: source, writtenMeasures: writtenMeasures)
+                return
+            }
             if layout.staves.isEmpty {
                 self.init(staves: Self.standard.staves,
                           groups: layout.groupSpans.isEmpty ? Self.standard.groups : layout.groups(atTick: tick, atSource: source))
@@ -81,6 +86,51 @@ struct GrandStaffStaffGeometry: Equatable {
                     ($0, layout.pianoDefinition(staffNumber: $0, atTick: tick, atSource: source))
                 }), groups: layout.groups(atTick: tick, atSource: source))
             }
+        }
+
+        private static func mapped(_ layout: ScoreStaffLayout, at tick: Int, source: ScoreSourceLocation?,
+                                   writtenMeasures: GrandStaffWrittenMeasureLayout) -> Self {
+            let partByStaff = layout.staves.compactMapValues { spans -> String? in
+                let parts = Set(spans.compactMap(\.partID))
+                return parts.count == 1 ? parts.first : nil
+            }
+            let queries = Dictionary(uniqueKeysWithValues: Set(partByStaff.values).compactMap { part in
+                writtenMeasures.query(at: tick, source: source, in: part).map { (part, $0) }
+            })
+            let staves = Dictionary(uniqueKeysWithValues: layout.staves.keys.map { staff -> (Int, ScoreStaffLayout.Definition) in
+                guard let part = partByStaff[staff] else {
+                    return (staff, layout.pianoDefinition(staffNumber: staff, atTick: tick, atSource: source))
+                }
+                guard let query = queries[part] else { return (staff, .init(isPresent: false)) }
+                return (staff, layout.pianoDefinition(staffNumber: staff, atTick: query.tick, atSource: query.source))
+            })
+            // Resolve existing group queries in each member Part, then retain
+            // only that Part's own present members. Source spans and clearing
+            // states still belong to ScoreStaffLayout's existing resolver.
+            var groups: [ScoreStaffLayout.GroupSpan] = []
+            var members: [ScoreStaffLayout.GroupSpan.Identity: Set<Int>] = [:]
+            for part in queries.keys.sorted() {
+                guard let query = queries[part] else { continue }
+                for group in layout.groups(atTick: query.tick, atSource: query.source) {
+                    if case let .part(owner) = group.identity, owner != part { continue }
+                    let owned = group.staffNumbers.filter { partByStaff[$0] == part && staves[$0]?.isPresent == true }
+                    guard !owned.isEmpty else { continue }
+                    if members[group.identity] == nil { groups.append(group) }
+                    members[group.identity, default: []].formUnion(owned)
+                }
+            }
+            groups = groups.compactMap { group in
+                let numbers = (members[group.identity] ?? []).sorted()
+                guard let first = numbers.first, let last = numbers.last else { return nil }
+                let symbol = group.symbol.map {
+                    ScoreStaffLayout.GroupSymbol(kind: $0.kind, topStaff: first, bottomStaff: last, style: $0.style)
+                }
+                return .init(identity: group.identity, memberPartIDs: group.memberPartIDs, staffNumbers: numbers,
+                    startTick: group.startTick, endTick: group.endTick, symbol: symbol, barline: group.barline,
+                    barlineColor: group.barlineColor, name: group.name, abbreviation: group.abbreviation,
+                    hasGroupTime: group.hasGroupTime, sourceLocation: group.sourceLocation)
+            }
+            return .init(staves: staves, groups: groups)
         }
 
         func definition(_ staff: Int) -> ScoreStaffLayout.Definition {
@@ -273,6 +323,7 @@ struct GrandStaffStaffGeometry: Equatable {
     let gap: CGFloat
     let unit: CGFloat
     var gaps: [Int: CGFloat] = [:]
+    var writtenMeasures: GrandStaffWrittenMeasureLayout = .init()
 
     func topY(atNormalizedX x: Double, staffAnchor: GrandStaffStaffAnchor) -> CGFloat {
         staffAnchor.y { reference in
@@ -281,7 +332,8 @@ struct GrandStaffStaffGeometry: Equatable {
     }
 
     func frame(atTick tick: Int, atSource source: ScoreSourceLocation? = nil) -> Frame {
-        Frame(state: State(scoreLayout, at: tick, atSource: source), origin: origin, gap: gap, unit: unit, gaps: gaps)
+        Frame(state: State(scoreLayout, at: tick, atSource: source, writtenMeasures: writtenMeasures),
+            origin: origin, gap: gap, unit: unit, gaps: gaps)
     }
 
     func frame(at x: Double) -> Frame {
@@ -326,12 +378,12 @@ struct GrandStaffStaffGeometry: Equatable {
     }
 
     static func regionPoints(_ layout: ScoreStaffLayout, overlay: ScoreNotationProjection.Overlay = .empty,
-                             measures: [ScoreMeasureSpan],
+                             measures: [ScoreMeasureSpan], writtenMeasures: GrandStaffWrittenMeasureLayout = .init(),
                              position: (Int, ScoreSourceLocation?) -> Double) -> [RegionPoint] {
         guard !layout.staves.isEmpty || !layout.groupSpans.isEmpty else { return [] }
         return positions(layout, overlay: overlay, measures: measures).map {
             .init(x: position($0.tick, $0.source), tick: $0.tick, source: $0.source,
-                  state: State(layout, at: $0.tick, atSource: $0.source))
+                  state: State(layout, at: $0.tick, atSource: $0.source, writtenMeasures: writtenMeasures))
         }
     }
 
@@ -403,24 +455,24 @@ struct GrandStaffStaffGeometry: Equatable {
     }
 
     static func allStates(_ layout: ScoreStaffLayout, overlay: ScoreNotationProjection.Overlay = .empty,
-                          measures: [ScoreMeasureSpan] = [],
+                          measures: [ScoreMeasureSpan] = [], writtenMeasures: GrandStaffWrittenMeasureLayout = .init(),
                           related: Set<GrandStaffStaffAnchor.Reference> = []) -> [State] {
         if overlay.activeMeasureOccurrences != nil {
             return positions(layout, overlay: overlay, measures: measures).map {
-                State(layout, at: $0.tick, atSource: $0.source)
+                State(layout, at: $0.tick, atSource: $0.source, writtenMeasures: writtenMeasures)
             } + related.compactMap { reference in
-                reference.tick.map { State(layout, at: $0, atSource: reference.sourceLocation) }
+                reference.tick.map { State(layout, at: $0, atSource: reference.sourceLocation, writtenMeasures: writtenMeasures) }
             }
         }
         let range = overlay.activeTickRange
         let ticks = Set(layout.staves.values.flatMap { $0.flatMap { [$0.startTick, $0.endTick] } }
                         + layout.groupSpans.flatMap { [$0.startTick, $0.endTick] })
         let declared = layout.staves.values.flatMap { $0 }.filter { range?.contains($0.startTick) ?? true }
-            .map { State(layout, at: $0.startTick, atSource: $0.sourceLocation) }
-        return declared + ticks.filter { range?.contains($0) ?? true }.map { State(layout, at: $0) }
-            + [State(layout, at: range?.lowerBound ?? ticks.min() ?? 0)]
+            .map { State(layout, at: $0.startTick, atSource: $0.sourceLocation, writtenMeasures: writtenMeasures) }
+        return declared + ticks.filter { range?.contains($0) ?? true }.map { State(layout, at: $0, writtenMeasures: writtenMeasures) }
+            + [State(layout, at: range?.lowerBound ?? ticks.min() ?? 0, writtenMeasures: writtenMeasures)]
             + related.compactMap { reference in
-                reference.tick.map { State(layout, at: $0, atSource: reference.sourceLocation) }
+                reference.tick.map { State(layout, at: $0, atSource: reference.sourceLocation, writtenMeasures: writtenMeasures) }
             }
     }
 }
