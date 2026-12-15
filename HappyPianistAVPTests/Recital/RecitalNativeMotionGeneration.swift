@@ -983,6 +983,8 @@ enum RecitalNativeMotionGeneration {
     struct Engine: Sendable {
         let rig: RecitalNativeHandRig
         let keyboard: RecitalPianoContactSurface
+        private typealias ReviewKey = RecitalPianoContactSurface.ReviewKey
+        private let restingKeys: [ReviewKey]
         let parameters: [RecitalNativeHandRig.Parameter]
         let kinematics: PianoHandKinematics
         let materials: [PianoHandKinematics.MaterialPoint]
@@ -1032,6 +1034,7 @@ enum RecitalNativeMotionGeneration {
                         modelID: $0.sourcePart.modelID, partID: $0.sourcePart.partID, sourceIndex: $0.sourceIndex) })
             }
             guard materials.count == materialVertexIDs.count else { throw Failure.input("Material mapping") }
+            restingKeys = try keyboard.keys.map { try RecitalPianoContactSurface.reviewKey($0, depth: 0) }
         }
 
         @MainActor
@@ -1170,7 +1173,8 @@ enum RecitalNativeMotionGeneration {
                         at: time, using: validation)
                     let native = try nativePose(joints: pose.joints, names: paths)
                     let observation = try measure(native: native, core: doublePositions(native),
-                                                  request: request, time: time)
+                                                  request: request, time: time,
+                                                  keys: reviewKeys(request.pianoMotion.keyDepths(at: time)))
                     interpolated.append(.init(time: time, lowerTime: lower, upperTime: upper,
                                               measurement: observation, failure: nil))
                 } catch is CancellationError { throw CancellationError() }
@@ -1309,7 +1313,7 @@ enum RecitalNativeMotionGeneration {
             }
             let clearance = clearanceGeometry(keys: keys)
             let engine = self
-            let surface = try constraints(keys: keys) { values in
+            let surface = try constraints(keys: reviewKeys(depths)) { values in
                 let worlds = try engine.kinematics.evaluate(values: values, points: []).worldMatrices
                 let pose = try engine.rig.nativePose(worlds: worlds)
                 return try engine.rig.skin.deform(pose).flatMap(\.positions)
@@ -1346,11 +1350,12 @@ enum RecitalNativeMotionGeneration {
                 return SIMD3(p.x, p.y, p.z)
             }
             let evaluated = ContinuousClock.now
-            let measured = try measure(native: native, core: core, request: request, time: seconds)
+            let keys = try reviewKeys(request.pianoMotion.keyDepths(at: seconds))
+            let measured = try measure(native: native, core: core, request: request, time: seconds, keys: keys)
             let preMeasured = ContinuousClock.now
             let stored = NativePose(jointNames: native.jointNames, joints: output.joints)
             let encodedNative = try nativePose(joints: stored.joints, names: stored.jointNames)
-            let encodedMeasurement = try measure(native: encodedNative, core: core, request: request, time: seconds)
+            let encodedMeasurement = try measure(native: encodedNative, core: core, request: request, time: seconds, keys: keys)
             let encodedMeasured = ContinuousClock.now
             let timings = SolveTimings(
                 keyAndConstraintPreparationSeconds: Self.seconds(started.duration(to: prepared)),
@@ -1644,24 +1649,25 @@ enum RecitalNativeMotionGeneration {
             return .init(points: materials, groups: groups, surfaces: keys.map(\.surface))
         }
 
-        private func constraints(keys: [RecitalPianoContactSurface.PosedKey],
-                                 vertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws -> PianoHandSurfaceConstraints {
-            let posed = try zip(keyboard.keys, keys).enumerated().map { index, pair in
-                let rotation = simd_float4x4(simd_quatf(angle: pair.0.maxAngle * pair.1.depth, axis: [1, 0, 0]))
-                let world = Self.doubleMatrix(pair.0.restTransform) * Self.doubleMatrix(rotation)
-                return try PianoHandSurfaceConstraints.Key(surfaceIndex: index, contactToKey: simd_inverse(world),
-                                                            originalLocalTriangles: pair.0.triangles)
+        private func reviewKeys(_ depths: [Float]) throws -> [ReviewKey] {
+            guard depths.count == restingKeys.count else { throw Failure.input("Keyboard depth count") }
+            var keys = restingKeys
+            for i in depths.indices where depths[i] != 0 {
+                keys[i] = try RecitalPianoContactSurface.reviewKey(keyboard.keys[i], depth: depths[i])
             }
-            return try .init(pointIndices: Array(materials.indices), triangles: triangles,
-                materialVertexIDs: materialVertexIDs, parts: parts, keys: posed, nativeVertices: vertices)
+            return keys
+        }
+
+        private func constraints(keys: [ReviewKey],
+                                 vertices: @escaping @Sendable ([Double]) throws -> [SIMD3<Float>]) throws -> PianoHandSurfaceConstraints {
+            try .init(pointIndices: Array(materials.indices), triangles: triangles,
+                materialVertexIDs: materialVertexIDs, parts: parts, keys: keys.map(\.body), nativeVertices: vertices)
         }
 
         private func measure(native: RecitalSkinSurface.Pose, core: [SIMD3<Double>],
-                             request: Request, time: Double) throws -> Measurement {
+                             request: Request, time: Double, keys: [ReviewKey]) throws -> Measurement {
             let surfaces = try rig.skin.deform(native), actual = surfaces.flatMap(\.positions)
             guard actual.count == core.count else { throw Failure.input("Core/native vertex mapping") }
-            let depths = request.pianoMotion.keyDepths(at: time)
-            let keys = try keyboard.keys.map { try keyboard.posedKey(midi: $0.midi, depth: depths[$0.midi - 21]) }
             let verifier = try constraints(keys: keys) { _ in actual }
             let trace = try verifier.review(values: []).trace
             let contacts = try request.events.filter { $0.start <= time && time <= $0.end }.map { event in
@@ -1670,7 +1676,7 @@ enum RecitalNativeMotionGeneration {
                 let a = try PianoHandContactSolver.measureContact(vertices: predicted, triangles: region.triangles, cap: cap)
                 let b = try region.measure(surfaces: surfaces, cap: cap)
                 return ContactMeasurement(occurrenceID: event.id, hand: event.hand.rawValue, finger: event.finger,
-                    midi: event.midi, depth: depths[event.midi - 21],
+                    midi: event.midi, depth: keys[event.midi - 21].depth,
                     coreDistanceMeters: a.capContact.distanceMeters, nativeDistanceMeters: b.capContact.distanceMeters,
                     coreProjectionInside: a.projectionInside, nativeProjectionInside: b.projectionInside,
                     coreNormalDot: simd_dot(a.normal, a.capContact.geometricNormal),
@@ -1686,7 +1692,7 @@ enum RecitalNativeMotionGeneration {
                 simd_distance($0.0, SIMD3<Double>($0.1))
             }.max() ?? 0, lowestCoreVertexY: core.map(\.y).min() ?? .infinity,
                 lowestNativeVertexY: Double(actual.map(\.y).min() ?? .infinity),
-                highestKeyCapY: keys.flatMap(\.capTriangles).flatMap { [$0.a.y, $0.b.y, $0.c.y] }.max() ?? -.infinity,
+                highestKeyCapY: keys.map(\.highest).max() ?? -.infinity,
                 contacts: contacts, surface: .init(trace))
         }
 

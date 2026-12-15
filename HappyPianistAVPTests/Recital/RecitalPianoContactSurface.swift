@@ -163,19 +163,42 @@ struct RecitalPianoContactSurface: Sendable {
                          triangles: triangles, capTriangleIndices: capIndices)
         }
     }
-
-    /// Reuse the returned value for all samples at this depth. It owns no native objects.
     /// The Float angle/depth contract matches RecitalSpatialRuntime's native key rotation.
+    private static func pose(_ key: Key, depth: Float) throws -> simd_double4x4 {
+        guard depth.isFinite, (0...1).contains(depth) else { throw Failure.invalidDepth }
+        let rotation = simd_float4x4(simd_quatf(angle: key.maxAngle * depth, axis: [1, 0, 0]))
+        return doubleMatrix(key.restTransform) * doubleMatrix(rotation)
+    }
+
+    private static func posed(_ t: Triangle, by m: simd_double4x4) -> Triangle {
+        Triangle(point(t.a, transformedBy: m), point(t.b, transformedBy: m), point(t.c, transformedBy: m))
+    }
+
+    /// Verification queries the original complete key in key-local space. Only
+    /// the finite playing cap needs to move to contact space, not the search BVH.
+    struct ReviewKey: Sendable {
+        let depth: Float
+        let body: PianoHandSurfaceConstraints.Key
+        let cap: PianoContactGeometry.KeyCap
+        let highest: Double
+    }
+
+    static func reviewKey(_ key: Key, depth: Float) throws -> ReviewKey {
+        let transform = try pose(key, depth: depth)
+        let caps = key.capTriangleIndices.map { posed(key.triangles[$0], by: transform) }
+        let highest = caps.reduce(-Double.infinity) { max($0, $1.a.y, $1.b.y, $1.c.y) }
+        return try .init(depth: depth,
+            body: .init(surfaceIndex: key.midi - 21, contactToKey: simd_inverse(transform),
+                        originalLocalTriangles: key.triangles),
+            cap: .init(triangles: caps), highest: highest)
+    }
+
+    /// Reuse the returned value for all search samples at this depth. It owns no native objects.
     func posedKey(midi: Int, depth: Float) throws -> PosedKey {
         guard (21...108).contains(midi) else { throw Failure.unknownKey(midi) }
-        guard depth.isFinite, (0...1).contains(depth) else { throw Failure.invalidDepth }
         let key = keys[midi - 21]
-        let rotation = simd_float4x4(simd_quatf(angle: key.maxAngle * depth, axis: [1, 0, 0]))
-        let transform = Self.doubleMatrix(key.restTransform) * Self.doubleMatrix(rotation)
-        let triangles = key.triangles.map {
-            Triangle(Self.point($0.a, transformedBy: transform), Self.point($0.b, transformedBy: transform),
-                     Self.point($0.c, transformedBy: transform))
-        }
+        let transform = try Self.pose(key, depth: depth)
+        let triangles = key.triangles.map { Self.posed($0, by: transform) }
         let caps = key.capTriangleIndices.map { triangles[$0] }
         return try .init(midi: midi, depth: depth, triangles: triangles, capTriangles: caps,
                          surface: .init(triangles: triangles), cap: .init(triangles: caps))
