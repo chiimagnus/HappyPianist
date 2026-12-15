@@ -311,6 +311,17 @@ import Practice
         ])
         self.reject("production reaches test-only target:")
 
+    def test_notation_raster_support_is_test_only(self):
+        self.f.package("HappyPianistCore", [], [
+            target("ScorePreparation"), target("Library"),
+            target("HappyPianistTestFixtures"), target("NotationRasterTestSupport"),
+            target("NotationIntegrationTests", ['"NotationRasterTestSupport"'], True),
+        ])
+        self.accept()
+        self.f.replace("HappyPianistCore", '.target(name: "ScorePreparation", dependencies: [])',
+                       '.target(name: "ScorePreparation", dependencies: ["NotationRasterTestSupport"])')
+        self.reject("production reaches test-only target:")
+
     def test_undeclared_transitive_import(self):
         self.f.write(self.f.root / "HappyPianistAVP/Test.swift", "import MusicXML\n")
         self.reject("undeclared import MusicXML")

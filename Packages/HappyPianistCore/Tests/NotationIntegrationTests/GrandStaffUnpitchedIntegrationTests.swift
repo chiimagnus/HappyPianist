@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import MusicCore
 import MusicXML
+import NotationRasterTestSupport
 import PianoPerformance
 import ScorePerformance
 @testable import PianoNotation
@@ -68,13 +69,10 @@ struct GrandStaffUnpitchedIntegrationTests {
             bitsPerComponent: 8, bytesPerRow: paper.width * 4,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info))
         bitmap.draw(paper, in: CGRect(x: 0, y: 0, width: paper.width, height: paper.height))
-        let raw = Data(bytes: try #require(bitmap.data), count: paper.width * paper.height * 4)
-        var paperRed = 0
-        for i in stride(from: 0, to: raw.count, by: 4) {
-            let red = Int(raw[i]), green = Int(raw[i + 1]), blue = Int(raw[i + 2])
-            if red > green + 20 && red > blue + 20 { paperRed += 1 }
-        }
-        let paperHash = SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined()
+        let raw = UnsafeRawBufferPointer(start: try #require(bitmap.data), count: paper.width * paper.height * 4)
+        let paperRed = notationPixelMatches(raw, width: paper.width, height: paper.height,
+            predicate: VectorPixelRedDominant).count
+        let paperHash = notationRasterSHA256(raw)
         let destination = try #require(CGImageDestinationCreateWithURL(
             directory.appendingPathComponent(name + "-paper.png") as CFURL,
             "public.png" as CFString, 1, nil))

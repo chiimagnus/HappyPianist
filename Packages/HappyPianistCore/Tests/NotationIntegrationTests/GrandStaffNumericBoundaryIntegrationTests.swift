@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import MusicCore
 import MusicXML
+import NotationRasterTestSupport
 import PianoPerformance
 import ScorePerformance
 import SwiftUI
@@ -870,20 +871,11 @@ private func numericWaveReferenceRaster(_ source: NumericBoundarySnapshot, trans
               let destination = CGImageDestinationCreateWithURL(output as CFURL, "public.png" as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(destination, image, nil)
         #expect(CGImageDestinationFinalize(destination))
-        let bytes = Data(bytes: raw, count: width * height * 4)
-        var x1 = width, y1 = height, x2 = -1, y2 = -1, coverage = 0
-        bytes.withUnsafeBytes { (pixels: UnsafeRawBufferPointer) in
-            for offset in stride(from: 0, to: pixels.count, by: 4) {
-                let weight = max(0, Int(pixels[offset]) - max(Int(pixels[offset+1]), Int(pixels[offset+2])))
-                coverage += weight
-                if weight > 20 {
-                    let x = offset / 4 % width, y = offset / 4 / width
-                    x1 = min(x1, x); x2 = max(x2, x); y1 = min(y1, y); y2 = max(y2, y)
-                }
-            }
-        }
-        result = .init(bounds: CGRect(x: x1, y: y1, width: max(0, x2-x1+1), height: max(0, y2-y1+1)),
-            coverage: coverage, hash: numericHash(bytes), textAdvance: textAdvance, repeatAdvance: advance,
+        let bytes = UnsafeRawBufferPointer(start: raw, count: width * height * 4)
+        let inkPixels = vector_canvas(raw.assumingMemoryBound(to: UInt8.self), width, height)
+        result = .init(bounds: CGRect(x: inkPixels.minX, y: inkPixels.minY,
+            width: max(0, inkPixels.maxX - inkPixels.minX + 1), height: max(0, inkPixels.maxY - inkPixels.minY + 1)),
+            coverage: inkPixels.redCoverage, hash: notationRasterSHA256(bytes), textAdvance: textAdvance, repeatAdvance: advance,
             inkAdvance: ink.advance * layout.lineSpacing * wave.fontScale)
     }
     return try #require(result)

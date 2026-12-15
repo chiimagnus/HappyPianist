@@ -42,6 +42,23 @@
 
 选择测试入口不缩减受影响功能的参数、异常、边界、极端条件及可行组合；也不放宽 oracle 或删除测试。昂贵的全语料和视觉 sweep 默认集中在合流及阶段验收，当前改动直接影响这些条件时执行相关专项。记录选择依据、源码／配置身份、实际执行数、失败／跳过及退出状态；仅在能证明未受影响且环境、输入、断言仍适用时复用旧证据。定向通过不等于全量通过，尚未执行的必要回归如实记录。
 
+视觉测试的完整 RGBA8 墨迹扫描使用仅供 `NotationIntegrationTests` 的 `NotationRasterTestSupport`（Apple Silicon NEON，Debug 仅优化该 C target）；保留原生 Canvas／纸面渲染、严格颜色阈值、坐标边界、行带、完整 SHA-256 和证据文件。共享扫描的标量对照覆盖向量边界、阈值及随机输入；不得以减少像素或断言换取速度。2026-12-15 在 `093513a3` 冻结源码的 12 个谱表分组实例中，测试执行从 18.068 秒降至 6.660 秒，96 份产物逐字一致；真实 RGBA 微基准的扫描内核约 270–377 倍加速（不含渲染与哈希），后续同一组六项视觉与来源回归从 38.864 秒降至 5.548 秒（含新增 18 个标量 oracle 实例），六通道色彩积分及采样内核约 309–416 倍，270 条探针输出、26 份产物及 108 条既有失败一致。节拍器扫描内核约 554–728 倍；9 个原有集成实例从 154.934 秒降至 17.659 秒（另含 16 个标量 oracle 实例），280 份产物逐字一致。有序坐标和红蓝边界共享扫描进一步将八组原有集成测试从 410.559 秒降至 41.130 秒（含 18 个新增标量对照实例）；233 张 PNG 逐字一致、279 份证据内容及 6 条既有失败一致。边界与坐标内核分别加速约 386–434 倍、59–62 倍。低对比度边界与四图 RGBA 差分进一步将七组原有测试由 58.611 秒降至 14.218 秒（含 36 个标量对照实例），全部通过且 168 条视觉探针一致。纸面谱线与颜色质心扫描进一步将五组原有测试（80 实例）由 25.421 秒降至 4.423 秒（含 20 个标量对照实例），全部通过、90 条探针和 22 份证据内容一致。仍未证明全套回归达到 100 倍。
+
+对已构建的同一宿主测试二进制，独立且互斥的选择器可分为多个 `swift test --skip-build --filter` 进程并行执行；分别设置独立 `TMPDIR` 及适用证据目录，禁止同时重建或共用可写夹具，逐个核对退出状态、实际参数实例及证据。2026-12-15 同一组七个视觉测试的两轮单进程／四进程墙钟分别约 16.25–16.28／9.08–9.37 秒（含启动开销），全部测试及 168 条探针一致。仅对已确认独立的选择器使用，不代替完整阶段 Gate 或独立冷进程验收。
+
+日常谱表分组验证继续读取真实 MusicXML 文件、绘制完整滚动谱和纸面、计算原有像素断言；仅在设置 `HAPPYPIANIST_GROUP_EVIDENCE` 时额外写入 PNG、原稿及 JSON 证据，否则回收本次临时输入。纸面点坐标快照移除了从未被断言使用的重复哈希。四组定向 Debug 测试默认执行 17.965→7.849 秒，显式证据模式通过，204 份输出与旧证据逐字一致。正式验收仍开启所需证据环境。
+
+彼此独立、受 `@MainActor` 限制的 macOS Debug 视觉测试，可使用 `Tools/Testing/test-notation-shards.py` 将 2–4 个明确的测试组在同一构建二进制上分进程并行。工具仅构建一次，核对唯一测试发现、实际定义与参数实例、退出状态及二进制哈希，每组有独立临时和证据目录；以新目录保留回执。源码及 scratch 必须由调用者独占，测试组不得依赖跨测试顺序或共享可写资源。显式证据变量通过 `--evidence` 传入，不共用外部输出路径。示例：
+
+```sh
+python3 Tools/Testing/test-notation-shards.py --scratch-path /path/to/isolated-build --cache-path /path/to/cache --output /path/to/new-run \
+  --group partGroupGraphsReachMappedColumnsAndBothNativeSurfaces partGroupNamesAndTimeFollowSelectedHiddenAndRestoredFrames \
+  --group pointCoordinatesPaperUsesTheSameGlobalTenthsForEveryDrawingPath \
+  --evidence HAPPYPIANIST_GROUP_EVIDENCE --evidence HAPPYPIANIST_POINT_COORDINATE_EVIDENCE
+```
+
+同一 Debug 二进制的 22 定义／72 实例实测墙钟 77.300→30.757 秒（2.51 倍），594 份证据逐字一致；分组工具复验全部通过。此入口只加速明确独立的选择性回归，不替代完整 Gate、首次冷绘制、进程内顺序与时序验收；Release 分组尚未实测。
+
 `GrandStaffNotationVisualGoldenIntegrationTests` 在 macOS 专属测试中保留标准视口的原始 `800×320`、谱距 `14`、滚动 tick `960`、显示倍率 `2` 和栅格倍率 `1`；另验 `640/800/1200` 点宽、明暗主题、`1×/2×` 的完整双谱表及真实纸面输出，共 14 份像素基准。原生 Canvas 直接渲染到不透明 sRGB 位图，逐字节 SHA-256、采样墨迹和同进程重绘必须完全一致；纸面仍调用实际 `GrandStaffScorePaperRenderer`。`standard-visual.musicxml` 与 AVP 原测试共享，独立 Verovio 制谱与人工审图核对音符、休止、谱号、调拍号及高亮身份。此夹具回归不代替复杂曲目覆盖或 P2 排版质量验收。
 
 从仓库根目录运行以下两条命令。独立构建目录可按实际工作区替换；重复冷进程时沿用对应配置并加 `--skip-build`，记录源码及二进制身份、实际执行实例和退出状态。纸面首次渲染另以 `--skip-build --filter writtenPaperKeepsStrictMacOSPixels` 单独启动测试进程，每次仍比较两份完整输出。

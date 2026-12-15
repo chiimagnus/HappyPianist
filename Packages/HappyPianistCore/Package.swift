@@ -56,6 +56,11 @@ let package = Package(
                 "HappyPianistTestFixtures",
             ]
         ),
+        .target(
+            name: "NotationRasterTestSupport",
+            path: "Tests/NotationRasterTestSupport",
+            cSettings: [.unsafeFlags(["-O3"], .when(configuration: .debug))]
+        ),
         .testTarget(
             name: "NotationIntegrationTests",
             dependencies: [
@@ -67,6 +72,7 @@ let package = Package(
                 .product(name: "ZIPFoundation", package: "ZIPFoundation"),
                 "ScorePreparation",
                 "HappyPianistTestFixtures",
+                "NotationRasterTestSupport",
             ]
         ),
         .testTarget(
