@@ -14,15 +14,14 @@
 四方向与属性契约依据 MusicXML 官方定义，实际呈现另由共享原生渲染、严格断言与独立审图验证；具体参考限制见上述回执。
 当前继续[已确认的剩余工作](#remaining-semantics)，不重复第 82–83 批；P1-T1/T3/T4/T6 与阶段 Gate 尚未完成。
 
-2026-12-15 集中回归：`d3cb152a`、`9f8c457c` 修复反复小节线重复绘制及谱表/首小节测试契约；冻结 Core Debug/Release 各 702 定义/2387 实例、Notation 各 187/956，零失败零跳过，13 源/39 sweep/44 visual、冷纸面、默认迁移与依赖门禁通过；其余三包复用未变闭包。`c31f51a3` 测试扫描复用 SIMD，定向通过及 72 个像素 hash 不变，尚待完整双配置复验。详见[回执](research/p1-contract-recheck-20261215.nJ8Ius/verification.md)。当时有 3,555 条适用/条件适用索引路径仅 family-routed；独立阶段审计尚缺，不得将全量回归通过等同 P1 完成。
+最近一次完整回归 [Gate5](research/p1-contract-recheck-20261215.nJ8Ius/gate5-verification.json) 冻结于 `b2dd8d30`。
+四个受影响包完成 Debug／Release 全量复验，MusicXML 复用输入和工具链均未变的 Gate2 实证。
+反复小节线、谱表边界、像素扫描及长谱索引的结果和 Gate4 失效原因见[回归记录](research/p1-contract-recheck-20261215.nJ8Ius/verification.md)。
+[视觉回执](research/p1-contract-recheck-20261215.nJ8Ius/gate5-visual-receipt.json)保留当时标准图和参考曲谱核对，不能替代最新合流或独立阶段审计。
 
-同日接续：`5aa7edcd` 建立不可变谱表归属索引及按真实小节 occurrence 的末端声明索引，消除边界准备阶段重复全曲扫描。双 Part 128/512/2048 小节隔离 Debug 对照分别 14.9/58.5/143.4 倍，256/1024/4096 边界记录 SHA 完全一致；正式接入后 MusicCore 3 定义及 Notation 2 定义定向通过。首次集中冷纸面 1/1 实际通过，但同时写入跟踪索引导致正式工作树指纹变化，Gate4 无效，不计正式验收。冻结前串行完成索引更新；新增 43+294 条精确有界证据，3,218 条适用/条件适用路径仍仅 family-routed。见[覆盖基线](research/p1-reference/coverage-baseline.md#current-scope-review)；最新组合 Gate5 已完成双配置集中复验，见下段；独立阶段审计仍待执行。
-
-Gate5 冻结 `b2dd8d30`，724 个包内及批准输入；MusicCore、PianoNotation、PianoPerformance、HappyPianistCore 各重新运行 Debug/Release 全量，MusicXML 140 个独立包输入与 Gate2 完全一致而复用两配置实证。Core 各 702 定义/2,387 实例，全部全量零失败/零跳过；冷纸面、默认迁移及 11 包/37 目标与 11 项依赖守卫通过。Gate3 与 Gate5 两配置的 44 参考图及 39 滚动扫掠记录除耗时字段外一致，故 `c31f51a3` 与 `5aa7edcd` 已取得完整组合验证。见 [Gate5 核对回执](research/p1-contract-recheck-20261215.nJ8Ius/gate5-verification.json)。追加 49 条音符力度及 57 条条件技术记号有界证据，合计 443 条；当时 3,112 条适用/条件适用路径仍仅 family-routed。Release 原始日志缺 26 条启动事件，已用同一二进制、禁并行选择性补验 6 定义/68 实例并独立保留回执。Gate5 是集成者实证核对，不是未参与实现者的独立阶段审计，不提前完成 P1。
-
-2026-12-16 接续：装饰音 `trill-sound` 的 7 个声音属性在 13 个音符／小节线宿主、partwise/timewise 两种文档形式上的 182 条路径取得限定实证。新增真实产品准备、原谱属性保真及滚动／纸面逐像素对照测试，Debug/Release 各 26/26；130 份双配置逐字相同的实际 XML 全部通过冻结 XSD，Canvas 跨配置记录一致。声音属性不改变可见装饰音，但其播放解释尚未在本批实现或验证，不改变 scope。当时 2,930 条适用/条件适用路径仅 family-routed，其他已关联路径仍受具体断言边界限制。见 [装饰音回执](research/p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json)；Gate5 [视觉核对](research/p1-contract-recheck-20261215.nJ8Ius/gate5-visual-receipt.json)另确认两配置实际 PNG 与记录一致、固定基准及必需专项通过。新测试增量采用双配置定向验收，生产源码不变，最终阶段审计和最新全集合流仍待。
-
-2026-12-16 接续：点记号 font-size 真实产品准备测试发现单音震音渲染丢弃独立字号及颜色。改由每个书写符号的样式决定墨迹、合并身份、符干与横向空间；默认墨迹保持不变。Debug/Release 各 7 定义通过（新专项各 60 实例），480 份实际 XML 双配置逐字相同且均过 XSD，双配置 480 份原生滚动／纸面记录完全一致；与 Gate5 各 84 条既有单音震音探针完全一致。独立 Notation Debug 四项通过。50 条字号路径新增限定证据，8 条旧证据不改写，剩 2,880 条适用/条件适用路径仅 family-routed。见[逐路径回执](research/p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json)。双音成对震音字号、其他字号及组合、零音符主体下的独立显式正字号、最新全集合流与独立阶段审计仍待。
+此后装饰音声音声明的原谱保真与书写独立性、单音震音独立字号和颜色取得定向证据。
+[覆盖基线](research/p1-reference/coverage-baseline.md#current-scope-review)记录精确路径、断言和未验证项。
+仍需核对震音两端与单音的显式坐标、成对字号、零主体下的独立字号和其他适用组合。
 
 当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 
@@ -40,7 +39,9 @@ Gate5 冻结 `b2dd8d30`，724 个包内及批准输入；MusicCore、PianoNotati
 - **选择性测试**：P1–P4 日常研发和工作包交付默认按实际影响范围执行 Selective Tests，具体选择、升级及集中回归规则见[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)。同一轮共享模块的多个候选不各自重复五包 Debug／Release 全量测试；由集成者在合流检查点及阶段 Gate 统一验收，保留所有适用条件与最终效果判据。已在执行的验证正常收尾，不重复启动。
 - **质量闭环**：可复现缺陷先真实 Red，再实现、验证、独立审查、根因修复与再验证；逐项覆盖所有适用条件、异常、复杂曲目、边界和最大可行组合。独立审查者不得审计自己实施的改动；阶段 Gate 由未参与该阶段实现的代理从实际源码、提交与原始证据给出，No-Go 返回所属工作包修复。不可取得独立代理时如实标注，不能把自审或交叉审查写成独立盲审。既有失败不得通过删除测试、放宽断言或擅自改 golden 核销；确实不能执行的验收逐项记录影响及解阻条件。每包同一任务内清除已替代代码、资产、兼容层和重复机制；收尾仅归档必要版本身份、结果、失败与复现入口，删除可重建临时产物。
 
-按阶段依赖持续推进当前已授权范围，普通技术困难自行诊断，不等待用户逐项指示；只在缺必要授权、输入或硬件等真实阻塞时报告，并继续不受影响的工作。前阶段未通过审计不得进入后阶段正式实施；可并行准备不依赖前阶段实现结论的规范、参考样本及测试方案，不提前核销后续任务。具体依赖见各阶段方案。
+按阶段依赖持续推进当前已授权范围，普通技术困难自行诊断，不等待用户逐项指示；只在缺必要授权、输入或硬件等真实阻塞时报告，并继续不受影响的工作。
+按 2026-12-16 用户授权，[P3-T1](plan-p3.md#p3-t1) 的解析路线核对与 [P3-T2](plan-p3.md#p3-t2) 的独立 MIDIFile 读取和格式测试可与 P1 并行，不依赖谱面渲染验收。
+其余工作仍按各阶段方案执行。可提前准备无依赖的规范、参考样本和测试方案，正式集成及阶段完成仍须满足前置依赖和独立审计。
 
 ## 按完整语义族交付与核销
 
