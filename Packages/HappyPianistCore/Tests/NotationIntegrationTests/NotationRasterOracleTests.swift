@@ -37,11 +37,18 @@ struct NotationRasterOracleTests {
 
     private func check(_ pixels: [UInt8], width: Int, height: Int) {
         var red = 0, blue = 0, coverage = 0
+        var greenCoverage = 0, blueCoverage = 0, blueOverGreen = 0, yellow = 0, cyan = 0, sampled = 0
         var minX = width, minY = height, maxX = -1, maxY = -1
         var greenRows: Set<Int> = [], magentaRows: Set<Int> = []
         for offset in stride(from: 0, to: pixels.count, by: 4) {
             let r = Int(pixels[offset]), g = Int(pixels[offset + 1]), b = Int(pixels[offset + 2])
             coverage += max(0, r - max(g, b))
+            greenCoverage += max(0, g - max(r, b))
+            blueCoverage += max(0, b - max(r, g))
+            blueOverGreen += max(0, b - g)
+            yellow += max(0, min(r, g) - b)
+            cyan += max(0, min(g, b) - r)
+            if offset % 64 == 0 && (r < 250 || g < 250 || b < 250) { sampled += 1 }
             if r > g + 20 && r > b + 20 {
                 red += 1
                 let x = offset / 4 % width, y = offset / 4 / width
@@ -58,6 +65,10 @@ struct NotationRasterOracleTests {
         pixels.withUnsafeBufferPointer { bytes in
             let canvas = vector_canvas(bytes.baseAddress, width, height)
             let paper = vector_paper(bytes.baseAddress, width, height)
+            let chromatic = vector_chromatic(bytes.baseAddress, width * height)
+            #expect(chromatic.red == coverage && chromatic.green == greenCoverage && chromatic.blue == blueCoverage)
+            #expect(chromatic.blueOverGreen == blueOverGreen && chromatic.yellow == yellow && chromatic.cyan == cyan)
+            #expect(vector_sampled_ink(bytes.baseAddress, width * height) == sampled)
             #expect(canvas.red == red)
             #expect(canvas.blue == blue)
             #expect(canvas.redCoverage == coverage)
