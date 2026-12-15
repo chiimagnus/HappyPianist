@@ -109,7 +109,7 @@ P0-T1 的实际文件归属、迁移边界与重构前验收记录见 [baseline.
 
 - **位置**：P0-T1 确定的新 package manifest 与源/测试/资源目录；现有 HappyPianistCore manifest、`GrandStaffNotationView`、`GrandStaffNotationRenderer`、`GrandStaffNotationLayoutService` 及其全部支持文件；Bravura.otf、Info.plist、视觉测试、两套 Xcode project 的实际 package 配置、离线 PerformanceExport manifest/import。
 - 在 P0-T2/T5/T3/T6 已分清的边界上移动实际记谱引擎、Bravura 资源及必要测试至独立 PianoNotation Swift Package；只消费 MusicCore 的共同事实与必要显示输入，不把 MusicXML、MIDIFile 或记谱推断再次塞入渲染 package。将排版计算、字形度量、几何输出和 SwiftUI 呈现按现有职责分开；渲染器消费确定几何，不再次推断音乐语义，不控制播放。内部 target 不以每个 service、每种输出格式或文件夹为单位机械拆分。通过实际 SDK 核对包资源加载与字体注册；将同版字体、许可及其度量的唯一资源所有权交给 package，移除依赖 Bundle.main 或重复注册/资源。公开 API 仅覆盖真实消费者及独立看谱入口。
-- 迁移欣赏、练习、曲库、App Host Tests、Roamer 测试工程、已有离线工具和构建配置；保持各独立 package 不反向依赖 HappyPianistCore，产品模块按需组合其公开能力；独立包测试不引用宿主或产品测试辅助代码；现有 HappyPianistTestFixtures 中的通用夹具按许可与所有权迁移到其实际需要的包测试资源，跨包整合夹具保留在产品测试层，避免测试依赖倒置或重复维护同一 golden。更新 `docs/architecture.md`、`docs/data-flow.md`、`docs/configuration.md`、`docs/testing.md` 中实际契约；同步 P1–P4 的旧路径锚点至实际落地路径，不改其需求或提前宣告 MIDI 支持。清除旧 target、重复源码、资源、测试和无消费者兼容层，不新建外部发布流程。
+- 迁移欣赏、练习、曲库、App Host Tests、Roamer 测试工程、已有离线工具和构建配置；保持各独立 package 不反向依赖 HappyPianistCore，产品模块按需组合其公开能力；独立包测试不引用宿主或产品测试辅助代码；现有 HappyPianistTestFixtures 中的通用夹具按许可与所有权迁移到其实际需要的包测试资源，跨包整合夹具保留在产品测试层，避免测试依赖倒置或重复维护同一 golden。更新 `docs/architecture.md`、`docs/configuration.md`、`docs/testing.md` 中实际契约；同步 P1–P4 的旧路径锚点至实际落地路径，不改其需求或提前宣告 MIDI 支持。清除旧 target、重复源码、资源、测试和无消费者兼容层，不新建外部发布流程。
 - **验证**：独立 package 能在已支持的 visionOS 27.2 测试环境编译，并仅凭真实谱面数据及包内字体渲染五线谱；依赖图证明 PianoNotation 不传递引入 MusicXML、MIDIFile、Practice、CoreMIDI I/O、CPianoContactQP 或 AVP host；只解析 MusicXML 或编码 SMF 的独立使用者也不链接记谱/练习系统。重构前后以相同 fixture、尺寸和字体比较源事实、布局、实际像素、演奏计划和用户流程。实际 App 及 Roamer 测试工程构建、原生欣赏/练习、现有离线 PerformanceExport 入口继续运行，不以独立编译代替真实接入。
 
 ## 阶段验收
