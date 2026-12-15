@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T24"
+current_task_id = "P1-T22"
 
 [[tasks]]
 id = "P1-T21"
@@ -41,10 +41,12 @@ RecitalSkinSurfaceTests；再核对自然关节域和真实动作，不将工程
 [[tasks]]
 id = "P1-T22"
 title = "原生实际触键与研究姿态发布"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
+2026-12-16 依据 T24 在事件锚点解关节；并行验证指派反馈、非指腹清障和持音段内接触，保留明示指法。未有可发布完整动作。
+
 2026-12-16 用户改变技术路线：旧逐步求解不再默认接续；先由 T24 多曲目同条件研究、性能与人体工学基线选型，再实施 T22。以下为旧暂停记录，仅作历史反例与复用证据，不是当前执行指令。
 
 当前先暂停 R1，待 architecture-refactoring 全部验收及用户授权后接续；由新计划 P5-T3 核对暂停候选与迁移后的源码、测试和脚本对应关系。以下冻结 Red、候选和未验 \
@@ -270,10 +272,12 @@ SHA5f3d0da21d7b5ac84f1f4285d0368b9a882fdd77b8b199a8029f35bcaa6c0346。
 [[tasks]]
 id = "P1-T2"
 title = "钢琴与完整人物资产"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t2"
 commit = ""
 note = """
+2026-12-16 同一绑定的肩部与头颈未随躯干运动；只修可达性所需几何父链与插值，仍须核验原生播放和全身形变。
+
 2026-12-12 交付计划收敛：当前仅在 A/B 遇到真实资产瓶颈时补必要部分；C 后完成艺术品质及必要制作源、蒙皮简化复验。历史进展如下。
 
 2026-12-12 当前仅使用 Rain 与现有 CC0 钢琴。按 T21／T22／T4 的真实演奏瓶颈推进标定；Korsica 等旧人物不再接入，专属模型、恢复配置及校准脚本已删除。以下旧人物、\
@@ -337,8 +341,7 @@ Mac RealityKit 导入通过；原动作坐标未改，整曲人物触键及 visi
 实例通过，macOS 与 27.2 SDK 类型检查、27.2 SDK 完整 Debug App 构建通过。进程级音频会话统一所有权、实际输入类别、原生通知与真实音路及宿主双路播放对照仍未核销；\
 不能宣告宿主破音或此前空间音频 XPC 超时已消除。后续同日隔离 27.2 模拟器的历史 VRM 候选：单路与宿主并播各 12 秒数字音频无削波，暂停 5 秒静音，恢复与原声对齐，实际曲终 \
 199.6167 秒；宿主日志仍见 HAL 超载及结束传输错误，未取得物理扬声器听感或真机证据。必要音频、结果及失败日志已归档，临时模拟器与构建已退役。证据见 \
-research/2026-12-11/audio-host-overload/receipt.json。T6 保持 in_progress。
-\
+research/2026-12-11/audio-host-overload/receipt.json。T6 保持 in_progress。\
 """
 
 [[tasks]]
@@ -370,10 +373,12 @@ native-performance 回执。 现版参考谱 1,070 事件的投影表和 MIDI �
 [[tasks]]
 id = "P1-T15"
 title = "自然十度手型与实际触键验收"
-status = "pending"
+status = "in_progress"
 plan = "plan-p1.md#p1-t15"
 commit = ""
 note = """
+2026-12-16 测量固定 Rain 的指对、持续占键、预备与错键见证。实测静态可达不等于连续可弹，十度目标未通过。
+
 2026-12-12 交付计划收敛：按 A/B 的真实可达失败实测自然域、八／九／十度，不让未验证十度阻塞其他可行曲目。最终跨度未达目标须由用户决定。历史进展如下。
 
 2026-12-08：同 a789／1f0／898、当前 v5 CMC 与原50轴工程域的26姿态基线已完成，仅0/1/7/13四姿态完整原手面 clear。随后只取原四姿态16材料对／189 \
@@ -786,7 +791,10 @@ research/2026-12-11/native-score-paper/。\
 [[tasks]]
 id = "P1-T24"
 title = "多曲目算法重选与生成性能基线"
-status = "in_progress"
+status = "completed"
 plan = "plan-p1.md#p1-t24"
-commit = ""
-note = "已根据用户要求修订计划、核对旧求解成本与历史参考项目、确认视频目录及现行规划缺陷；尚未执行新候选实测或确认新算法。下一步进行独立研究和同条件多曲目对照。"
+commit = "c71862c34b05d3af8257d41b0da3bab9d0d357b2"
+note = """
+2026-12-16 已完成多曲目同条件选型，见 techniques/event-kinematics.md 和 research/2026-12-16/t24。困难窗工具 2fc77ceb，\
+四曲复算及十组独立复核；只推荐事件驱动的关节求解，尚无完整可发布轨迹。连续碰撞、自然域、完整演出和 60 秒目标未通过，交 T22、T15、T2 继续。\
+"""
