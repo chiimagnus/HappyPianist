@@ -14,7 +14,9 @@
 四方向与属性契约依据 MusicXML 官方定义，实际呈现另由共享原生渲染、严格断言与独立审图验证；具体参考限制见上述回执。
 当前继续[已确认的剩余工作](#remaining-semantics)，不重复第 82–83 批；P1-T1/T3/T4/T6 与阶段 Gate 尚未完成。
 
-2026-12-15 集中回归：`d3cb152a`、`9f8c457c` 修复反复小节线重复绘制及谱表/首小节测试契约；冻结 Core Debug/Release 各 702 定义/2387 实例、Notation 各 187/956，零失败零跳过，13 源/39 sweep/44 visual、冷纸面、默认迁移与依赖门禁通过；其余三包复用未变闭包。`c31f51a3` 测试扫描复用 SIMD，定向通过及 72 个像素 hash 不变，尚待完整双配置复验。详见[回执](research/p1-contract-recheck-20261215.nJ8Ius/verification.md)。仍有 3,555 条适用/条件适用索引路径仅 family-routed，独立阶段审计尚缺；不得将全量回归通过等同 P1 完成。
+2026-12-15 集中回归：`d3cb152a`、`9f8c457c` 修复反复小节线重复绘制及谱表/首小节测试契约；冻结 Core Debug/Release 各 702 定义/2387 实例、Notation 各 187/956，零失败零跳过，13 源/39 sweep/44 visual、冷纸面、默认迁移与依赖门禁通过；其余三包复用未变闭包。`c31f51a3` 测试扫描复用 SIMD，定向通过及 72 个像素 hash 不变，尚待完整双配置复验。详见[回执](research/p1-contract-recheck-20261215.nJ8Ius/verification.md)。当时有 3,555 条适用/条件适用索引路径仅 family-routed；独立阶段审计尚缺，不得将全量回归通过等同 P1 完成。
+
+同日接续：`5aa7edcd` 建立不可变谱表归属索引及按真实小节 occurrence 的末端声明索引，消除边界准备阶段重复全曲扫描。双 Part 128/512/2048 小节隔离 Debug 对照分别 14.9/58.5/143.4 倍，256/1024/4096 边界记录 SHA 完全一致；正式接入后 MusicCore 3 定义及 Notation 2 定义定向通过。首次集中冷纸面 1/1 实际通过，但同时写入跟踪索引导致正式工作树指纹变化，Gate4 无效，不计正式验收。冻结前串行完成索引更新；新增 43+294 条精确有界证据，3,218 条适用/条件适用路径仍仅 family-routed。见[覆盖基线](research/p1-reference/coverage-baseline.md#current-scope-review)；最新组合仍需双配置集中复验及独立审计。
 
 当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 
