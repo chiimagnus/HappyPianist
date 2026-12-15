@@ -143,8 +143,9 @@ struct GrandStaffNotationChord: Equatable, Identifiable {
 
     var hasGraceSlash = false
     var singleTremolos: [GrandStaffSingleTremolo] = []
-    var doubleTremoloStrokes: Int = 0
-    var doubleTremoloEditorial = GrandStaffEditorialStyle()
+    var singleTremoloBounds: ClosedRange<Double>?
+    var doubleTremolo: GrandStaffDoubleTremoloStyle?
+    var doubleTremoloStrokes: Int { doubleTremolo?.strokes ?? 0 }
     var oppositeStem: GrandStaffNotationStem? = nil
     var sourceLocation: ScoreSourceLocation? = nil
 

@@ -4,8 +4,9 @@ import Testing
 
 private func notation(_ symbol: ScoreSingleTremolo,
                       visible: Bool = true, ordinal: Int = 0,
-                      fontSize: ScoreFontSize? = nil, color: UInt32? = nil) -> ScorePerformanceNotation {
-    var style = ScoreWrittenStyle(placement: .above)
+                      fontSize: ScoreFontSize? = nil, color: UInt32? = nil,
+                      position: ScoreWrittenPosition = .init()) -> ScorePerformanceNotation {
+    var style = ScoreWrittenStyle(position: position, placement: .above)
     style.fontSize = fontSize
     style.color = color
     return .init(sourceID: .init(sourceNoteID: .init(partID: "P1", sourceMeasureIndex: 0,
@@ -77,4 +78,22 @@ private func notation(_ symbol: ScoreSingleTremolo,
     let authored = GrandStaffSingleTremoloEngraving(signs: [first], metrics: metrics)
     #expect(authored.height > plain.height)
     #expect(authored.horizontalExtent > plain.horizontalExtent)
+}
+
+@Test func singleTremoloPositionAndPositiveSizeSurviveMergingAtZeroBody() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    let symbol = ScoreSingleTremolo.measured(strokes: 3)
+    let plain = try #require(GrandStaffSingleTremolo(notation: notation(symbol)))
+    let offsets = [ScoreWrittenPosition(), .init(defaultX: 0), .init(defaultY: 0),
+        .init(relativeX: 10), .init(relativeY: -10), .init(defaultX: 10, relativeY: 12)]
+    let signs = try offsets.enumerated().map { index, position in
+        try #require(GrandStaffSingleTremolo(notation: notation(symbol, ordinal: index, fontSize: .points(18),
+            position: position)))
+    }
+    let merged = GrandStaffSingleTremolo.merged(signs + signs)
+    #expect(merged.count == offsets.count)
+    let ink = GrandStaffSingleTremoloEngraving(signs: [plain] + merged, metrics: metrics, inheritedMusicRatio: 0)
+    #expect(ink.runs.count == offsets.count)
+    #expect(ink.glyphs.allSatisfy { $0.scale == 2 })
+    #expect(ink.horizontalExtent > 0 && ink.height.isFinite)
 }

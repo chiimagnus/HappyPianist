@@ -74,3 +74,89 @@ import Testing
         }
     }
 }
+
+@Test func doubleTremoloStyleAndEndpointsSurviveClipping() throws {
+    let metrics = GrandStaffEngravingMetrics()
+    let service = GrandStaffNotationLayoutService()
+    func prepare(_ first: ScoreWrittenStyle, _ last: ScoreWrittenStyle, strokes: Int = 8,
+                 staff: Int = 1) -> GrandStaffNotationLayoutService.Prepared {
+        let notes = [first, last].enumerated().map { index, style in
+            let id = ScoreSourceNoteID(partID: "P1", sourceMeasureIndex: 0,
+                sourceMeasureNumberToken: "1", staff: index == 0 ? 1 : staff, voice: 1, sourceOrdinal: index)
+            return ScoreNotationProjection.SourceNote(id: id, chordID: id,
+                writtenOnTick: index * 960, writtenDurationTicks: 960, writtenPitch: .init(step: "E", octave: 4),
+                writtenRhythm: .init(noteType: .half), staff: index == 0 ? 1 : staff, stem: .up,
+                performanceNotations: [.init(sourceID: .init(sourceNoteID: id, sourceOrdinal: 0), kind: .tremolo,
+                    lineAppearance: .init(style: style), isDoubleTremoloEndpoint: true, writtenTremoloStrokeCount: strokes)])
+        }
+        let span = ScoreDoubleTremoloPairing.Span(startChordID: notes[0].id, stopChordID: notes[1].id,
+            startTick: 0, stopTick: 960, strokes: strokes,
+            startEndpoints: [.init(sourceNoteID: notes[0].id, notation: notes[0].performanceNotations[0])],
+            stopEndpoints: [.init(sourceNoteID: notes[1].id, notation: notes[1].performanceNotations[0])])
+        return service.prepare(input: .init(projection: .init(sourceNotes: notes, doubleTremoloSpans: [span]), measureSpans: []))
+    }
+    for size in [0.0, 4.5, 9, 18, 45] {
+        for staff in [1, 2] {
+            let style = ScoreWrittenStyle(color: 0x80FF0000, fontSize: .points(size))
+            let conflict = ScoreWrittenStyle(color: 0xFF0000FF, fontSize: .points(12))
+            let invalid = ScoreWrittenStyle(fontSize: .points(-1))
+            for (first, last) in [(style, conflict), (invalid, style), (style, style), (.init(), style)] {
+                let prepared = prepare(first, last, staff: staff)
+                let full = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 100, scrollTick: 480)
+                if size == 0 {
+                    #expect(full.doubleTremolos.isEmpty)
+                    #expect(full.chords.allSatisfy { $0.doubleTremoloStrokes == 0 })
+                    continue
+                }
+                let segment = try #require(full.doubleTremolos.first)
+                #expect(segment.argb == 0x80FF0000 && segment.scale == size / 9)
+                let height = GrandStaffDoubleTremoloLayout.stackHeight(strokes: 8, metrics: metrics) * size / 9
+                #expect(full.chords.allSatisfy { $0.tremoloStemLength(beamed: true, metrics: metrics) >= height })
+                let crop = service.makeLayout(prepared: prepared, viewportWidthStaffSpaces: 1, scrollTick: 480)
+                let clipped = try #require(crop.doubleTremolos.first)
+                #expect(clipped.visibleXRange != nil && clipped.scale == segment.scale)
+                #expect(clipped.occurrence == segment.occurrence)
+            }
+        }
+    }
+    let plain = prepare(.init(), .init())
+    let shifted = prepare(.init(position: .init(relativeX: 10, relativeY: 20)),
+        .init(position: .init(defaultY: 0, relativeX: -5, relativeY: -10)))
+    let a = try #require(plain.doubleTremolos.first)
+    let b = try #require(shifted.doubleTremolos.first)
+    let g = b.geometry { _ in 0 }
+    #expect(abs(g.startY - (a.geometry { _ in 0 }.startY - 2)) < 1e-8)
+    #expect(g.endY == 1)
+    #expect(abs(b.start.x - a.start.x - 1) < 1e-8)
+    // The first offset widens the rhythmic column. Check the second offset
+    // against the actual stop chord, independently of the revised spacing.
+    let base = service.makeLayout(prepared: plain, viewportWidthStaffSpaces: 100, scrollTick: 0)
+    let moved = service.makeLayout(prepared: shifted, viewportWidthStaffSpaces: 100, scrollTick: 0)
+    let baseStop = try #require(base.items.first { $0.tick == 960 })
+    let movedStop = try #require(moved.items.first { $0.tick == 960 })
+    let spacingDelta = (movedStop.xPosition - baseStop.xPosition) * 100
+    #expect(spacingDelta > 0)
+    #expect(abs(b.end.x - a.end.x - spacingDelta + 0.5) < 1e-8)
+    // The same cross-staff stack may be steep, vertical or reversed after
+    // explicit X/Y positions. Its center and perpendicular spacing must survive.
+    for width in [-2.0, 0, 2] {
+        var start = b.start, end = b.end
+        start.x = 0
+        end.x = width
+        let drawn = GrandStaffDoubleTremoloSegment(occurrence: b.occurrence,
+            start: start, end: end, visibleXRange: -10...10, scale: b.scale,
+            hands: b.hands, transverseExtent: b.transverseExtent)
+        let geometry = drawn.geometry { _ in 0 }
+        let center = try #require(geometry.stroke(offset: 0))
+        let neighbor = try #require(geometry.stroke(offset: metrics.beamSpacing))
+        #expect(center.start.x == 0 && center.end.x == width)
+        #expect(center.start.y == g.startY && center.end.y == g.endY)
+        let dx = neighbor.start.x - center.start.x, dy = neighbor.start.y - center.start.y
+        #expect(abs(hypot(dx, dy) - metrics.beamSpacing) < 1e-8)
+        #expect(abs(dx * width + dy * (center.end.y - center.start.y)) < 1e-8)
+    }
+    let huge = prepare(.init(fontSize: .points(1e100)), .init())
+    #expect(huge.doubleTremolos.isEmpty)
+    let overflow = prepare(.init(position: .init(defaultX: 1e100)), .init(position: .init(defaultY: 1e100)))
+    #expect(overflow.doubleTremolos.isEmpty)
+}

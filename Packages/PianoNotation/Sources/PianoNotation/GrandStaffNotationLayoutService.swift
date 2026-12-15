@@ -120,8 +120,10 @@ struct GrandStaffNotationLayoutService {
             }
             guard let range else { return [] }
             func overlaps(_ a: Double, _ b: Double) -> Bool { a < range.upperBound && b >= range.lowerBound }
-            var references = Set(doubleTremolos.filter { overlaps($0.start.x, $0.end.x) }
-                .flatMap { Array($0.start.staffAnchor.weights.keys) + Array($0.end.staffAnchor.weights.keys) })
+            var references = Set(doubleTremolos.filter { overlaps(min($0.start.x, $0.end.x), max($0.start.x, $0.end.x)) }
+                .flatMap { [$0.start, $0.end].flatMap { point in
+                    [point.staffAnchor, point.writtenAnchor].compactMap { $0 }.flatMap { Array($0.weights.keys) }
+                } })
             for segment in spanners {
                 let a = segment.start.flatMap { spacing.rhythmicPosition(atTick: $0.tick, atSource: $0.sourceLocation) }
                 let b = segment.end.flatMap { spacing.rhythmicPosition(atTick: $0.tick, atSource: $0.sourceLocation) }
@@ -632,8 +634,15 @@ struct GrandStaffNotationLayoutService {
         // Derive an extent from the complete prepared score, not the scrolling window.
         let tremoloMetrics = metrics
         let tremoloHeadroom = chordBuild.chords.lazy.filter { !$0.singleTremolos.isEmpty || $0.doubleTremoloStrokes > 0 }.map { chord in
-            chord.tremoloStemLength(beamed: false, metrics: tremoloMetrics)
-                * chord.glyphScale(metrics: tremoloMetrics)
+            let reference = chord.tremoloReferenceScale(metrics: tremoloMetrics)
+            let length = chord.tremoloStemLength(beamed: false, metrics: tremoloMetrics) * reference
+            let positions = chord.singleTremolos.compactMap(\.position) + [chord.doubleTremolo?.position].compactMap { $0 }
+            return positions.reduce(length) { room, position in
+                let dy = position.y(automatic: 0, origin: 0)
+                guard GrandStaffStaffGeometry.Dimensions.canRepresent([dy]) else { return room }
+                let clearance = position.defaultY == nil ? length : length / 2
+                return max(room, abs(dy) + clearance)
+            }
         }.max() ?? 0
         let noteLineAnchors = input.projection.noteLinePairing.occurrences.isEmpty ? [:] :
             Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence -> (ScoreNoteOccurrenceID, GrandStaffNoteLineLayout.Anchor)? in
@@ -798,25 +807,8 @@ struct GrandStaffNotationLayoutService {
             restBreaks: restBreaks,
             staffLayout: staffLayout
         )
-        let doubleTremoloVisits = GrandStaffDoubleTremoloLayout.visibleOccurrences(
-            doubleTremoloPairing, chords: chordBuild.chords)
-        if !doubleTremoloVisits.isEmpty {
-            var strokesByChordID: [String: Int] = [:]
-            var stylesByChordID: [String: GrandStaffEditorialStyle] = [:]
-            for visit in doubleTremoloVisits {
-                let style = GrandStaffEditorialStyle((visit.span.startEndpoints + visit.span.stopEndpoints).map { $0.notation.editorial },
-                    metrics: metrics)
-                for id in [visit.startChordID, visit.stopChordID] {
-                    let key = "chord-\(id.description)"
-                    strokesByChordID[key] = visit.span.strokes
-                    stylesByChordID[key] = style
-                }
-            }
-            for index in chordBuild.chords.indices {
-                chordBuild.chords[index].doubleTremoloStrokes = strokesByChordID[chordBuild.chords[index].id] ?? 0
-                chordBuild.chords[index].doubleTremoloEditorial = stylesByChordID[chordBuild.chords[index].id] ?? .init()
-            }
-        }
+        let doubleTremoloVisits = GrandStaffDoubleTremoloLayout.attach(
+            doubleTremoloPairing, to: &chordBuild.chords, metrics: metrics)
         return (chordBuild, beamChords, doubleTremoloVisits)
     }
 
@@ -824,7 +816,9 @@ struct GrandStaffNotationLayoutService {
         notes: [LayoutNote], occurrences: [LayoutOccurrence]
     ) -> [String: NotationFacts] {
         let tremolosByOccurrenceID: [String: [GrandStaffSingleTremolo]] = Dictionary(uniqueKeysWithValues: occurrences.compactMap { occurrence in
-            let signs = occurrence.source.performanceNotations.compactMap { GrandStaffSingleTremolo(notation: $0, metrics: metrics) }
+            let signs = occurrence.source.performanceNotations.compactMap {
+                GrandStaffSingleTremolo(notation: $0, ownerID: occurrence.occurrenceID, metrics: metrics)
+            }
             return signs.isEmpty ? nil : (occurrence.occurrenceID, signs)
         })
         let notationFactsByOccurrenceID = Dictionary(uniqueKeysWithValues: notes.map { note in
@@ -1478,7 +1472,11 @@ struct GrandStaffNotationLayoutService {
 
         let dotMetrics = prepared.metrics
         let stemBoundsByChordID = Dictionary(uniqueKeysWithValues: prepared.chords.compactMap { chord in
-            chord.writtenStemHorizontalBounds(metrics: dotMetrics).map { (chord.id, $0) }
+            let stem = chord.writtenStemHorizontalBounds(metrics: dotMetrics)
+            if let bounds = chord.singleTremoloBounds {
+                return (chord.id, min(bounds.lowerBound, stem?.lowerBound ?? 0)...max(bounds.upperBound, stem?.upperBound ?? 0))
+            }
+            return stem.map { (chord.id, $0) }
         })
         func isVisible(x: Double, dots: [GrandStaffAugmentationDot], stemBounds: ClosedRange<Double>? = nil,
                        accidental: GrandStaffAccidentalLayout? = nil,
@@ -1522,8 +1520,8 @@ struct GrandStaffNotationLayoutService {
                 musicSizeRatio: chord.musicSizeRatio,
                 hasGraceSlash: chord.hasGraceSlash,
                 singleTremolos: chord.singleTremolos,
-                doubleTremoloStrokes: chord.doubleTremoloStrokes,
-                doubleTremoloEditorial: chord.doubleTremoloEditorial,
+                singleTremoloBounds: chord.singleTremoloBounds,
+                doubleTremolo: chord.doubleTremolo,
                 oppositeStem: chord.oppositeStem,
                 sourceLocation: chord.sourceLocation
             )
@@ -3231,36 +3229,51 @@ struct GrandStaffNotationLayoutService {
             let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(staffNumber: staff, atTick: tick, atSource: source))
             return dimensions.hasInkCoordinates ? dimensions.inkScale : 0
         }
-        let doubleTremoloChordIDs = Set(chords.filter { $0.doubleTremoloStrokes > 0 }.map(\.id))
         let styledTremoloExtents = Dictionary(uniqueKeysWithValues: chords.compactMap { chord -> (String, Double)? in
-            let scale = chord.glyphScale(metrics: metrics)
+            let scale = chord.tremoloReferenceScale(metrics: metrics)
             let inherited = chord.musicSizeRatio ?? metrics.musicSizeRatio
             let single = chord.singleTremolos.contains(where: {
                 $0.editorial != GrandStaffEditorialStyle() || ($0.fontSizeRatio.map { $0 != inherited } ?? false)
             }) ? GrandStaffSingleTremoloEngraving(signs: chord.singleTremolos, metrics: metrics,
                 inheritedMusicRatio: chord.musicSizeRatio).horizontalExtent * scale : 0
-            let style = chord.doubleTremoloEditorial
-            let height = GrandStaffDoubleTremoloLayout.stackHeight(strokes: chord.doubleTremoloStrokes, metrics: metrics)
-                * scale * style.scale
-            let leading = style.endpointEnclosure(height: height, side: .left, metrics: metrics)
-            let trailing = style.endpointEnclosure(height: height, side: .right, metrics: metrics)
-            let double = max(leading.isEmpty ? 0 : -Double(leading.boundingRect.minX),
-                             trailing.isEmpty ? 0 : Double(trailing.boundingRect.maxX))
-            let margin = max(single, double > 0 ? 0.75 * scale + double : 0)
-            return margin > 0 ? (chord.id, margin) : nil
+            guard let pair = chord.doubleTremolo else { return single > 0 ? (chord.id, single) : nil }
+            let leading = pair.editorial.endpointEnclosure(height: pair.height, side: .left, metrics: metrics)
+            let trailing = pair.editorial.endpointEnclosure(height: pair.height, side: .right, metrics: metrics)
+            let padding = max(leading.isEmpty ? 0 : -Double(leading.boundingRect.minX),
+                              trailing.isEmpty ? 0 : Double(trailing.boundingRect.maxX))
+            return (chord.id, max(single, 0.75 * max(chord.glyphScale(metrics: metrics), pair.scale) + padding))
+        })
+        let writtenTremoloBounds = Dictionary(uniqueKeysWithValues: chords.compactMap { chord in
+            chord.singleTremoloBounds.map { (chord.id, $0) }
+        })
+        let pairedPositions = Dictionary(uniqueKeysWithValues: chords.compactMap { chord -> (String, GrandStaffWrittenPosition)? in
+            guard let pair = chord.doubleTremolo, let id = pair.ownerID,
+                  let position = pair.position, position.hasHorizontal else { return nil }
+            return (id, position)
         })
         let stemBoundsByChordID = Dictionary(uniqueKeysWithValues: chords.compactMap { chord in
             chord.writtenStemHorizontalBounds(metrics: metrics).map { (chord.id, $0) }
         })
         for item in items {
             let extents = item.horizontalInkExtents(metrics: metrics)
-            let tremoloMargin = max(styledTremoloExtents[item.chordID ?? ""] ?? 0,
-                doubleTremoloChordIDs.contains(item.chordID ?? "") ? 0.75 * item.glyphScale(metrics: metrics) : 0)
+            let tremoloMargin = styledTremoloExtents[item.chordID ?? ""] ?? 0
+            let written = item.chordID.flatMap { writtenTremoloBounds[$0] }
+            let stem = item.chordID.flatMap { stemBoundsByChordID[$0] }
+            let inkScale = scale(item.staffNumber, item.tick, item.sourceLocation)
+            var pairX = 0.0
+            if let position = pairedPositions[item.id] {
+                let dimensions = GrandStaffStaffGeometry.Dimensions(staffLayout.pianoDefinition(
+                    staffNumber: item.staffNumber, atTick: item.tick, atSource: item.sourceLocation))
+                let x = position.x(automatic: 0, origin: item.tremoloOriginX(metrics: metrics, dimensions: dimensions))
+                if GrandStaffStaffGeometry.Dimensions.canRepresent([x]) { pairX = x }
+            }
             columns.append(.init(
                 tick: item.tick,
                 durationTicks: item.durationTicks,
-                leftExtent: (max(extents.left, -(item.chordID.flatMap { stemBoundsByChordID[$0]?.lowerBound } ?? 0)) + tremoloMargin) * scale(item.staffNumber, item.tick, item.sourceLocation),
-                rightExtent: (max(extents.right, item.chordID.flatMap { stemBoundsByChordID[$0]?.upperBound } ?? 0) + tremoloMargin) * scale(item.staffNumber, item.tick, item.sourceLocation),
+                leftExtent: max(-(written?.lowerBound ?? 0), -pairX + tremoloMargin * inkScale,
+                    (max(extents.left, -(stem?.lowerBound ?? 0)) + tremoloMargin) * inkScale),
+                rightExtent: max(written?.upperBound ?? 0, pairX + tremoloMargin * inkScale,
+                    (max(extents.right, stem?.upperBound ?? 0) + tremoloMargin) * inkScale),
                 sourceLocation: item.sourceLocation, graceChordID: item.isGrace ? item.chordID : nil
             ))
         }
@@ -3672,7 +3685,7 @@ struct GrandStaffNotationLayoutService {
                     },
                     singleTremolos: GrandStaffSingleTremolo.merged(candidate.bodyItems.flatMap {
                         notationFactsByOccurrenceID[$0.occurrenceID]?.singleTremolos ?? []
-                    }),
+                    }.filter { ($0.fontSizeRatio ?? chordLayout.musicSizeRatio ?? metrics.musicSizeRatio) > 0 }),
                     oppositeStem: oppositeStem,
                     sourceLocation: candidate.items.compactMap(\.sourceLocation).min { $1.isAfter($0) }
                 ))
@@ -3712,6 +3725,10 @@ struct GrandStaffNotationLayoutService {
             }
         }
 
+        for index in chords.indices where !chords[index].singleTremolos.isEmpty {
+            chords[index].singleTremoloBounds = chords[index].writtenTremoloBounds(
+                items: updatedItemsByOccurrenceID, staffLayout: staffLayout, metrics: metrics)
+        }
         let beamsBuild = buildBeams(
             chords: chords,
             itemsByOccurrenceID: updatedItemsByOccurrenceID,

@@ -6,16 +6,20 @@ import SwiftUI
 struct GrandStaffSingleTremolo: Equatable {
     let symbol: ScoreSingleTremolo
     let placement: ScorePlacement?
-    let sourceIDs: [ScoreNotationSourceID]
+    private(set) var sourceIDs: [ScoreNotationSourceID]
+    let position: GrandStaffWrittenPosition?
+    let ownerID: String?
     let editorial: GrandStaffEditorialStyle
     let fontSizeRatio: Double?
     let argb: UInt32?
 
-    init?(notation: ScorePerformanceNotation, metrics: GrandStaffEngravingMetrics = .init()) {
+    init?(notation: ScorePerformanceNotation, ownerID: String? = nil, metrics: GrandStaffEngravingMetrics = .init()) {
         guard notation.isPrintObjectVisible, let symbol = notation.writtenSingleTremolo else { return nil }
         if case .measured(strokes: 0) = symbol { return nil }
         let ratio = metrics.explicitMusicSizeRatio(notation.style.fontSize)
         guard ratio != 0 else { return nil }
+        position = GrandStaffWrittenPosition(notation.style)
+        self.ownerID = position?.defaultX != nil || position?.defaultY != nil ? ownerID : nil
         self.symbol = symbol
         fontSizeRatio = ratio
         argb = notation.style.color
@@ -24,15 +28,6 @@ struct GrandStaffSingleTremolo: Equatable {
         editorial = .init([notation.editorial], metrics: metrics)
     }
 
-    private init(symbol: ScoreSingleTremolo, placement: ScorePlacement?, sourceIDs: [ScoreNotationSourceID],
-                 editorial: GrandStaffEditorialStyle, fontSizeRatio: Double?, argb: UInt32?) {
-        self.symbol = symbol
-        self.placement = placement
-        self.sourceIDs = sourceIDs
-        self.editorial = editorial
-        self.fontSizeRatio = fontSizeRatio
-        self.argb = argb
-    }
 
     static func merged(_ signs: [Self]) -> [Self] {
         var result: [Self] = []
@@ -40,12 +35,10 @@ struct GrandStaffSingleTremolo: Equatable {
             if let index = result.firstIndex(where: {
                 $0.symbol == sign.symbol && $0.placement == sign.placement && $0.editorial == sign.editorial
                     && $0.fontSizeRatio == sign.fontSizeRatio && $0.argb == sign.argb
+                    && $0.position == sign.position && $0.ownerID == sign.ownerID
             }) {
-                let existing = result[index]
-                let identities = Set(existing.sourceIDs + sign.sourceIDs).sorted { $0.description < $1.description }
-                result[index] = .init(symbol: sign.symbol, placement: sign.placement,
-                    sourceIDs: identities, editorial: sign.editorial,
-                    fontSizeRatio: sign.fontSizeRatio, argb: sign.argb)
+                result[index].sourceIDs = Set(result[index].sourceIDs + sign.sourceIDs)
+                    .sorted { $0.description < $1.description }
             } else {
                 result.append(sign)
             }
@@ -67,7 +60,9 @@ struct GrandStaffSingleTremoloEngraving {
     struct Run {
         let glyphs: [Glyph]
         let enclosure: Path
-        let argb: UInt32?
+        let sign: GrandStaffSingleTremolo
+        var argb: UInt32? { sign.argb }
+        var centerY: Double { ((glyphs.first?.centerY ?? 0) + (glyphs.last?.centerY ?? 0)) / 2 }
     }
 
     let runs: [Run]
@@ -84,10 +79,9 @@ struct GrandStaffSingleTremoloEngraving {
         var cursor = 0.0
         var extent = 0.0
         for sign in signs {
-            guard inherited > 0 else { break }
-            let ratio = sign.fontSizeRatio.map { $0 / inherited } ?? 1
-            let scale = sign.editorial.scale * ratio
-            guard scale > 0, GrandStaffStaffGeometry.Dimensions.canRepresent([scale, scale * inherited]) else { continue }
+            let reference = inherited > 0 ? inherited : 1
+            let scale = sign.editorial.scale * ((sign.fontSizeRatio ?? inherited) / reference)
+            guard scale > 0, GrandStaffStaffGeometry.Dimensions.canRepresent([scale, scale * reference]) else { continue }
             let tokens: [GrandStaffGlyphToken]
             switch sign.symbol {
             case .measured(let strokes):
@@ -120,14 +114,14 @@ struct GrandStaffSingleTremoloEngraving {
                 extent = max(extent, abs(bounds.minX), abs(bounds.maxX))
             }
             extent = max(extent, width / 2)
-            runs.append(.init(glyphs: glyphs, enclosure: path, argb: sign.argb))
+            runs.append(.init(glyphs: glyphs, enclosure: path, sign: sign))
         }
         height = cursor
         horizontalExtent = extent
         self.runs = runs.map { run in
             .init(glyphs: run.glyphs.map { .init(token: $0.token, bounds: $0.bounds, centerY: $0.centerY - cursor / 2, scale: $0.scale) },
                   enclosure: run.enclosure.isEmpty ? Path() : run.enclosure.applying(.init(translationX: 0, y: cursor / 2)),
-                  argb: run.argb)
+                  sign: run.sign)
         }
     }
 
@@ -136,11 +130,46 @@ struct GrandStaffSingleTremoloEngraving {
     }
 }
 
+extension GrandStaffNotationItem {
+    func tremoloOriginX(metrics: GrandStaffEngravingMetrics, dimensions: GrandStaffStaffGeometry.Dimensions) -> Double {
+        let left = (noteheadBounds(metrics: metrics) ?? metrics.noteheadViewportBounds).minX
+        return dimensions.globalInk((noteheadXOffset * metrics.noteheadColumnWidth + left) * glyphScale(metrics: metrics))
+    }
+}
 
 extension GrandStaffNotationChord {
+    // Keep a reference em for local signs when the inherited body has zero ink.
+    func tremoloReferenceScale(metrics: GrandStaffEngravingMetrics) -> Double {
+        (musicSizeRatio ?? metrics.musicSizeRatio) > 0 ? glyphScale(metrics: metrics) : metrics.noteSizeRatio(noteSize)
+    }
+
+    func writtenTremoloBounds(items: [String: GrandStaffNotationItem], staffLayout: ScoreStaffLayout,
+                              metrics: GrandStaffEngravingMetrics) -> ClosedRange<Double>? {
+        guard singleTremolos.contains(where: { $0.position?.hasHorizontal == true }),
+              let base = items[stem.startItemID] else { return nil }
+        func dimensions(_ item: GrandStaffNotationItem) -> GrandStaffStaffGeometry.Dimensions {
+            .init(staffLayout.pianoDefinition(staffNumber: item.staffNumber, atTick: item.tick, atSource: item.sourceLocation))
+        }
+        let scale = dimensions(base).globalInk(tremoloReferenceScale(metrics: metrics))
+        let automatic = stem.isVisible && noteType.grandStaffHasStem && glyphScale(metrics: metrics) > 0
+            ? stem.xOffset * metrics.noteheadColumnWidth * scale : 0
+        let ink = GrandStaffSingleTremoloEngraving(signs: singleTremolos, metrics: metrics, inheritedMusicRatio: musicSizeRatio)
+        let radius = ink.horizontalExtent * scale
+        let offsets = ink.runs.compactMap { run -> Double? in
+            guard let position = run.sign.position, position.hasHorizontal else { return nil }
+            let item = run.sign.ownerID.flatMap { items[$0] } ?? base
+            let origin = item.tremoloOriginX(metrics: metrics, dimensions: dimensions(item))
+            let x = position.x(automatic: automatic, origin: origin)
+            return GrandStaffStaffGeometry.Dimensions.canRepresent([x - radius, x + radius]) ? x : nil
+        }
+        guard let lo = offsets.min(), let hi = offsets.max() else { return nil }
+        return (lo - radius)...(hi + radius)
+    }
+
     func doubleTremoloClearance(metrics: GrandStaffEngravingMetrics) -> Double {
-        GrandStaffDoubleTremoloLayout.stackHeight(strokes: doubleTremoloStrokes, metrics: metrics) * doubleTremoloEditorial.scale
-            + (doubleTremoloStrokes > 0 && !singleTremolos.isEmpty ? 0.35 : 0)
+        guard let doubleTremolo else { return 0 }
+        let reference = tremoloReferenceScale(metrics: metrics)
+        return (reference > 0 ? doubleTremolo.height / reference : 0) + (singleTremolos.isEmpty ? 0 : 0.35)
     }
 
     func tremoloOccupiedTip(beamed: Bool, metrics: GrandStaffEngravingMetrics) -> Double {

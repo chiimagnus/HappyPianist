@@ -16,18 +16,18 @@
 不使用通配扩大已验证子集。全部 7,070 条路径、kind/type/owner、声明和枚举保持不变；7,070 条 verification 逐字保持原值，未新增通过，也未回退已有证据。
 JSON 与 TSV 逐行一致，再生成字节不变；回执及完整逐路径差异见 [index-verification.json](../p1-scope-audit-20261214/index-verification.json)，历史漂移见 [preexisting-generation-diff.json](../p1-scope-audit-20261214/preexisting-generation-diff.json)。
 
-截至 2026-12-16，适用和条件适用范围内仍有 **2,880** 条上下文只归入语义族。
+截至 2026-12-16，适用和条件适用范围内仍有 **2,859** 条上下文只归入语义族。
 `family-routed` 只表示归属，`verified subset` 仅覆盖所列分支与输入。
 上下文条数不能换算为功能数或通过率。相同分支可以共享参数化证据，每条适用路径仍须对应实际输入与断言。
 
 | 范围分类 | 初始数量 | 当前数量 | 仅 family-routed |
 | --- | ---: | ---: | ---: |
-| applicable | 2,964 | 3,812 | 2,300 |
+| applicable | 2,964 | 3,812 | 2,279 |
 | metadata/layout | 1,452 | 1,542 | 1,296 |
 | conditional | 1,752 | 716 | 580 |
 | non-target | 656 | 754 | 754 |
 | format/performance | 246 | 246 | 246 |
-| 合计 | 7,070 | 7,070 | 5,176 |
+| 合计 | 7,070 | 7,070 | 5,155 |
 
 ### 精确证据关联
 
@@ -40,10 +40,13 @@ JSON 与 TSV 逐行一致，再生成字节不变；回执及完整逐路径差�
 | [音符力度和条件技术记号](../p1-contract-recheck-20261215.nJ8Ius/note-technical-coverage-reconciliation.json) | 49 + 57 | 双配置 87 + 72 份 XML 一致且通过 XSD，Core 依据 Gate5，未变 SDK 依据 Gate2 |
 | [装饰音声音属性](../p1-contract-recheck-20261215.nJ8Ius/trill-sound/coverage-reconciliation.json) | 182 | 13 个宿主 × 2 种文档 × 7 个属性。130 份 XML 双配置一致且通过 XSD，验证原谱保真与滚动、纸面墨迹不变，未验证播放解释 |
 | [点记号字号](../p1-contract-recheck-20261215.nJ8Ius/point-font-size/coverage-reconciliation.json) | 50 | 30 个分支 × 2 种文档 × 2 个谱表 × 4 种字号，480 份 XML 双配置一致且通过 XSD。核对滚动、纸面红色墨迹与演奏不变性。震音只覆盖单音和无定量 buzzRoll，保留原有 8 条证据 |
+| [点记号红色墨迹与震音](../p1-independent-review-20261216/coverage-reconciliation.json) | 12 + 8 + 1 | 从上一批 480 份 XML 核实 112 份带显式红色和字号对照的输入。新增双文档震音坐标及 timewise 类型，核对单音、无定量与双音端点的实际归属和墨迹 |
 
-单音震音独立字号与颜色修复前有 16 条渲染失败，另有 4 条探针宿主读取错误。
-修复后两配置各 60 个字号实例通过，既有 84 条默认震音像素记录均与 Gate5 相同。
-成对震音、显式坐标、零主体下独立正字号以及其他未实测组合仍待核销。
+单音震音初次修复前有 16 条渲染失败，另有 4 条探针宿主读取错误。
+新批次双配置各 131 份震音 XML 通过冻结 XSD。滚动与纸面核对同谱、跨谱、局部字号覆盖零字号主体、带梁变更谱表尺寸及零端点、离屏位移等组合。
+两个配置分别复核默认单音 84 条和双音 147 条墨迹记录，均与 Gate5 同配置一致。
+旧索引中两条震音字号说明保留其批次边界，成对字号证据见本次[独立核查](../p1-independent-review-20261216/review.md)。
+已对照的样式变化未改变演奏事件。跨谱表播放配对、任意字体、颜色继承和混合极值仍需单独验证。
 
 ### 范围变更依据
 
