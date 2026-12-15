@@ -126,12 +126,16 @@ struct MusicXMLDisplayStaves: Sendable {
 
     /// Sample once at preparation. Drawing/export share the admitted result.
     static func nativeStorageCeiling() -> UInt64 {
-        #if os(visionOS)
+        #if os(visionOS) && !targetEnvironment(simulator)
         // Apple's process limit is advisory and changes during the app lifetime.
         return UInt64(os_proc_available_memory())
         #else
-        // macOS has no os_proc_available_memory. Physical RAM is only an upper
-        // rejection ceiling, not currently free memory or a safe allocation budget.
+        #if os(visionOS)
+        let processCeiling = UInt64(os_proc_available_memory())
+        if processCeiling > 0 { return processCeiling }
+        #endif
+        // A simulator may have no process limit report. Like macOS, physical RAM
+        // is then only an upper rejection ceiling, not an allocation budget.
         return ProcessInfo.processInfo.physicalMemory
         #endif
     }
