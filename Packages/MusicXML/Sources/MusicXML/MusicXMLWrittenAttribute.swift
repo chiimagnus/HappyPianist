@@ -16,7 +16,7 @@ public struct MusicXMLStaffDetails: Equatable, Sendable {
         self.isVisible = isVisible; self.reservesSpace = reservesSpace; self.changes = changes
     }
     init(element: MusicXMLWrittenElement) {
-        self.init(staffNumber: element.attributes["number"].flatMap(Int.init),
+        self.init(staffNumber: MusicXMLLexical.xmlToken(element.attributes["number"]).flatMap(Int.init),
             hasStaffNumber: element.attributes["number"] != nil,
             isVisible: MusicXMLLexical.yesNo(element.attributes["print-object"]),
             reservesSpace: MusicXMLLexical.yesNo(element.attributes["print-spacing"]),
@@ -25,18 +25,17 @@ public struct MusicXMLStaffDetails: Equatable, Sendable {
                 case "staff-type":
                     return MusicXMLStaffDefinition.Kind(rawValue: child.text).map(Change.kind)
                 case "staff-lines":
-                    return Int(child.text).flatMap { $0 >= 0 ? .lineCount($0) : nil }
+                    return MusicXMLLexical.xmlToken(child.text).flatMap(Int.init).flatMap { $0 >= 0 ? .lineCount($0) : nil }
                 case "line-detail":
-                    guard let number = child.attributes["line"].flatMap(Int.init) else { return nil }
-                    var appearance = MusicXMLLineStyle(attributes: child.attributes)
-                    appearance.lineType = child.attributes["line-type"].flatMap(MusicXMLLineType.init(rawValue:))
+                    guard let number = MusicXMLLexical.xmlToken(child.attributes["line"]).flatMap(Int.init) else { return nil }
+                    let appearance = MusicXMLLineStyle(attributes: child.attributes)
                     return .line(number: number, appearance: .init(
                         appearance: appearance,
-                        isVisible: child.attributes["print-object"] != "no",
+                        isVisible: MusicXMLLexical.yesNo(child.attributes["print-object"]) != false,
                         width: MusicXMLLexical.tenths(child.attributes["width"]),
                         hasWidth: child.attributes["width"] != nil))
                 case "staff-size":
-                    guard let percent = Double(child.text), percent.isFinite, percent >= 0 else { return nil }
+                    guard let percent = MusicXMLLexical.finiteNumber(child.text), percent >= 0 else { return nil }
                     return .size(percent: percent, notationPercent: MusicXMLLexical.finiteNumber(child.attributes["scaling"])
                         .flatMap { $0 >= 0 ? $0 : nil })
                 default: return nil
@@ -73,8 +72,8 @@ public struct MusicXMLWrittenAttribute: Equatable, Sendable {
          declaredStaffCount: Int?, element: MusicXMLWrittenElement, sourceReference: MusicXMLSourceReference? = nil) {
         let content: Content
         switch element.name {
-        case "staves": content = .staves(Int(element.text).flatMap { $0 >= 0 ? $0 : nil })
-        case "instruments": content = .instruments(Int(element.text))
+        case "staves": content = .staves(MusicXMLLexical.xmlToken(element.text).flatMap(Int.init).flatMap { $0 >= 0 ? $0 : nil })
+        case "instruments": content = .instruments(MusicXMLLexical.xmlToken(element.text).flatMap(Int.init))
         case "staff-details": content = .staffDetails(.init(element: element))
         case "part-symbol": content = .partSymbol(.init(element: element))
         case "measure-style": content = .measureStyle(.init(element: element))

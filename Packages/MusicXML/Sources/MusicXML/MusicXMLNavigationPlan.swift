@@ -55,10 +55,10 @@ struct MusicXMLNavigationPlan {
         if includeJumps {
             for bar in score.writtenBarlines where bar.sourceMeasureID.partID == partID
                 && bar.editorial?.isReference != true {
-                if let name = bar.content.segno {
+                if let name = MusicXMLLexical.xmlToken(bar.content.segno) {
                     segnos[name, default: []].insert(bar.tick)
                 }
-                if let name = bar.content.coda {
+                if let name = MusicXMLLexical.xmlToken(bar.content.coda) {
                     codas[name, default: []].insert(bar.tick)
                 }
             }
@@ -66,7 +66,7 @@ struct MusicXMLNavigationPlan {
 
         var nextID = 0
         for directive in score.soundDirectives where directive.partID == partID {
-            if includeRepeats, directive.forwardRepeatToken == "yes" {
+            if includeRepeats, MusicXMLLexical.yesNo(directive.forwardRepeatToken) == true {
                 if let index = boundaries[directive.tick], index < measures.count {
                     impliedRepeatStarts.insert(index)
                 } else {
@@ -74,14 +74,14 @@ struct MusicXMLNavigationPlan {
                 }
             }
             guard includeJumps else { continue }
-            if let name = directive.segno { segnos[name, default: []].insert(directive.tick) }
-            if let name = directive.coda { codas[name, default: []].insert(directive.tick) }
+            if let name = MusicXMLLexical.xmlToken(directive.segno) { segnos[name, default: []].insert(directive.tick) }
+            if let name = MusicXMLLexical.xmlToken(directive.coda) { codas[name, default: []].insert(directive.tick) }
 
             var kinds: [Kind] = []
-            if directive.dacapo == "yes" { kinds.append(.dacapo) }
-            if let name = directive.dalsegno { kinds.append(.dalsegno(name)) }
-            if let name = directive.tocoda { kinds.append(.tocoda(name)) }
-            if let fine = directive.fineToken { kinds.append(.fine(fine)) }
+            if MusicXMLLexical.yesNo(directive.dacapo) == true { kinds.append(.dacapo) }
+            if let name = MusicXMLLexical.xmlToken(directive.dalsegno) { kinds.append(.dalsegno(name)) }
+            if let name = MusicXMLLexical.xmlToken(directive.tocoda) { kinds.append(.tocoda(name)) }
+            if let fine = MusicXMLLexical.xmlToken(directive.fineToken) { kinds.append(.fine(fine)) }
             guard !kinds.isEmpty, let owner = byNumber[directive.measureNumber] else { continue }
 
             // A sound at its own measure's end executes after that measure,

@@ -36,7 +36,7 @@ extension MusicXMLParserDelegate {
     func endWrittenDirectionElement(_ name: String) {
         guard state.isInDirection else { return }
         if name == "offset", state.elementPath.dropLast().last == "direction" {
-            state.currentWrittenDirectionOffsetToken = state.elementText.trimmingCharacters(in: .whitespacesAndNewlines)
+            state.currentWrittenDirectionOffsetToken = state.elementText
         }
         guard state.writtenElementStack.last?.name == name,
               let element = state.writtenElementStack.popLast() else { return }
@@ -67,7 +67,7 @@ extension MusicXMLParserDelegate {
         var inheritedStyle: [String: String] = [:]
         for pending in state.pendingWrittenDirectionElements {
             // MusicXML: an explicit default-x supersedes the visual offset.
-            let explicitX = pending.element.attributes["default-x"].flatMap(Double.init)
+            let explicitX = MusicXMLLexical.tenths(pending.element.attributes["default-x"])
             let writtenTick = explicitX?.isFinite == true ? base : tick
             state.writtenDirections.append(.init(
                 sourceID: sourceID, sourceElementOrdinal: pending.ordinal,

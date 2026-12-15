@@ -46,7 +46,7 @@ extension MusicXMLParserDelegate {
         // existing performance declarations on this note.
         let ordinal: Int? = if case .note? = attachment {
             nil
-        } else if rawElementToken == "slide" {
+        } else if rawElementToken == "slide" || kind == .dynamics {
             nil
         } else {
             nextNoteNotationSourceOrdinal()
@@ -58,9 +58,9 @@ extension MusicXMLParserDelegate {
             sourceOrdinal: ordinal,
             kind: kind,
             rawElementToken: rawElementToken,
-            typeToken: normalizedNotationToken(attributes["type"]),
-            numberToken: normalizedNotationToken(attributes["number"]),
-            placementToken: normalizedNotationToken(attributes["placement"]),
+            typeToken: attributes["type"],
+            numberToken: attributes["number"],
+            placementToken: attributes["placement"],
             textToken: nil,
             attributes: attributes,
             isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible,
@@ -69,6 +69,31 @@ extension MusicXMLParserDelegate {
         )
         state.notePerformanceNotations.append(pending)
         state.currentPerformanceNotationIndexByElement[rawElementToken] = state.notePerformanceNotations.count - 1
+    }
+
+    /// A note's dynamics subtree is written-only. Sharing the element buffer keeps
+    /// nested content out of the independent direction/playback capture.
+    func beginWrittenNoteDynamics(_ name: String, attributes: [String: String]) -> Bool {
+        guard state.isInNote,
+              state.writtenElementStack.first?.name == "dynamics"
+                || (name == "dynamics" && state.elementPath.dropLast().last == "notations") else { return false }
+        if state.writtenElementStack.isEmpty {
+            recordPerformanceNotation(elementName: name, attributes: attributes)
+        }
+        state.writtenElementStack.append(.init(name: name, attributes: attributes))
+        return true
+    }
+
+    func endWrittenNoteDynamics(_ name: String) -> Bool {
+        guard state.isInNote, state.writtenElementStack.first?.name == "dynamics",
+              state.writtenElementStack.last?.name == name,
+              let element = state.writtenElementStack.popLast() else { return false }
+        if let parent = state.writtenElementStack.indices.last {
+            state.writtenElementStack[parent].children.append(element)
+        } else if let index = state.currentPerformanceNotationIndexByElement.removeValue(forKey: "dynamics") {
+            state.notePerformanceNotations[index].dynamicsElement = element
+        }
+        return true
     }
 
     func recordTie(sourceElement: MusicXMLTieSourceElement, attributes: [String: String]) {
@@ -94,13 +119,13 @@ extension MusicXMLParserDelegate {
         guard state.isInNote else { return }
         state.noteTuplets.append(.init(
             sourceOrdinal: nextNoteNotationSourceOrdinal(),
-            typeToken: normalizedNotationToken(attributes["type"]),
-            numberToken: normalizedNotationToken(attributes["number"]),
-            bracketToken: normalizedNotationToken(attributes["bracket"]),
-            placementToken: normalizedNotationToken(attributes["placement"]),
-            showNumberToken: normalizedNotationToken(attributes["show-number"]),
-            showTypeToken: normalizedNotationToken(attributes["show-type"]),
-            lineShapeToken: normalizedNotationToken(attributes["line-shape"]),
+            typeToken: attributes["type"],
+            numberToken: attributes["number"],
+            bracketToken: attributes["bracket"],
+            placementToken: attributes["placement"],
+            showNumberToken: attributes["show-number"],
+            showTypeToken: attributes["show-type"],
+            lineShapeToken: attributes["line-shape"],
             isPrintObjectVisible: state.noteIsPrintObjectVisible && state.noteNotationsVisible
         ))
     }
@@ -187,8 +212,7 @@ extension MusicXMLParserDelegate {
         else {
             return
         }
-        let normalizedText = normalizedNotationToken(text)
-        state.notePerformanceNotations[index].textToken = normalizedText
+        state.notePerformanceNotations[index].textToken = text
     }
 
     func shouldRecordUnsupportedOrnament(elementName: String) -> Bool {
@@ -204,8 +228,8 @@ extension MusicXMLParserDelegate {
 
     func finalizeNote() {
         let noteType: MusicXMLNoteType?
-        if let typeToken = state.noteType {
-            guard let parsedType = MusicXMLNoteType(rawValue: typeToken.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        if let typeToken = state.noteTypeToken {
+            guard let parsedType = MusicXMLNoteType(rawValue: typeToken) else {
                 recordWrittenRhythmError(.unsupportedType)
                 return
             }
@@ -334,6 +358,7 @@ extension MusicXMLParserDelegate {
                 textToken: pending.textToken,
                 attributes: pending.attributes,
                 isPrintObjectVisible: pending.isPrintObjectVisible,
+                dynamicsElement: pending.dynamicsElement,
                 accidentalMarkAttachment: attachment, editorial: pending.editorial
             )
         }

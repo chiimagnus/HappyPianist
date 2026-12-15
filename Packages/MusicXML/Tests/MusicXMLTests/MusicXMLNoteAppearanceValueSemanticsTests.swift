@@ -211,16 +211,16 @@ struct MusicXMLNoteAppearanceValueSemanticsTests {
         #expect(value.noteheadShape == expected)
     }
 
-    @Test(arguments: ["", "unknown", "sharp", " SHARP "])
+    @Test(arguments: ["", "unknown", "sharp", " sharp ", " SHARP ", "\u{00A0}sharp\u{00A0}"])
     func parsedAccidentalTokensAndOpaqueAttributesRemainVisible(token: String) throws {
         let value = try Self.parseAppearance(
             body: "<type size=\"\">quarter</type><accidental parentheses=\"no\" bracket=\"yes\" cautionary=\"other\" editorial=\"no\" vendor=\"\">\(token)</accidental>",
             attributes: "print-dot=\"other\" print-lyric=\"\" print-leger=\"no\" print-spacing=\"no\" vendor=\"raw\"")
-        let normalized = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(value.accidental.kind == MusicXMLAccidentalKind(rawValue: normalized))
-        #expect(value.accidental.rawToken == (normalized.isEmpty ? nil : normalized))
+        // accidental-value restricts xs:string; the raw spelling and presence remain intact.
+        #expect(value.accidental.kind == MusicXMLAccidentalKind(rawValue: token))
+        #expect(value.accidental.rawToken == token)
         #expect(value.accidental.isExplicit)
-        #expect(value.accidental.isSupportedToken == (MusicXMLAccidentalKind(rawValue: normalized) != nil))
+        #expect(value.accidental.isSupportedToken == (MusicXMLAccidentalKind(rawValue: token) != nil))
         #expect(!value.accidental.parentheses && value.accidental.bracket)
         #expect(value.accidental.cautionary == nil && value.accidental.editorial == false)
         #expect(value.accidental.style.sourceAttributes.sourceValue(for: "vendor") == "")

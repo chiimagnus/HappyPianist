@@ -155,9 +155,24 @@ func meterWrittenAnchorsUseGlobalTenthsIndependentlyOfGlyphAndInlineScale() thro
             let trailing = try #require(ink.placed(.init(position: .init(defaultX: 25, defaultY: 5), horizontalAlignment: .right, verticalAlignment: .bottom), automaticX: 0, scale: inline))
             near(trailing.bounds.maxX, 2.5)
             near(trailing.bounds.minY, 2.5)
-            let invalid = try #require(ink.placed(.init(position: .init(relativeY: 1000000), declaredFields: [.defaultX, .relativeX, .defaultY, .horizontalAlignment, .verticalAlignment]),
+            let distant = try #require(ink.placed(.init(position: .init(relativeY: 1_000_000),
+                declaredFields: [.defaultX, .relativeX, .defaultY, .horizontalAlignment, .verticalAlignment]),
                 automaticX: 3.7, scale: inline))
-            #expect(invalid == normal)
+            near(distant.bounds.minY - normal.bounds.minY, 100_000)
+            near(distant.bounds.width, normal.bounds.width)
+            near(distant.bounds.height, normal.bounds.height)
+            for invalid in [Double.nan, .infinity, -.infinity] {
+                #expect(ink.placed(.init(position: .init(relativeY: invalid)),
+                    automaticX: 3.7, scale: inline) == normal)
+            }
+            for finite in [1e20, -1e20, Double.greatestFiniteMagnitude, -Double.greatestFiniteMagnitude] {
+                #expect(ink.placed(.init(position: .init(relativeY: finite)),
+                    automaticX: 3.7, scale: inline) == nil)
+                let cancelled = ink.placed(.init(position: .init(defaultX: finite, defaultY: finite,
+                    relativeX: -finite, relativeY: -finite)), automaticX: 3.7, scale: inline)
+                #expect(cancelled == ink.placed(.init(position: .init(defaultX: 0, defaultY: 0)),
+                    automaticX: 3.7, scale: inline))
+            }
         }
         let literal = try #require(GrandStaffMeterInk.make(meter(text: "libero")))
         let baseline = try #require(literal.placed(.init(position: .init(defaultY: 0), verticalAlignment: .baseline),

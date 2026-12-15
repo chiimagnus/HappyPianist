@@ -182,13 +182,13 @@ struct GrandStaffNoteLineLayout {
                     guard let ink = mark.measuredInkBounds,
                           let baseline = mark.measuredInkBaselineFromStaffBottom(metrics: metrics)
                     else { continue }
-                    let centerY = dimensions.height + (baseline - (ink.minY + ink.maxY) / 2) * dimensions.inkScale
+                    let centerY = mark.dimensions.height + baseline - (ink.minY + ink.maxY) / 2
                     if mark.ornamentInk != nil, ordinal == 0 {
                         let ornamentX = mark.writtenXOffset.map { position(at: mark.tick) + $0 } ?? position(at: anchor.tick)
                         x = max(x, ornamentX + ink.maxX + 0.25)
                         y = below ? max(y, centerY) : min(y, centerY)
                     } else {
-                        let outer = dimensions.height + (baseline - (below ? ink.minY : ink.maxY)) * dimensions.inkScale
+                        let outer = mark.dimensions.height + baseline - (below ? ink.minY : ink.maxY)
                         y = below ? max(y, outer + clearance) : min(y, outer - clearance)
                     }
                 }

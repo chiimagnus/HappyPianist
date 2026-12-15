@@ -213,16 +213,16 @@ struct GrandStaffNotationViewportLayoutService {
             )
         }()
 
-        let trebleExtraAboveUnits = CGFloat(max(0, bounds.maxTrebleStep - 8)) * 0.5
-        let bassExtraBelowUnits = CGFloat(max(0, -bounds.minBassStep)) * 0.5
+        let trebleExtraAboveUnits = max(0, CGFloat(bounds.maxTrebleStep) - 8) * 0.5
+        let bassExtraBelowUnits = max(0, -CGFloat(bounds.minBassStep)) * 0.5
 
-        let trebleExtraBelowUnits = CGFloat(max(0, -bounds.minTrebleStep)) * 0.5
-        let bassExtraAboveUnits = CGFloat(max(0, bounds.maxBassStep - 8)) * 0.5
+        let trebleExtraBelowUnits = max(0, -CGFloat(bounds.minTrebleStep)) * 0.5
+        let bassExtraAboveUnits = max(0, CGFloat(bounds.maxBassStep) - 8) * 0.5
 
         let boundsMarks = marks + writtenPointMarks
-        // Pitch gestures already contribute exact positioned bounds below. A
-        // placement hint must not add a second margin, especially with default-y.
-        let laneMarks = boundsMarks.filter { $0.pitchGestureInk == nil }
+        // Explicit vertical coordinates own their anchor. Do not let a placement
+        // hint add a contradictory second margin to the actual measured bounds.
+        let laneMarks = boundsMarks.filter { !$0.followsNotePitch && $0.writtenPosition?.defaultY == nil }
         let topMarkLevel = laneMarks.filter { $0.placement == .above }.map(\.collisionLevel).max()
         let bottomMarkLevel = laneMarks.filter { $0.placement == .below }.map(\.collisionLevel).max()
         let topPaddingUnits = max(2.6, topMarkLevel.map { 5.2 + CGFloat($0) * 1.35 } ?? 0)
@@ -328,14 +328,9 @@ struct GrandStaffNotationViewportLayoutService {
             }
             guard let bounds = mark.pointInkBounds(metrics: engravingMetrics) else { return nil }
             let baseline = mark.pointBaselineFromStaffBottom(metrics: engravingMetrics)
-            let staffBottom: CGFloat
-            if mark.pitchGestureInk != nil {
-                let frame = GrandStaffStaffGeometry.Frame(state: .init(staffLayout, at: mark.tick),
-                    origin: trebleTopLineY, gap: interStaffGapUnits * resolvedLineSpacing, unit: resolvedLineSpacing)
-                staffBottom = frame.staff(mark.staffNumber).bottom
-            } else {
-                staffBottom = mark.staffNumber >= 2 ? bassBottomLineY : trebleBottomLineY
-            }
+            let frame = GrandStaffStaffGeometry.Frame(state: .init(staffLayout, at: mark.tick),
+                origin: trebleTopLineY, gap: interStaffGapUnits * resolvedLineSpacing, unit: resolvedLineSpacing)
+            let staffBottom = frame.staff(mark.staffNumber).bottom
             let y = staffBottom + baseline * resolvedLineSpacing
             return (y - bounds.maxY * resolvedLineSpacing, y - bounds.minY * resolvedLineSpacing)
         }

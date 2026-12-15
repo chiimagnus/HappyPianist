@@ -60,7 +60,7 @@ extension MusicXMLParserDelegate {
         let primary = state.primaryMeter
         let attributes = state.timeAttributes
         let editorial = state.editorial.editorial(for: "attributes")
-        let printObject = normalizedMetadataToken(attributes["print-object"])
+        let printObject = attributes["print-object"]
         if let senzaText = state.timeSenzaMisuraText {
             return MusicXMLMeter(components: [], symbolToken: primary.symbolToken,
                 isSenzaMisura: true, approximation: nil,

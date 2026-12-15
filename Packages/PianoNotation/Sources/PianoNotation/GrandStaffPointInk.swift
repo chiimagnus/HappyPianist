@@ -16,7 +16,9 @@ struct GrandStaffPointInk: Equatable {
 
     static func make(source: ScoreWrittenPointMark, kind: GrandStaffNotationMark.Kind,
                      fermataAppearance: ScoreFermataAppearance? = nil,
-                     metrics: GrandStaffEngravingMetrics = .init()) -> Self? {
+                     metrics: GrandStaffEngravingMetrics = .init(),
+                     dimensions: GrandStaffStaffGeometry.Dimensions = .standard) -> Self? {
+        guard dimensions.inkScale > 0 else { return nil }
         var attributes = source.style
         let enclosure = attributes.enclosure
         let rotation = GrandStaffWrittenTextInk.finiteNumber(attributes.rotation)
@@ -62,6 +64,12 @@ struct GrandStaffPointInk: Equatable {
                     String(repeating: GrandStaffGlyphToken.metAugmentationDot.glyph, count: dots)
                 shaped = GrandStaffWrittenTextInk.measure(glyphs, attributes: attributes,
                     musicFont: true, referenceEmStaffSpaces: 2.0, metrics: metrics)
+            case let .rhythm(value):
+                guard let ink = GrandStaffMetronomeInk.rhythm(value, attributes: attributes, metrics: metrics) else { return nil }
+                shaped = ink
+            case let .metronomeArrow(isLeading):
+                guard let ink = GrandStaffMetronomeInk.arrow(isLeading: isLeading, attributes: attributes, metrics: metrics) else { return nil }
+                shaped = ink
             case let .symbol(name):
                 guard let glyph = GrandStaffGlyphToken(rawValue: name) else { return nil }
                 shaped = GrandStaffWrittenTextInk.measure(glyph.glyph, attributes: attributes,
@@ -104,7 +112,7 @@ struct GrandStaffPointInk: Equatable {
             path.addPath(editorialInk.cgPath)
             components.append((editorialInk.cgPath, defaultARGB))
         }
-        let editorialScale = metrics.editorialScale(source.editorial)
+        let editorialScale = dimensions.globalInk(metrics.editorialScale(source.editorial))
         let box = path.boundingBoxOfPath
         let defaultLeading = kind == .text || kind == .tempo || kind == .rehearsal || pedal
         let x: Double = switch horizontal {

@@ -35,7 +35,9 @@ func endingAssociationsFollowWrittenNumberAndActualMeasureVisits() {
     #expect(pairing.unresolvedSourceEndpoints == [other])
     #expect(pairing.performedSpans.map(\.start.tick) == [10, 40, 60])
     #expect(pairing.performedSpans.map(\.end.tick) == [30, 60, 70])
-    #expect(pairing.performedSpans.map(\.start.content.label) == ["Prima", "Prima", " "])
+    // ending-number derives from xs:token; an all-XML-whitespace number has the empty label.
+    #expect(pairing.performedSpans.map(\.start.content.label) == ["Prima", "Prima", ""])
+    #expect(c.content.style.sourceAttributes.sourceValue(for: "number") == " ")
     #expect(pairing.performedSpans.map(\.start.content.isPrinted) == [true, true, false])
     #expect(pairing.performedSpans.map(\.end.role) == [.stop, .stop, .discontinue])
 }

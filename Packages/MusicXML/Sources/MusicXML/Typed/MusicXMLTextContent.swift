@@ -34,7 +34,7 @@ public struct MusicXMLNameDisplay: Equatable, Sendable {
     }
 
     init(element: MusicXMLWrittenElement, isDisplayContainer: Bool) {
-        isVisible = element.attributes["print-object"] != "no"
+        isVisible = MusicXMLLexical.yesNo(element.attributes["print-object"]) != false
         runs = isDisplayContainer
             ? element.children.compactMap(MusicXMLNoteheadTextRun.init(element:))
             : [.init(kind: .displayText, text: element.text, style: .init(attributes: element.attributes))]
@@ -81,7 +81,7 @@ public struct MusicXMLWrittenLyric: Equatable, Sendable {
             case "syllabic": kind = .syllabic(Syllabic(rawValue: text))
             case "extend":
                 let role: Extension?
-                switch attributes["type"] {
+                switch MusicXMLLexical.xmlToken(attributes["type"]) {
                 case nil: role = .automatic
                 case "start": role = .start
                 case "continue": role = .continuation
@@ -129,8 +129,8 @@ public struct MusicXMLWrittenLyric: Equatable, Sendable {
 
     init(attributes: [String: String], components: [Component], ordinal: Int,
          timeOnlyPasses: [Int]?, editorial: MusicXMLEditorial? = nil) {
-        let name = attributes["name"]
-        let declared = Verse(number: attributes["number"], name: name)
+        let name = MusicXMLLexical.xmlToken(attributes["name"])
+        let declared = Verse(number: MusicXMLLexical.xmlToken(attributes["number"]), name: name)
         self.init(verse: .init(number: declared.number ?? (name == nil ? String(ordinal + 1) : nil), name: name),
             declaredVerse: declared, style: .init(attributes: attributes), components: components,
             isPrintObjectVisible: MusicXMLLexical.yesNo(attributes["print-object"]),

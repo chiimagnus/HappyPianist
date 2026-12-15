@@ -34,6 +34,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
         // The raw attribute subtree has its own element scope. Its nested
         // pitch, voice and slash tokens must not mutate note or direction state.
         let parent = state.elementPath.dropLast().last
+        if beginWrittenNoteDynamics(elementName, attributes: attributeDict) { return }
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true
             || (Self.writtenAttributeNames.contains(elementName) && parent == "attributes")
             || (elementName == "print" && parent == "measure")
@@ -71,6 +72,8 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI _: String?, qualifiedName _: String?) {
         defer { state.currentSourceReference = nil }
         guard abortIfCancelled(parser) == false else { return }
+        // Legacy performance and metadata consumers keep their existing policy.
+        // Written consumers decode the original state.elementText by its declared XML type.
         let text = state.elementText.trimmingCharacters(in: .whitespacesAndNewlines)
         state.editorial.readLeaf(path: state.elementPath, text: state.elementText)
         defer {
@@ -79,13 +82,10 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
             state.currentElement = ""
             state.elementText = ""
         }
+        if endWrittenNoteDynamics(elementName) { return }
         if state.writtenElementStack.first.map({ Self.writtenLayoutRoots.contains($0.name) }) == true {
-            guard var element = state.writtenElementStack.popLast() else { return }
-            let lyricText = state.writtenElementStack.first?.name == "lyric"
-                && (element.name == "text" || element.name == "elision")
-            if !lyricText, element.attributes["xml:space"] != "preserve" {
-                element.text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            // Retain the source tree. Each typed consumer applies its declared XSD whitespace rule.
+            guard let element = state.writtenElementStack.popLast() else { return }
             if let index = state.writtenElementStack.indices.last {
                 state.writtenElementStack[index].children.append(element)
             } else if element.name == "lyric" {
@@ -103,7 +103,7 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                     sourceMeasureIndex: state.currentMeasureIndex,
                     sourceNumberToken: state.currentMeasureNumberToken)
                 let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-                if element.name == "staves", let count = Int(element.text), count >= 0,
+                if element.name == "staves", let count = MusicXMLLexical.xmlToken(element.text).flatMap(Int.init), count >= 0,
                    state.editorial.editorial(for: "attributes")?.isReference != true {
                     state.partStaves[state.currentPartID] = count
                 }

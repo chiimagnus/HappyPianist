@@ -38,6 +38,12 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         func enclosurePath(scale: Double) -> Path {
             guard !GrandStaffGlyphEnclosure.editorial(editorial).isEmpty else { return Path() }
             let unit = scale * fontScale
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent([unit] + glyphs.flatMap { glyph in
+                let bounds = glyph.outline.boundingRect, x = glyph.originX(scale: unit)
+                let y = dimensions.baseline(glyph.staffStep)
+                return [x + bounds.minX * unit, x + bounds.maxX * unit,
+                    y + bounds.minY * unit, y + bounds.maxY * unit]
+            }) else { return Path() }
             var body = Path()
             for glyph in glyphs {
                 body.addPath(glyph.outline, transform: .init(a: unit, b: 0, c: 0, d: unit,
@@ -63,6 +69,25 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             return left...right
         }
 
+        /// Header and inline runs share the same composed native-coordinate gate.
+        /// Inspect scalar endpoints before constructing an enclosure path.
+        func hasRepresentableGeometry(scale: Double) -> Bool {
+            let unit = scale * fontScale
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent([x, width, verticalOffset, unit]
+                + glyphs.flatMap { glyph in
+                    let bounds = glyph.outline.boundingRect
+                    let origin = x + glyph.originX(scale: unit)
+                    let baseline = dimensions.baseline(glyph.staffStep) + verticalOffset
+                    return [origin + bounds.minX * unit, origin + max(glyph.advance, bounds.maxX) * unit,
+                        baseline + bounds.minY * unit, baseline + bounds.maxY * unit]
+                }) else { return false }
+            let enclosure = enclosurePath(scale: scale)
+            guard !enclosure.isEmpty else { return true }
+            let bounds = enclosure.boundingRect
+            return GrandStaffStaffGeometry.Dimensions.canRepresent([x + bounds.minX, x + bounds.maxX,
+                verticalOffset + bounds.minY, verticalOffset + bounds.maxY])
+        }
+
         func placed(at x: Double, verticalOffset: Double = 0) -> Self {
             .init(cancellation: cancellation, x: x, glyphs: glyphs, width: width,
                 fontScale: fontScale, verticalOffset: verticalOffset, argb: argb, dimensions: dimensions, editorial: editorial, metrics: metrics)
@@ -86,6 +111,10 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
             let attributes = appearance ?? signature.style
             let editorial = editorial ?? signature.editorial
             let fontScale = metrics.musicFontRatio(attributes.fontSize) * dimensions.inkScale * metrics.editorialScale(editorial)
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent([fontScale]) else {
+                return .init(cancellation: cancellation, x: 0, glyphs: [], width: 0, fontScale: fontScale,
+                    verticalOffset: 0, argb: attributes.color, dimensions: dimensions, editorial: editorial, metrics: metrics)
+            }
             let alterations = signature.alterations
             let traditional = signature.fifths != nil
             var glyphs: [Glyph] = []
@@ -223,6 +252,11 @@ struct GrandStaffKeyLayout: Equatable, Sendable {
         append(Run.make(signature: signature, clef: clef, dimensions: dimensions, metrics: metrics))
         if location == .after { append(cancelledRun) }
         let verticalOffset = inline.first?.verticalOffset(for: position) ?? 0
+        let positioned = inline.map { $0.placed(at: $0.x, verticalOffset: verticalOffset) }
+            + [beforeBarline].compactMap { $0 }
+        guard positioned.allSatisfy({ $0.hasRepresentableGeometry(scale: 0.82) }) else {
+            return .init(inline: [], beforeBarline: nil, advance: 0)
+        }
         inline = inline.map { $0.placed(at: $0.x, verticalOffset: verticalOffset) }
         let advance = inline.isEmpty ? 0 : max(0, x + 0.4 - origin)
         return .init(inline: inline, beforeBarline: beforeBarline, advance: advance)

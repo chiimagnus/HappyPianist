@@ -55,26 +55,27 @@ import Testing
         let numbers: [(String?, Int?)] = [
             (nil, nil), ("", nil), (" ", nil), ("bad", nil), ("-1", nil),
             ("0", 0), ("7", 7), ("+7", 7), ("07", 7), (" 7 ", 7),
-            ("9223372036854775808", nil),
+            ("\u{00A0}7\u{00A0}", nil), ("9223372036854775808", nil),
         ]
         for (token, expected) in numbers {
             let body = token.map { "<tuplet-number color=\"#123456\">\($0)</tuplet-number>" } ?? ""
             let parsed = try parsePortion(side: side, body: body)
             #expect(parsed.number == expected)
             #expect(parsed.hasNumber == (token != nil))
-            #expect(parsed.numberToken == token?.trimmingCharacters(in: .whitespacesAndNewlines))
+            #expect(parsed.numberToken == token)
             #expect(parsed.noteType == nil && !parsed.hasType)
             #expect(parsed.numberStyle.color == (token == nil ? nil : 0xFF123456))
         }
+        // note-type-value is xs:string; numeric tuplet-number uses XML whitespace collapse.
         let types: [(String?, MusicXMLNoteType?)] =
-            [(nil, nil), ("", nil), (" ", nil), ("future", nil), ("EIGHTH", nil), (" eighth ", .eighth)]
+            [(nil, nil), ("", nil), (" ", nil), ("future", nil), ("EIGHTH", nil), (" eighth ", nil), ("\u{00A0}eighth\u{00A0}", nil)]
             + MusicXMLNoteType.allCases.map { (Optional($0.rawValue), Optional($0)) }
         for (token, expected) in types {
             let body = token.map { "<tuplet-type color=\"#654321\">\($0)</tuplet-type>" } ?? ""
             let parsed = try parsePortion(side: side, body: body)
             #expect(parsed.noteType == expected)
             #expect(parsed.hasType == (token != nil))
-            #expect(parsed.typeToken == token?.trimmingCharacters(in: .whitespacesAndNewlines))
+            #expect(parsed.typeToken == token)
             #expect(parsed.number == nil && !parsed.hasNumber)
             #expect(parsed.typeStyle.color == (token == nil ? nil : 0xFF654321))
         }

@@ -3,7 +3,7 @@ import MusicXML
 
 extension MusicXMLCoreMapping {
     static func clef(_ value: MusicXMLClef) -> ScoreClef {
-        .init(signToken: value.signToken ?? value.sign?.rawValue, line: value.effectiveDisplayLine,
+        .init(signToken: value.sign?.rawValue, line: value.effectiveDisplayLine,
               octaveChange: value.octaveChange, numberToken: value.numberToken,
               style: style(value.style), isAdditional: value.isAdditional,
               isPrintObjectVisible: value.isPrintObjectVisible, isAfterBarline: value.isAfterBarline,
@@ -76,7 +76,8 @@ extension MusicXMLCoreMapping {
     }
     static func keyAlteration(_ value: MusicXMLKeyAlteration) -> ScoreKeyAlteration {
         .init(step: value.step, alter: value.alter, accidentalToken: value.accidentalToken,
-            smuflName: value.smuflName, accidental: explicitAccidental(value.accidental))
+            smuflName: value.smuflName, accidental: explicitAccidental(value.accidental),
+            hasUnsupportedAccidentalDeclaration: value.accidental.hasUnsupportedToken)
     }
     static func keySignature(_ value: MusicXMLKeySignature) -> ScoreKeySignature {
         switch value.content {

@@ -459,31 +459,31 @@ public struct MusicXMLStyle: Equatable, Hashable, Sendable {
                 relativeX: MusicXMLLexical.tenths(attributes["relative-x"]),
                 relativeY: MusicXMLLexical.tenths(attributes["relative-y"])),
             color: MusicXMLLexical.color(attributes["color"]),
-            placement: attributes["placement"].flatMap(MusicXMLPlacement.init(rawValue:)),
-            fontFamilies: attributes["font-family"].map {
+            placement: MusicXMLLexical.xmlToken(attributes["placement"]).flatMap(MusicXMLPlacement.init(rawValue:)),
+            fontFamilies: MusicXMLLexical.xmlToken(attributes["font-family"]).map {
                 $0.split(separator: ",").map {
-                    $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                    (MusicXMLLexical.xmlToken(String($0)) ?? "")
                         .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
                 }
             },
             fontSize: MusicXMLLexical.fontSize(attributes["font-size"]),
-            fontStyle: attributes["font-style"].flatMap(MusicXMLFontStyle.init(rawValue:)),
-            fontWeight: attributes["font-weight"].flatMap(MusicXMLFontWeight.init(rawValue:)),
-            justification: attributes["justify"].flatMap(MusicXMLHorizontalAlignment.init(rawValue:)),
-            horizontalAlignment: attributes["halign"].flatMap(MusicXMLHorizontalAlignment.init(rawValue:)),
-            verticalAlignment: attributes["valign"].flatMap(MusicXMLVerticalAlignment.init(rawValue:)),
-            enclosure: attributes["enclosure"].flatMap(MusicXMLTextEnclosure.init(rawValue:)),
+            fontStyle: MusicXMLLexical.xmlToken(attributes["font-style"]).flatMap(MusicXMLFontStyle.init(rawValue:)),
+            fontWeight: MusicXMLLexical.xmlToken(attributes["font-weight"]).flatMap(MusicXMLFontWeight.init(rawValue:)),
+            justification: MusicXMLLexical.xmlToken(attributes["justify"]).flatMap(MusicXMLHorizontalAlignment.init(rawValue:)),
+            horizontalAlignment: MusicXMLLexical.xmlToken(attributes["halign"]).flatMap(MusicXMLHorizontalAlignment.init(rawValue:)),
+            verticalAlignment: MusicXMLLexical.xmlToken(attributes["valign"]).flatMap(MusicXMLVerticalAlignment.init(rawValue:)),
+            enclosure: MusicXMLLexical.xmlToken(attributes["enclosure"]).flatMap(MusicXMLTextEnclosure.init(rawValue:)),
             letterSpacing: MusicXMLLexical.finiteNumber(attributes["letter-spacing"]),
             lineHeight: MusicXMLLexical.finiteNumber(attributes["line-height"]),
             rotation: MusicXMLLexical.finiteNumber(attributes["rotation"]),
-            underline: attributes["underline"].flatMap(Int.init),
-            overline: attributes["overline"].flatMap(Int.init),
-            lineThrough: attributes["line-through"].flatMap(Int.init),
-            preservesWhitespace: attributes["xml:space"].map { $0 == "preserve" },
-            language: attributes["xml:lang"],
-            textDirection: attributes["dir"].flatMap(MusicXMLTextDirection.init(rawValue:)),
-            smuflName: attributes["smufl"],
-            symbolSize: attributes["size"].flatMap(MusicXMLNoteSize.init(rawValue:)),
+            underline: MusicXMLLexical.numberOfLines(attributes["underline"]),
+            overline: MusicXMLLexical.numberOfLines(attributes["overline"]),
+            lineThrough: MusicXMLLexical.numberOfLines(attributes["line-through"]),
+            preservesWhitespace: ["default": false, "preserve": true][MusicXMLLexical.xmlToken(attributes["xml:space"]) ?? ""],
+            language: MusicXMLLexical.xmlToken(attributes["xml:lang"]),
+            textDirection: MusicXMLLexical.xmlToken(attributes["dir"]).flatMap(MusicXMLTextDirection.init(rawValue:)),
+            smuflName: MusicXMLLexical.xmlToken(attributes["smufl"]),
+            symbolSize: MusicXMLLexical.xmlToken(attributes["size"]).flatMap(MusicXMLNoteSize.init(rawValue:)),
             sourceAttributes: .init(attributes),
             declaredFields: Set(Self.attributeFields.compactMap { attributes[$0.key] != nil ? $0.value : nil })
         )
@@ -520,12 +520,11 @@ public struct MusicXMLLineStyle: Equatable, Sendable {
     }
     init(attributes: [String: String]) {
         self.init(style: .init(attributes: attributes),
-                  lineType: MusicXMLLexical.trim(attributes["line-type"]).flatMap(MusicXMLLineType.init(rawValue:)),
+                  lineType: MusicXMLLexical.xmlToken(attributes["line-type"]).flatMap(MusicXMLLineType.init(rawValue:)),
                   dashLength: MusicXMLLexical.tenths(attributes["dash-length"]),
                   spaceLength: MusicXMLLexical.tenths(attributes["space-length"]),
                   declaredFields: Set(["line-type": Field.lineType, "dash-length": .dashLength, "space-length": .spaceLength]
                     .compactMap { attributes[$0.key] != nil ? $0.value : nil }))
-        style.placement = MusicXMLLexical.trim(attributes["placement"]).flatMap(MusicXMLPlacement.init(rawValue:))
     }
 }
 
@@ -545,7 +544,7 @@ public struct MusicXMLCurveStyle: Equatable, Sendable {
     }
     init(attributes: [String: String]) {
         self.init(line: .init(attributes: attributes),
-            isOver: ["over": true, "under": false][MusicXMLLexical.trim(attributes["orientation"]) ?? ""],
+            isOver: ["over": true, "under": false][MusicXMLLexical.xmlToken(attributes["orientation"]) ?? ""],
             controlX: MusicXMLLexical.tenths(attributes["bezier-x"]),
             controlY: MusicXMLLexical.tenths(attributes["bezier-y"]),
             secondControlX: MusicXMLLexical.tenths(attributes["bezier-x2"]),
@@ -553,7 +552,7 @@ public struct MusicXMLCurveStyle: Equatable, Sendable {
     }
 }
 
-/// Each helper retains the original decoder's normalization; dimensions are not scaled here.
+/// XML Schema lexical decoding is separate from retained source text and playback tolerance.
 enum MusicXMLLexical {
     static func trim(_ value: String?) -> String? { value?.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// XML Schema token whitespace is exactly space, tab, LF and CR, not Unicode whitespace.
@@ -566,11 +565,12 @@ enum MusicXMLLexical {
         return result
     }
     static func yesNo(_ value: String?) -> Bool? {
-        switch value { case "yes": true; case "no": false; default: nil }
+        switch xmlToken(value) { case "yes": true; case "no": false; default: nil }
     }
-    static func finiteNumber(_ value: String?) -> Double? {
-        guard let result = value.flatMap(Double.init), result.isFinite else { return nil }
-        return result
+    static func finiteNumber(_ value: String?) -> Double? { tenths(value) }
+    static func numberOfLines(_ value: String?) -> Int? {
+        guard let number = xmlToken(value).flatMap(Int.init), (0...3).contains(number) else { return nil }
+        return number
     }
     static func tenths(_ value: String?) -> Double? {
         guard let token = xmlToken(value), !token.isEmpty,
@@ -579,14 +579,14 @@ enum MusicXMLLexical {
         return number
     }
     static func color(_ value: String?) -> UInt32? {
-        guard let value = trim(value), value.first == "#", [7, 9].contains(value.utf8.count),
+        guard let value = xmlToken(value), value.first == "#", [7, 9].contains(value.utf8.count),
               value.utf8.dropFirst().allSatisfy({ (48...57).contains($0) || (65...70).contains($0) }),
               let color = UInt32(value.dropFirst(), radix: 16) else { return nil }
         return value.utf8.count == 7 ? 0xff000000 | color : color
     }
     static func fontSize(_ value: String?) -> MusicXMLFontSize? {
-        guard let value else { return nil }
-        if let points = Double(value), points.isFinite, points > 0 { return .points(points) }
+        guard let value = xmlToken(value) else { return nil }
+        if let points = finiteNumber(value), points > 0 { return .points(points) }
         return MusicXMLFontSize.Relative(rawValue: value).map(MusicXMLFontSize.relative)
     }
 }

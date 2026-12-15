@@ -322,8 +322,7 @@ func projectionKeepsMetronomeSpellingWhenSoundOverridesPlaybackTempo() throws {
 
     #expect(score.tempoEvents.count == 1)
     #expect(event.quarterBPM == 60)
-    #expect(event.notationBeatUnitToken == "eighth")
-    #expect(event.notationBeatUnitDotCount == 1)
+    #expect(event.notationBeatUnits == [.init(noteType: .eighth, dotCount: 1)])
     #expect(event.notationPerMinute == 80)
     #expect(mark.text == "♪. = 80")
     #expect(mark.placement == .above)

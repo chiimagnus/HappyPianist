@@ -98,6 +98,7 @@ enum GrandStaffEndingLayout {
             let automaticY = 4.5 + Double(collision) * 1.35
             let y1 = -(startPosition?.y(automatic: automaticY, origin: 0) ?? automaticY)
             let y2 = -(endPosition?.y(automatic: -y1, origin: 0) ?? -y1)
+            guard GrandStaffStaffGeometry.Dimensions.canRepresent([x1, x2, y1, y2, x2 - x1, y2 - y1]) else { return [] }
 
             var attributes = metrics.wordAttributes(start.style)
             if !attributes.declaredFields.contains(.fontWeight) { attributes.fontWeight = .bold }

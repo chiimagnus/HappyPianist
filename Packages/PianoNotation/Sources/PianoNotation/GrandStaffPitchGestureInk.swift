@@ -8,7 +8,6 @@ struct GrandStaffPitchGestureInk: Equatable {
     let path: Path
     let bounds: GrandStaffGlyphBounds
     let precedesNote: Bool
-    let dimensions: GrandStaffStaffGeometry.Dimensions
 
     init?(appearance: ScoreArticulationAppearance, metrics: GrandStaffEngravingMetrics,
           dimensions: GrandStaffStaffGeometry.Dimensions = .standard) {
@@ -86,9 +85,7 @@ struct GrandStaffPitchGestureInk: Equatable {
         // Canvas dimensions eventually use native Int pixels. Check that both
         // endpoints and their difference remain representable before transforming
         // the path; this is a platform bound, not a limit on declared font size.
-        guard coordinates.allSatisfy({ value in
-            value.isFinite && Int(exactly: ceil(abs(value) * 2 * GrandStaffNotationViewportLayoutService.maximumLineSpacing)) != nil
-        }) else { return nil }
+        guard GrandStaffStaffGeometry.Dimensions.canRepresent(coordinates) else { return nil }
         let globalPath = Path(path).applying(.init(scaleX: scale, y: scale))
         let box = globalPath.boundingRect
         guard !box.isEmpty, !box.isNull,
@@ -96,6 +93,5 @@ struct GrandStaffPitchGestureInk: Equatable {
         self.path = globalPath
         self.bounds = .init(minX: box.minX, minY: box.minY, maxX: box.maxX, maxY: box.maxY)
         self.precedesNote = precedes
-        self.dimensions = dimensions
     }
 }

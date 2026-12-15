@@ -584,7 +584,7 @@ private extension MusicXMLOrnamentScheduler {
         direction: ScorePitchNeighborDirection,
         requiresPlacement: Bool
     ) -> PitchResolution {
-        guard let writtenPitch = note.writtenPitch else {
+        guard let writtenPitch = note.writtenPitch, let step = writtenPitch.playbackStep else {
             return .unsupported("ornament-written-pitch-unavailable")
         }
         let accidentalMarks = note.soundingPerformanceNotations.filter {
@@ -606,7 +606,9 @@ private extension MusicXMLOrnamentScheduler {
         guard let alter = selected.playbackAccidentalAlter else {
             return .unsupported("ornament-accidental-unsupported")
         }
-        guard let neighbor = MusicXMLCoreMapping.pitch(writtenPitch).neighboringMIDIPitch(direction: direction, alter: alter) else {
+        let playbackPitch = ScoreWrittenPitch(step: step.rawValue, octave: writtenPitch.octave,
+            alter: writtenPitch.alter, accidentalToken: writtenPitch.accidentalToken)
+        guard let neighbor = playbackPitch.neighboringMIDIPitch(direction: direction, alter: alter) else {
             return .unsupported("ornament-auxiliary-pitch-out-of-range")
         }
         return .pitch(neighbor)

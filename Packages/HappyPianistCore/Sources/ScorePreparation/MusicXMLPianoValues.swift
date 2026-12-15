@@ -5,7 +5,7 @@ enum MusicXMLPianoValues {
     static func midiNote(_ pitch: MusicXMLPitch) -> Int? {
         let roundedAlter = pitch.alter.rounded()
         guard roundedAlter.isFinite, abs(pitch.alter - roundedAlter) < 0.000_001,
-              let alteration = Int(exactly: roundedAlter), let step = pitch.typedStep else { return nil }
+              let alteration = Int(exactly: roundedAlter), let step = pitch.playbackStep else { return nil }
         let base: Int = switch step {
         case .c: 0; case .d: 2; case .e: 4; case .f: 5; case .g: 7; case .a: 9; case .b: 11
         }

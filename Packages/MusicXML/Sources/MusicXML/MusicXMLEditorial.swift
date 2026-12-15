@@ -10,24 +10,30 @@ public struct MusicXMLEditorial: Equatable, Hashable, Sendable {
         public let reference: Bool?
         public let parentheses: Bool?
         public let bracket: Bool?
+        public let hasParentheses: Bool
+        public let hasBracket: Bool
         public let size: MusicXMLNoteSize?
         public let hasSize: Bool
         public let sourceAttributes: MusicXMLOpaqueAttributes
         var attributes: [String: String] { sourceAttributes.values }
         public init(text: String, style: MusicXMLStyle = .init(), range: Range? = nil,
                     reference: Bool? = nil, parentheses: Bool? = nil, bracket: Bool? = nil,
-                    size: MusicXMLNoteSize? = nil, hasSize: Bool? = nil) {
+                    size: MusicXMLNoteSize? = nil, hasSize: Bool? = nil,
+                    hasParentheses: Bool? = nil, hasBracket: Bool? = nil) {
             self.text = text; self.style = style; self.range = range; self.reference = reference
             self.parentheses = parentheses; self.bracket = bracket; self.size = size
+            self.hasParentheses = hasParentheses ?? (parentheses != nil)
+            self.hasBracket = hasBracket ?? (bracket != nil)
             self.hasSize = hasSize ?? (size != nil); sourceAttributes = .init()
         }
         init(text: String, attributes: [String: String]) {
             self.text = text; style = .init(attributes: attributes)
-            range = attributes["type"].flatMap(Range.init(rawValue:))
-            reference = attributes["reference"].map { $0 == "yes" }
-            parentheses = attributes["parentheses"].map { $0 == "yes" }
-            bracket = attributes["bracket"].map { $0 == "yes" }
-            size = attributes["size"].flatMap(MusicXMLNoteSize.init(rawValue:))
+            range = MusicXMLLexical.xmlToken(attributes["type"]).flatMap(Range.init(rawValue:))
+            reference = MusicXMLLexical.yesNo(attributes["reference"])
+            parentheses = MusicXMLLexical.yesNo(attributes["parentheses"])
+            bracket = MusicXMLLexical.yesNo(attributes["bracket"])
+            hasParentheses = attributes["parentheses"] != nil; hasBracket = attributes["bracket"] != nil
+            size = MusicXMLLexical.xmlToken(attributes["size"]).flatMap(MusicXMLNoteSize.init(rawValue:))
             hasSize = attributes["size"] != nil; sourceAttributes = .init(attributes)
         }
     }
@@ -39,8 +45,12 @@ public struct MusicXMLEditorial: Equatable, Hashable, Sendable {
     }
     public var isEmpty: Bool { footnote == nil && level == nil && inheritedLevels.isEmpty }
     public var isReference: Bool { level?.reference == true || inheritedLevels.contains { $0.reference == true } }
-    public var parentheses: Bool? { (inheritedLevels + [level].compactMap { $0 }).compactMap(\.parentheses).last }
-    public var bracket: Bool? { (inheritedLevels + [level].compactMap { $0 }).compactMap(\.bracket).last }
+    public var parentheses: Bool? {
+        (inheritedLevels + [level].compactMap { $0 }).last(where: \.hasParentheses)?.parentheses
+    }
+    public var bracket: Bool? {
+        (inheritedLevels + [level].compactMap { $0 }).last(where: \.hasBracket)?.bracket
+    }
     public var size: MusicXMLNoteSize? { (inheritedLevels + [level].compactMap { $0 }).last(where: \.hasSize)?.size }
 }
 

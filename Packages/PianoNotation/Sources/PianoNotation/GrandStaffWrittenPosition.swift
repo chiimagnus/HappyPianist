@@ -9,10 +9,10 @@ struct GrandStaffWrittenPosition: Equatable, Sendable {
     let relativeY: Double?
 
     init?(_ attributes: ScoreWrittenStyle) {
-        defaultX = GrandStaffLineStyle.staffSpaces(attributes.position.defaultX, within: -256...256)
-        relativeX = GrandStaffLineStyle.staffSpaces(attributes.position.relativeX, within: -256...256)
-        defaultY = GrandStaffLineStyle.staffSpaces(attributes.position.defaultY, within: -64...64)
-        relativeY = GrandStaffLineStyle.staffSpaces(attributes.position.relativeY, within: -64...64)
+        defaultX = GrandStaffLineStyle.staffSpaces(attributes.position.defaultX)
+        relativeX = GrandStaffLineStyle.staffSpaces(attributes.position.relativeX)
+        defaultY = GrandStaffLineStyle.staffSpaces(attributes.position.defaultY)
+        relativeY = GrandStaffLineStyle.staffSpaces(attributes.position.relativeY)
         guard defaultX != nil || defaultY != nil || relativeX != nil || relativeY != nil else { return nil }
     }
 

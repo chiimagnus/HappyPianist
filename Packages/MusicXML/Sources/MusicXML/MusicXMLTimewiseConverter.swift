@@ -107,7 +107,7 @@ enum MusicXMLDocumentReader {
                 return
             }
             if insideMeasure, currentMeasureNumber != nil, local == "part" {
-                currentPartID = attributes["id"] ?? ""
+                currentPartID = MusicXMLLexical.xmlToken(attributes["id"]) ?? ""
                 if let id = currentPartID, !id.isEmpty { appendPartID(id) }
                 partDepth = 0
                 part = []
@@ -160,6 +160,7 @@ enum MusicXMLDocumentReader {
         }
 
         func appendPartID(_ id: String) {
+            guard let id = MusicXMLLexical.xmlToken(id), !id.isEmpty else { return }
             if knownPartIDs.insert(id).inserted { orderedPartIDs.append(id) }
         }
 
@@ -207,11 +208,6 @@ enum MusicXMLDocumentReader {
             }
             partwiseChildCounts.append(0)
             semantic.state.currentSourceReference = .init(originalElementPath: original, partwiseElementPath: partwisePath)
-            // The former timewise serializer emitted literal attribute whitespace.
-            let attributes = attributes.mapValues {
-                $0.replacing("\r\n", with: " ").replacing("\r", with: " ")
-                    .replacing("\n", with: " ").replacing("\t", with: " ")
-            }
             semantic.parser(parser, didStartElement: name, namespaceURI: nil, qualifiedName: nil, attributes: attributes)
         }
 
