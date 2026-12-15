@@ -91,6 +91,17 @@ struct GrandStaffCurveGeometry {
         usesCubic = startControl?.hasControl == true || endControl?.hasControl == true
     }
 
+    init(start: CGPoint, end: CGPoint, quadraticControl: CGPoint) {
+        self.start = start
+        self.end = end
+        self.quadraticControl = quadraticControl
+        self.control1 = CGPoint(x: start.x + (quadraticControl.x - start.x) * 2 / 3,
+                                y: start.y + (quadraticControl.y - start.y) * 2 / 3)
+        self.control2 = CGPoint(x: end.x + (quadraticControl.x - end.x) * 2 / 3,
+                                y: end.y + (quadraticControl.y - end.y) * 2 / 3)
+        self.usesCubic = false
+    }
+
     func point(at t: CGFloat) -> CGPoint {
         let u = 1 - t
         let a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t

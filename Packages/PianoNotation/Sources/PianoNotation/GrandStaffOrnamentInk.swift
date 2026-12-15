@@ -198,7 +198,7 @@ extension GrandStaffNotationMark {
     }
 
     func hasWrittenPointGeometry(metrics: GrandStaffEngravingMetrics) -> Bool {
-        pointInk != nil || writtenPosition != nil || pointFontSizeRatio(metrics: metrics) != 1
+        pointInk != nil || pitchGestureInk != nil || writtenPosition != nil || pointFontSizeRatio(metrics: metrics) != 1
             || !GrandStaffGlyphEnclosure.editorial(articulationAppearance?.editorial).isEmpty
             || ornamentInk?.enclosure.isEmpty == false
             || ornamentInk?.accidentals.contains { $0.ink.writtenPosition != nil || $0.ink.fontSizeRatio != 1 } == true
@@ -213,10 +213,20 @@ extension GrandStaffNotationMark {
         return nil
     }
 
+    var pitchGestureInk: GrandStaffPitchGestureInk? {
+        if case let .pitchGesture(ink) = kind { return ink }
+        return nil
+    }
+
+    var followsNotePitch: Bool {
+        pitchGestureInk != nil && articulationAppearance?.style.placement == nil
+    }
+
     var measuredInkBounds: GrandStaffGlyphBounds? {
         switch kind {
         case let .ornament(ink): ink.bounds
         case let .accidentalMark(ink): ink.bounds
+        case let .pitchGesture(ink): ink.bounds
         default: pointInk?.bounds
         }
     }
@@ -224,6 +234,25 @@ extension GrandStaffNotationMark {
     /// Single and compound ornament ink share the same near-edge clearance.
     func measuredInkBaselineFromStaffBottom(metrics: GrandStaffEngravingMetrics) -> Double? {
         guard let bounds = measuredInkBounds else { return nil }
+        if let ink = pitchGestureInk {
+            let dim = ink.dimensions
+            let automatic: Double
+            if followsNotePitch, let step = minimumStaffStep {
+                automatic = dim.baseline(step)
+            } else {
+                let gap = dim.globalInk(metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride)
+                switch placement {
+                case .above:
+                    guard let step = maximumStaffStep else { return nil }
+                    automatic = dim.baseline(step) + gap - bounds.minY
+                case .below:
+                    guard let step = minimumStaffStep else { return nil }
+                    automatic = dim.baseline(step) - gap - bounds.maxY
+                case .left: return nil
+                }
+            }
+            return -(writtenPosition?.y(automatic: automatic, origin: dim.height) ?? automatic)
+        }
         let gap = metrics.markNoteGap + Double(collisionLevel) * metrics.markCollisionStride
         let automatic: Double
         switch placement {

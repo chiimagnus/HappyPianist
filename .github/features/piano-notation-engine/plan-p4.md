@@ -33,14 +33,14 @@ P3 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推
 - **位置**：`SongLibraryView`、`SongLibraryViewModel`、架构重构后的 ScorePreparation、`RecitalScorePlaybackView`、`GrandStaffNotationView` 与共享欣赏音频播放入口。复用当前曲目选择和乐谱呈现；先查证实际入口和状态所有权，再决定最小的原生审查呈现。
 - 对 MIDI 推断成功的曲目提供清晰谱面和已支持的播放路径，明确区分原文件、推断谱面和用户确认。只对真实不确定且影响结果的项提供必要修订（例如来源轨道/通道、拍号/弱起、量化粒度、调性及谱表/手别选择）；复用同一引擎即时重算。不得要求用户先在外部 DAW 转换，也不为简单文件强制逐项确认或引入通用编辑器。欣赏的声音与谱面使用 P3 的实际演奏计划，不在 UI 中另造播放时钟；不恢复已删的独立音频导入、DAW 或冗余控件。
 - 只有完整的书写小节与可靠演奏事实成立时才接入相应欣赏能力；不确定的记谱与手别指法标为待确认，修订结果绑定新谱面版本。
-- **验证**：文件选择器→导入→选曲→生成并显示乐谱→实际原 MIDI 演奏与高亮同步→可修订推断结果→退出/重开，核对实际输出与磁盘状态；测试取消、失败重试、切曲、重算代次、谱面修订版本、暂停/seek、权限及设备条件。通过 App Host tests 和必要 XCUITest/Roamer 实际操作；不能仅测试 adapter 或 view model。
+- **验证**：文件选择器→导入→选曲→生成并显示乐谱→实际原 MIDI 演奏与高亮同步→可修订推断结果→退出/重开，核对实际输出与磁盘状态；测试取消、失败重试、切曲、重算代次、谱面修订版本、暂停/seek、权限及设备条件。通过独立 package 与共享集成测试核对事实和磁盘结果，在隔离目录测试真实导入事务、文件权限、失败恢复及用户状态；必要时用现有 macOS App 核对其已具备的选曲、看谱与播放入口。`MacRecitalView` 当前只消费欣赏 catalog，不具有 AVP 曲库导入/修订界面；不为验收扩建 Mac 产品功能。AVP 专属系统文件选择、修订、导航的实际操作由 R1 P1-T6 验收，不启动 Simulator，不宣称真实 AVP 用户操作已通过。
 
 <a id="p4-t3"></a>
 ### P4-T3 保证原生欣赏归档与三维演出不失真
 
 - **位置**：`Shared/Recital/RecitalArchive.swift` 的 `RecitalArchiveLoader`、`HappyPianistAVP/App/LiveAppGraph.swift` 的 `requestLibrarySong` / `loadLibrarySong`、共享 `RecitalSession.prepareSelection` / `loadSource`、`RecitalWindowView`、`RecitalAudioPlayer`、`RecitalSpatialRuntime`；`Tools/PerformanceExport/` 仅修改确需支持新源的现有离线准备/验证入口。
 - 使新来源身份、书写版本、完整实际演奏计划和归档的匹配明确可验证；沿用现有音频、琴键、动作、乐谱同源与实际样本时钟，继续拒绝不匹配资源。若导入曲目尚无 R1 同版音频/动作归档，仍按现行静态预览及明确状态处理，不以 MIDI 导入替代 R1 演出准备；乐谱审查与已支持的实际播放不受完整动作研究阻塞。
-- **验证**：使用现有 Satie 同版归档验证完全不退化；使用原创或获准的 MIDI fixture 生成相应候选并检查原始事件/计划/谱面及可用归档的身份一致，不能伪造人物动作。不同版本、缺失/损坏资源、同名替换、取消、迟到写回、切曲和 seek 时不得出现旧声谱/人物。复跑 `RecitalArchiveIntegrationTests`、`RecitalReferenceTests`、`RecitalSpaceOwnershipTests` 及相关真实交互测试。
+- **验证**：使用现有 Satie 同版归档验证完全不退化；使用原创或获准的 MIDI fixture 生成相应候选并检查原始事件/计划/谱面及可用归档的身份一致，不能伪造人物动作。不同版本、缺失/损坏资源、同名替换、取消、迟到写回、切曲和 seek 时不得出现旧声谱/人物。复跑现有可在 macOS 执行的归档、共享会话及准备契约测试；若断言仅在 AVP Host 中且不依赖宿主，按职责迁入共享测试层，保留原断言。`RecitalSpaceOwnershipTests` 等 AVP 专属空间操作留原目标并交 R1 补验，不作为引擎门禁。
 - 是否能在任意 MIDI 上完成真实人物连续运动仍由 [R1 Feature](../r1-recital-performer/idea.md) 验收，不在本阶段复制动作生成或放宽其质量门。
 
 <a id="p4-t5"></a>
@@ -49,7 +49,7 @@ P3 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推
 - **位置**：P0 独立 MusicXML package、MusicCore 的共同书写事实、P1 已完成的语义覆盖、P3 的书写谱面及来源映射；产品 `SongLibraryView` / `SongLibraryViewModel` 和实际原生 fileExporter。
 - MusicXML/MXL writer 负责格式序列化、文件结构及合法性，只接收 MusicXML 自有的类型化文档与可用源事实；上层先将 MusicCore 中立书写事实映射为该文档，writer 的公开接口与实现不依赖 MusicCore、渲染、实际演奏设备或曲库事务。保留完整适用语义、双 Staff 同 Part、来源/修订、必要属性及署名；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
 - 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；使用系统文件导出与现有曲库边界，明确选区与反复书写范围，不修改原文件、曲库或播放状态。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或日志。
-- **验证**：独立 MusicXML 调用者仅用 SDK 自有类型化模型生成 XML/MXL，实际重新解析并与独立软件对照；上层另验 MusicCore→MusicXML 映射，两层都保留原来源与不可表示信息；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。必要原生 UI 通过 Roamer 验收；不依赖 MusicCore、PianoNotation、MIDIIO 或产品准备模块完成文件编码。
+- **验证**：独立 MusicXML 调用者仅用 SDK 自有类型化模型生成 XML/MXL，实际重新解析并与独立软件对照；上层另验 MusicCore→MusicXML 映射，两层都保留原来源与不可表示信息；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。真实文件写入、重读、失败与取消由独立测试核验，AVP 专属 fileExporter 的实际交互交 R1；不依赖 MusicCore、PianoNotation、MIDIIO 或产品准备模块完成文件编码。
 
 <a id="p4-t6"></a>
 ### P4-T6 完成标准 MIDI 演奏文件导出
@@ -72,10 +72,10 @@ P3 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推
 
 - **位置**：P0-P3 与本阶段各项导出的全部实际消费者及现有测试入口、`docs/roadmap.md`、`docs/architecture.md`、`docs/data-flow.md`、`docs/storage.md`、`docs/configuration.md`、`docs/testing.md`、`AGENTS.md`。每个长期事实按实际 owner 更新，取消已失效的 MusicXML-only 限制须与正式入口的真实交付同步，不能先改规则冒充实现。
 - 将 P0 独立性与行为等价、P1 的逐项核销、P2 几何/专业视觉对照、P3 原始演奏事件守恒及 P4-T5/T6/T7 的三类导出合并为最终验收证据；运行 [P1-T5 的自动化依赖边界检查](plan-p1.md#p1-t5)，按[现行模块职责](../../../docs/architecture.md#target-package-boundaries)和[独立能力验收](../../../docs/testing.md#independent-capability-acceptance)复核依赖与功能保全，不只复用旧 P0 的允许边界。五首本地曲目及新增公开许可曲目逐小节复核；加入实际用户 AI/DAW MIDI（获授权时）及配对参考谱，覆盖全曲、复杂段落与极端输入。若专业对照暴露新缺陷，返回对应层根因修复并复验，不以新增 fallback 规避。
-- **完成判据**：明确列出适用钢琴记谱规则的实现、真实视觉和验证覆盖；源语义、几何及实际演奏证据互相一致；外部专业视觉基准与专业识谱复核无未解释的严重缺陷。报告前后同环境性能与资源结果、全部失败/未覆盖项、复验和实际退出状态；未获得专业意见、真机或必要外部对照时标记对应验收未完成，不能宣布专业级品质达标。替代完成随所属任务删除旧双轨、冗余路径及临时产物，保留用户数据和可复现证据。
+- **完成判据**：明确列出适用钢琴记谱规则的实现、真实视觉和验证覆盖；源语义、几何及实际演奏证据互相一致；外部专业视觉基准与专业识谱复核无未解释的严重缺陷。报告前后同环境性能与资源结果、全部失败/未覆盖项、复验和实际退出状态；未获得专业意见或必要外部对照时标记对应引擎验收未完成，不能宣布专业级品质达标；visionOS 真机及空间集成证据单列交 R1，不假称已通过且不阻塞独立引擎交付。替代完成随所属任务删除旧双轨、冗余路径及临时产物，保留用户数据和可复现证据。
 
 ## 阶段验收
 
 - 复用 P1-P3 的全部适用条件，增加混合来源曲库、持久化/迁移、确认/修订、权限与系统文件选择、真实播放和用户导航的状态组合。必须测试所有已识别的适用单项、边界及最大可行组合，不仅是 happy path。
-- 按 [docs/testing.md](../../../docs/testing.md) 先执行定向回归，再运行所有受影响独立 package、HappyPianistCore-Package 全量测试、`make build:simulator SIMULATOR_ID=<核实的UDID>`、`make test:simulator SIMULATOR_ID=<核实的UDID>`；必要 UI 使用 HappyPianistAVPUITests 与 Roamer 实际操作。真机可用时按现有 `make build:device`、`make test:device DEVICE_ID=<udid>` 及实际观看/识谱/听评验收。只使用 visionOS 27.2，不争用 R1 当前研究的构建目录、模拟器、资产或用户文件。
+- 按[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)先执行定向回归，再运行所有受影响独立 package、HappyPianistCore 的完整 macOS SwiftPM 测试；生成实际文件、重新解析/打开及离屏渲染验收。仅共享测试无法覆盖且现有 macOS App 已提供的看谱、导航、实际播放等使用该 App，且隔离测试数据；AVP 独有系统文件选择、修订、导出与导航的实际 GUI 验收归 R1 P1-T6，不为测试新增 Mac 曲库或重复产品入口；不启动 Vision Pro Simulator 或真机，不争用 R1 研究资源。AVP 专属集成及实际空间演出归 R1，保持其质量门不变。
 - 一切验收以最终画面、真实事件/时钟、用户可观察操作和实际磁盘结果为准；命令退出状态、版本与证据对应。独立审计须核销每项无法执行的适用条件、原因、影响、替代证据、补验方式及是否阻塞交付；不提前生成 audit、不自称 Go。

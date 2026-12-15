@@ -360,6 +360,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case endingStop
         case endingDiscontinue
         case articulation(GrandStaffGlyphToken)
+        case pitchGesture(GrandStaffPitchGestureInk)
         case ornament(GrandStaffOrnamentInk)
         case accidentalMark(GrandStaffAccidentalMarkInk)
         case arpeggio(GrandStaffGlyphToken)
@@ -452,7 +453,7 @@ struct GrandStaffNotationMark: Equatable, Identifiable {
         case let .articulation(token), let .arpeggio(token):
             token
         case let .ornament(ink): ink.glyphToken
-        case .accidentalMark: nil
+        case .accidentalMark, .pitchGesture: nil
         case .fingering, .nonArpeggiate:
             nil
         }

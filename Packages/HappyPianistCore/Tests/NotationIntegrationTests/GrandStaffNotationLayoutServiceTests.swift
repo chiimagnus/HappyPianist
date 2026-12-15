@@ -939,7 +939,7 @@ private func unsupportedNotationScore() throws -> MusicXMLScore {
     <note><pitch><step>C</step><alter>0.5</alter><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><accidental>quarter-sharp</accidental><staff>1</staff></note>
     <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>breve</type><staff>1</staff></note>
     <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><staff>1</staff><beam number="1">feathered</beam></note>
-    <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><staff>1</staff><notations><articulations><scoop/></articulations><arpeggiate number="1" direction="sideways"/></notations></note>
+    <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><staff>1</staff><notations><articulations><scoop line-shape="unsupported"/></articulations><arpeggiate number="1" direction="sideways"/></notations></note>
     </measure></part></score-partwise>
     """
     return try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))

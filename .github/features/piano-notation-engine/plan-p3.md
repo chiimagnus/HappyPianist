@@ -76,5 +76,5 @@ P2 Gate Go 后，按[共用并行执行约定](plan-p1.md#parallel-execution)推
 ## 阶段验收
 
 - P3-T1 建立的真实、配对和极端样本全部运行；支持格式、参数、边界、缺失元数据、歧义及无效输入全部执行，组合按 P1 原则扩展。语义正确性、推断质量、演奏无损与性能分别报告，记录实际数值、误差分布、失败原因和算法/配置版本。
-- 先分别执行 MIDIFile、MusicTranscription、MusicCore 的独立测试（不引入渲染或产品运行时）、受影响 MusicXML/PianoNotation 与 演奏准备及欣赏集成测试，再按 [docs/testing.md](../../../docs/testing.md) 的真实 visionOS 27.2 package/App 测试入口运行；核对时间、事件、来源和实际音频与琴键/踏板输出，不把 MIDI 可播放当作记谱通过。
+- 先分别执行 MIDIFile、MusicTranscription、MusicCore 的独立 macOS 测试（不引入渲染或产品运行时），再执行受影响 MusicXML/PianoNotation 与演奏准备的共享集成测试；按[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)核对时间、事件、来源及可离线验证的音频/琴键/踏板调度，不把 MIDI 可播放当作记谱通过。实际宿主播放交互由 P4 必要的 macOS App 验收，visionOS 专属输出归 R1，不运行 Simulator。
 - 不变更持久化、曲库 UI 或正式欣赏归档入口，直到 P4 事务接入；同步 `docs/data-flow.md` 的实现事实，不提前宣称产品已支持 MIDI。保留适用缺口、替代证据与解阻条件；涉及演奏身份的契约变更在 P4 与存储、归档一并验证。
