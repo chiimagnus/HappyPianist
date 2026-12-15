@@ -125,6 +125,38 @@ public struct ScoreStaffLayout: Equatable, Sendable {
     public let staves: [Int: [StaffSpan]]
     public let groupSpans: [GroupSpan]
     private let measuresByID: [ScoreMeasureOccurrenceID: ScoreMeasureSpan]
+    private let staffVisitIndices: [Int: VisitIndex]
+    private let groupVisitIndex: VisitIndex
+
+    // Sourced spans only compete within their actual structural visit.
+    // Neutral spans still participate in absolute-time order, even when the
+    // query has no matching measure. Index declaration ordinals, not copies.
+    private struct VisitIndex: Equatable, Sendable {
+        let byVisit: [Int: [Int]]
+        let neutral: [Int]
+
+        init<Span>(_ spans: [Span], location: (Span) -> ScoreSourceLocation?) {
+            var visits: [Int: [Int]] = [:]
+            var neutral: [Int] = []
+            for (index, span) in spans.enumerated() {
+                if let source = location(span) {
+                    visits[source.measure.occurrenceIndex, default: []].append(index)
+                } else {
+                    neutral.append(index)
+                }
+            }
+            byVisit = visits
+            self.neutral = neutral
+        }
+
+        func candidates(visit: Int?) -> [Int] {
+            let sourced = visit.flatMap { byVisit[$0] } ?? []
+            if neutral.isEmpty { return sourced }
+            if sourced.isEmpty { return neutral }
+            // Both arrays retain the original sorted declaration order.
+            return (sourced + neutral).sorted()
+        }
+    }
 
     public init(staffSpans: [StaffSpan] = [], groupSpans: [GroupSpan] = [], measureSpans: [ScoreMeasureSpan] = []) {
         measuresByID = Dictionary(measureSpans.map { ($0.occurrenceID, $0) }, uniquingKeysWith: { first, _ in first })
@@ -135,12 +167,22 @@ public struct ScoreStaffLayout: Equatable, Sendable {
             if $0.element.startTick != $1.element.startTick { return $0.element.startTick < $1.element.startTick }
             return $0.offset < $1.offset
         }.map(\.element)
+        staffVisitIndices = staves.mapValues { VisitIndex($0, location: \.sourceLocation) }
+        groupVisitIndex = VisitIndex(self.groupSpans, location: \.sourceLocation)
     }
 
     public func definition(staffNumber: Int, atTick tick: Int,
                            atSource source: ScoreSourceLocation? = nil) -> Definition? {
         guard let spans = staves[staffNumber], !spans.isEmpty else { return nil }
         if let source {
+            if !measuresByID.isEmpty, let index = staffVisitIndices[staffNumber] {
+                let candidates = index.candidates(visit: measuresByID[source.measure]?.occurrenceIndex)
+                return candidates.last {
+                    let span = spans[$0]
+                    return contains(tick, source: source, start: span.startTick, end: span.endTick,
+                                    location: span.sourceLocation)
+                }.map { spans[$0].definition }
+            }
             return spans.last {
                 contains(tick, source: source, start: $0.startTick, end: $0.endTick,
                               location: $0.sourceLocation)
@@ -160,7 +202,9 @@ public struct ScoreStaffLayout: Equatable, Sendable {
     public func groups(atTick tick: Int, atSource source: ScoreSourceLocation? = nil) -> [GroupSpan] {
         let active: [GroupSpan]
         if let source {
-            active = groupSpans.filter {
+            let candidates = measuresByID.isEmpty ? groupSpans
+                : groupVisitIndex.candidates(visit: measuresByID[source.measure]?.occurrenceIndex).map { groupSpans[$0] }
+            active = candidates.filter {
                 contains(tick, source: source, start: $0.startTick, end: $0.endTick,
                               location: $0.sourceLocation)
             }
@@ -172,9 +216,9 @@ public struct ScoreStaffLayout: Equatable, Sendable {
         }
         // At a source address or the score's final point, several states can
         // share the same tick. Resolve each group to its last effective state.
-        return presentMembers(active.enumerated().filter { index, span in
-            !active.dropFirst(index + 1).contains { $0.identity == span.identity }
-        }.map(\.element), atTick: tick, atSource: source)
+        var seen: Set<GroupSpan.Identity> = []
+        let latest = active.reversed().filter { seen.insert($0.identity).inserted }
+        return presentMembers(Array(latest.reversed()), atTick: tick, atSource: source)
     }
 
     private func presentMembers(_ groups: [GroupSpan], atTick tick: Int,
