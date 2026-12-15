@@ -45632,7 +45632,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; typed written note-attached dynamics, exact note occurrence identities across repeat and no additional sound events; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/@color",
@@ -45650,7 +45650,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; red ink present vs omitted control and unchanged paper/performance contract; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/@default-x",
@@ -45838,7 +45838,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; source lexical id retained by SDK (source-only for id), actual attached owner identity on repeated visits; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/@line-through",
@@ -45895,7 +45895,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit above/below placement and actual source note/staff/voice ownership; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/@relative-x",
@@ -45990,7 +45990,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored run in the actually tested document form; repeated note identity/layered restoration or shared native direction ink and real paper contrast; no performance changes; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveMultipleEditorialLayersAndRestoreVisibility; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/ff",
@@ -46008,7 +46008,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/fff",
@@ -46044,7 +46044,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/fffff",
@@ -46080,7 +46080,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/fp",
@@ -46098,7 +46098,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/fz",
@@ -46134,7 +46134,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/mp",
@@ -46152,7 +46152,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored run in the actually tested document form; repeated note identity/layered restoration or shared native direction ink and real paper contrast; no performance changes; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/n",
@@ -46170,7 +46170,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/other-dynamics",
@@ -46188,7 +46188,7 @@
       "scope": "conditional",
       "task": "P1-T3/T4",
       "evidence_group": "literal text and explicit canonical dynamic declaration differ; direction and note-owned containers require separate attachment branches",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/other-dynamics/@smufl",
@@ -46224,7 +46224,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored run in the actually tested document form; repeated note identity/layered restoration or shared native direction ink and real paper contrast; no performance changes; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveMultipleEditorialLayersAndRestoreVisibility; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/pf",
@@ -46260,7 +46260,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/ppp",
@@ -46296,7 +46296,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/ppppp",
@@ -46332,7 +46332,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/rf",
@@ -46368,7 +46368,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/sf",
@@ -46386,7 +46386,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored run in the actually tested document form; repeated note identity/layered restoration or shared native direction ink and real paper contrast; no performance changes; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/sffz",
@@ -46404,7 +46404,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/sfp",
@@ -46422,7 +46422,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/dynamics/sfpp",
@@ -46476,7 +46476,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/fermata",
@@ -56092,7 +56092,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "W3C assigns the sign to harp and other plucked strings; inside-piano use needs an authored piano indication, not inference from the element name; retain explicit reusable glyph/text path",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/fingernails/@color",
@@ -56110,7 +56110,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "W3C assigns the sign to harp and other plucked strings; inside-piano use needs an authored piano indication, not inference from the element name; retain explicit reusable glyph/text path",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/fingernails/@default-x",
@@ -56245,7 +56245,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "W3C assigns the sign to harp and other plucked strings; inside-piano use needs an authored piano indication, not inference from the element name; retain explicit reusable glyph/text path",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/fingernails/@relative-x",
@@ -56827,7 +56827,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/half-muted/@color",
@@ -56845,7 +56845,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/half-muted/@default-x",
@@ -56980,7 +56980,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/half-muted/@relative-x",
@@ -57034,7 +57034,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/hammer-on",
@@ -58608,7 +58608,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/open-string",
@@ -58626,7 +58626,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/open-string/@color",
@@ -58644,7 +58644,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/open-string/@default-x",
@@ -58779,7 +58779,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/open-string/@relative-x",
@@ -58833,7 +58833,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/open/@default-x",
@@ -58968,7 +58968,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/open/@relative-x",
@@ -59022,7 +59022,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/other-technical",
@@ -59040,7 +59040,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/other-technical/@color",
@@ -59058,7 +59058,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/other-technical/@default-x",
@@ -59193,7 +59193,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/other-technical/@relative-x",
@@ -59247,7 +59247,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/pluck",
@@ -59927,7 +59927,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "distinct circular snap-pizzicato sign; establish authored piano string use before claiming a piano performance meaning; shared written sign must not be confused with thumb-position",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/snap-pizzicato/@color",
@@ -59945,7 +59945,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "distinct circular snap-pizzicato sign; establish authored piano string use before claiming a piano performance meaning; shared written sign must not be confused with thumb-position",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/snap-pizzicato/@default-x",
@@ -60080,7 +60080,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "distinct circular snap-pizzicato sign; establish authored piano string use before claiming a piano performance meaning; shared written sign must not be confused with thumb-position",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/snap-pizzicato/@relative-x",
@@ -60134,7 +60134,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/stopped/@color",
@@ -60152,7 +60152,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/stopped/@default-x",
@@ -60287,7 +60287,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/stopped/@relative-x",
@@ -60341,7 +60341,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/string",
@@ -60359,7 +60359,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "numbered string indication is not a keyboard key number; authored inside-piano source and native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; no inferred pitch or fingering",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/string/@color",
@@ -60377,7 +60377,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "numbered string indication is not a keyboard key number; authored inside-piano source and native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; no inferred pitch or fingering",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/string/@default-x",
@@ -60413,7 +60413,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "numbered string indication is not a keyboard key number; authored inside-piano source and native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; no inferred pitch or fingering",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit default-y=0 anchors baseline to actual owner staff top with visible typed string-number sign; unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalDefaultsStayOnTheDeclaredSideOfTheirActualOwner; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/string/@font-family",
@@ -60512,7 +60512,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "numbered string indication is not a keyboard key number; authored inside-piano source and native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; no inferred pitch or fingering",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-partwise/part/measure/note/notations/technical/string/@relative-x",
@@ -107810,7 +107810,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; typed written note-attached dynamics, exact note occurrence identities across repeat and no additional sound events; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@color",
@@ -107828,7 +107828,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; red ink present vs omitted control and unchanged paper/performance contract; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@default-x",
@@ -107846,7 +107846,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; 20 global tenths produces two measured staff-space horizontal displacement at 70% staff, 8/16/24 spacing; actual product note owner and unchanged events; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@default-y",
@@ -107898,7 +107898,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit neutral written style field asserted, combined decorated text raster and paper differ; independent per-field ink/other combinations pending; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@font-family",
@@ -107934,7 +107934,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit neutral written style field asserted, combined decorated text raster and paper differ; independent per-field ink/other combinations pending; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@font-style",
@@ -107955,7 +107955,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit neutral written style field asserted, combined decorated text raster and paper differ; independent per-field ink/other combinations pending; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@font-weight",
@@ -107976,7 +107976,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit neutral written style field asserted, combined decorated text raster and paper differ; independent per-field ink/other combinations pending; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@halign",
@@ -108016,7 +108016,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; source lexical id retained by SDK (source-only for id), actual attached owner identity on repeated visits; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@line-through",
@@ -108034,7 +108034,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit neutral written style field asserted, combined decorated text raster and paper differ; independent per-field ink/other combinations pending; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@overline",
@@ -108052,7 +108052,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit neutral written style field asserted, combined decorated text raster and paper differ; independent per-field ink/other combinations pending; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@placement",
@@ -108073,7 +108073,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit above/below placement and actual source note/staff/voice ownership; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsPreserveProductPerformanceAndRepeatedOwners; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding, noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@relative-x",
@@ -108127,7 +108127,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; explicit neutral written style field asserted, combined decorated text raster and paper differ; independent per-field ink/other combinations pending; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsReuseGlobalCoordinatesAndWrittenStyles; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/@valign",
@@ -108168,7 +108168,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/ff",
@@ -108204,7 +108204,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/ffff",
@@ -108240,7 +108240,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/ffffff",
@@ -108294,7 +108294,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/mf",
@@ -108330,7 +108330,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/n",
@@ -108366,7 +108366,7 @@
       "scope": "conditional",
       "task": "P1-T3/T4",
       "evidence_group": "literal text and explicit canonical dynamic declaration differ; direction and note-owned containers require separate attachment branches",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/other-dynamics/@smufl",
@@ -108384,7 +108384,7 @@
       "scope": "conditional",
       "task": "P1-T3/T4",
       "evidence_group": "literal text and explicit canonical dynamic declaration differ; direction and note-owned containers require separate attachment branches",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKKeepsLayerVisibilityRawTextAndExistingNotationIDs; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/p",
@@ -108402,7 +108402,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/pf",
@@ -108420,7 +108420,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/pp",
@@ -108456,7 +108456,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/pppp",
@@ -108492,7 +108492,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/pppppp",
@@ -108528,7 +108528,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/rfz",
@@ -108564,7 +108564,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/sffz",
@@ -108618,7 +108618,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/sfz",
@@ -108636,7 +108636,7 @@
       "scope": "applicable",
       "task": "P1-T3",
       "evidence_group": "note-semantics; existing notation tests; per-use evidence pending unless explicitly verified",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored note dynamics token/run, exact actual note owner, visible nonempty native glyph/text path and omission control on rolling and paper, all performance unchanged; this format actually rendered; Gate5 Core Debug/Release (b2dd8d30): noteAttachedDynamicsAllLettersAndOtherRunsReachNativeInk; unchanged SDK Gate2 Debug/Release: noteDynamicsSDKPreservesEveryLetterAndOriginalEncoding; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/note-dynamics-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/dynamics/sfzp",
@@ -118270,7 +118270,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "W3C assigns the sign to harp and other plucked strings; inside-piano use needs an authored piano indication, not inference from the element name; retain explicit reusable glyph/text path",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/fingernails/@color",
@@ -118288,7 +118288,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "W3C assigns the sign to harp and other plucked strings; inside-piano use needs an authored piano indication, not inference from the element name; retain explicit reusable glyph/text path",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/fingernails/@default-x",
@@ -118423,7 +118423,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "W3C assigns the sign to harp and other plucked strings; inside-piano use needs an authored piano indication, not inference from the element name; retain explicit reusable glyph/text path",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/fingernails/@relative-x",
@@ -119005,7 +119005,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/half-muted/@color",
@@ -119023,7 +119023,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/half-muted/@default-x",
@@ -119158,7 +119158,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/half-muted/@relative-x",
@@ -119212,7 +119212,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteHalfClosed is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/hammer-on",
@@ -120786,7 +120786,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/open-string",
@@ -120804,7 +120804,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/open-string/@color",
@@ -120822,7 +120822,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/open-string/@default-x",
@@ -120957,7 +120957,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "authored inside-piano open/no-node zero-shaped indication; no automatic fingering or sounding-pitch meaning; native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; individual style rules and global font-size=0 remain separately bounded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/open-string/@relative-x",
@@ -121011,7 +121011,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/open/@default-x",
@@ -121146,7 +121146,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/open/@relative-x",
@@ -121200,7 +121200,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteOpen is instrument-specific; explicit canonical reusable written symbol is a separate condition",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/other-technical",
@@ -121218,7 +121218,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/other-technical/@color",
@@ -121236,7 +121236,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/other-technical/@default-x",
@@ -121371,7 +121371,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/other-technical/@relative-x",
@@ -121425,7 +121425,7 @@
       "scope": "conditional",
       "task": "P1-T3",
       "evidence_group": "explicit canonical SMuFL piano technical ink or authored interoperable text; unknown vendor semantics are not guessed; current native evidence: ../p1-metronome-20261214/canonical-symbols/verification.md; original red-02 retained",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/pluck",
@@ -122105,7 +122105,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "distinct circular snap-pizzicato sign; establish authored piano string use before claiming a piano performance meaning; shared written sign must not be confused with thumb-position",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/snap-pizzicato/@color",
@@ -122123,7 +122123,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "distinct circular snap-pizzicato sign; establish authored piano string use before claiming a piano performance meaning; shared written sign must not be confused with thumb-position",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/snap-pizzicato/@default-x",
@@ -122258,7 +122258,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "distinct circular snap-pizzicato sign; establish authored piano string use before claiming a piano performance meaning; shared written sign must not be confused with thumb-position",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/snap-pizzicato/@relative-x",
@@ -122312,7 +122312,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/stopped/@color",
@@ -122330,7 +122330,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/stopped/@default-x",
@@ -122465,7 +122465,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/stopped/@relative-x",
@@ -122519,7 +122519,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "default brassMuteClosed is instrument-specific; an explicit canonical reusable symbol is a separate written condition, never inferred piano damping",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; selected authored canonical SMuFL name, exact actual and canonical-control scroll and paper equivalence; other names and contexts pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/string",
@@ -122537,7 +122537,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "numbered string indication is not a keyboard key number; authored inside-piano source and native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; no inferred pitch or fingering",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; conditional authored inside-piano technical notation, actual typed note owner, visible scroll and paper versus omission, exact canonical-control pixels, unchanged performance; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/string/@color",
@@ -122555,7 +122555,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "numbered string indication is not a keyboard key number; authored inside-piano source and native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; no inferred pitch or fingering",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored red ink: actual scroll and paper ink present versus baseline omission, exact canonical-control pixels; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/string/@default-x",
@@ -122690,7 +122690,7 @@
       "scope": "conditional",
       "task": "P1-T1/T3",
       "evidence_group": "numbered string indication is not a keyboard key number; authored inside-piano source and native evidence: ../p1-lexical-20261214/conditional-technical/verification.md; no inferred pitch or fingering",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; authored placement above on actual sign or canonical control, matching native scroll and paper; independent placement variants pending; Gate5 Core Debug/Release (b2dd8d30): conditionalTechnicalOriginalStudies; exact source fixtures, paired archives, XSD and assertion boundary: ../p1-contract-recheck-20261215.nJ8Ius/conditional-technical-coverage/candidate.json; not all combinations"
     },
     {
       "path": "/score-timewise/measure/part/note/notations/technical/string/@relative-x",
