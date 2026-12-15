@@ -67,7 +67,7 @@
 | 零时长小节来源顺序与谱表状态 · T4 | 合法仅 grace 首小节的 0 长度、右界 continue 与下一小节属性恢复已有原件 2 issues；Timeline 已处理声明继承，但 emit／performedSpans 丢弃零长状态，NoteLine 仍以 tick 比较／去重而丢失同 tick 来源顺序，尚未闭合。 | 下一独立工作包复用源 measure／element 身份和 partwiseElementPath，核对同 tick 声明顺序、继承与连接；不伪造正时值或负 tick。原件见[待修回执](research/p1-staff-layout-20261214/zero-duration-pending.json)，不混入本轮已通过范围。 |
 | part-group 剩余显示与组合 · T1/T4 | 本轮已保留 typed 分组声明、真实成员／身份、严格词法及当前括号／小节连接；group-name／display／abbreviation、group-time，以及嵌套／交叠／组号复用的完整实际产品与原生布局仍待专项。 | 复用当前声明与消费者，不能将 138 条 group 上下文路径因源码保留或 symbol 支持批量标为 verified；未测组合与共同拍号／名字显示继续留在 P1。 |
 | 曲线与音符线的独立坐标限界 · T3/T4 | tied/slur 的 2570 tenths X／650 tenths Y 控制点被独立 ±256／64 caps 丢弃；glissando/slide 的 650 tenths Y 被拒绝，实际图均等于删除源坐标后的控制图。 | 这是 P1 源坐标语义丢失，不移交 P2 当排版优化。按曲线、NoteLine、DirectionLine、Ending 的独立解析／几何分支核对有限且原生可表示值、反向／隐藏／跨谱表／裁切；DirectionLine／Ending 目前只有源码观察，尚无该边界 Red。不可仅删常数或沿用 Point 公共 helper 的通过结论。 |
-| 原谱音乐图示资源 · T1/T4，产品资源归 P4-T1/T5 | 本轮接入[17 路径冻结](research/p1-lexical-20261214/images/integrated-source-03/manifest.json)：独立 SDK 资源声明→中立图像事实→真实准备／重复关联→同一原生 Canvas／paper。MXL 复用既有有界读取；普通 XML 由调用者通过明确 imageResources 提供已授权字节，不自动访问 URI。原 URI／ordinal／owner 保留；准备结果按原 mark ID 留存资源、解码与尺寸失败。 | 基于32dcc707的658输入，SDK双配置各29 定义／70 实例（未变闭包复用），PianoNotation各8 定义／44 实例、Core各19 定义／70 实例，均exit0、0 skip／issue。原始图示、失败传播、零谱表及编辑括号均有真实Red→Green；实际编码／EXIF方向、全局尺寸、显隐恢复与演奏不变详见[回执](research/p1-lexical-20261214/images/implementation-receipt.md)。每图16 Mi解码像素上限；当前ImageIO不能解码SVG／PS。编辑括号复用共同路径；显式宽高优先、level size仅用于固有尺寸是实现裁定。P4授权副本／交换事务、App提示与集中Gate仍待后续，不完成父任务。 |
+| 原谱音乐图示资源 · T1/T4，产品资源归 P4-T1/T5 | 本轮接入[17 路径冻结](research/p1-lexical-20261214/images/integrated-source-03/manifest.json)：独立 SDK 资源声明→中立图像事实→真实准备／重复关联→同一原生 Canvas／paper。MXL 复用既有有界读取；普通 XML 由调用者通过明确 imageResources 提供已授权字节，不自动访问 URI。原 URI／ordinal／owner 保留；准备结果按原 mark ID 留存资源、解码与尺寸失败。 | 基于32dcc707的658输入，SDK双配置各29 定义／70 实例（未变闭包复用），PianoNotation各8 定义／44 实例、Core各19 定义／70 实例，均exit0、0 skip／issue。原始图示、失败传播、零谱表及编辑括号均有真实Red→Green；实际编码／EXIF方向、全局尺寸、显隐恢复与演奏不变详见[回执](research/p1-lexical-20261214/images/implementation-receipt.md)。每图16 Mi解码像素上限；当前ImageIO不能解码SVG／PS。编辑括号复用共同路径；显式宽高优先、level size仅用于固有尺寸是实现裁定。图示 MXL 测试依赖的门禁补充见下文 P1-T5。P4授权副本／交换事务、App提示与集中Gate仍待后续，不完成父任务。 |
 
 多谱表声明的派生分配在 preparation 一次准入，按结构最小字节的可证超限拒绝；这不保证整谱内存安全，也不把源尺寸静默压回 8 倍／64 线。
 退化谱线沿原生绘制流程，仅合并连续同样式且对齐到同一像素位置的重合路径；源数量与样式保留，放大后重新分辨。
@@ -138,6 +138,14 @@ link/bookmark/grouping 归来源／分析元数据；不自动生成可见记号
 
 <a id="p1-t5"></a>
 ### P1-T5 将 SPM 单向依赖与独立性变为自动化回归门禁
+
+- **cff979fc 后补充验收**：图示 MXL 原创夹具只向 NotationIntegrationTests 增加 ZIPFoundation 测试依赖；
+  多谱表准备的原生内存准入只向 ScorePreparation 开放系统 os import。
+  旧 checker 对两条合法入口分别有实际 Red；修复后 10 项选择性正反例通过，
+  正式 make check:dependencies 完整检查 11 packages／36 targets、exit 0。
+  Library、ScorePerformance、生产 archive／helper、AVFoundation 与人物引擎边界保持拒绝；
+  未改变生产 package 依赖，也未重跑图示六轮渲染。
+  原始退出与精确输入见[补充回执](research/p1-lexical-20261214/images/dependency-followup/verification.md)。
 
 - **依据与位置**：沿用 [P0 依赖契约](plan-p0.md#responsibility-boundaries) 和 [实际架构](../../../docs/architecture.md)。核对 `Packages/*/Package.swift`、`Tools/PerformanceExport/Package.swift`、主 App 与 Roamer 测试工程的 package/product 引用。现有 `Tools/Build/check-spm-dependencies.py` 与 `Tools/Build/test-check-spm-dependencies.py` 已提供可重复执行的检查和隔离夹具；复用同一入口，不重拆包或另建检查器。
 - 沿既有检查器核对真实 manifest、target/product 引用与源码消费，检查包级和 target 级有向无环、直接及传递依赖是否符合现行职责。区分正式 target、测试 target、离线工具和外部依赖；核对源码的直接/条件 import、重新导出及产品测试依赖泄漏，禁止 MusicCore 引入上层、MusicXML/PianoNotation 互相依赖、MIDIFile/MIDIIO 相互耦合，亦不得引入产品准备、宿主或接触求解。HappyPianistCore 对 PianoNotation 的依赖只允许用于集成测试，RoamerAutomation 只进入测试工程。新增模块或合理依赖变更须显式审查其职责及规则，不以关闭检查解决失败。
