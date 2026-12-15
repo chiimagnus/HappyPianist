@@ -91,6 +91,105 @@ enum RecitalEventMotion {
         }
     }
 
+    // Extremes for the composition of local shortest-arc rotations. In
+    // shoulder coordinates only the elbow's rotation of the wrist term
+    // varies. Its second derivative bounds the error of the endpoint chord.
+    private static func wristRate(_ h: Hand, _ x: Vars, _ y: Vars, _ dt: Double) -> (lower: Double, upper: Double) {
+        let a = ArmFrame(h, x), b = ArmFrame(h, y)
+        func vector(_ q: Q) -> V {
+            let n = simd_length(q.imag)
+            guard n > 0 else { return .zero }
+            return q.imag * ((q.real < 0 ? -2 : 2) * atan2(n, abs(q.real)) / n)
+        }
+        let arm = vector(b.qA * a.qA.inverse)
+        let elbow = vector((b.qA.inverse * b.qB) * (a.qA.inverse * a.qB).inverse)
+        let wrist = vector((b.qB.inverse * b.qH) * (a.qB.inverse * a.qH).inverse)
+        func end(_ p: ArmFrame) -> Double {
+            simd_length(arm + p.qA.act(elbow) + p.qB.act(wrist))
+        }
+        let peak = max(end(a), end(b))
+        let error = simd_length_squared(elbow) * simd_length(wrist) / 8
+        return (peak / dt, (peak + error) / dt)
+    }
+
+    // Propose interior knots for an already validated pair of event samples.
+    // Keep the music clock and both endpoints fixed. The native sampler and
+    // full surface checks, not this reduced pad model, decide acceptance.
+    static func refine(
+        _ a: Sample, _ b: Sample, hands: [Hand], request: Generation.Request,
+        geometry: PianoGeometry, inserting count: Int
+    ) throws -> [Sample]? {
+        try Task.checkCancellation()
+        guard (1...3).contains(count), a.time < b.time, a.values.count == 54, b.values.count == 54,
+            hands.count == 2, hands[0].left, !hands[1].left
+        else { return nil }
+        let active = request.events.filter { $0.start < b.time && a.time < $0.end }
+        guard !active.isEmpty, active.allSatisfy({ $0.start <= a.time && b.time <= $0.end })
+        else { return nil }
+        var times = [a.time]
+        for i in 1...count {
+            let t = a.time + (b.time - a.time) * (Double(i) / Double(count + 1))
+            guard t > times[i - 1], t < b.time else { return nil }
+            times.append(t)
+        }
+        times.append(b.time)
+        let depths = times.map { request.pianoMotion.keyDepths(at: $0) }
+        var result = Array(repeating: [Double](), count: count)
+        for (side, h) in hands.enumerated() {
+            var states = times.map { t in
+                let u = (t - a.time) / (b.time - a.time)
+                var s = State()
+                for j in 0..<27 {
+                    let k = 27 * side + j
+                    s.x[j] = (1 - u) * a.values[k] + u * b.values[k]
+                }
+                s.limit(h)
+                return s
+            }
+            let base = wristRate(h, states[0].x, states[count + 1].x, (b.time - a.time) / 1.25)
+            for i in 1..<states.count {
+                let x = states[i - 1].x, y = states[i].x
+                let dt = (times[i] - times[i - 1]) / 1.25
+                guard armCost(h, x, y) <= dt,
+                    wristRate(h, x, y, dt).upper <= max(6, base.lower)
+                else { return nil }
+            }
+            for i in 1...count {
+                let window = Window(
+                    left: states[i - 1], right: states[i + 1], dl: (times[i] - times[i - 1]) / 1.25,
+                    dr: (times[i + 1] - times[i]) / 1.25, lower: h.lower, upper: h.upper)
+                for e in active where (e.hand == .left) == h.left {
+                    let f = e.finger - 1
+                    let j = 7 + 4 * f
+                    let index = e.midi - 21
+                    let key = Key(geometry.keys[index])
+                    let turn = Q(angle: Double(Float(key.maxAngle) * depths[i][index]), axis: keyAxis)
+                    let normal = turn.act(-down)
+                    let top = key.pivot + turn.act(V(key.x, key.top, key.front) - key.pivot)
+                    for step in 0...4 {
+                        let pose = states[i].forward(h, f)
+                        let (point, _, tip) = pose.samples(h.digits[f], normal)
+                        let gap = simd_dot(normal, point - top)
+                        let residual = 0.00018 - gap
+                        if abs(residual) < 0.000008 { break }
+                        if step == 4 {
+                            guard (0...0.0004).contains(gap) else { return nil }
+                            break
+                        }
+                        var g = Vars.zero
+                        g[j] = simd_dot(simd_cross(pose.flex0, point - pose.a), normal)
+                        g[j + 2] = simd_dot(simd_cross(pose.flex1, point - pose.b), normal)
+                        g[j + 3] = simd_dot(simd_cross(pose.flex2, tip), normal)
+                        let delta = g * (residual / ((g * g).sum() + 1e-8))
+                        window.apply(&states[i], delta, j)
+                    }
+                }
+                result[i - 1].append(contentsOf: (0..<27).map { states[i].x[$0] })
+            }
+        }
+        return result.indices.map { Sample(time: times[$0 + 1], values: result[$0]) }
+    }
+
     typealias V = SIMD3<Double>
     typealias Q = simd_quatd
     typealias Vars = SIMD32<Double>

@@ -12,6 +12,43 @@ import simd
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
+    @Test func interpolationRepairRequiresEveryKnotAndChildMidpoint() throws {
+        let knot = try fixtureSample(time: 0.5, value: 0.25, event: true)
+        let clear = knot.encodedPoseMeasurement
+        let blocked = try fixtureSample(time: 0.5, value: 0.25, clear: false).encodedPoseMeasurement
+        typealias Edge = Generation.InterpolationSample
+        let a = Edge(time: 0.25, lowerTime: 0, upperTime: 0.5, measurement: clear, failure: nil)
+        let b = Edge(time: 0.75, lowerTime: 0.5, upperTime: 1, measurement: clear, failure: nil)
+        var original = Edge(time: 0.5, lowerTime: 0, upperTime: 1, measurement: blocked, failure: nil)
+        #expect(a.acceptedInterior(for: [])?.isEmpty == true)
+        #expect(original.acceptedInterior(for: []) == nil)
+        original.repair = .init(knots: [knot], midpoints: [a, b])
+        let saved = try JSONEncoder().encode(Generation.Checkpoint.Record.interpolation(original))
+        guard case .interpolation(let replay) = try JSONDecoder().decode(Generation.Checkpoint.Record.self, from: saved)
+        else { Issue.record("Missing interval in checkpoint"); return }
+        #expect(replay.measurement?.passesGeometry == false)
+        #expect(replay.acceptedInterior(for: [])?.compactMap(\.time) == [0.5])
+        let missing = try event("left", hand: .left, start: 0.2, strike: 0.25, release: 0.3, end: 0.35)
+        #expect(replay.acceptedInterior(for: [missing]) == nil)
+        #expect(a.acceptedInterior(for: [missing]) == nil)
+
+        let failed = Edge(time: 0.75, lowerTime: 0.5, upperTime: 1, measurement: blocked, failure: nil)
+        let failedRead = Edge(time: 0.75, lowerTime: 0.5, upperTime: 1, measurement: nil, failure: "decode")
+        let offCenter = Edge(time: 0.9, lowerTime: 0.5, upperTime: 1, measurement: clear, failure: nil)
+        for children in [[a], [a, a], [b, a], [a, failed], [a, failedRead], [a, offCenter]] {
+            original.repair = .init(knots: [knot], midpoints: children)
+            #expect(original.acceptedInterior(for: []) == nil)
+        }
+        for rejected in [
+            try fixtureSample(time: 0.5, value: 0.25),
+            try fixtureSample(time: 0.51, value: 0.25, event: true),
+            try fixtureSample(time: 0.5, value: 0.25, event: true, clear: false)
+        ] {
+            original.repair = .init(knots: [rejected], midpoints: [a, b])
+            #expect(original.acceptedInterior(for: []) == nil)
+        }
+    }
+
     @Test func jointGridPreservesBothStrokesAndPrepositioningAcrossHands() throws {
         let long = try event("long", hand: .left, start: 0.3, strike: 0.354, release: 1.24, end: 1.315)
         let chord = try event("other", hand: .right, start: 0.3, strike: 0.354, release: 0.52, end: 0.58)
@@ -845,12 +882,13 @@ struct RecitalNativeMotionGenerationTests {
 
     private func fixtureSample(time: Double, value: Double,
                                termination: PianoHandContactSolver.Termination = .iterationLimit,
-                               acceptedStepCount: Int = 1) throws -> Generation.Sample {
+                               acceptedStepCount: Int = 1, event: Bool = false, clear: Bool = true) throws -> Generation.Sample {
         let surface = try JSONDecoder().decode(Generation.SurfaceReview.self, from: Data(
-            #"{"clear":true,"skinStatus":"persistence-test","crossingPairs":[],"crossingKinds":[],"keyWitnesses":[],"issues":[],"reviewedKeyFaces":0,"depthBoundFacetTests":0}"#.utf8))
+            #"{"clear":\#(clear),"skinStatus":"persistence-test","crossingPairs":[],"crossingKinds":[],"keyWitnesses":[],"issues":[],"reviewedKeyFaces":0,"depthBoundFacetTests":0}"#.utf8))
         let measurement = Generation.Measurement(maximumCoreNativeDifferenceMeters: 0, lowestCoreVertexY: 1,
             lowestNativeVertexY: 1, highestKeyCapY: 0, contacts: [], surface: surface)
-        let eligibility = Generation.Engine.candidateEligibility(termination: termination, acceptedStepCount: acceptedStepCount)
+        let eligibility: Generation.CandidateEligibility = event ? .eventSample :
+            Generation.Engine.candidateEligibility(termination: termination, acceptedStepCount: acceptedStepCount)
         let joint = RecitalCompleteMotionDocument.JointTransform(position: [0, 0, 0],
             rotation: [0, sin(value / 2), 0, cos(value / 2)], scale: [1, 1, 1])
         return .init(time: time, role: eligibility.hasCandidate ? "timed-candidate" : "timed-diagnostic",
