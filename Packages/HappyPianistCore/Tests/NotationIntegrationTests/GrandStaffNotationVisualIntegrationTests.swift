@@ -1375,7 +1375,8 @@ func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
         ("double", fixed + #" size="full" font-size="18""#, false),
         ("css", fixed + #" size="full" font-size="x-large""#, false),
         ("far", #" default-x="-25" default-y="90""#, false),
-        ("invalid", #" size="invalid" font-size="0" relative-x="nan" default-y="inf""#, false),
+        ("invalid", #" size="invalid" font-size="invalid" relative-x="nan" default-y="inf""#, false),
+        ("zero", #" font-size="0""#, false),
         ("hidden", fixed + #" size="large" font-size="18""#, true),
         ("hidden-plain", "", true)
     ]
@@ -1411,6 +1412,12 @@ func notationOrdinaryAccidentalsUseIndependentSizeAndPositionInk() throws {
                         }
                         let item = try #require(presentation.notationLayout.items.first)
                         let placement = try #require(item.accidentalLayout)
+                        if name == "zero" {
+                            #expect(placement.scale == 0)
+                            #expect(placement.bounds.width == 0 && placement.bounds.height == 0)
+                            #expect(box.isNull && snapshot.chromaticInk?.red == 0)
+                            continue
+                        }
                         let layout = presentation.viewportLayout
                         let bottom = layout.yPosition(staffStep: 0, staffNumber: staff) + layout.canvasYOffset
                         #expect(!box.isNull, "\(name) / \(staff) / \(noteSize) / \(width) / \(theme)")

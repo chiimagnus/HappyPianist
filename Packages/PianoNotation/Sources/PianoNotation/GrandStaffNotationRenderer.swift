@@ -592,8 +592,10 @@ struct GrandStaffNotationRenderer {
                     let unit = geometry.unit
                     let widthSpaces = GrandStaffLineStyle.staffSpaces(attributes.width, within: 0...Double.infinity)
                     if let widthSpaces, !GrandStaffStaffGeometry.Dimensions.canRepresent([widthSpaces]) { continue }
+                    // A positive source width keeps its pixel minimum when staff height collapses.
+                    guard (widthSpaces ?? engravingMetrics.staffLineThickness) > 0 else { continue }
                     let requestedWidth = widthSpaces.map { $0 * unit } ?? engravingMetrics.staffLineThickness * staff.spacing
-                    guard requestedWidth.isFinite, requestedWidth > 0 else { continue }
+                    guard requestedWidth.isFinite else { continue }
                     let width = max(0.5 / max(displayScale, 1), requestedWidth)
                     let type = attributes.lineType ?? .solid
                     let dash: [CGFloat] = switch type {
