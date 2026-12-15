@@ -278,6 +278,7 @@ enum RecitalNativeMotionGeneration {
         let terminalEvaluationAndNativeSeconds: Double
         let preconversionMeasurementSeconds: Double
         let encodedReconstructionAndMeasurementSeconds: Double
+        let reusedPreconversionReview: Bool?
     }
 
     /// A bounded copy of diagnostics already returned by the solver. These are not
@@ -1435,6 +1436,26 @@ enum RecitalNativeMotionGeneration {
                 solverPointTargetDistanceMeters: solution.maximumPointTargetDistanceMeters,
                 pose: stored, preconversionMeasurement: measured, encodedPoseMeasurement: encodedMeasurement)
         }
+        // Equivalent only inside one inspect call: rig, score, key travel, time and
+        // predicted control points are identical. deform(_:) reads these fields,
+        // not the optional RealityKit transforms. Never reuse across samples.
+        static func sameSkinInputs(_ a: RecitalSkinSurface.Pose, _ b: RecitalSkinSurface.Pose) -> Bool {
+            func equal(_ x: simd_float4x4, _ y: simd_float4x4) -> Bool {
+                for c in 0..<4 {
+                    for r in 0..<4 where x[c][r].bitPattern != y[c][r].bitPattern { return false }
+                }
+                return true
+            }
+            guard a.jointNames == b.jointNames, a.jointTransforms.count == b.jointTransforms.count,
+                  equal(a.modelToOutput, b.modelToOutput), a.morphWeights.count == b.morphWeights.count
+            else { return false }
+            for (id, weights) in a.morphWeights {
+                guard let other = b.morphWeights[id], weights.count == other.count else { return false }
+                for (key, value) in weights where other[key]?.bitPattern != value.bitPattern { return false }
+            }
+            return zip(a.jointTransforms, b.jointTransforms).allSatisfy { equal($0, $1) }
+        }
+
         private func inspect(_ values: [Double], request: Request, at seconds: Double,
                              prepared: ContinuousClock.Instant, solved: ContinuousClock.Instant,
                              started: ContinuousClock.Instant) throws -> (NativePose, Measurement, Measurement, SolveTimings) {
@@ -1451,14 +1472,18 @@ enum RecitalNativeMotionGeneration {
             let preMeasured = ContinuousClock.now
             let stored = NativePose(jointNames: native.jointNames, joints: output.joints)
             let encodedNative = try nativePose(joints: stored.joints, names: stored.jointNames)
-            let encodedMeasurement = try measure(native: encodedNative, core: core, request: request, time: seconds, keys: keys)
+            try Task.checkCancellation()
+            let reused = Self.sameSkinInputs(native, encodedNative)
+            let encodedMeasurement = reused ? measured
+                : try measure(native: encodedNative, core: core, request: request, time: seconds, keys: keys)
             let encodedMeasured = ContinuousClock.now
             let timings = SolveTimings(
                 keyAndConstraintPreparationSeconds: Self.seconds(started.duration(to: prepared)),
                 coreSolveSeconds: Self.seconds(prepared.duration(to: solved)),
                 terminalEvaluationAndNativeSeconds: Self.seconds(solved.duration(to: evaluated)),
                 preconversionMeasurementSeconds: Self.seconds(evaluated.duration(to: preMeasured)),
-                encodedReconstructionAndMeasurementSeconds: Self.seconds(preMeasured.duration(to: encodedMeasured)))
+                encodedReconstructionAndMeasurementSeconds: Self.seconds(preMeasured.duration(to: encodedMeasured)),
+                reusedPreconversionReview: reused)
             return (stored, measured, encodedMeasurement, timings)
         }
 

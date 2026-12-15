@@ -12,6 +12,25 @@ import simd
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
+    @Test func skinReviewReuseRequiresIdenticalDeformationInputs() {
+        let identity = matrix_identity_float4x4
+        func pose(names: [String] = ["a", "b"], joint: simd_float4x4 = matrix_identity_float4x4,
+                  root: simd_float4x4 = matrix_identity_float4x4, weights: [String: [String: Float]] = ["x": ["y": 0]]) -> RecitalSkinSurface.Pose {
+            .init(jointNames: names, jointTransforms: [identity, joint], morphWeights: weights, modelToOutput: root)
+        }
+        let same = Generation.Engine.sameSkinInputs
+        var changed = identity
+        changed[3][2] = Float.zero.nextUp
+        #expect(same(pose(), pose()))
+        #expect(!same(pose(), pose(names: ["b", "a"])))
+        #expect(!same(pose(), pose(joint: changed)))
+        #expect(!same(pose(), pose(root: changed)))
+        #expect(!same(pose(), pose(weights: ["x": ["z": 0]])))
+        #expect(!same(pose(), pose(weights: ["x": ["y": -0.0]])))
+        #expect(!same(pose(), pose(weights: [:])))
+        #expect(!same(pose(), pose(weights: ["x": ["y": 0, "z": 0]])))
+    }
+
     @Test func interpolationRepairRequiresEveryKnotAndChildMidpoint() throws {
         let knot = try fixtureSample(time: 0.5, value: 0.25, event: true)
         let clear = knot.encodedPoseMeasurement
