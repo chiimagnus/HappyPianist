@@ -152,6 +152,8 @@ public struct ScorePrintLayout: Equatable, Sendable {
         public var distance: Double?
         public var label: String?
         public var isImplicit = false
+        /// This source measure's left boundary does not control other Parts.
+        public var isNonControlling = false
         public var newSystem: Bool?
         public var newPage: Bool?
         public var blankPages: Int?
