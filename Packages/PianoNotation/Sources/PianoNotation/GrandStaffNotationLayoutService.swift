@@ -2755,7 +2755,7 @@ struct GrandStaffNotationLayoutService {
             case .down: .arpeggiatoDown
             case nil: .arpeggiato
             }
-            guard let bounds = metrics.bounds(for: token) else { return nil }
+            guard let run = GrandStaffArpeggioInk.Run(token, metrics: metrics) else { return nil }
             let topDimensions = dimensions(top.item), bottomDimensions = dimensions(bottom.item)
             let automaticUpper = topDimensions.baseline(top.item.staffStep)
                 + topDimensions.globalInk(top.item.glyphScale(metrics: metrics) * 0.5)
@@ -2775,11 +2775,11 @@ struct GrandStaffNotationLayoutService {
             let ink = GrandStaffArpeggioInk(
                 upper: .init(staffNumber: top.item.staffNumber, yStaffSpaces: upper),
                 lower: .init(staffNumber: bottom.item.staffNumber, yStaffSpaces: lower),
-                glyphBounds: bounds, automaticRight: rightEdges[column(top.item)] ?? -0.35,
+                run: run, automaticRight: rightEdges[column(top.item)] ?? -0.35,
                 absoluteX: absoluteX, relativeX: horizontal?.1.relativeX ?? 0,
                 argb: members.lazy.compactMap { $0.fact.style.color }.first,
-                editorial: .init(members.map(\.editorial), metrics: metrics), inkScale: topDimensions.inkScale,
-                layoutOrder: order)
+                editorial: .init(members.map(\.editorial), metrics: metrics),
+                inkScale: topDimensions.globalInk(metrics.musicSizeRatio), layoutOrder: order)
             return GrandStaffNotationMark(
                 id: "arpeggio-\(key.part):\(key.measure):\(key.sourceTick):\(key.occurrenceIndex):\(key.tick):\(key.number)"
                     + (key.graceChordID.map { ":grace:\($0)" } ?? "") + (key.reference ? ":reference" : ""),

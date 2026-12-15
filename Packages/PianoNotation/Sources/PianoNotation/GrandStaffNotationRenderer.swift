@@ -414,12 +414,20 @@ struct GrandStaffNotationRenderer {
             tx: (advance - measured.width) / 2, ty: baseline)
         guard advance.isFinite, advance > 0, let path = ink.path.copy(using: &placement),
               !path.isEmpty else { return }
+        drawRepeatedPath(path, advance: advance, origin: origin, sourceOrigin: sourceOrigin,
+                         bounds: bounds, color: color, opacity: 0.82, in: context)
+    }
+
+    private func drawRepeatedPath(
+        _ path: CGPath, advance: CGFloat, origin: CGFloat, sourceOrigin: CGFloat,
+        bounds: CGRect, color: Color, opacity: Double, in context: GraphicsContext
+    ) {
         let cellBounds = path.boundingBoxOfPath
         guard cellBounds.width > 0, cellBounds.height > 0,
               [cellBounds.minX, cellBounds.minY, cellBounds.maxX, cellBounds.maxY].allSatisfy({ $0.isFinite }) else { return }
         let rowStep = bounds.height + cellBounds.height
         guard rowStep.isFinite, rowStep > 0 else { return }
-        let resolved = color.opacity(0.82).resolve(in: context.environment)
+        let resolved = color.opacity(opacity).resolve(in: context.environment)
         guard resolved.opacity > 0 else { return }
         guard let colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
               let cellColor = CGColor(colorSpace: colorSpace, components: [CGFloat(resolved.linearRed),
@@ -830,6 +838,60 @@ struct GrandStaffNotationRenderer {
         }
     }
 
+    private func drawArpeggio(_ ink: GrandStaffArpeggioInk, geometry: GrandStaffArpeggioInk.Geometry,
+                              x: CGFloat, unit: CGFloat, in context: GraphicsContext) {
+        let run = ink.run
+        let size = unit * geometry.scale
+        let top = geometry.body.minY * unit
+        let bottom = geometry.body.maxY * unit
+        let visibleTop = max(top, context.clipBoundingRect.minY)
+        let visibleBottom = min(bottom, context.clipBoundingRect.maxY)
+        let color = writtenColor(ink.argb)
+        if visibleBottom > visibleTop {
+            // Anchor at the visible edge. Quartz can lose a complete wave or
+            // the whole stroke if given a remote endpoint as its translation.
+            let distance = run.down ? bottom - visibleBottom : visibleTop - top
+            let start = run.down ? visibleBottom : visibleTop
+            var local = context
+            local.concatenate(.init(a: 0, b: run.down ? -1 : 1, c: 1, d: 0,
+                tx: x + geometry.body.minX * unit, ty: start))
+            let visible = CGRect(x: 0, y: 0, width: visibleBottom - visibleTop,
+                                 height: geometry.body.width * unit)
+            local.clip(to: Path(visible))
+            let advance = size * run.period
+            let offset = size * run.waveStart - distance
+            var transform = CGAffineTransform(scaleX: size, y: size)
+            let path = CGMutablePath()
+            if let arrow = run.arrow, distance < arrow.boundingRect.maxX * size {
+                transform.tx = -distance
+                path.addPath(arrow.cgPath, transform: transform)
+                transform.tx = 0
+            }
+            // Include every overhang that can touch the clip. A single nonzero
+            // fill preserves opacity where the glyphs join.
+            if let phase = GrandStaffLineStyle.periodicPhase(-offset, period: advance) {
+                let origin = max(offset, -phase - advance)
+                let end = visible.width - run.tile.boundingRect.minX * size
+                // Quartz rounds subpixel pattern cells. Keep the exact outline
+                // until even the widest part is below one 8-bit coverage step.
+                if visible.height * displayScale < 1 / 255, let tile = run.tile.cgPath.copy(using: &transform) {
+                    drawRepeatedPath(tile, advance: advance, origin: origin, sourceOrigin: offset,
+                        bounds: visible, color: color, opacity: 0.65, in: local)
+                } else if end > origin, let count = Int(exactly: ceil((end - origin) / advance)) {
+                    for index in 0..<count {
+                        transform.tx = origin + Double(index) * advance
+                        path.addPath(run.tile.cgPath, transform: transform)
+                    }
+                }
+            }
+            local.fill(Path(path), with: .color(color.opacity(0.65)))
+        }
+        if !geometry.enclosure.isEmpty {
+            context.fill(geometry.enclosure.applying(.init(a: unit, b: 0, c: 0, d: unit, tx: x, ty: 0)),
+                         with: .color(color.opacity(0.65)))
+        }
+    }
+
     private func drawMarks(
         _ marks: [GrandStaffNotationMark],
         in context: GraphicsContext,
@@ -903,27 +965,12 @@ struct GrandStaffNotationRenderer {
                     context.fill(geometry.enclosure.applying(.init(a: unit, b: 0, c: 0, d: unit, tx: x, ty: y)),
                                  with: .color(writtenColor(ink.argb).opacity(0.65)))
                 }
-            case let .arpeggio(token):
+            case .arpeggio:
                 guard let ink = mark.arpeggioInk else { continue }
                 let frame = layout.staffGeometry.frame(atTick: mark.tick, atSource: mark.sourceLocation)
                 guard let geometry = ink.geometry(staffBottom: { Double(frame.staff($0).bottom / layout.globalUnit) }) else { continue }
-                let unit = layout.globalUnit
-                let x = layout.xPosition(mark.xPosition, clamped: false)
-                let y: CGFloat = 0
-                let baseline = CGPoint(x: x + geometry.x * unit, y: y + geometry.baselineY * unit)
-                var target = context
-                let transverse = geometry.widthScale / geometry.scale
-                if transverse != 1 {
-                    target.concatenate(.init(a: transverse, b: 0, c: 0, d: 1,
-                        tx: baseline.x * (1 - transverse), ty: 0))
-                }
-                drawGlyph(token, baselineAt: baseline,
-                    centeredOnAdvance: false, scale: geometry.scale,
-                    color: writtenColor(ink.argb), opacity: 0.65, in: target, layout: layout)
-                if !geometry.enclosure.isEmpty {
-                    context.fill(geometry.enclosure.applying(.init(a: unit, b: 0, c: 0, d: unit, tx: x, ty: y)),
-                                 with: .color(writtenColor(ink.argb).opacity(0.65)))
-                }
+                drawArpeggio(ink, geometry: geometry, x: layout.xPosition(mark.xPosition, clamped: false),
+                             unit: layout.globalUnit, in: context)
             case .pedalChange:
                 let point = markPoint(mark, layout: layout)
                 drawGlyph(

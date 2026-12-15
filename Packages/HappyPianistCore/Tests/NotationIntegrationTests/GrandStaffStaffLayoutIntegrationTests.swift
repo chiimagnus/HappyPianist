@@ -150,30 +150,64 @@ private func expectedVerticalSignSupport(_ mark: GrandStaffNotationMark, present
         bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
     context.setFillColor(CGColor(gray: 1, alpha: 1))
     context.fill(.init(x: 0, y: 0, width: raster.width, height: raster.height))
-    let red = CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [1, 0, 0, 0.65])!
+    let alpha = Double((mark.arpeggioInk?.argb ?? 0xFFFF0000) >> 24) / 255
+    let red = CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [1, 0, 0, 0.65 * alpha])!
     context.setFillColor(red); context.setStrokeColor(red)
     let originX = layout.xPosition(mark.xPosition, clamped: false) + raster.translation.x
     let offsetY = raster.translation.y
     if let ink = mark.arpeggioInk {
-        let actual = try #require(ink.geometry(staffBottom: { Double(frame.staff($0).bottom / unit) }))
-        let height = max(2.2 * notationScale, bottom - top)
-        let finalBottom = (top + bottom + height) / 2
-        let scale = height / ink.glyphBounds.height
-        let baseline = finalBottom + ink.glyphBounds.minY * scale
+        // Rebuild the run from the embedded font itself. This oracle uses neither
+        // the catalog's centered bounds nor the layout's tile or cap coordinates.
         let font = CTFontCreateWithName(layout.engravingMetrics.musicFontResolution.postScriptName as CFString,
-            layout.smuflFontSize * scale, nil)
-        let text = token.glyph
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text,
-            attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
-        context.translateBy(x: originX + actual.x * unit,
-            y: CGFloat(raster.height) - baseline * unit - offsetY)
-        context.scaleBy(x: notationScale / scale, y: 1)
-        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
-            let count = CTRunGetGlyphCount(run)
-            var glyphs = [CGGlyph](repeating: 0, count: count), points = [CGPoint](repeating: .zero, count: count)
-            CTRunGetGlyphs(run, .init(location: 0, length: count), &glyphs)
-            CTRunGetPositions(run, .init(location: 0, length: count), &points)
-            CTFontDrawGlyphs(font, &glyphs, &points, count, context)
+            4 * unit * notationScale, nil)
+        func glyph(_ code: UniChar) throws -> (path: CGPath, advance: CGFloat) {
+            var character = code, glyph = CGGlyph()
+            try #require(CTFontGetGlyphsForCharacters(font, &character, &glyph, 1))
+            let path = try #require(CTFontCreatePathForGlyph(font, glyph, nil))
+            let advance = CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, nil, 1)
+            return (path, advance)
+        }
+        let down = token == .arpeggiatoDown
+        let wave = try glyph(down ? 0xEAAA : 0xEAA9)
+        let cap = token == .arpeggiato ? nil : try glyph(down ? 0xEAAE : 0xEAAD)
+        let box = (cap?.path ?? wave.path).boundingBoxOfPath
+        let right = originX + (ink.automaticRight + ink.relativeX) * unit
+        let low = Double(raster.height) - bottom * unit - offsetY
+        let height = (bottom - top) * unit
+        context.clip(to: CGRect(x: right - box.height, y: low, width: box.height, height: height))
+        context.translateBy(x: right + box.minY, y: low)
+        context.rotate(by: .pi / 2)
+        var cursor = down ? 0 : height
+        let contour = CGMutablePath()
+        if let cap {
+            cursor -= down ? box.minX : box.maxX
+            contour.addPath(cap.path, transform: .init(translationX: cursor, y: 0))
+            if down { cursor += cap.advance }
+        }
+        while down ? cursor + wave.path.boundingBoxOfPath.minX < height
+                   : cursor - wave.advance + wave.path.boundingBoxOfPath.maxX > 0 {
+            if !down { cursor -= wave.advance }
+            contour.addPath(wave.path, transform: .init(translationX: cursor, y: 0))
+            if down { cursor += wave.advance }
+        }
+        context.addPath(contour)
+        context.fillPath()
+        if alpha < 1 {
+            // Compare 8-bit coverage even for a subpixel stroke below the usual red threshold.
+            let expected = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+            var maxDelta = 0, peak = 0
+            for y in (Int(top * unit + offsetY) - 1)...(Int(bottom * unit + offsetY) + 1) {
+                for x in (Int(right - box.height) - 1)...(Int(right) + 1) {
+                    let i = (y * raster.width + x) * 4
+                    let coverage = Int(expected[i]) - Int(expected[i + 1])
+                    let actual = Int(raster.bytes[i]) - Int(raster.bytes[i + 1])
+                    peak = max(peak, coverage)
+                    maxDelta = max(maxDelta, abs(coverage - actual))
+                }
+            }
+            if notationScale >= 0.02 { #expect(peak > 0) }
+            #expect(maxDelta == 0)
+            print("ARPEGGIO_COVERAGE|\(token)|period=\(wave.advance)|peak=\(peak)|maxDelta=\(maxDelta)")
         }
     } else {
         let ink = try #require(mark.nonArpeggiateInk)
@@ -999,11 +1033,13 @@ func staffLayoutArpeggioTransverseSizeDoesNotGrowWithThePhysicalStaffSpan(staffS
     for direction in ["none", "up", "down"] {
         var referencePlan: ScorePerformancePlan?
         let token: GrandStaffGlyphToken = direction == "up" ? .arpeggiatoUp : direction == "down" ? .arpeggiatoDown : .arpeggiato
-        for (upperSize, lowerSize) in [(50, 150), (100, 100), (150, 50)] {
+        for (upperSize, lowerSize) in [(1, 100), (2, 100), (6, 100), (7, 100), (50, 150), (100, 100), (150, 50)] {
             let upperScale = Double(upperSize) / 100, lowerScale = Double(lowerSize) / 100
             let name = "arpeggio-transverse-\(staffSize)-\(timewise)-\(direction)-\(upperSize)-\(lowerSize)"
-            let prepared = try await prepareStaffProduct(arpeggioTransverseDocument(staffSize: staffSize,
-                timewise: timewise, direction: direction, upperSize: upperSize, lowerSize: lowerSize), name: name)
+            let xml = arpeggioTransverseDocument(staffSize: staffSize,
+                timewise: timewise, direction: direction, upperSize: upperSize, lowerSize: lowerSize)
+            let prepared = try await prepareStaffProduct(upperSize < 10
+                ? xml.replacingOccurrences(of: "#FF0000", with: "#80FF0000") : xml, name: name)
             if let referencePlan { #expect(prepared.performancePlan.noteEvents == referencePlan.noteEvents) }
             else { referencePlan = prepared.performancePlan }
             let source = prepared.notationProjection.sourceNotes.map(\.id)
@@ -1016,7 +1052,7 @@ func staffLayoutArpeggioTransverseSizeDoesNotGrowWithThePhysicalStaffSpan(staffS
             let ink = try #require(mark.arpeggioInk)
             let layout = presentation.viewportLayout, frame = layout.staffGeometry.frame(atTick: mark.tick)
             let geometry = try #require(ink.geometry(staffBottom: { Double(frame.staff($0).bottom / layout.globalUnit) }))
-            let sourceWidth = try #require(layout.engravingMetrics.bounds(for: token)).width * upperScale
+            let sourceWidth = (direction == "none" ? 0.476 : 0.94) * upperScale
             #expect(abs(geometry.bounds.width - sourceWidth) < 0.0000001,
                 "Physical span changes the sign length; its owning written notation size controls transverse ink")
             let raster = try captureStaffProduct(presentation, name: name)

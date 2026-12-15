@@ -105,10 +105,10 @@ note = "方向、属性、谱表及结构的源事实和证据见 plan-p1.md#rem
 [[tasks]]
 id = "P2-T1"
 title = "统一音乐字体度量、锚点和绘制几何"
-status = "pending"
+status = "in_progress"
 plan = "plan-p2.md#p2-t1"
 commit = ""
-note = ""
+note = "按并行授权提前实施琶音拼接独立包，原生几何、同源图、半透明小号、远端视口及普通波线回归见 plan-p2.md#p2-t1。其余字体度量与阶段验收未完成。"
 
 [[tasks]]
 id = "P2-T2"

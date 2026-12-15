@@ -154,7 +154,7 @@ private struct EditorialSpanSnapshot {
         case .arpeggio:
             let mark = try #require(layout.marks.compactMap(\.arpeggioInk).first)
             let geometry = try #require(mark.geometry(staffBottom: { Double($0 - 1) * 8 }))
-            return (geometry.widthScale, [geometry.enclosure])
+            return (geometry.scale / metrics.musicSizeRatio, [geometry.enclosure])
         case .nonArpeggiate:
             let mark = try #require(layout.marks.compactMap(\.nonArpeggiateInk).first)
             let geometry = try #require(mark.geometry(staffBottom: { Double($0 - 1) * 8 }, collisionLevel: 0))
