@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import PianoPerformance
+import ScorePerformance
 import ScorePreparation
 import RecitalAssets
 import RealityKit
@@ -561,6 +562,33 @@ struct RecitalNativeMotionGenerationTests {
         await #expect(throws: CancellationError.self) {
             try await Engine.verifyBridge(edges: 1, width: 2) { _, _ in throw CancellationError() }
         }
+    }
+
+    @Test(arguments: [0, 128, 256])
+    func focusedDeliveryRequiresBothFrameEndsAndEveryInteriorStep(step: Int) async throws {
+        typealias Engine = Generation.Engine
+        let m = try fixtureSample(time: 0, value: 0, clear: false).encodedPoseMeasurement
+        let gaps = try await Engine.checkStudyEdges(frameCount: 2, width: 3) { edge, index in
+            guard index == step else { return }
+            throw Engine.StudyGap(clip: 0, edge: edge, step: index, time: Double(step) / 256, measurement: m)
+        }
+        #expect(gaps.map(\.step) == [step])
+        #expect(gaps.first?.edge == 0)
+    }
+
+    @Test func focusedDeliveryDoesNotTurnCancellationOrBudgetExpiryIntoGeometricEvidence() async throws {
+        typealias Engine = Generation.Engine
+        await #expect(throws: CancellationError.self) {
+            try await Engine.checkStudyEdges(frameCount: 2, width: 2) { _, step in
+                if step == 128 { throw CancellationError() }
+            }
+        }
+        do {
+            _ = try await Engine.checkStudyEdges(frameCount: 2, width: 2) { _, step in
+                if step == 256 { throw Generation.Failure.budgetExceeded }
+            }
+            Issue.record("Incomplete delivery was accepted")
+        } catch Generation.Failure.budgetExceeded {}
     }
 
     @Test func failedOptionalCorrectionCannotEraseAnInspectedEvent() async throws {
@@ -1298,6 +1326,125 @@ struct RecitalNativeMotionGenerationTests {
         print("RAIN_NATIVE_RESEARCH_CLIPS", publication.clips.count, "rejectedFrames", publication.rejectedFrames.count)
     }
 
+    /// Read a private, independently exported archive only if this run selected its exact plan.
+    /// Never add it to the catalog of the bundled reference, even when their entry IDs coincide.
+    private static func reviewFocused(
+        engine: Generation.Engine, original: LoadedRecital, root: URL, studies: URL, directory: URL,
+        opening: Generation.Report, started: ContinuousClock.Instant, configurationURL: URL
+    ) async throws {
+        guard let stage = original.stage, stage.configuration.scope == .localResearch,
+              original.performance.source.jointPlanning.retaining == nil else {
+            throw Generation.Failure.input("Focused study requires the original local research stage")
+        }
+        let studies = studies.standardizedFileURL.resolvingSymlinksInPath()
+        let protected = [root, directory].map { $0.standardizedFileURL.resolvingSymlinksInPath().path + "/" }
+        let studyPath = studies.path + "/"
+        guard !protected.contains(where: { studyPath.hasPrefix($0) || $0.hasPrefix(studyPath) }),
+              try studies.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+            throw Generation.Failure.input("Expected an independent study directory")
+        }
+        let base = try RecitalArchiveLoader.containedURL(original.entry.manifest, relativeTo: root, root: root)
+            .deletingLastPathComponent()
+        let keyboardURL = try RecitalArchiveLoader.containedURL(original.manifest.keyboard.file, relativeTo: base, root: root)
+        let keyboardBytes = try Data(contentsOf: keyboardURL)
+        guard RecitalStageResources.digest(keyboardBytes) == original.manifest.keyboard.sha256 else {
+            throw Generation.Failure.input("Study keyboard changed")
+        }
+        let keyboard = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
+        let input = try await ScorePreparationService().preparePerformanceSource(
+            songID: original.prepared.performancePlan.sourceScoreIdentity.songID,
+            parsedScore: original.prepared.scoreContext.sourceScore, options: original.preparationOptions)
+        let facts = try input.preparePerformance(handAssignments: PianoHandRouter().assignments(for: input.handRoutingInput))
+        enum Pending: Error { case archive }
+        do {
+            guard let choice = try await engine.focusedComparison(original: original, source: facts.performancePlan,
+                keyboard: keyboard, opening: opening, started: started, reproject: { plan in
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+                    let digest = RecitalStageResources.digest(try encoder.encode(plan))
+                    let relative = digest + "/Study.app/Contents/Resources/R1Recitals.bundle"
+                    let bundle = try RecitalArchiveLoader.containedURL(relative, relativeTo: studies, root: studies)
+                    guard bundle.path == studies.appendingPathComponent(relative).path,
+                          digest != original.manifest.plan.sha256 else { throw RecitalArchiveError.unsafePath }
+                    guard FileManager.default.fileExists(atPath: bundle.path) else {
+                        guard let configuration = plan.physicalKeyPlan?.planning?.configuration,
+                              configuration.retaining != nil else { throw Generation.Failure.missingBinding }
+                        let pending = directory.appendingPathComponent("pending-" + digest + ".json")
+                        try encoder.encode(configuration).write(to: pending, options: .withoutOverwriting)
+                        print("RAIN_NATIVE_FOCUSED_PENDING", pending.path)
+                        throw Pending.archive
+                    }
+                    let loader = RecitalArchiveLoader(rootURL: bundle, preparation: ScorePreparationService(),
+                        stageConfigurationURL: configurationURL)
+                    let entries = try await loader.catalog()
+                    guard entries.count == 1, let entry = entries.first, entry.id == original.entry.id else {
+                        throw Generation.Failure.input("Ambiguous or mismatched study archive")
+                    }
+                    let manifestURL = try RecitalArchiveLoader.containedURL(entry.manifest, relativeTo: bundle, root: bundle)
+                    let data = try await loader.limitedData(manifestURL, limit: 1_048_576)
+                    let spec = try JSONDecoder().decode(RecitalManifest.self, from: data)
+                    guard spec.spatial == nil, spec.plan.sha256 == digest,
+                          spec.score.sha256 == original.manifest.score.sha256,
+                          spec.keyboard.sha256 == original.manifest.keyboard.sha256,
+                          spec.leadInSeconds == original.manifest.leadInSeconds else {
+                        throw Generation.Failure.input("External plan, score, keyboard or stage mismatch")
+                    }
+                    let cold = try await loader.load(entry)
+                    guard cold.manifest.plan.sha256 == digest,
+                          cold.manifest.performance.sha256 != original.manifest.performance.sha256,
+                          cold.spatial == nil, cold.researchMotion == nil, cold.researchMotionID == nil else {
+                        throw Generation.Failure.input("Unexpected plan or stale motion in focused study")
+                    }
+                    let bound = try Generation.Request.openingEndOccurrence(in: original)
+                    let a = try Generation.Request(program: original, throughOccurrenceID: bound)
+                    let b = try Generation.Request(program: cold, throughOccurrenceID: bound)
+                    guard a.duration == b.duration, a.events.count == b.events.count,
+                          cold.performance.pedals.elementsEqual(original.performance.pedals,
+                              by: { $0.time == $1.time && $0.value == $1.value }) else {
+                        throw Generation.Failure.input("Study duration or pedal change")
+                    }
+                    let times = try RecitalEventMotion.times(a.events, within: 0...a.duration)
+                    guard try RecitalEventMotion.times(b.events, within: 0...b.duration) == times else {
+                        throw Generation.Failure.input("Study clock change")
+                    }
+                    for time in times {
+                        try Task.checkCancellation()
+                        let depths = a.pianoMotion.keyDepths(at: time)
+                        guard depths.count == 88, depths == b.pianoMotion.keyDepths(at: time) else {
+                            throw Generation.Failure.input("Study key motion change")
+                        }
+                    }
+                    return cold
+                }) else { return }
+            try Task.checkCancellation()
+            let path = directory.appendingPathComponent("focused-" + choice.program.manifest.plan.sha256)
+            try FileManager.default.createDirectory(at: path, withIntermediateDirectories: false)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(choice.baseline).write(to: path.appendingPathComponent("baseline.json"),
+                                                       options: .withoutOverwriting)
+            let report = try encoder.encode(choice.trial)
+            try report.write(to: path.appendingPathComponent("report.json"), options: .withoutOverwriting)
+            try encoder.encode(choice.splice).write(to: path.appendingPathComponent("verified-splice.json"),
+                                                     options: .withoutOverwriting)
+            let gaps = try await engine.studyGaps(choice.publication, request: choice.request,
+                                                  started: started, maximumSeconds: opening.budget.maximumSeconds)
+            try encoder.encode(gaps).write(to: path.appendingPathComponent("dense-gaps.json"), options: .withoutOverwriting)
+            guard gaps.isEmpty else {
+                print("RAIN_NATIVE_FOCUSED_REJECTED", path.path, "badEdgesOrFrames", gaps.count)
+                return
+            }
+            try writePublication(choice.publication, stage: stage, program: choice.program, directory: path,
+                                 sourceReportSHA256: RecitalStageResources.digest(report))
+            try Task.checkCancellation()
+            print("RAIN_NATIVE_FOCUSED_REVIEW", path.path)
+        } catch is Generation.Engine.MissingSplice {
+            print("RAIN_NATIVE_FOCUSED_NO_SPLICE")
+        } catch Pending.archive {
+            // The baseline and its checkpoint remain valid. No study has been admitted.
+        }
+    }
+
     /// Generate event motion for a real catalog entry. Iteration limits apply
     /// only to the old solver's diagnostic and frozen-replay operations.
     @MainActor
@@ -1441,7 +1588,15 @@ struct RecitalNativeMotionGenerationTests {
                     }
                     result = Self.replayReport(source, samples: samples, failures: failures)
                 } else {
+                    let started = ContinuousClock.now
                     result = try await engine.generate(request: request, stage: stage, budget: explorationBudget, checkpoint: writer.append)
+                    if let path = environment["HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT"] {
+                        guard path.hasPrefix("/") else { throw Generation.Failure.input("Expected absolute research root") }
+                        try await Self.reviewFocused(engine: engine, original: program, root: root,
+                            studies: URL(fileURLWithPath: path, isDirectory: true), directory: directory,
+                            opening: result, started: started,
+                            configurationURL: try #require(RecitalStageResources.bundledConfigurationURL))
+                    }
                 }
                 try writer.append(.end(.returned))
                 return result

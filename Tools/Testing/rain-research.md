@@ -18,6 +18,7 @@
 | `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断；`replay`、`source-export`：旧检查点复验与导出 |
 | `HAPPYPIANIST_RAIN_MOTION_MANIFEST` | 曲库唯一的相对 manifest 路径，默认 `SeedScores/R1Reference/manifest.json`。不读外部路径 |
 | `HAPPYPIANIST_RAIN_MOTION_THROUGH` | 完全松开即截止的物理音 ID。默认取首手、另一手、首手首次返回；无此结构时指定实际 ID |
+| `HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT` | 可选，局部改指的独立档案根目录（绝对路径），不与 App 资源或输出目录重叠 |
 | `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 仅旧求解器每次 0–200 次迭代；不控制事件求解 |
 | `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
 | `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | replay／source-export：已停止追加的原 checkpoint.jsonl 绝对路径 |
@@ -97,4 +98,13 @@ motion-N.json 的来源哈希对应报告字节，而非检查点。
 确认实际进入候选，再通过 Roamer 验证播放、暂停、seek、切换与关闭。
 
 首／中／尾加载验证不能代替几何中点或 GPU 观察。Debug 研究候选必须明确实际范围及接触残差，不能提升为正式完整动作。
+
+## 原生测量反馈改指
+
+只用于 Debug `localResearch`、`generate`、默认开窗。先对照同谱原版；没有发布段且已测到明确的手部冲突时，才从原计划重选自动指号。保留手别、原谱指法、键钟与踏板；快速复奏不拆组。若目标不唯一或接触证据不足，不生成替代动作。
+
+1. 指向独立的档案根目录。缺档时，按 `pending-<摘要>.json` 的规划配置，用同版 `PerformanceExport --source-candidate` 配合 `--planning-configuration` 生成候选，再用 `--recital-plan` 重建演奏文件；在 `<摘要>/Study.app/Contents/Resources` 单曲安装 Debug 音乐包。不改原曲库。复跑可能请求另一组。
+2. 对照原窗报告和 `focused-<摘要>` 下两份扩窗报告，核对改指事件、`verified-splice.json` 与 `dense-gaps.json`。既有通过点和边不得回退；以真实播放器轨迹检查接缝及发布段各边的 256 等分。有拒绝或缺测时不得拿另一计划的动作填补。
+3. 冷载交接只在新副本内进行：用匹配的计划、演奏清单和新动作替换研究曲目，其余曲目不动。显式选 `stage-rain-research.json`，按上节检查注册及错配拒绝；静态预览不装载原生动作。密采样通过不等于连续无碰或整曲通过。
+
 保存命令、退出码、源码及输入身份、xcresult、报告与失败证据至对应 Feature 的 research/，不追加到长期测试指南。

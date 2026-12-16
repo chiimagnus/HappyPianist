@@ -8,6 +8,8 @@ import simd
 /// Builds candidate joint angles, never accepted poses. Only the production rigid
 /// chain, native skin and posed-key measurements may certify or publish a frame.
 enum RecitalEventMotion {
+    static let approachHorizon = 0.185
+    static let releaseHorizon = 0.48
     typealias Generation = RecitalNativeMotionGeneration
     typealias Event = Generation.Event
 
@@ -28,6 +30,11 @@ enum RecitalEventMotion {
             maxAngle = Double(source.maxAngle)
             black = source.black
             pivot = V(source.pivot.map(Double.init))
+        }
+
+        func restingContact(finger: Int) -> V {
+            let z = black ? front - 0.012 : front - [0.010, 0.026, 0.029, 0.027, 0.021][finger - 1]
+            return V(x, top, z)
         }
     }
 
@@ -111,7 +118,8 @@ enum RecitalEventMotion {
     }
 
     static func candidate(
-        _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry, duration: Double
+        _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry, duration: Double,
+        spreadIDs: Set<String> = [], spread: Double = 0.05
     ) throws -> [Sample] {
         guard hands.count == 2, hands[0].left, !hands[1].left,
             duration.isFinite, duration >= request.window.upperBound,
@@ -139,7 +147,7 @@ enum RecitalEventMotion {
         let clock = try times(request.events, within: 0...duration)
         let depths = clock.map { request.pianoMotion.keyDepths(at: $0) }
         let paths = try hands.map { h in
-            let targets = goals(h, keys, request.events, clock, depths)
+            let targets = goals(h, keys, request.events, clock, depths, spreadIDs, spread)
             return try solve(h, targets)
         }
         return try clock.indices.compactMap { i -> Sample? in
@@ -569,9 +577,11 @@ enum RecitalEventMotion {
     }
 
     private static func goals(
-        _ h: Hand, _ keys: [Key], _ events: [Event], _ times: [Double], _ depths: [[Float]]
+        _ h: Hand, _ keys: [Key], _ events: [Event], _ times: [Double], _ depths: [[Float]],
+        _ spreadIDs: Set<String>, _ spread: Double
     ) -> [Goal] {
         let notes = events.filter { ($0.hand == .left) == h.left }
+        let focused = notes.filter { spreadIDs.contains($0.id) }
         let lists = (1...5).map { f in notes.filter { $0.finger == f } }
         var cursors = Array(repeating: 0, count: 5)
         let blackFront = keys.filter(\.black).map(\.front).max()!
@@ -602,19 +612,19 @@ enum RecitalEventMotion {
                 let turn = Q(angle: Double(Float(k.maxAngle) * depth), axis: keyAxis)
                 let pivot = k.pivot
                 let normal = turn.act(-down)
-                let desiredZ =
-                    k.black ? k.front - 0.012 : k.front - [0.010, 0.026, 0.029, 0.027, 0.021][f]
-                let pt = pivot + turn.act(V(k.x, k.top, desiredZ) - pivot)
+                let pt = pivot + turn.act(k.restingContact(finger: f + 1) - pivot)
                 let center = pt + normal * (0.00018 + 0.018 * smooth(gap / 0.10))
-                let w = 1 - smooth(gap / 0.185)
+                let w = 1 - smooth(gap / approachHorizon)
                 if w > 0 {
                     targets[f] = Target(occurrence: n.id, key: k, weight: w, center: center, normal: normal, phase: gap)
                 }
-                let weight = 1 - smooth(gap / 0.48)
+                let weight = 1 - smooth(gap / releaseHorizon)
                 mean += (pt - (h.digits[f].restMark - h.wrist)) * weight
                 denom += weight
             }
-            let hold = 1 - smooth(nearest / 0.48)
+            let hold = 1 - smooth(nearest / releaseHorizon)
+            let distance = focused.reduce(Double.infinity) { min($0, max(0, $1.start - t, t - $1.end)) }
+            let activeSpread = spread * (1 - smooth(distance / releaseHorizon))
             let relaxed = h.wrist + V(h.left ? 0.046 : -0.046, 0.02, 0.068)
             let anchor = denom > 0 ? mean / denom : relaxed
             var nominal = simd_mix(
@@ -622,6 +632,7 @@ enum RecitalEventMotion {
             nominal.y += 0.014 * smooth(nearest / 0.16) * hold
             for f in 0..<5 {
                 let j = 7 + 4 * f
+                if f > 0 && activeSpread != 0 { seed.x[j + 1] = activeSpread * (Double(f) - 2.5) * (h.left ? -1 : 1) }
                 seed.x[j] = f == 0 ? 0.015 : 0.075
                 seed.x[j + 2] = f == 0 ? 0.055 : 0.205
                 seed.x[j + 3] = f == 0 ? 0.04 : 0.115
