@@ -1578,12 +1578,12 @@ enum RecitalNativeMotionGeneration {
                     } catch is CancellationError { throw CancellationError() }
                     catch { errors.append("Refinement \(count): \(error)") }
                 }
-                if capacity >= 2, withinBudget, let observation = original.measurement {
+                if capacity > 0, withinBudget, let observation = original.measurement {
                     do {
                         if let bridge = try await materialCandidates(
                             [], between: start, and: end, hands: hands, request: request, geometry: stage.geometry,
                             paths: paths, morphs: morphs, validation: validation, canContinue: mayContinue,
-                            heldBody: (original.time, observation)),
+                            heldBody: (original.time, observation, capacity)),
                             try accept(bridge) { return original }
                         guard withinBudget else { return original }
                     } catch is CancellationError { throw CancellationError() }
@@ -2324,7 +2324,7 @@ extension RecitalNativeMotionGeneration.Engine {
         paths: [String], morphs: [[Double]],
         validation: RecitalCompleteMotionDocument.Binding.PoseValidation,
         canContinue: @escaping @Sendable () -> Bool,
-        heldBody: (Double, RecitalNativeMotionGeneration.Measurement)? = nil
+        heldBody: (Double, RecitalNativeMotionGeneration.Measurement, Int)? = nil
     ) async throws -> [RecitalEventMotion.Sample]? {
         typealias Motion = RecitalEventMotion
         typealias G = RecitalNativeMotionGeneration
@@ -2345,10 +2345,48 @@ extension RecitalNativeMotionGeneration.Engine {
             }
             return result
         }
-        if let (time, observation) = heldBody {
-            guard let observed = faces(observation, at: time),
-                  previous.time < time, time < next.time, previous.values.count == 54, next.values.count == 54
-            else { return nil }
+        if let (time, observation, available) = heldBody {
+            guard previous.time < time, time < next.time else { return nil }
+            let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
+            func canConnect(_ f: [Motion.Sample]) -> Bool {
+                zip(f, f.dropFirst()).allSatisfy { a, b in
+                    Motion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
+                }
+            }
+            func pose(_ f: Motion.Sample) throws -> RecitalCompleteMotionDocument.Pose {
+                try boundPose(f.native(rig: rig, kinematics: kinematics), time: f.time, paths: paths, morphs: morphs)
+            }
+            @Sendable func verified(_ poses: [RecitalCompleteMotionDocument.Pose], edge: Int, step: Int,
+                                    subdivisions: Int) throws -> Bool {
+                guard canContinue() else { return false }
+                let a = poses[edge], b = poses[edge + 1]
+                let t = a.time + (b.time - a.time) * (Double(step) / Double(subdivisions))
+                let p = try RecitalPoseSampling.interpolate(a, b, at: t, using: validation)
+                let measured = try playbackMeasurement(p, paths: paths, request: request)
+                return measured.passesGeometry && measured.covers(request.events, at: t)
+            }
+            // A positive intrusion can suggest a detour even if another face
+            // only grazes a boundary. The old pose remains rejected; no
+            // unresolved observation is admissible on the replacement.
+            if observation.covers(request.events, at: time), observation.passesContacts,
+               observation.surface.skinStatus == "clear", observation.surface.crossingPairs.isEmpty,
+               let transfer = Motion.transfer(events: request.events, between: previous.time, and: next.time,
+                   witnesses: observation.surface.keyWitnesses, issues: observation.surface.issues,
+                   owns: { event, midi, part, face in
+                       owns(event, .init(key: midi - 21, part: part, index: face))
+                   }) {
+                guard canContinue(), let knots = try Motion.refine(previous, next, hands: hands, request: request,
+                    geometry: geometry, inserting: 1, detour: transfer) else { return nil }
+                let frames = [previous] + knots + [next]
+                guard canConnect(frames) else { return nil }
+                let segment = try frames.map(pose)
+                guard try await Self.verifyBridge(edges: segment.count - 1, width: width, accept: { i, step, _ in
+                    try verified(segment, edge: i, step: step, subdivisions: 256)
+                }), canContinue() else { return nil }
+                return knots
+            }
+            guard available >= 2, let observed = faces(observation, at: time),
+                  previous.values.count == 54, next.values.count == 54 else { return nil }
             let held = request.events.filter { $0.strike <= previous.time && next.time <= $0.release }
             let byKey = Dictionary(grouping: observed, by: \.key)
             var groups = [(G.Event, Set<Face>)]()
@@ -2383,24 +2421,6 @@ extension RecitalNativeMotionGeneration.Engine {
                     else { return nil }
                     frames = [previous] + inner + [next]
                 }
-            }
-            func canConnect(_ f: [Motion.Sample]) -> Bool {
-                zip(f, f.dropFirst()).allSatisfy { a, b in
-                    Motion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
-                }
-            }
-            func pose(_ f: Motion.Sample) throws -> RecitalCompleteMotionDocument.Pose {
-                try boundPose(f.native(rig: rig, kinematics: kinematics), time: f.time, paths: paths, morphs: morphs)
-            }
-            let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
-            @Sendable func verified(_ poses: [RecitalCompleteMotionDocument.Pose], edge: Int, step: Int,
-                                    subdivisions: Int) throws -> Bool {
-                guard canContinue() else { return false }
-                let a = poses[edge], b = poses[edge + 1]
-                let t = a.time + (b.time - a.time) * (Double(step) / Double(subdivisions))
-                let p = try RecitalPoseSampling.interpolate(a, b, at: t, using: validation)
-                let measured = try playbackMeasurement(p, paths: paths, request: request)
-                return measured.passesGeometry && measured.covers(request.events, at: t)
             }
             // A pre-polish motion is still required to pass every non-author
             // 64th. Only a single, isolated author cap miss may change.
