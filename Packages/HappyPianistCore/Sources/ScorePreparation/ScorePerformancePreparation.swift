@@ -17,7 +17,8 @@ public extension ScorePreparationInput {
         let fermataTimeline = MusicXMLFermataTimeline(fermataEvents: preparedScore.fermataEvents,
             notes: preparedScore.notes, interpretationProfile: options.interpretationProfile)
         let attributeTimeline = try MusicXMLCoreMapping.attributeTimeline(preparedScore, displayStaffScopes: displayStaves.scopes)
-        let timingSchedule = ScoreTimingScheduleBuilder().build(
+        let timingSchedule = try ScoreTimingScheduleBuilder().build(
+            sourceNotes: sourceScore.notes,
             notes: preparedScore.notes, performanceTimingEnabled: true, graceEnabled: expressivityOptions.graceEnabled,
             logicalInstruments: [logicalInstrument], arpeggiateEnabled: expressivityOptions.arpeggiateEnabled,
             interpretationProfile: options.interpretationProfile)

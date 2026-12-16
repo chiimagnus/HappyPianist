@@ -34,13 +34,18 @@ func makeTestScorePerformancePlan(
         classification: .piano,
         evidence: []
     )
-    let timingSchedule = ScoreTimingScheduleBuilder().build(
-        notes: score.notes,
-        performanceTimingEnabled: performanceTimingEnabled,
-        graceEnabled: expressivity.graceEnabled,
-        logicalInstruments: [logicalInstrument],
-        arpeggiateEnabled: expressivity.arpeggiateEnabled
-    )
+    let timingSchedule: ScoreTimingSchedule
+    do {
+        timingSchedule = try ScoreTimingScheduleBuilder().build(
+            notes: score.notes,
+            performanceTimingEnabled: performanceTimingEnabled,
+            graceEnabled: expressivity.graceEnabled,
+            logicalInstruments: [logicalInstrument],
+            arpeggiateEnabled: expressivity.arpeggiateEnabled
+        )
+    } catch {
+        preconditionFailure("Invalid performance fixture timing: \(error)")
+    }
     let velocityResolver = MusicXMLVelocityResolver(
         dynamicEvents: score.dynamicEvents,
         wedgeEvents: score.wedgeEvents,

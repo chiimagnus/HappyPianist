@@ -79,7 +79,7 @@ struct MusicXMLParserFermataArpeggiateTests {
     }
 
     @Test
-    func timingScheduleMergesSameNumberAcrossLogicalPianoStaves() {
+    func timingScheduleMergesSameNumberAcrossLogicalPianoStaves() throws {
         let notes = [
             makeArpeggioNote(partID: "RH", staff: 1, pitch: .init(step: "C", octave: 4, alter: 0), number: "7", direction: "down"),
             makeArpeggioNote(partID: "LH", staff: 2, pitch: .init(step: "C", octave: 5, alter: 0), number: "7", direction: "down"),
@@ -91,7 +91,7 @@ struct MusicXMLParserFermataArpeggiateTests {
             evidence: []
         )
 
-        let schedule = ScoreTimingScheduleBuilder().build(
+        let schedule = try ScoreTimingScheduleBuilder().build(
             notes: notes,
             logicalInstruments: [instrument],
             arpeggiateEnabled: true
@@ -103,7 +103,7 @@ struct MusicXMLParserFermataArpeggiateTests {
     }
 
     @Test
-    func timingScheduleKeepsDifferentNumbersAndUnmarkedNeighborsSeparate() {
+    func timingScheduleKeepsDifferentNumbersAndUnmarkedNeighborsSeparate() throws {
         let notes = [
             makeArpeggioNote(partID: "P1", staff: 1, pitch: .init(step: "C", octave: 4, alter: 0), number: "1", direction: "up"),
             makeArpeggioNote(partID: "P1", staff: 1, pitch: .init(step: "G", octave: 4, alter: 0), number: "1", direction: "up"),
@@ -121,7 +121,7 @@ struct MusicXMLParserFermataArpeggiateTests {
             ),
         ]
 
-        let schedule = ScoreTimingScheduleBuilder().build(notes: notes, arpeggiateEnabled: true)
+        let schedule = try ScoreTimingScheduleBuilder().build(notes: notes, arpeggiateEnabled: true)
 
         #expect(schedule[0].performedOnTick == 0)
         #expect(schedule[1].performedOnTick == ScoreTimebase.ticksPerQuarter / 16)

@@ -909,7 +909,18 @@ func staffLayoutDoubleTremoloScaleFollowsTheActualCrossStaffStemEndpoint(timewis
     let raster = try captureStaffProduct(presentation, name: name)
     #expect(!raster.redPixels.isEmpty && !raster.bluePixels.isEmpty)
     #expect(prepared.notationProjection.sourceNotes.map { $0.staff } == [4, 3, 4, 3])
-    #expect(prepared.performancePlan.noteEvents.count == 18, "The written two-stroke tremolo keeps its actual expanded playing events")
+    let events = prepared.performancePlan.noteEvents
+    let sources = prepared.notationProjection.sourceNotes.map(\.id)
+    let step = ScoreTimebase.ticksPerQuarter / 4
+    try #require(events.count == 32 && sources.count == 4)
+    for pulse in 0..<16 {
+        let attack = events.filter { $0.performedOnTick == pulse * step }.sorted { $0.midiNote < $1.midiNote }
+        let offset = pulse.isMultiple(of: 2) ? 0 : 2
+        #expect(attack.map(\.midiNote) == [60, 79])
+        #expect(attack.map(\.staff) == [4, 3])
+        #expect(attack.map(\.sourceNoteID) == [sources[offset], sources[offset + 1]])
+        #expect(attack.allSatisfy { $0.purpose == .tremolo && $0.performedOffTick == (pulse + 1) * step })
+    }
 }
 
 @MainActor

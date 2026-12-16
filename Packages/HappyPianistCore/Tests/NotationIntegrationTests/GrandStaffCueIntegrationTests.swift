@@ -61,7 +61,7 @@ func cueNotesRemainWrittenButSilentAcrossRepeats() throws {
     </measure></part></score-partwise>
     """
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let schedule = ScoreTimingScheduleBuilder().build(notes: score.notes)
+    let schedule = try ScoreTimingScheduleBuilder().build(notes: score.notes)
     #expect(schedule.generatedNotes.isEmpty)
     #expect(score.fermataEvents.count == 1)
     #expect(MusicXMLFermataTimeline(fermataEvents: score.fermataEvents, notes: score.notes).holds.isEmpty)

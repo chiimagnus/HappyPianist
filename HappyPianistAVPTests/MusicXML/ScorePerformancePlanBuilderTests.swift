@@ -7,7 +7,7 @@ import ScorePerformance
 import Testing
 
 @Test
-func timingScheduleRecordsGenericInterpretationProfileForArticulation() {
+func timingScheduleRecordsGenericInterpretationProfileForArticulation() throws {
     let note = MusicXMLNoteEvent(
         partID: "P1",
         measureNumber: 1,
@@ -21,14 +21,14 @@ func timingScheduleRecordsGenericInterpretationProfileForArticulation() {
         articulations: [.detachedLegato]
     )
 
-    let entry = ScoreTimingScheduleBuilder().build(notes: [note])[0]
+    let entry = try ScoreTimingScheduleBuilder().build(notes: [note])[0]
     #expect(entry.performedOffTick == ScoreTimebase.ticksPerQuarter * 3 / 4)
     #expect(entry.releasePolicy == .interpretationProfile)
     #expect(entry.provenance.contains(.interpretationProfile(id: MusicXMLInterpretationProfile.generic.id)))
 }
 
 @Test
-func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() {
+func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() throws {
     let note = MusicXMLNoteEvent(
         partID: "P1",
         measureNumber: 1,
@@ -42,7 +42,7 @@ func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() {
         articulations: [.tenuto]
     )
 
-    let entry = ScoreTimingScheduleBuilder().build(notes: [note])[0]
+    let entry = try ScoreTimingScheduleBuilder().build(notes: [note])[0]
     #expect(entry.performedOnTick == 0)
     #expect(entry.performedOffTick == ScoreTimebase.ticksPerQuarter)
     #expect(entry.releasePolicy == .interpretationProfile)
@@ -50,7 +50,7 @@ func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() {
 }
 
 @Test
-func timingScheduleConnectsSlurReleaseWithoutPedalSemantics() {
+func timingScheduleConnectsSlurReleaseWithoutPedalSemantics() throws {
     let notes = [
         MusicXMLNoteEvent(
             partID: "P1",
@@ -78,7 +78,7 @@ func timingScheduleConnectsSlurReleaseWithoutPedalSemantics() {
         ),
     ]
 
-    let schedule = ScoreTimingScheduleBuilder().build(notes: notes)
+    let schedule = try ScoreTimingScheduleBuilder().build(notes: notes)
     #expect(schedule[0].performedOffTick == 480)
     #expect(schedule[0].releasePolicy == .slurLegato)
     #expect(schedule[0].provenance.contains {
@@ -89,7 +89,7 @@ func timingScheduleConnectsSlurReleaseWithoutPedalSemantics() {
 }
 
 @Test
-func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() {
+func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() throws {
     let note = MusicXMLNoteEvent(
         partID: "P1",
         measureNumber: 1,
@@ -106,7 +106,7 @@ func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() {
         ]
     )
 
-    let schedule = ScoreTimingScheduleBuilder().build(notes: [note])
+    let schedule = try ScoreTimingScheduleBuilder().build(notes: [note])
     #expect(schedule[0].performedOffTick == ScoreTimebase.ticksPerQuarter - ScoreTimebase.ticksPerQuarter / 8)
     #expect(schedule[0].releasePolicy == .breathGap)
     #expect(schedule.directives == [
@@ -121,7 +121,7 @@ func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() {
 }
 
 @Test
-func timingSchedulePreservesShortArticulationWhenItConflictsWithSlur() {
+func timingSchedulePreservesShortArticulationWhenItConflictsWithSlur() throws {
     let notes = [
         MusicXMLNoteEvent(
             partID: "P1",
@@ -150,7 +150,7 @@ func timingSchedulePreservesShortArticulationWhenItConflictsWithSlur() {
         ),
     ]
 
-    let first = ScoreTimingScheduleBuilder().build(notes: notes)[0]
+    let first = try ScoreTimingScheduleBuilder().build(notes: notes)[0]
     #expect(first.performedOffTick == 240)
     #expect(first.releasePolicy == .interpretationProfile)
     #expect(first.provenance.contains(.approximation(reason: "slur-conflicts-with-short-articulation")))
@@ -200,7 +200,7 @@ func performancePlanBuilderReplacesSourceNoteWithGeneratedEvents() throws {
     let sourceID = makeSourceNoteID(sourceOrdinal: 0, voice: 1)
     let note = makeIdentifiedNote(sourceID: sourceID, occurrenceIndex: 0, tick: 0, voice: 1)
     let notationID = ScoreNotationSourceID(sourceNoteID: MusicXMLCoreMapping.noteID(sourceID), sourceOrdinal: 0)
-    let baseSchedule = ScoreTimingScheduleBuilder().build(notes: [note])
+    let baseSchedule = try ScoreTimingScheduleBuilder().build(notes: [note])
     let schedule = ScoreTimingSchedule(
         entries: baseSchedule.entries,
         generatedNotes: [
@@ -296,7 +296,7 @@ private func makePerformancePlan(
         order: MusicXMLOrderSelection(requested: .performed, applied: .performed),
         logicalInstrument: logicalInstrument,
         notes: notes,
-        timingSchedule: timingSchedule ?? ScoreTimingScheduleBuilder().build(notes: notes),
+        timingSchedule: try timingSchedule ?? ScoreTimingScheduleBuilder().build(notes: notes),
         velocityResolver: MusicXMLVelocityResolver(dynamicEvents: []),
         expressivity: MusicXMLExpressivityOptions(),
         handAssignments: [:]

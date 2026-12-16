@@ -63,37 +63,50 @@ public struct ScoreDoubleTremoloPairing: Equatable, Sendable {
     public init(sourceSpans: [Span], invalidEndpoints: [Endpoint] = [],
                 sourceNotes: [ScoreNotationProjection.SourceNote],
                 performedOccurrences: [ScoreNotationProjection.PerformedOccurrence]) {
-        let sortedSpans = sourceSpans
-        spans = sortedSpans
-        self.invalidEndpoints = invalidEndpoints
         guard !sourceSpans.isEmpty else {
-            occurrences = []
-            unpairedChordOccurrences = []
+            self.init(sourceSpans: [], invalidEndpoints: invalidEndpoints, performedChordVisits: [])
             return
         }
-        // Associate each repeat visit by the same written interval. A jump that
-        // omits an endpoint must never attach it to a different source pair.
-        let relevantChordIDs = Set(sortedSpans.flatMap { [$0.startChordID, $0.stopChordID] })
+        let relevant = Set(sourceSpans.flatMap { [$0.startChordID, $0.stopChordID] })
         let chordByNoteID = Dictionary(uniqueKeysWithValues: sourceNotes.filter {
-            relevantChordIDs.contains($0.chordID)
+            relevant.contains($0.chordID)
         }.map { ($0.id, $0.chordID) })
+        let visits: [(ScoreNoteOccurrenceID, Int)] = performedOccurrences.compactMap { occurrence in
+            guard let chord = chordByNoteID[occurrence.sourceNoteID] else { return nil }
+            return (.init(sourceID: chord, occurrenceIndex: occurrence.id.occurrenceIndex), occurrence.writtenOnTick)
+        }
+        self.init(sourceSpans: sourceSpans, invalidEndpoints: invalidEndpoints, performedChordVisits: visits)
+    }
+
+    /// Use unfolded written ticks before grace, articulation or attack adjustments.
+    public init(sourceSpans: [Span], invalidEndpoints: [Endpoint] = [],
+                performedChordVisits: [(chordID: ScoreNoteOccurrenceID, writtenOnTick: Int)]) {
+        spans = sourceSpans
+        self.invalidEndpoints = invalidEndpoints
+        // Multiple chord members at one onset represent one visit.
         var visits: [ScoreSourceNoteID: Set<Visit>] = [:]
-        for occurrence in performedOccurrences {
-            guard let chord = chordByNoteID[occurrence.sourceNoteID] else { continue }
-            visits[chord, default: []].insert(.init(chordID: .init(sourceID: chord,
-                occurrenceIndex: occurrence.id.occurrenceIndex), tick: occurrence.writtenOnTick))
+        for (chord, tick) in performedChordVisits {
+            visits[chord.sourceID, default: []].insert(.init(chordID: chord, tick: tick))
         }
         var result: [Occurrence] = []
         var unpaired = Set<ScoreNoteOccurrenceID>()
-        for span in sortedSpans {
+        // A jump that omits an endpoint must never join it to another source pair.
+        for span in sourceSpans {
             let starts = visits[span.startChordID] ?? []
             let stops = visits[span.stopChordID] ?? []
             let byTick = Dictionary(grouping: stops, by: \.tick)
             let startsByTick = Dictionary(grouping: starts, by: \.tick)
-            let delta = span.stopTick - span.startTick
+            let deltaResult = span.stopTick.subtractingReportingOverflow(span.startTick)
+            guard !deltaResult.overflow else {
+                unpaired.formUnion(starts.map(\.chordID))
+                unpaired.formUnion(stops.map(\.chordID))
+                continue
+            }
+            let delta = deltaResult.partialValue
             var matched = Set<Visit>()
             for start in starts.sorted(by: { $0.tick < $1.tick }) {
-                let candidates = byTick[start.tick + delta] ?? []
+                let expectedStopTick = start.tick.addingReportingOverflow(delta)
+                let candidates = expectedStopTick.overflow ? [] : byTick[expectedStopTick.partialValue] ?? []
                 guard startsByTick[start.tick]?.count == 1, candidates.count == 1, let stop = candidates.first,
                       matched.insert(stop).inserted else {
                     unpaired.insert(start.chordID)

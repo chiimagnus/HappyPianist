@@ -149,7 +149,7 @@ func performancePlanKeepsTempoControllersAndAnnotationsInCanonicalTickDomain() t
         arpeggiateEnabled: true,
         wordsSemanticsEnabled: true
     )
-    let schedule = ScoreTimingScheduleBuilder().build(
+    let schedule = try ScoreTimingScheduleBuilder().build(
         notes: score.notes,
         performanceTimingEnabled: true,
         graceEnabled: expressivity.graceEnabled,
@@ -228,7 +228,7 @@ func fermataAcrossVoicesAndStaffsAddsOneTotalHold() throws {
         arpeggiateEnabled: false,
         wordsSemanticsEnabled: false
     )
-    let schedule = ScoreTimingScheduleBuilder().build(notes: score.notes)
+    let schedule = try ScoreTimingScheduleBuilder().build(notes: score.notes)
     let plan = makeTestScorePerformancePlan(from: score, expressivity: expressivity)
     let fermataAnnotations = plan.annotations.filter { $0.kind == .pause && $0.text == "fermata" }
 
@@ -500,7 +500,7 @@ func ornamentSchedulerGeneratesOnlyFromExplicitPerformanceFacts() throws {
     """
 
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let schedule = ScoreTimingScheduleBuilder().build(
+    let schedule = try ScoreTimingScheduleBuilder().build(
         notes: score.notes,
         performanceTimingEnabled: true
     )
@@ -528,7 +528,7 @@ func ornamentSchedulerGeneratesOnlyFromExplicitPerformanceFacts() throws {
 func expressivePianoFixtureLocksSourceNotationTimingAndProvenance() throws {
     let fixture = try PianoPerformanceFixtureLoader().fixture(id: "expressive-piano-semantics")
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: fixture.url)
-    let schedule = ScoreTimingScheduleBuilder().build(
+    let schedule = try ScoreTimingScheduleBuilder().build(
         notes: score.notes,
         performanceTimingEnabled: true,
         graceEnabled: true,

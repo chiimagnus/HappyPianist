@@ -112,3 +112,22 @@ private func boundDoubleSpan(_ start: ScoreNotationProjection.SourceNote,
         #expect(noSpans.fallbacks.map(\.sourceNotationID) == rejected.map { $0.notation.sourceID })
     }
 }
+
+@Test func performedChordVisitTickBoundariesMatchExactlyAndRejectOverflow() {
+    let start = doubleNote(0, tick: 0)
+    let stop = doubleNote(1, tick: 1)
+    let span = boundDoubleSpan(start, stop)
+    let overflowing = ScoreDoubleTremoloPairing(sourceSpans: [span], performedChordVisits: [
+        (chordID: .init(sourceID: start.chordID, occurrenceIndex: 0), writtenOnTick: Int.max)
+    ])
+    #expect(overflowing.occurrences.isEmpty)
+    #expect(overflowing.unpairedChordOccurrences == [.init(sourceID: start.chordID, occurrenceIndex: 0)])
+
+    let exact = ScoreDoubleTremoloPairing(sourceSpans: [span], performedChordVisits: [
+        (chordID: .init(sourceID: start.chordID, occurrenceIndex: 0), writtenOnTick: Int.max - 1),
+        (chordID: .init(sourceID: stop.chordID, occurrenceIndex: 0), writtenOnTick: Int.max)
+    ])
+    #expect(exact.occurrences.map(\.startTick) == [Int.max - 1])
+    #expect(exact.occurrences.map(\.stopTick) == [Int.max])
+    #expect(exact.unpairedChordOccurrences.isEmpty)
+}

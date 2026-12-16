@@ -169,7 +169,10 @@ extension ScoreNotationProjection {
         })
         var occurrencesByID: [ScoreNoteOccurrenceID: PerformedOccurrence] = [:]
         for event in plan.noteEvents {
-            for performedNoteID in event.contributingPerformedNoteIDs {
+            // The plan retains both source chords. Highlight only the member struck
+            // on this pulse. Tied notes still share their sustained event.
+            let sounding = event.purpose == .tremolo ? [event.performedNoteID] : event.contributingPerformedNoteIDs
+            for performedNoteID in sounding {
                 let sourceNoteID = performedNoteID.sourceID
                 guard sourceNoteIDs.contains(sourceNoteID) else { continue }
                 let position = writtenPositionsByPerformedID[performedNoteID]

@@ -66,7 +66,7 @@ func invalidStartingTremoloCannotBorrowTheStopStrokeCount(token: String, toleran
     </score-partwise>
     """
     let source = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
-    let timing = ScoreTimingScheduleBuilder().build(notes: source.notes)
+    let timing = try ScoreTimingScheduleBuilder().build(notes: source.notes)
     #expect(timing.generatedNotes.isEmpty)
     #expect(timing.notationResolutions.count == 2)
     #expect(timing.notationResolutions.allSatisfy {
@@ -81,13 +81,19 @@ func invalidStartingTremoloCannotBorrowTheStopStrokeCount(token: String, toleran
 }
 
 func typedMappingPlan(_ score: MusicXMLScore) -> ScorePerformancePlan {
+    let timing: ScoreTimingSchedule
+    do {
+        timing = try ScoreTimingScheduleBuilder().build(notes: score.notes)
+    } catch {
+        preconditionFailure("Invalid mapping fixture timing: \(error)")
+    }
     let instrument = MusicXMLLogicalInstrument(id: "typed-mapping-piano", memberPartIDs: ["P1"],
         classification: .piano, evidence: [])
     return ScorePerformancePlanBuilder().build(
         sourceIdentity: .init(songID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
             scoreRevision: "typed-mapping", logicalInstrumentID: instrument.id),
         order: .init(requested: .written, applied: .written), logicalInstrument: instrument,
-        notes: score.notes, timingSchedule: ScoreTimingScheduleBuilder().build(notes: score.notes),
+        notes: score.notes, timingSchedule: timing,
         velocityResolver: .init(dynamicEvents: score.dynamicEvents), expressivity: .init(),
         handAssignments: [:])
 }

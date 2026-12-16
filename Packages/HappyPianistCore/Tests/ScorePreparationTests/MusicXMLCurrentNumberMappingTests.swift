@@ -24,8 +24,8 @@ import Testing
         #expect(current.notes[0].sourceReference == first.sourceReference)
         #expect(current.notes[0].slurs[0].numberLevel.rawValue == "1")
         #expect(MusicXMLCurvePairing(notes: current.notes).spans.count == 1)
-        let expected = ScoreTimingScheduleBuilder().build(notes: clean.notes)
-        let actual = ScoreTimingScheduleBuilder().build(notes: current.notes)
+        let expected = try ScoreTimingScheduleBuilder().build(notes: clean.notes)
+        let actual = try ScoreTimingScheduleBuilder().build(notes: current.notes)
         #expect(expected.entries[0].performedOffTick == 7680)
         #expect(actual == expected)
         #expect(actual.entries[0].performedOffTick == 7680)
@@ -35,8 +35,8 @@ import Testing
     @Test func parsedLeadingZeroLabelsDoNotSilentlyChangeLegato() throws {
         let distinct = try source(start: "01", stop: "1", includeTies: false)
         let same = try source(start: "01", stop: "01", includeTies: false)
-        let unmatched = ScoreTimingScheduleBuilder().build(notes: distinct.notes)
-        let matched = ScoreTimingScheduleBuilder().build(notes: same.notes)
+        let unmatched = try ScoreTimingScheduleBuilder().build(notes: distinct.notes)
+        let matched = try ScoreTimingScheduleBuilder().build(notes: same.notes)
         #expect(unmatched.entries[0].performedOffTick == 3840)
         #expect(matched.entries[0].performedOffTick == 7680)
         #expect(unmatched.entries[0].provenance.contains(.approximation(reason: "slur-start-without-stop-01")))
@@ -74,12 +74,12 @@ import Testing
         typedScore.notes[0] = replacingSlurs(first, [typed])
         var preservedScore = original
         preservedScore.notes[0] = replacingSlurs(first, [explicit])
-        let expected = ScoreTimingScheduleBuilder().build(notes: original.notes)
-        let preserved = ScoreTimingScheduleBuilder().build(notes: preservedScore.notes)
+        let expected = try ScoreTimingScheduleBuilder().build(notes: original.notes)
+        let preserved = try ScoreTimingScheduleBuilder().build(notes: preservedScore.notes)
         #expect(preservedScore.source == original.source && typedScore.source == original.source)
         #expect(expected.entries[0].performedOffTick == 7680)
         #expect(preserved == expected)
-        #expect(ScoreTimingScheduleBuilder().build(notes: typedScore.notes).entries[0].performedOffTick == 3840)
+        #expect(try ScoreTimingScheduleBuilder().build(notes: typedScore.notes).entries[0].performedOffTick == 3840)
     }
 
     private func source(start: String?, stop: String?, includeTies: Bool = true) throws -> MusicXMLScore {

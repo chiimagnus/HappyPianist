@@ -10,16 +10,19 @@ public struct MusicXMLOrnamentScheduleResult: Equatable {
 
 public struct MusicXMLOrnamentScheduler {
     public func schedule(
+        sourceNotes: [MusicXMLNoteEvent],
         notes: [MusicXMLNoteEvent],
         timingEntries: [ScoreTimingEntry],
+        makeTimeShift: (Int) -> Int,
         interpretationProfile: MusicXMLInterpretationProfile = .generic
-    ) -> MusicXMLOrnamentScheduleResult {
+    ) throws -> MusicXMLOrnamentScheduleResult {
         guard notes.count == timingEntries.count else {
             return MusicXMLOrnamentScheduleResult(generatedNotes: [], resolutions: [])
         }
 
         var generatedNotes: [ScoreGeneratedNoteEvent] = []
         var resolutions: [ScorePerformanceNotationResolution] = []
+        var tremoloEndpoints: [PendingNotation] = []
 
         for noteIndex in notes.indices where !notes[noteIndex].isCue {
             for notation in notes[noteIndex].soundingPerformanceNotations {
@@ -46,6 +49,8 @@ public struct MusicXMLOrnamentScheduler {
                         )
                         generatedNotes.append(contentsOf: result.generatedNotes)
                         resolutions.append(result.resolution)
+                    } else if (type == .start || type == .stop) && notes[noteIndex].isSoundingNote {
+                        tremoloEndpoints.append(PendingNotation(noteIndex: noteIndex, notation: notation))
                     }
                 default:
                     continue
@@ -53,9 +58,12 @@ public struct MusicXMLOrnamentScheduler {
             }
         }
 
-        let tremoloPairs = scheduleTwoNoteTremolos(
+        let tremoloPairs = try scheduleTwoNoteTremolos(
+            endpoints: tremoloEndpoints,
+            sourceNotes: sourceNotes,
             notes: notes,
             timingEntries: timingEntries,
+            makeTimeShift: makeTimeShift,
             profile: interpretationProfile
         )
         generatedNotes.append(contentsOf: tremoloPairs.generatedNotes)
@@ -274,142 +282,133 @@ private extension MusicXMLOrnamentScheduler {
     }
 
     func scheduleTwoNoteTremolos(
+        endpoints: [PendingNotation],
+        sourceNotes: [MusicXMLNoteEvent],
         notes: [MusicXMLNoteEvent],
         timingEntries: [ScoreTimingEntry],
+        makeTimeShift: (Int) -> Int,
         profile: MusicXMLInterpretationProfile
-    ) -> BatchResult {
-        var activeByLane: [Lane: PendingNotation] = [:]
-        var generatedNotes: [ScoreGeneratedNoteEvent] = []
-        var resolutions: [ScorePerformanceNotationResolution] = []
+    ) throws -> BatchResult {
+        guard !endpoints.isEmpty else { return BatchResult(generatedNotes: [], resolutions: []) }
 
-        let ordered = notes.indices.sorted { lhs, rhs in
-            if timingEntries[lhs].performedOnTick != timingEntries[rhs].performedOnTick {
-                return timingEntries[lhs].performedOnTick < timingEntries[rhs].performedOnTick
-            }
-            return lhs < rhs
+        // The expanded notes may have been sorted by pitch. Bind chord membership and
+        // the two endpoints just once in written order, before looking at repeat visits.
+        let spans = MusicXMLDoubleTremoloPairing(notes: sourceNotes).spans
+            .filter { $0.startEndpoints.first?.isEditorialReference == false }
+            .map(MusicXMLCoreMapping.doubleTremoloSpan)
+        let roots = Set(spans.flatMap { [$0.startChordID, $0.stopChordID] })
+        let chords = MusicXMLChordAssociation(notes: sourceNotes)
+        var chordByNote: [MusicXMLNoteID: ScoreSourceNoteID] = [:]
+        var sizes: [ScoreSourceNoteID: Int] = [:]
+        for index in chords.sourceIndices where sourceNotes[index].isSoundingNote {
+            guard let id = sourceNotes[index].sourceID, let root = chords.chordIDs[id].map(MusicXMLCoreMapping.noteID),
+                  roots.contains(root) else { continue }
+            chordByNote[id] = root
+            sizes[root, default: 0] += 1
         }
-        for noteIndex in ordered where !notes[noteIndex].isCue {
-            for notation in notes[noteIndex].soundingPerformanceNotations where notation.kind == .tremolo {
-                let type = notation.playbackRole
-                let lane = lane(for: notes[noteIndex])
-                switch type {
-                case .start:
-                    if let previous = activeByLane.updateValue(
-                        PendingNotation(noteIndex: noteIndex, notation: notation),
-                        forKey: lane
-                    ) {
-                        resolutions.append(unsupportedResolution(
-                            notation: previous.notation,
-                            noteIndices: [previous.noteIndex],
-                            reason: "tremolo-start-replaced-before-stop",
-                            profile: profile
-                        ))
-                    }
-                case .stop:
-                    guard let start = activeByLane.removeValue(forKey: lane) else {
-                        resolutions.append(unsupportedResolution(
-                            notation: notation,
-                            noteIndices: [noteIndex],
-                            reason: "tremolo-stop-without-start",
-                            profile: profile
-                        ))
-                        continue
-                    }
-                    let pair = scheduleTwoNoteTremoloPair(
-                        start: start,
-                        stop: PendingNotation(noteIndex: noteIndex, notation: notation),
-                        notes: notes,
-                        timingEntries: timingEntries,
-                        profile: profile
-                    )
-                    generatedNotes.append(contentsOf: pair.generatedNotes)
-                    resolutions.append(contentsOf: pair.resolutions)
-                default:
-                    continue
+
+        var members: [ScoreNoteOccurrenceID: [Int]] = [:]
+        for index in notes.indices where notes[index].isSoundingNote {
+            guard let id = notes[index].sourceID, let root = chordByNote[id] else { continue }
+            let visit = ScoreNoteOccurrenceID(sourceID: root, occurrenceIndex: notes[index].performedOccurrenceIndex)
+            members[visit, default: []].append(index)
+        }
+        let visits: [(ScoreNoteOccurrenceID, Int)] = members.compactMap { visit, indices in
+            guard let first = indices.first, sizes[visit.sourceID] == indices.count,
+                  Set(indices.compactMap { notes[$0].sourceID }).count == indices.count,
+                  indices.allSatisfy({ notes[$0].tick == notes[first].tick }) else { return nil }
+            return (visit, notes[first].tick)
+        }
+        let pairing = ScoreDoubleTremoloPairing(sourceSpans: spans, performedChordVisits: visits)
+        let marks = Dictionary(grouping: endpoints, by: \.noteIndex)
+        var generated: [ScoreGeneratedNoteEvent] = []
+        var resolutions: [ScorePerformanceNotationResolution] = []
+        var consumed = Set<Int>()
+        pairs: for pair in pairing.occurrences {
+            guard let start = members[pair.startChordID], let stop = members[pair.stopChordID] else { continue }
+            let indices = start + stop
+            let declarations = indices.flatMap { marks[$0] ?? [] }
+            guard declarations.count == pair.span.startEndpoints.count + pair.span.stopEndpoints.count else { continue }
+            consumed.formUnion(indices)
+            func reject(_ reason: String) {
+                resolutions += declarations.map {
+                    unsupportedResolution(notation: $0.notation, noteIndices: indices, reason: reason, profile: profile)
                 }
             }
-        }
+            guard (1...8).contains(pair.span.strokes) else {
+                reject("two-note-tremolo-marks-missing-or-invalid")
+                continue
+            }
+            guard indices.allSatisfy({ notes[$0].pianoMIDINote != nil }) else {
+                reject("two-note-tremolo-pitch-unavailable")
+                continue
+            }
+            // A chord member may legally be shorter. Expanding it across
+            // the entire span would silently add time and attacks.
+            let memberDuration = pair.stopTick - pair.startTick
+            guard indices.allSatisfy({ notes[$0].durationTicks == memberDuration }) else {
+                reject("two-note-tremolo-mixed-durations")
+                continue
+            }
+            // The written span fixes the pulse grid. An individual attack or
+            // release changes only that member's first or last pulse.
+            let onTick = pair.startTick
+            let offTick = pair.stopTick + memberDuration
+            let duration = offTick - onTick
+            let subdivision = max(1, ScoreTimebase.ticksPerQuarter / (1 << pair.span.strokes))
+            var count = max(2, duration / subdivision)
+            if !count.isMultiple(of: 2) { count += 1 }
+            guard duration >= count else {
+                reject("two-note-tremolo-insufficient-duration")
+                continue
+            }
 
-        for pending in activeByLane.values {
+            let intervals = partition(onTick: onTick, offTick: offTick, count: count)
+            var pulses: [ScoreGeneratedNoteEvent] = []
+            for (ordinal, interval) in intervals.enumerated() {
+                let first = ordinal.isMultiple(of: 2)
+                let fallback = (first ? pair.span.startEndpoints : pair.span.stopEndpoints).first?.notation.sourceID
+                let shift = Int128(makeTimeShift(interval.onTick))
+                for owner in first ? start : stop {
+                    let entry = timingEntries[owner]
+                    var startTick = Int128(interval.onTick) + shift
+                    var endTick = Int128(interval.offTick) + shift
+                    if ordinal < 2 || ordinal >= count - 2 {
+                        let inserted = Int128(makeTimeShift(entry.writtenOnTick))
+                        if ordinal < 2 { startTick += Int128(entry.onsetOffsetTicks) - inserted }
+                        if ordinal >= count - 2 { endTick += Int128(entry.releaseOffsetTicks) - inserted }
+                    }
+                    let onset = try ScoreTimingScheduleBuilder.checkedTick(
+                        startTick, field: "tremolo-onset", noteIndex: owner, performedNoteID: entry.performedNoteID)
+                    let release = try ScoreTimingScheduleBuilder.checkedTick(
+                        endTick, field: "tremolo-release", noteIndex: owner, performedNoteID: entry.performedNoteID)
+                    guard onset >= 0, release > onset else {
+                        reject(onset < 0 ? "two-note-tremolo-offset-before-origin" : "two-note-tremolo-offset-erases-pulse")
+                        continue pairs
+                    }
+                    pulses.append(ScoreGeneratedNoteEvent(
+                        sourceNoteIndices: [owner] + indices.filter { $0 != owner },
+                        sourceNotationID: marks[owner]?.first?.notation.sourceID.map(MusicXMLCoreMapping.notationID) ?? fallback,
+                        notationKind: .tremolo, purpose: .tremolo, ordinal: ordinal,
+                        midiNote: notes[owner].pianoMIDINote!, onTick: onset, offTick: release,
+                        interpretationProfileID: profile.id
+                    ))
+                }
+            }
+            generated += pulses
+            resolutions += declarations.map {
+                generatedResolution(notation: $0.notation, noteIndices: indices, replaces: indices, profile: profile)
+            }
+        }
+        for endpoint in endpoints where !consumed.contains(endpoint.noteIndex) {
+            let hasSourceSpan = notes[endpoint.noteIndex].sourceID.flatMap { chordByNote[$0] } != nil
+            let orphan = endpoint.notation.playbackRole == .start ? "tremolo-start-without-stop" : "tremolo-stop-without-start"
             resolutions.append(unsupportedResolution(
-                notation: pending.notation,
-                noteIndices: [pending.noteIndex],
-                reason: "tremolo-start-without-stop",
-                profile: profile
+                notation: endpoint.notation, noteIndices: [endpoint.noteIndex],
+                reason: hasSourceSpan ? orphan : "two-note-tremolo-marks-missing-or-invalid", profile: profile
             ))
         }
-        return BatchResult(generatedNotes: generatedNotes, resolutions: resolutions)
-    }
-
-    func scheduleTwoNoteTremoloPair(
-        start: PendingNotation,
-        stop: PendingNotation,
-        notes: [MusicXMLNoteEvent],
-        timingEntries: [ScoreTimingEntry],
-        profile: MusicXMLInterpretationProfile
-    ) -> BatchResult {
-        let indices = [start.noteIndex, stop.noteIndex].sorted()
-        guard let firstPitch = notes[start.noteIndex].pianoMIDINote,
-              let secondPitch = notes[stop.noteIndex].pianoMIDINote
-        else {
-            return unsupportedPair(
-                start: start,
-                stop: stop,
-                reason: "two-note-tremolo-pitch-unavailable",
-                profile: profile
-            )
-        }
-        guard let marks = start.notation.playbackTremoloMarks ?? stop.notation.playbackTremoloMarks,
-              (1 ... 8).contains(marks)
-        else {
-            return unsupportedPair(
-                start: start,
-                stop: stop,
-                reason: "two-note-tremolo-marks-missing-or-invalid",
-                profile: profile
-            )
-        }
-        let onTick = min(
-            timingEntries[start.noteIndex].performedOnTick,
-            timingEntries[stop.noteIndex].performedOnTick
-        )
-        let offTick = max(
-            timingEntries[start.noteIndex].performedOffTick,
-            timingEntries[stop.noteIndex].performedOffTick
-        )
-        let duration = offTick - onTick
-        let subdivision = max(1, ScoreTimebase.ticksPerQuarter / (1 << marks))
-        var count = max(2, duration / subdivision)
-        if count.isMultiple(of: 2) == false {
-            count += 1
-        }
-        guard duration >= count else {
-            return unsupportedPair(
-                start: start,
-                stop: stop,
-                reason: "two-note-tremolo-insufficient-duration",
-                profile: profile
-            )
-        }
-        let pitches = (0 ..< count).map { $0.isMultiple(of: 2) ? firstPitch : secondPitch }
-        let events = generatedEvents(
-            pitches: pitches,
-            sourceNoteIndices: indices,
-            notation: start.notation,
-            purpose: .tremolo,
-            onTick: onTick,
-            offTick: offTick,
-            profile: profile
-        )
-        let resolutions = [start.notation, stop.notation].map {
-            generatedResolution(
-                notation: $0,
-                noteIndices: indices,
-                replaces: indices,
-                profile: profile
-            )
-        }
-        return BatchResult(generatedNotes: events, resolutions: resolutions)
+        return BatchResult(generatedNotes: generated, resolutions: resolutions)
     }
 
     func scheduleGlissandi(

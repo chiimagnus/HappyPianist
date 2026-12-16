@@ -6,6 +6,21 @@ import MusicCore
 public struct ScoreTimingScheduleBuilder {
     public init() {}
 
+    static func checkedTick(
+        _ tick: Int128, field: String, noteIndex: Int, performedNoteID: ScoreNoteOccurrenceID?
+    ) throws -> Int {
+        guard let value = Int(exactly: tick) else {
+            let source = performedNoteID?.description ?? "unknown"
+            throw ScorePreparationError.unexpected(
+                stage: "timingSchedule",
+                reason: "\(field)-out-of-range:note-index=\(noteIndex):\(source):\(tick)"
+            )
+        }
+        return value
+    }
+
+    /// The same notes in original document order are also the performance.
+    /// For expanded or reordered playback, pass the original source notes separately.
     public func build(
         notes: [MusicXMLNoteEvent],
         performanceTimingEnabled: Bool = false,
@@ -13,13 +28,27 @@ public struct ScoreTimingScheduleBuilder {
         logicalInstruments: [MusicXMLLogicalInstrument] = [],
         arpeggiateEnabled: Bool = false,
         interpretationProfile: MusicXMLInterpretationProfile = .generic
-    ) -> ScoreTimingSchedule {
+    ) throws -> ScoreTimingSchedule {
+        try build(sourceNotes: notes, notes: notes, performanceTimingEnabled: performanceTimingEnabled,
+              graceEnabled: graceEnabled, logicalInstruments: logicalInstruments,
+              arpeggiateEnabled: arpeggiateEnabled, interpretationProfile: interpretationProfile)
+    }
+
+    public func build(
+        sourceNotes: [MusicXMLNoteEvent],
+        notes: [MusicXMLNoteEvent],
+        performanceTimingEnabled: Bool = false,
+        graceEnabled: Bool = true,
+        logicalInstruments: [MusicXMLLogicalInstrument] = [],
+        arpeggiateEnabled: Bool = false,
+        interpretationProfile: MusicXMLInterpretationProfile = .generic
+    ) throws -> ScoreTimingSchedule {
         var entries = notes.enumerated().map { index, note in
             MutableEntry(noteIndex: index, note: note, performanceTimingEnabled: performanceTimingEnabled)
         }
         let graceGroups = graceEnabled ? makeGraceGroups(notes: notes) : []
 
-        applyMakeTime(
+        let makeTimeShift = try applyMakeTime(
             groups: graceGroups,
             notes: notes,
             entries: &entries
@@ -46,16 +75,19 @@ public struct ScoreTimingScheduleBuilder {
             profile: interpretationProfile,
             entries: &entries
         )
-        let directives = applyPhraseBreaks(
+        let directives = try applyPhraseBreaks(
             notes: notes,
             profile: interpretationProfile,
             entries: &entries
         )
         // 延长记号保持为单一下游暂停指令；时序条目不会再次拉长它。
-        let entryValues = entries.map(\.value)
-        let ornamentSchedule = MusicXMLOrnamentScheduler().schedule(
+        // Validate the whole schedule before generating any ornament events.
+        let entryValues = try entries.map { try $0.value() }
+        let ornamentSchedule = try MusicXMLOrnamentScheduler().schedule(
+            sourceNotes: sourceNotes,
             notes: notes,
             timingEntries: entryValues,
+            makeTimeShift: makeTimeShift,
             interpretationProfile: interpretationProfile
         )
 
@@ -87,7 +119,7 @@ private extension ScoreTimingScheduleBuilder {
 
     struct MakeTimeGroup {
         let group: GraceGroup
-        let durationTicks: Int
+        let durationTicks: Int128
     }
 
     struct SlurKey: Hashable {
@@ -102,7 +134,7 @@ private extension ScoreTimingScheduleBuilder {
 
     struct ArpeggioGroupKey: Hashable {
         let logicalInstrumentID: String
-        let performedTick: Int
+        let onsetTick: Int128
         let numberToken: String
         let sourceMeasureIndex: Int
         let sourceTick: Int
@@ -112,7 +144,7 @@ private extension ScoreTimingScheduleBuilder {
     struct ArpeggioCandidate {
         let noteIndex: Int
         let midiNote: Int
-        let durationTicks: Int
+        let durationTicks: Int128
         let arpeggiate: MusicXMLArpeggiate
     }
 
@@ -121,22 +153,27 @@ private extension ScoreTimingScheduleBuilder {
         let sourceNoteID: ScoreSourceNoteID?
         let performedNoteID: ScoreNoteOccurrenceID?
         let writtenOnTick: Int
-        let writtenOffTick: Int
+        let writtenOffTick: Int128
         let hasExplicitRelease: Bool
-        var performedOnTick: Int
-        var performedOffTick: Int
-        var onsetOffsetTicks: Int
-        var releaseOffsetTicks: Int
+        // All transformations compose on the signed interval. Even an attack
+        // before zero can become playable after borrowing or rolling a chord.
+        var onsetOffsetTicks: Int128
+        var releaseOffsetTicks: Int128
+        var intendedOnTick: Int128 { Int128(writtenOnTick) + onsetOffsetTicks }
+        var intendedOffTick: Int128 { writtenOffTick + releaseOffsetTicks }
+        var intendedDuration: Int128 { max(0, intendedOffTick - intendedOnTick) }
+
+        // Bound the output and rules that must leave an audible interval.
+        var playableOnTick: Int128 { max(0, intendedOnTick) }
+        var playableOffTick: Int128 { max(playableOnTick, intendedOffTick) }
         var releasePolicy: ScoreTimingReleasePolicy
         var provenance: [ScoreTimingProvenance]
 
         init(noteIndex: Int, note: MusicXMLNoteEvent, performanceTimingEnabled: Bool) {
             let writtenOnTick = max(0, note.tick)
-            let writtenOffTick = max(writtenOnTick, writtenOnTick + max(0, note.durationTicks))
+            let writtenOffTick = Int128(writtenOnTick) + Int128(max(0, note.durationTicks))
             let onsetOffsetTicks = performanceTimingEnabled ? (note.attackTicks ?? 0) : 0
             let releaseOffsetTicks = performanceTimingEnabled ? (note.releaseTicks ?? 0) : 0
-            let performedOnTick = max(0, writtenOnTick + onsetOffsetTicks)
-            let performedOffTick = max(performedOnTick, writtenOffTick + releaseOffsetTicks)
             let hasExplicitRelease = performanceTimingEnabled && note.releaseTicks != nil
             let usesPerformanceOffsets = onsetOffsetTicks != 0 || releaseOffsetTicks != 0 || hasExplicitRelease
 
@@ -146,25 +183,28 @@ private extension ScoreTimingScheduleBuilder {
             self.writtenOnTick = writtenOnTick
             self.writtenOffTick = writtenOffTick
             self.hasExplicitRelease = hasExplicitRelease
-            self.performedOnTick = performedOnTick
-            self.performedOffTick = performedOffTick
-            self.onsetOffsetTicks = onsetOffsetTicks
-            self.releaseOffsetTicks = releaseOffsetTicks
+            self.onsetOffsetTicks = Int128(onsetOffsetTicks)
+            self.releaseOffsetTicks = Int128(releaseOffsetTicks)
             releasePolicy = usesPerformanceOffsets ? .performanceOffsets : .writtenDuration
             provenance = usesPerformanceOffsets ? [.score, .performanceOffset] : [.score]
         }
 
-        var value: ScoreTimingEntry {
-            ScoreTimingEntry(
+        func checked(_ tick: Int128, field: String) throws -> Int {
+            try ScoreTimingScheduleBuilder.checkedTick(tick, field: field, noteIndex: noteIndex,
+                                                       performedNoteID: performedNoteID)
+        }
+
+        func value() throws -> ScoreTimingEntry {
+            try ScoreTimingEntry(
                 noteIndex: noteIndex,
                 sourceNoteID: sourceNoteID,
                 performedNoteID: performedNoteID,
                 writtenOnTick: writtenOnTick,
-                writtenOffTick: writtenOffTick,
-                performedOnTick: performedOnTick,
-                performedOffTick: performedOffTick,
-                onsetOffsetTicks: onsetOffsetTicks,
-                releaseOffsetTicks: releaseOffsetTicks,
+                writtenOffTick: checked(writtenOffTick, field: "written-release"),
+                performedOnTick: checked(playableOnTick, field: "onset"),
+                performedOffTick: checked(playableOffTick, field: "release"),
+                onsetOffsetTicks: checked(onsetOffsetTicks, field: "onset-offset"),
+                releaseOffsetTicks: checked(releaseOffsetTicks, field: "release-offset"),
                 releasePolicy: releasePolicy,
                 provenance: provenance
             )
@@ -172,24 +212,20 @@ private extension ScoreTimingScheduleBuilder {
 
         mutating func shift(by ticks: Int, provenance timingProvenance: ScoreTimingProvenance) {
             guard ticks != 0 else { return }
-            performedOnTick = max(0, performedOnTick + ticks)
-            performedOffTick = max(performedOnTick, performedOffTick + ticks)
-            onsetOffsetTicks = performedOnTick - writtenOnTick
-            releaseOffsetTicks = performedOffTick - writtenOffTick
-            releasePolicy = .graceMakeTime
+            // Translation changes the clock, not the member's release rule.
+            onsetOffsetTicks += Int128(ticks)
+            releaseOffsetTicks += Int128(ticks)
             appendProvenance(timingProvenance)
         }
 
         mutating func setInterval(
-            onTick: Int,
-            offTick: Int,
+            onTick: Int128? = nil,
+            offTick: Int128,
             policy: ScoreTimingReleasePolicy,
             timingProvenance: ScoreTimingProvenance
         ) {
-            performedOnTick = max(0, onTick)
-            performedOffTick = max(performedOnTick, offTick)
-            onsetOffsetTicks = performedOnTick - writtenOnTick
-            releaseOffsetTicks = performedOffTick - writtenOffTick
+            if let onTick { onsetOffsetTicks = onTick - Int128(writtenOnTick) }
+            releaseOffsetTicks = offTick - writtenOffTick
             releasePolicy = policy
             appendProvenance(timingProvenance)
         }
@@ -200,8 +236,7 @@ private extension ScoreTimingScheduleBuilder {
             timingProvenance: ScoreTimingProvenance
         ) {
             guard ticks > 0 else { return }
-            performedOnTick = min(performedOffTick, performedOnTick + ticks)
-            onsetOffsetTicks = performedOnTick - writtenOnTick
+            onsetOffsetTicks += min(Int128(ticks), intendedDuration)
             releasePolicy = policy
             appendProvenance(timingProvenance)
         }
@@ -212,8 +247,7 @@ private extension ScoreTimingScheduleBuilder {
             timingProvenance: ScoreTimingProvenance
         ) {
             guard ticks > 0 else { return }
-            performedOffTick = max(performedOnTick, performedOffTick - ticks)
-            releaseOffsetTicks = performedOffTick - writtenOffTick
+            releaseOffsetTicks -= min(Int128(ticks), intendedDuration)
             releasePolicy = policy
             appendProvenance(timingProvenance)
         }
@@ -251,49 +285,60 @@ private extension ScoreTimingScheduleBuilder {
         groups: [GraceGroup],
         notes: [MusicXMLNoteEvent],
         entries: inout [MutableEntry]
-    ) {
+    ) throws -> (Int) -> Int {
         let makeTimeGroups = groups.compactMap { group -> MakeTimeGroup? in
             let explicitDurations = group.noteIndices.compactMap { notes[$0].pianoGraceMakeTimeTicks }.filter { $0 > 0 }
             guard explicitDurations.isEmpty == false else { return nil }
 
-            let requestedDuration: Int = if explicitDurations.count == group.noteIndices.count {
-                explicitDurations.reduce(0, +)
+            let requestedDuration: Int128 = if explicitDurations.count == group.noteIndices.count {
+                explicitDurations.reduce(Int128.zero) { $0 + Int128($1) }
             } else {
-                explicitDurations[0]
+                Int128(explicitDurations[0])
             }
             return MakeTimeGroup(
                 group: group,
-                durationTicks: max(group.noteIndices.count, requestedDuration)
+                durationTicks: max(Int128(group.noteIndices.count), requestedDuration)
             )
         }
-        guard makeTimeGroups.isEmpty == false else { return }
+        guard !makeTimeGroups.isEmpty else { return { _ in 0 } }
 
-        var insertionByTick: [Int: Int] = [:]
+        var insertionByTick: [Int: MakeTimeGroup] = [:]
         for item in makeTimeGroups {
-            insertionByTick[item.group.key.tick] = max(
-                insertionByTick[item.group.key.tick] ?? 0,
-                item.durationTicks
-            )
+            let tick = item.group.key.tick
+            if item.durationTicks > (insertionByTick[tick]?.durationTicks ?? 0) {
+                insertionByTick[tick] = item
+            }
         }
-        let insertionTicks = insertionByTick.keys.sorted()
-
+        // A generated attack can fall on either side of a grace insertion,
+        // independently of the written note that owns it.
+        var elapsed = 0
+        let insertions = try insertionByTick.sorted { $0.key < $1.key }.map { tick, item in
+            let owner = entries[item.group.noteIndices[0]]
+            elapsed = try owner.checked(Int128(elapsed) + item.durationTicks, field: "make-time-shift")
+            return (tick: tick, shift: elapsed)
+        }
+        func shift(at tick: Int, includingCurrent: Bool = true) -> Int {
+            var lower = 0, upper = insertions.count
+            while lower < upper {
+                let middle = lower + (upper - lower) / 2
+                let position = insertions[middle].tick
+                if position < tick || (includingCurrent && position == tick) {
+                    lower = middle + 1
+                } else {
+                    upper = middle
+                }
+            }
+            return lower == 0 ? 0 : insertions[lower - 1].shift
+        }
         for index in notes.indices {
             let note = notes[index]
-            let shift = insertionTicks.reduce(into: 0) { result, tick in
-                if tick < note.tick || (tick == note.tick && note.isGrace == false) {
-                    result += insertionByTick[tick] ?? 0
-                }
-            }
-            entries[index].shift(by: shift, provenance: .grace(kind: .makeTime))
+            entries[index].shift(by: shift(at: note.tick, includingCurrent: !note.isGrace),
+                                 provenance: .grace(kind: .makeTime))
         }
 
         for item in makeTimeGroups {
-            let earlierShift = insertionTicks.reduce(into: 0) { result, tick in
-                if tick < item.group.key.tick {
-                    result += insertionByTick[tick] ?? 0
-                }
-            }
-            let startTick = max(0, item.group.key.tick + earlierShift)
+            let tick = item.group.key.tick
+            let startTick = Int128(tick) + Int128(shift(at: tick, includingCurrent: false))
             setGraceIntervals(
                 noteIndices: item.group.noteIndices,
                 startTick: startTick,
@@ -304,6 +349,7 @@ private extension ScoreTimingScheduleBuilder {
                 entries: &entries
             )
         }
+        return { shift(at: $0) }
     }
 
     func applyStealTime(
@@ -368,7 +414,7 @@ private extension ScoreTimingScheduleBuilder {
                 )
             }
 
-            let totalTicks = previousTicks + followingTicks
+            let totalTicks = Int128(previousTicks) + Int128(followingTicks)
             guard totalTicks > 0 else {
                 for index in group.noteIndices where notes[index].graceSlash {
                     entries[index].appendProvenance(.approximation(reason: "grace-slash-does-not-define-duration"))
@@ -405,10 +451,10 @@ private extension ScoreTimingScheduleBuilder {
                 )
             }
 
-            let anchorTick = group.noteIndices.first.map { entries[$0].performedOnTick } ?? group.key.tick
+            let anchorTick = group.noteIndices.first.map { entries[$0].intendedOnTick } ?? Int128(group.key.tick)
             setGraceIntervals(
                 noteIndices: group.noteIndices,
-                startTick: max(0, anchorTick - previousTicks),
+                startTick: anchorTick - Int128(previousTicks),
                 durationTicks: totalTicks,
                 policy: policy,
                 provenance: timingProvenance,
@@ -448,7 +494,7 @@ private extension ScoreTimingScheduleBuilder {
             }
             let key = ArpeggioGroupKey(
                 logicalInstrumentID: instrumentIDByPartID[note.partID] ?? "part:\(note.partID)",
-                performedTick: entries[index].performedOnTick,
+                onsetTick: entries[index].intendedOnTick,
                 numberToken: arpeggiate.normalizedNumberToken,
                 sourceMeasureIndex: note.sourceID?.sourceMeasureIndex ?? note.measureNumber,
                 sourceTick: note.tick,
@@ -458,7 +504,7 @@ private extension ScoreTimingScheduleBuilder {
                 ArpeggioCandidate(
                     noteIndex: index,
                     midiNote: midiNote,
-                    durationTicks: max(0, entries[index].performedOffTick - entries[index].performedOnTick),
+                    durationTicks: entries[index].intendedDuration,
                     arpeggiate: arpeggiate
                 )
             )
@@ -507,10 +553,8 @@ private extension ScoreTimingScheduleBuilder {
                 continue
             }
 
-            let totalSpreadTicks = max(
-                1,
-                min(shortestDuration - 1, min(ScoreTimebase.ticksPerQuarter / 16, shortestDuration / 4))
-            )
+            let limit = Int128(ScoreTimebase.ticksPerQuarter / 16)
+            let totalSpreadTicks = Int(max(1, min(limit, shortestDuration / 4)))
             let stepTicks = max(1, totalSpreadTicks / (ordered.count - 1))
             var offsetTicks = 0
             for (position, candidate) in ordered.enumerated() {
@@ -535,15 +579,12 @@ private extension ScoreTimingScheduleBuilder {
             let articulations = Set(notes[index].articulations.map(MusicXMLCoreMapping.articulation))
             guard profile.hasDurationRule(for: articulations) else { continue }
             let multiplier = profile.durationMultiplier(for: articulations)
-            let rawDuration = max(0, entries[index].performedOffTick - entries[index].performedOnTick)
-            guard rawDuration > 0 else { continue }
-            let adjustedDuration = min(
-                rawDuration,
-                max(1, Int((Double(rawDuration) * multiplier).rounded()))
-            )
+            let entry = entries[index]
+            guard entry.playableOffTick > entry.playableOnTick else { continue }
+            let duration = scaledTicks(entry.intendedDuration, by: multiplier)
+            let release = entry.intendedOnTick + min(entry.intendedDuration, duration)
             entries[index].setInterval(
-                onTick: entries[index].performedOnTick,
-                offTick: entries[index].performedOnTick + adjustedDuration,
+                offTick: max(entry.playableOnTick + 1, release),
                 policy: .interpretationProfile,
                 timingProvenance: .interpretationProfile(id: profile.id)
             )
@@ -562,8 +603,8 @@ private extension ScoreTimingScheduleBuilder {
 
         for (lane, indices) in indicesByLane {
             let ordered = indices.sorted { lhs, rhs in
-                if entries[lhs].performedOnTick != entries[rhs].performedOnTick {
-                    return entries[lhs].performedOnTick < entries[rhs].performedOnTick
+                if entries[lhs].intendedOnTick != entries[rhs].intendedOnTick {
+                    return entries[lhs].intendedOnTick < entries[rhs].intendedOnTick
                 }
                 return lhs < rhs
             }
@@ -637,14 +678,15 @@ private extension ScoreTimingScheduleBuilder {
         )
 
         for (offset, noteIndex) in noteIndices.dropLast().enumerated() {
-            let currentOnTick = entries[noteIndex].performedOnTick
+            // Two attacks clipped to zero cannot be connected by shortening
+            // the first note to the (pre-origin) onset of the second.
+            let currentOnTick = entries[noteIndex].playableOnTick
             guard let nextIndex = noteIndices[(offset + 1)...].first(where: {
-                entries[$0].performedOnTick > currentOnTick
+                entries[$0].playableOnTick > currentOnTick
             }) else {
                 continue
             }
-            let nextOnTick = entries[nextIndex].performedOnTick
-            guard nextOnTick > currentOnTick else { continue }
+            let nextOnTick = entries[nextIndex].playableOnTick
 
             if notes[noteIndex].startsTie || notes[noteIndex].stopsTie {
                 entries[noteIndex].appendProvenance(provenance)
@@ -670,7 +712,6 @@ private extension ScoreTimingScheduleBuilder {
             }
 
             entries[noteIndex].setInterval(
-                onTick: currentOnTick,
                 offTick: nextOnTick,
                 policy: .slurLegato,
                 timingProvenance: provenance
@@ -682,7 +723,7 @@ private extension ScoreTimingScheduleBuilder {
         notes: [MusicXMLNoteEvent],
         profile: MusicXMLInterpretationProfile,
         entries: inout [MutableEntry]
-    ) -> [ScoreTimingDirective] {
+    ) throws -> [ScoreTimingDirective] {
         var caesuraByTick: [Int: ScoreTimingDirective] = [:]
 
         for index in notes.indices where notes[index].isSoundingNote && !notes[index].isGrace {
@@ -694,8 +735,9 @@ private extension ScoreTimingScheduleBuilder {
                 )
                 switch notation.kind {
                 case .breathMark:
-                    let available = max(0, entries[index].performedOffTick - entries[index].performedOnTick - 1)
-                    let gapTicks = min(max(0, profile.breathGapTicks), available)
+                    // Reserve one playable tick even when the attack preceded zero.
+                    let available = max(0, entries[index].playableOffTick - entries[index].playableOnTick - 1)
+                    let gapTicks = Int(min(Int128(max(0, profile.breathGapTicks)), available))
                     if gapTicks > 0 {
                         entries[index].shortenRelease(
                             by: gapTicks,
@@ -709,7 +751,7 @@ private extension ScoreTimingScheduleBuilder {
                         )
                     }
                 case .caesura:
-                    let tick = entries[index].performedOffTick
+                    let tick = try entries[index].checked(entries[index].playableOffTick, field: "pause")
                     let directive = ScoreTimingDirective(
                         kind: .caesuraPause,
                         tick: tick,
@@ -767,29 +809,44 @@ private extension ScoreTimingScheduleBuilder {
         GraceLane(partID: note.partID, staff: note.staff ?? 1, voice: note.voice ?? 1)
     }
 
+    // Decompose the binary factor instead of rounding a wide tick count to Double.
+    // The 53-bit significand times a tick span fits in Int128. Keep one extra
+    // bit until the final shift to round positive half ticks upwards.
+    func scaledTicks(_ duration: Int128, by fraction: Double) -> Int128 {
+        guard fraction > 0 else { return 0 }
+        guard fraction < 1 else { return duration }
+        let bits = Double.significandBitCount
+        // Preserve the existing rounding of decimal percentages at ordinary
+        // lengths (for example 30% × 15 rounds 4.5 to 5).
+        if duration <= (Int128(1) << (bits + 1)) {
+            return Int128((Double(duration) * fraction).rounded())
+        }
+        let significand = Int128(fraction.significand * Double(1 << bits))
+        let doubled = (duration * significand) >> (bits - fraction.exponent - 1)
+        return (doubled + 1) >> 1
+    }
+
     func stolenTicks(fraction: Double?, referenceDuration: Int?) -> Int {
         guard let fraction, fraction > 0,
               let referenceDuration, referenceDuration > 1
         else {
             return 0
         }
-        return max(
-            1,
-            min(referenceDuration - 1, Int((Double(referenceDuration) * fraction).rounded()))
-        )
+        let scaled = scaledTicks(Int128(referenceDuration), by: fraction)
+        return Int(max(1, min(Int128(referenceDuration) - 1, scaled)))
     }
 
     func setGraceIntervals(
         noteIndices: [Int],
-        startTick: Int,
-        durationTicks: Int,
+        startTick: Int128,
+        durationTicks: Int128,
         policy: ScoreTimingReleasePolicy,
         provenance: ScoreTimingProvenance,
         notes: [MusicXMLNoteEvent],
         entries: inout [MutableEntry]
     ) {
-        let durations = ScoreTimebase.partitionTicks(duration: max(noteIndices.count, durationTicks), count: noteIndices.count)
-        var cursor = max(0, startTick)
+        let durations = ScoreTimebase.partitionTicks(duration: max(Int128(noteIndices.count), durationTicks), count: noteIndices.count)
+        var cursor = startTick
         for (offset, noteIndex) in noteIndices.enumerated() {
             let duration = durations[offset]
             entries[noteIndex].setInterval(

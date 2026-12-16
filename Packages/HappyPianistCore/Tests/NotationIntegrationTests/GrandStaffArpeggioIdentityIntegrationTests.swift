@@ -132,7 +132,7 @@ func arpeggiateMultipleDeclarationsPreserveIdentityAndDiagnoseOverlappingPerform
     #expect(Set(marks.map(\.id)).count == 4)
     #expect(marks.filter { $0.kind == .arpeggio(.arpeggiatoDown) }.count == 2)
     #expect(marks.filter { $0.kind == .arpeggio(.arpeggiato) }.count == 2)
-    let timing = ScoreTimingScheduleBuilder().build(notes: expanded.notes, arpeggiateEnabled: true)
+    let timing = try ScoreTimingScheduleBuilder().build(notes: expanded.notes, arpeggiateEnabled: true)
     #expect(timing.entries.count == 4)
     for entry in timing.entries {
         #expect(entry.provenance.contains(.approximation(reason: "arpeggio-multiple-groups-last-declaration")))
