@@ -9,11 +9,26 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
     public let motionLimits: PianoFingeringMotionLimits
     public let search: PianoFingeringSearchOptions
     public let candidateIndex: Int
+    public let retaining: RetainedCandidate?
+
+    /// Fixed baseline for a focused, same-score change. No hand or finger overrides are encoded.
+    public struct RetainedCandidate: Codable, Equatable, Sendable {
+        public let index: Int
+        public let explorationOccurrenceIDs: [String]
+        public let canonicalPlanSHA256: String
+
+        public init(index: Int, explorationOccurrenceIDs: [String] = [], canonicalPlanSHA256: String) {
+            self.index = index
+            self.explorationOccurrenceIDs = explorationOccurrenceIDs
+            self.canonicalPlanSHA256 = canonicalPlanSHA256
+        }
+    }
 
     public init(keyboardSHA256: String, leadInSeconds: Double = 1,
                 mechanicalTiming: PianoMechanicalTiming = .r1,
                 motionLimits: PianoFingeringMotionLimits = .init(),
-                search: PianoFingeringSearchOptions = .init(), candidateIndex: Int = 0) {
+                search: PianoFingeringSearchOptions = .init(), candidateIndex: Int = 0,
+                retaining: RetainedCandidate? = nil) {
         algorithmID = Self.currentAlgorithmID
         self.keyboardSHA256 = keyboardSHA256
         self.leadInSeconds = leadInSeconds
@@ -21,14 +36,23 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
         self.motionLimits = motionLimits
         self.search = search
         self.candidateIndex = candidateIndex
+        self.retaining = retaining
     }
 
     public var isValid: Bool {
-        algorithmID == Self.currentAlgorithmID
-            && keyboardSHA256.count == 64 && keyboardSHA256.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+        func digest(_ value: String) -> Bool {
+            value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+        }
+        return algorithmID == Self.currentAlgorithmID
+            && digest(keyboardSHA256)
             && leadInSeconds.isFinite && leadInSeconds >= mechanicalTiming.attackSeconds
             && mechanicalTiming == .r1 && motionLimits == .init()
             && search.isValid && (0..<search.maximumCandidates).contains(candidateIndex)
+            && (retaining.map { (0..<search.maximumCandidates).contains($0.index)
+                && $0.explorationOccurrenceIDs == $0.explorationOccurrenceIDs.sorted()
+                && PianoFingeringSearchOptions(explorationOccurrenceIDs: $0.explorationOccurrenceIDs).isValid
+                && digest($0.canonicalPlanSHA256) && !search.explorationOccurrenceIDs.isEmpty
+                && search.explorationOccurrenceIDs == search.explorationOccurrenceIDs.sorted() } ?? true)
     }
 }
 

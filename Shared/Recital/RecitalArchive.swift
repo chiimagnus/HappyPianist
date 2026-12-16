@@ -246,6 +246,14 @@ actor RecitalArchiveLoader {
               performance.duration.isFinite, performance.duration > 0 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
+        let stage = try stageConfigurationURL.map { _ in try loadStage() }
+        if performance.source.jointPlanning.retaining != nil {
+            #if DEBUG
+            guard stage?.configuration.scope == .localResearch else { throw RecitalArchiveError.inconsistentPerformance }
+            #else
+            throw RecitalArchiveError.inconsistentPerformance
+            #endif
+        }
         let options = ScorePreparationOptions.r1ReferencePlayback
         let planningRequest = PianoPerformancePlanningRequest(
             configuration: performance.source.jointPlanning, keyboardLayout: keyboardLayout)
@@ -289,7 +297,6 @@ actor RecitalArchiveLoader {
                     start: max(note.time, time(at: owner.startTick)), end: min(note.release, time(at: owner.endTick)))
             }
         }
-        let stage = try stageConfigurationURL.map { _ in try loadStage() }
         if let stage, stage.configuration.piano.geometry.sha256 != keyboardHash {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
