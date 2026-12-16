@@ -235,23 +235,28 @@ func handKinematicsRejectsNonfiniteComputedTransformsAndMaterialPositions() thro
 }
 
 @Test
-func handKinematicsPositionOnlyPathPreservesExactFKLBSAndValidation() throws {
+func handKinematicsForwardPathPreservesExactFKLBSAndValidation() throws {
     let fixture = handKinematicsFixture()
     let kinematics = try Kinematics(joints: fixture.joints, rotations: fixture.rotations)
     for values in [[0.17, -0.11, 0.23, -0.19, 0.13, 0.07], Array(repeating: 0.0, count: 6)] {
         let positions = try kinematics.positions(values: values, points: fixture.points)
         let evaluated = try kinematics.evaluate(values: values, points: fixture.points)
         #expect(positions == evaluated.pointPositions)
+        for points in [fixture.points, []] {
+            let pose = try kinematics.pose(values: values, points: points)
+            #expect(pose.pointPositions == (points.isEmpty ? [] : positions))
+            #expect(pose.worldMatrices == evaluated.worldMatrices)
+        }
     }
     #expect(try kinematics.positions(values: Array(repeating: 0, count: 6), points: []).isEmpty)
     #expect(throws: Kinematics.Failure.valueCount(expected: 6, actual: 0)) {
-        try kinematics.positions(values: [], points: fixture.points)
+        try kinematics.pose(values: [], points: fixture.points)
     }
     #expect(throws: Kinematics.Failure.invalidValue(0)) {
         try kinematics.positions(values: [.nan, 0, 0, 0, 0, 0], points: fixture.points)
     }
     #expect(throws: Kinematics.Failure.invalidMaterialPoint(0)) {
-        try kinematics.positions(values: Array(repeating: 0, count: 6), points: [.init(influences: [])])
+        try kinematics.pose(values: Array(repeating: 0, count: 6), points: [.init(influences: [])])
     }
 }
 
