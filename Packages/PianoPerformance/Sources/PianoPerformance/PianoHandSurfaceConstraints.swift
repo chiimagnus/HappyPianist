@@ -129,6 +129,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
         public let materialVertexIDs: [Int]
         public let parts: [Part]
         fileprivate let skinReview: PianoSkinSurfaceReview
+        fileprivate let disjointParts: PianoSkinSurfaceReview.DisjointParts?
         fileprivate let representatives: [Int]
 
         /// Optional source-order reference positions choose a reusable spatial partition only.
@@ -146,6 +147,12 @@ public struct PianoHandSurfaceConstraints: Sendable {
             guard offset == triangles.count else { throw Failure.invalidTopology }
             skinReview = try .init(triangles: triangles, materialVertexIDs: materialVertexIDs,
                                    referenceVertices: referenceVertices)
+            if let referenceVertices, parts.count == 2 {
+                disjointParts = try skinReview.disjointParts(triangleSplit: parts[0].triangles.upperBound,
+                                                             referenceVertices: referenceVertices)
+            } else {
+                disjointParts = nil
+            }
             var first: [Int: Int] = [:]
             representatives = materialVertexIDs.enumerated().map { i, id in
                 if let old = first[id] { return old }; first[id] = i; return i
@@ -232,12 +239,35 @@ public struct PianoHandSurfaceConstraints: Sendable {
         return .init(vertices: ids, weights: ids.map { joined[$0]! })
     }
 
+    /// A single serial worker can reuse unchanged, provably disjoint skin.
+    /// Key geometry and inter-sample motion are always measured afresh.
+    public struct ReviewLane: Sendable {
+        fileprivate var skin = PianoSkinSurfaceReview.DisjointParts.Lane()
+        public init() {}
+    }
+
+    public func review(values: [Double], previous: Snapshot? = nil, lane: inout ReviewLane) throws -> Snapshot {
+        try review(values: values, previous: previous) { vertices in
+            if let result = topology.disjointParts?.evidence(vertices: vertices, lane: &lane.skin) {
+                return result
+            }
+            lane = .init()
+            try Task.checkCancellation()
+            return topology.skinReview.review(vertices: vertices).evidence
+        }
+    }
+
     /// Same source deformation for every potentially accepted original or corrected trial.
     public func review(values: [Double], previous: Snapshot? = nil) throws -> Snapshot {
+        try review(values: values, previous: previous) { topology.skinReview.review(vertices: $0).evidence }
+    }
+
+    private func review(values: [Double], previous: Snapshot?,
+                        audit: ([SIMD3<Float>]) throws -> PianoSkinSurfaceReview.Evidence) throws -> Snapshot {
         try Task.checkCancellation()
         let vertices = try nativeVertices(values)
         try Task.checkCancellation()
-        let report = topology.skinReview.review(vertices: vertices)
+        let report = try audit(vertices)
         try Task.checkCancellation()
         let pairs = report.intersections.map {
             PairEvent(pair: .init(first: $0.firstTriangleIndex, second: $0.secondTriangleIndex), kind: $0.kind.rawValue)

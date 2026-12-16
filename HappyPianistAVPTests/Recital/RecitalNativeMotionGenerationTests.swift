@@ -615,27 +615,27 @@ struct RecitalNativeMotionGenerationTests {
     @Test func supportCoverageRejectsAnOffCentreMissAndDoesNotMaskCancellation() async throws {
         typealias Engine = Generation.Engine
         for width in [1, 3, 8] {
-            let valid = try await Engine.verifyBridge(edges: 5, width: width) { edge, index in
+            let valid = try await Engine.verifyBridge(edges: 5, width: width) { edge, index, _ in
                 (0..<5).contains(edge) && (1..<256).contains(index)
             }
             #expect(valid)
-            let coarse = try await Engine.verifyBridge(edges: 3, width: width, subdivisions: 64) { edge, index in
+            let coarse = try await Engine.verifyBridge(edges: 3, width: width, subdivisions: 64) { edge, index, _ in
                 (0..<3).contains(edge) && (1..<64).contains(index)
             }
             #expect(coarse)
-            let intervening = try await Engine.verifyBridge(edges: 3, width: width) { edge, index in
+            let intervening = try await Engine.verifyBridge(edges: 3, width: width) { edge, index, _ in
                 index.isMultiple(of: 4) || edge != 1 || index != 101
             }
             #expect(!intervening)
             for missed in [(0, 1), (2, 149), (4, 255)] {
-                let admitted = try await Engine.verifyBridge(edges: 5, width: width) { edge, index in
+                let admitted = try await Engine.verifyBridge(edges: 5, width: width) { edge, index, _ in
                     edge != missed.0 || index != missed.1
                 }
                 #expect(!admitted)
             }
         }
         await #expect(throws: CancellationError.self) {
-            try await Engine.verifyBridge(edges: 1, width: 2) { _, _ in throw CancellationError() }
+            try await Engine.verifyBridge(edges: 1, width: 2) { _, _, _ in throw CancellationError() }
         }
     }
 
@@ -643,7 +643,7 @@ struct RecitalNativeMotionGenerationTests {
     func focusedDeliveryRequiresBothFrameEndsAndEveryInteriorStep(step: Int) async throws {
         typealias Engine = Generation.Engine
         let m = try fixtureSample(time: 0, value: 0, clear: false).encodedPoseMeasurement
-        let gaps = try await Engine.checkStudyEdges(frameCount: 2, width: 3) { edge, index in
+        let gaps = try await Engine.checkStudyEdges(frameCount: 2, width: 3) { edge, index, _ in
             guard index == step else { return }
             throw Engine.StudyGap(clip: 0, edge: edge, step: index, time: Double(step) / 256, measurement: m)
         }
@@ -654,12 +654,12 @@ struct RecitalNativeMotionGenerationTests {
     @Test func focusedDeliveryDoesNotTurnCancellationOrBudgetExpiryIntoGeometricEvidence() async throws {
         typealias Engine = Generation.Engine
         await #expect(throws: CancellationError.self) {
-            try await Engine.checkStudyEdges(frameCount: 2, width: 2) { _, step in
+            try await Engine.checkStudyEdges(frameCount: 2, width: 2) { _, step, _ in
                 if step == 128 { throw CancellationError() }
             }
         }
         do {
-            _ = try await Engine.checkStudyEdges(frameCount: 2, width: 2) { _, step in
+            _ = try await Engine.checkStudyEdges(frameCount: 2, width: 2) { _, step, _ in
                 if step == 256 { throw Generation.Failure.budgetExceeded }
             }
             Issue.record("Incomplete delivery was accepted")

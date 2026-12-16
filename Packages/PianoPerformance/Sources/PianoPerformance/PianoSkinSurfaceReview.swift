@@ -234,6 +234,9 @@ private extension PianoSkinSurfaceReview {
             minimum = points.reduce(SIMD3(repeating: .infinity), simd_min)
             maximum = points.reduce(SIMD3(repeating: -.infinity), simd_max)
         }
+        init(_ minimum: SIMD3<Float>, _ maximum: SIMD3<Float>) {
+            self.minimum = minimum; self.maximum = maximum
+        }
         init(_ first: Self, _ second: Self) {
             minimum = simd_min(first.minimum, second.minimum)
             maximum = simd_max(first.maximum, second.maximum)
@@ -578,5 +581,107 @@ private extension PianoSkinSurfaceReview {
             points[count] = Fraction(reducedNumerator: numerator, positiveDenominator: denominator); count += 1
         }
         return count
+    }
+}
+
+extension PianoSkinSurfaceReview {
+    /// The stable report fields consumed by the hand/key auditor.
+    struct Evidence: Sendable {
+        let status: Status
+        let intersections: [Intersection]
+        let issues: [Issue]
+    }
+
+    struct DisjointParts: Sendable {
+        fileprivate final class Identity: Sendable {}
+        fileprivate struct Cached: Sendable {
+            let positions: [SIMD3<Float>]
+            let evidence: Evidence
+        }
+        struct Lane: Sendable {
+            fileprivate var owner: Identity?
+            fileprivate var first: Cached?
+            fileprivate var second: Cached?
+            init() {}
+        }
+        private let identity = Identity()
+        private let first, second: PianoSkinSurfaceReview
+        private let vertexSplit, triangleSplit, vertexCount: Int
+
+        fileprivate init(_ first: PianoSkinSurfaceReview, _ second: PianoSkinSurfaceReview,
+                         vertexSplit: Int, triangleSplit: Int, vertexCount: Int) {
+            self.first = first; self.second = second
+            self.vertexSplit = vertexSplit; self.triangleSplit = triangleSplit; self.vertexCount = vertexCount
+        }
+
+        /// nil delegates to the original full review, including its issue order.
+        func evidence(vertices: [SIMD3<Float>], lane: inout Lane) -> Evidence? {
+            if lane.owner !== identity {
+                lane = Lane()
+                lane.owner = identity
+            }
+            guard vertices.count == vertexCount else { return nil }
+            let a = vertices[..<vertexSplit], b = vertices[vertexSplit...]
+            guard let aBounds = Self.bounds(a), let bBounds = Self.bounds(b), aBounds.separated(from: bBounds),
+                  let left = Self.part(first, a, lane.first), let right = Self.part(second, b, lane.second)
+            else { return nil }
+            lane.first = left; lane.second = right
+            // Each side already sorts by original triangle order. Strict
+            // box separation excludes cross-side pairs and touching bounds.
+            let pairs = left.evidence.intersections + right.evidence.intersections.map {
+                Intersection(firstTriangleIndex: triangleSplit + $0.firstTriangleIndex,
+                             secondTriangleIndex: triangleSplit + $0.secondTriangleIndex, kind: $0.kind)
+            }
+            let violated = left.evidence.status == .violation || right.evidence.status == .violation
+            return Evidence(status: violated ? .violation : .clear, intersections: pairs, issues: [])
+        }
+
+        private static func bounds(_ x: ArraySlice<SIMD3<Float>>) -> Bounds? {
+            var low = x.first!, high = low
+            for p in x {
+                guard p.x.isFinite, p.y.isFinite, p.z.isFinite else { return nil }
+                low = simd_min(low, p); high = simd_max(high, p)
+            }
+            return Bounds(low, high)
+        }
+
+        private static func part(_ review: PianoSkinSurfaceReview, _ x: ArraySlice<SIMD3<Float>>,
+                                 _ recent: Cached?) -> Cached? {
+            if let recent, x.elementsEqual(recent.positions, by: {
+                $0.x.bitPattern == $1.x.bitPattern && $0.y.bitPattern == $1.y.bitPattern
+                    && $0.z.bitPattern == $1.z.bitPattern
+            }) { return recent }
+            let positions = Array(x)
+            let report = review.review(vertices: positions)
+            guard report.issues.isEmpty else { return nil }
+            return Cached(positions: positions, evidence: report.evidence)
+        }
+    }
+
+    func disjointParts(triangleSplit: Int, referenceVertices: [SIMD3<Float>]) throws -> DisjointParts? {
+        guard triangleSplit > 0, triangleSplit < triangles.count, referenceVertices.count == materialIDs.count
+        else { return nil }
+        // Source-ordered chunks only. No searching for a convenient split
+        // at runtime, and no cross-part material seam may be factored out.
+        let vertexSplit = triangles[triangleSplit...].reduce(materialIDs.count) {
+            min($0, $1.x, $1.y, $1.z)
+        }
+        guard vertexSplit > 0, vertexSplit < materialIDs.count,
+              triangles[..<triangleSplit].allSatisfy({ max($0.x, $0.y, $0.z) < vertexSplit }),
+              Set(materialIDs[..<vertexSplit]).isDisjoint(with: materialIDs[vertexSplit...])
+        else { return nil }
+        let a = try Self(triangles: Array(triangles[..<triangleSplit]),
+                         materialVertexIDs: Array(materialIDs[..<vertexSplit]),
+                         referenceVertices: Array(referenceVertices[..<vertexSplit]))
+        let b = try Self(triangles: triangles[triangleSplit...].map { $0 &- SIMD3(repeating: vertexSplit) },
+                         materialVertexIDs: Array(materialIDs[vertexSplit...]),
+                         referenceVertices: Array(referenceVertices[vertexSplit...]))
+        return .init(a, b, vertexSplit: vertexSplit, triangleSplit: triangleSplit, vertexCount: materialIDs.count)
+    }
+}
+
+extension PianoSkinSurfaceReview.Report {
+    var evidence: PianoSkinSurfaceReview.Evidence {
+        .init(status: status, intersections: intersections, issues: issues)
     }
 }
