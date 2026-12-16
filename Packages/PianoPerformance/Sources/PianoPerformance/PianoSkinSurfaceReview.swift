@@ -130,6 +130,9 @@ public struct PianoSkinSurfaceReview: Sendable {
                 return finish()
             }
         }
+        let aligned = Self.alignedPoints(vertices)
+        var normals: [Vector] = []
+        if aligned != nil { normals.reserveCapacity(triangles.count) }
         var faces: [Face] = []
         faces.reserveCapacity(triangles.count)
         var boxes: [Bounds] = []
@@ -137,8 +140,15 @@ public struct PianoSkinSurfaceReview: Sendable {
         for (index, indices) in triangles.enumerated() {
             let points = [vertices[indices.x], vertices[indices.y], vertices[indices.z]]
             do {
-                let degenerate = try Self.withLattice(count: 3, point: { points[$0] }) {
-                    try Self.normal($0).isZero
+                let degenerate: Bool
+                if let aligned {
+                    let normal = Self.alignedNormal(aligned[indices.x], aligned[indices.y], aligned[indices.z])
+                    normals.append(normal)
+                    degenerate = normal.isZero
+                } else {
+                    degenerate = try Self.withLattice(count: 3, point: { points[$0] }) {
+                        try Self.normal($0).isZero
+                    }
                 }
                 guard !degenerate else {
                     issues.append(.init(firstTriangleIndex: index, secondTriangleIndex: nil,
@@ -159,7 +169,11 @@ public struct PianoSkinSurfaceReview: Sendable {
             guard !boxes[first].separated(from: boxes[second]) else { return true }
             metrics.aabbCandidatePairs += 1
             do {
-                switch try Self.classify(faces[first], faces[second]) {
+                let fast = aligned.flatMap {
+                    Self.classifyAligned(triangles[first], triangles[second], normals[first], normals[second],
+                                         faces[first].materialIDs, faces[second].materialIDs, $0)
+                }
+                switch try fast ?? Self.classify(faces[first], faces[second]) {
                 case .separated: metrics.separatedPairs += 1
                 case .sharedVertex: metrics.sharedVertexPairs += 1
                 case .sharedEdge: metrics.sharedEdgePairs += 1
@@ -343,6 +357,16 @@ private extension PianoSkinSurfaceReview {
         try cross(difference(triangle[1], triangle[0]), difference(triangle[2], triangle[0]))
     }
 
+    /// Caller validates finiteness. A zero significand covers both signed zeros.
+    @inline(__always)
+    private static func dyadic(_ x: Float) -> (magnitude: UInt32, power: Int, negative: Bool) {
+        let bits = x.bitPattern
+        let exponent = Int((bits >> 23) & 255)
+        let fraction = bits & 0x7fffff
+        return (exponent == 0 ? fraction : fraction | 0x800000,
+                exponent == 0 ? -149 : exponent - 150, bits >> 31 != 0)
+    }
+
     /// Independent positive powers of two per axis preserve all incidence and orientation signs.
     /// Translate and remove exact common powers before predicates, keeping native mesh values small.
     /// ponytail: 极端指数跨度或整数乘积超出 Int128 时明确未决，不以浮点回退放行。
@@ -358,25 +382,20 @@ private extension PianoSkinSurfaceReview {
                 for axis in 0..<3 {
                     var exponent = Int.max
                     for index in 0..<count {
-                        let bits = point(index)[axis].bitPattern
-                        if bits & 0x7fffffff == 0 { continue }
-                        let exponentBits = Int((bits >> 23) & 255)
-                        exponent = min(exponent, exponentBits == 0 ? -149 : exponentBits - 150)
+                        let value = dyadic(point(index)[axis])
+                        if value.magnitude != 0 { exponent = min(exponent, value.power) }
                     }
                     if exponent == Int.max { exponent = 0 }
                     for index in 0..<count {
-                        let bits = point(index)[axis].bitPattern
-                        let exponentBits = Int((bits >> 23) & 255)
-                        let fraction = bits & 0x7fffff
-                        let mantissa = Int128(exponentBits == 0 ? fraction : fraction | 0x800000)
-                        if mantissa == 0 { values[index] = 0; continue }
-                        let power = exponentBits == 0 ? -149 : exponentBits - 150
-                        let shift = power - exponent
+                        let value = dyadic(point(index)[axis])
+                        if value.magnitude == 0 { values[index] = 0; continue }
+                        let mantissa = Int128(value.magnitude)
+                        let shift = value.power - exponent
                         guard shift >= 0, shift < 127, mantissa <= Int128.max >> shift else {
                             throw ArithmeticError.capacity
                         }
                         let magnitude = mantissa << shift
-                        values[index] = bits >> 31 == 0 ? magnitude : -magnitude
+                        values[index] = value.negative ? -magnitude : magnitude
                     }
                     let origin = values[0]
                     var shift = Int.max
@@ -397,6 +416,87 @@ private extension PianoSkinSurfaceReview {
                 return try body(UnsafeBufferPointer(result))
             }
         }
+    }
+
+    /// Exact Float dyadics expressed in one lattice per axis. The bounds below
+    /// cover the old predicate as well, not just this fast evaluation.
+    private static func alignedPoints(_ points: [SIMD3<Float>]) -> [SIMD3<Int64>]? {
+        var result = Array(repeating: SIMD3<Int64>.zero, count: points.count)
+        for axis in 0..<3 {
+            var base = Int.max, high = Int.min
+            for p in points {
+                let x = dyadic(p[axis])
+                if x.magnitude != 0 { base = min(base, x.power); high = max(high, x.power) }
+            }
+            if base == Int.max { continue }
+            // Finite input is already checked. At most 24 mantissa bits and
+            // 16 shift bits keep every signed coordinate strictly within 2^40.
+            guard high - base <= 16 else { return nil }
+            for i in points.indices {
+                let d = dyadic(points[i][axis])
+                if d.magnitude == 0 { continue }
+                let v = Int64(d.magnitude) << (d.power - base)
+                result[i][axis] = d.negative ? -v : v
+            }
+        }
+        return result
+    }
+
+    /// Differences < 2^41, normal components < 2^83, and three-term dots < 2^126.
+    /// The old per-pair lattice can only reduce each axis, so neither plane
+    /// predicate could throw here. Positive axis scales preserve its signs.
+    private static func alignedNormal(_ a: SIMD3<Int64>, _ b: SIMD3<Int64>, _ c: SIMD3<Int64>) -> Vector {
+        let u = b &- a, v = c &- a
+        func product(_ x: Int64, _ y: Int64) -> Int128 {
+            let p = x.multipliedFullWidth(by: y)
+            return (Int128(p.high) << 64) | Int128(p.low)
+        }
+        return .init(x: product(u.y, v.z) &- product(u.z, v.y),
+                     y: product(u.z, v.x) &- product(u.x, v.z),
+                     z: product(u.x, v.y) &- product(u.y, v.x))
+    }
+
+    @inline(__always)
+    private static func alignedSide(_ p: SIMD3<Int64>, _ q: SIMD3<Int64>, _ n: Vector) -> Int128 {
+        let d = p &- q
+        return (n.x &* Int128(d.x)) &+ (n.y &* Int128(d.y)) &+ (n.z &* Int128(d.z))
+    }
+
+    /// Only returns verdicts that the old code reaches before coplanar/slicing
+    /// arithmetic. In particular no mesh-scale coordinates enter those paths.
+    private static func classifyAligned(_ a: SIMD3<Int>, _ b: SIMD3<Int>, _ na: Vector, _ nb: Vector,
+                                        _ ai: [Int], _ bi: [Int], _ xyz: [SIMD3<Int64>]) -> PairResult? {
+        let ox = xyz[a.x], oy = xyz[b.x]
+        func same(_ a: Int128, _ b: Int128) -> Bool {
+            a > 0 ? b > 0 : a < 0 && b < 0
+        }
+        var shared = 0, sharedA = 0, sharedB = 0, otherA = 0
+        for i in 0..<3 {
+            if let j = bi.firstIndex(of: ai[i]) {
+                shared += 1; sharedA = i; sharedB = j
+            } else {
+                otherA = i
+            }
+        }
+        if shared == 2 {
+            return alignedSide(xyz[a[otherA]], oy, nb) == 0 ? nil : .sharedEdge
+        }
+        if shared == 1 {
+            if same(alignedSide(xyz[a[(sharedA + 1) % 3]], oy, nb),
+                    alignedSide(xyz[a[(sharedA + 2) % 3]], oy, nb)) ||
+                same(alignedSide(xyz[b[(sharedB + 1) % 3]], ox, na),
+                     alignedSide(xyz[b[(sharedB + 2) % 3]], ox, na)) { return .sharedVertex }
+            return nil
+        }
+        let s = alignedSide(ox, oy, nb)
+        if same(s, alignedSide(xyz[a.y], oy, nb)) && same(s, alignedSide(xyz[a.z], oy, nb)) {
+            return .separated
+        }
+        let t = alignedSide(oy, ox, na)
+        if same(t, alignedSide(xyz[b.y], ox, na)) && same(t, alignedSide(xyz[b.z], ox, na)) {
+            return .separated
+        }
+        return nil
     }
 
     enum PairResult { case separated, sharedVertex, sharedEdge, contact(Kind) }
