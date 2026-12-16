@@ -179,6 +179,54 @@ enum RecitalEventMotion {
         return (peak / dt, (peak + error) / dt)
     }
 
+    // Equal angle increments need not give equal wrist travel. Keep the clock
+    // and both endpoints fixed; shift only the arm along its original chord.
+    static func balanceArm(_ h: Hand, _ states: inout [State], times: [Double]) -> Bool {
+        guard states.count == times.count, states.count >= 3,
+              zip(times, times.dropFirst()).allSatisfy({ $0 < $1 }) else { return false }
+        let n = states.count - 1, a = states[0].x, b = states[n].x
+        func legal(_ x: Vars, _ y: Vars, _ i: Int) -> Bool {
+            let dt = (times[i + 1] - times[i]) / 1.25
+            return dt > 0 && armCost(h, x, y) <= dt && wristRate(h, x, y, dt).upper <= 6
+        }
+        func valid() -> Bool {
+            (0..<n).allSatisfy { legal(states[$0].x, states[$0 + 1].x, $0) }
+        }
+        if valid() { return true }
+        func pose(_ t: Double) -> Vars {
+            t == 0 ? a : t == 1 ? b : a + (b - a) * t
+        }
+        func boundary(from feasible: Double, toward target: Double, fits: (Double) -> Bool) -> Double {
+            if fits(target) { return target }
+            var good = feasible, bad = target
+            // Nonnegative phases have ordered IEEE bits: stop at adjacent
+            // representable phases, even if a feasible band is very narrow.
+            while good.nextUp < bad || bad.nextUp < good {
+                let mid = Double(bitPattern: (good.bitPattern + bad.bitPattern) / 2)
+                if fits(mid) { good = mid } else { bad = mid }
+            }
+            return good
+        }
+        // Reserve enough movement for the suffix, then stay as close as
+        // possible to the authored phase. Recheck the actual child edges.
+        var lower = Array(repeating: 1.0, count: n + 1)
+        for i in (1..<n).reversed() {
+            let next = lower[i + 1]
+            lower[i] = boundary(from: next, toward: 0) { legal(pose($0), pose(next), i) }
+        }
+        var previous = 0.0
+        for i in 1..<n {
+            let upper = boundary(from: previous, toward: 1) { legal(pose(previous), pose($0), i - 1) }
+            let minimum = max(previous, lower[i])
+            guard minimum <= upper else { return false }
+            previous = clamp((times[i] - times[0]) / (times[n] - times[0]), minimum, upper)
+            let arm = pose(previous)
+            for k in 0..<7 { states[i].x[k] = arm[k] }
+            states[i].refreshArm(h)
+        }
+        return valid()
+    }
+
     // Propose interior knots for an already validated pair of event samples.
     // Keep the music clock and both endpoints fixed. The native sampler and
     // full surface checks, not this reduced pad model, decide acceptance.
@@ -213,14 +261,7 @@ enum RecitalEventMotion {
                 s.limit(h)
                 return s
             }
-            let base = wristRate(h, states[0].x, states[count + 1].x, (b.time - a.time) / 1.25)
-            for i in 1..<states.count {
-                let x = states[i - 1].x, y = states[i].x
-                let dt = (times[i] - times[i - 1]) / 1.25
-                guard armCost(h, x, y) <= dt,
-                    wristRate(h, x, y, dt).upper <= max(6, base.lower)
-                else { return nil }
-            }
+            guard balanceArm(h, &states, times: times) else { return nil }
             for i in 1...count {
                 let window = Window(
                     left: states[i - 1], right: states[i + 1], dl: (times[i] - times[i - 1]) / 1.25,
@@ -459,6 +500,9 @@ enum RecitalEventMotion {
         }
         mutating func limit(_ h: Hand) {
             for k in 0..<27 { x[k] = clamp(x[k], h.lower[k], h.upper[k]) }
+            refreshArm(h)
+        }
+        mutating func refreshArm(_ h: Hand) {
             let arm = ArmFrame(h, x)
             p = arm.wrist
             q = arm.qH
