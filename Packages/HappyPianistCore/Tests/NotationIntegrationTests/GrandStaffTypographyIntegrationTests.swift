@@ -204,6 +204,46 @@ func boxedWordFontInheritanceAndPhysicalSizeUseTheSameMeasuredInk(timewise: Bool
     #expect(doubleStaff.0.noteEvents == explicit.0.noteEvents)
 }
 
+@MainActor
+@Test(arguments: WrittenTypographyRole.allCases, [false, true])
+private func writtenRolesUseTheSameCascadeAndNamedFacesOnBothSurfaces(
+    role: WrittenTypographyRole, timewise: Bool
+) async throws {
+    func xml(_ families: String, traits: String = #" font-style="normal" font-weight="normal""#) -> String {
+        role.xml(local: #" font-family="\#(families)"\#(traits)"#, timewise: timewise)
+    }
+    let families = "ZapfDingbatsITC, Menlo-Regular, Times New Roman"
+    let expected = xml(families)
+    let authored = xml("ZapfDingbatsITC, MissingFontForNotationTest, Menlo Bold Italic, Times New Roman")
+    let reordered = xml("ZapfDingbatsITC, Times New Roman, Menlo-Regular")
+    let reference = try typographyPresentation(expected)
+    let actual = try typographyPresentation(authored)
+    let alternate = try typographyPresentation(reordered)
+    for rendition in [actual.0, alternate.0] {
+        #expect(rendition.noteEvents == reference.0.noteEvents)
+        #expect(rendition.tempoEvents == reference.0.tempoEvents)
+        #expect(rendition.controllerEvents == reference.0.controllerEvents)
+        #expect(rendition.physicalKeyPlan == reference.0.physicalKeyPlan)
+    }
+    #expect(actual.2.hash == reference.2.hash)
+    #expect((alternate.2.hash == reference.2.hash) == (role.musicOnly || role.paperOnly))
+
+    let referencePaper = try await typographyPaper(expected)
+    let authoredPaper = try await typographyPaper(authored)
+    let alternatePaper = try await typographyPaper(reordered)
+    #expect(!referencePaper.isEmpty)
+    #expect(referencePaper == authoredPaper)
+    #expect((referencePaper == alternatePaper) == role.musicOnly)
+
+    if [.dynamicText, .tuplet, .multipleRest, .ending, .measureRepeat].contains(role) {
+        let unstyled = xml(families, traits: "")
+        let defaultPresentation = try typographyPresentation(unstyled)
+        let defaultPaper = try await typographyPaper(unstyled)
+        #expect(defaultPresentation.2.hash != reference.2.hash)
+        #expect(defaultPaper != referencePaper)
+    }
+}
+
 
 @MainActor
 @Test(arguments: [WrittenTypographyRole.fingering, .tuplet], [false, true])

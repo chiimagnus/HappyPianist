@@ -970,6 +970,43 @@ private func numericBoundaryTinyWaveUsesNativeRepetitionWithSourceFactsIntact() 
         .write(to: directory.appendingPathComponent("tiny-native-wave-workload.json"))
 }
 
+@MainActor
+@Test(arguments: [false, true])
+private func localFingeringFontFallbackPreservesSourceAndPlayback(timewise: Bool) async throws {
+    func sample(_ name: String, _ family: String, _ traits: String = "") async throws -> NumericBoundarySnapshot {
+        let fingering = """
+        <notations><technical><fingering placement="above" color="#FF0000" font-family="\(family)" \(traits)>3</fingering>
+        <fingering substitution="yes" color="#0000FF" placement="above" font-family="Menlo">2</fingering></technical></notations>
+        """
+        let xml = numericDocument(numericNote(suffix: fingering) + numericNote("E"), timewise: timewise)
+        let sample = try await NumericBoundarySnapshot(xml: xml, name: "local-fingering-\(timewise)-\(name)")
+        let written = try #require(sample.source.notes.first?.fingerings.first)
+        let neutral = try #require(sample.projection.sourceNotes.first?.fingerings.first)
+        #expect(written.appearance.style.sourceAttributes.sourceValue(for: "font-family") == family)
+        #expect(written.sourceID.map(MusicXMLCoreMapping.fingeringID) == neutral.fingering.sourceID)
+        #expect(neutral.appearance.style == MusicXMLCoreMapping.style(written.appearance.style))
+        let mark = try #require(sample.presentation.notationLayout.marks.first { $0.kind == .fingering })
+        #expect(mark.text == "3–2")
+        #expect(mark.pointInk?.coloredRuns.map(\.argb) == [0xFFFF0000, 0xFF0000FF])
+        #expect(sample.scroll.red > 0 && sample.paperRed > 0)
+        return sample
+    }
+    let plain = try await sample("plain", "Helvetica")
+    let styled = try await sample("styled", "Helvetica-BoldOblique")
+    let overridden = try await sample("normal", "Helvetica-BoldOblique", #"font-style="normal" font-weight="normal""#)
+    let monospaced = try await sample("monospaced", "Menlo", #"font-style="italic" font-weight="bold""#)
+    let fallback = try await sample("fallback", "ZapfDingbatsITC, MissingFontForNotationTest, Menlo, Helvetica",
+        #"font-style="italic" font-weight="bold""#)
+    for (actual, expected) in [(overridden, plain), (fallback, monospaced)] {
+        actual.compareSound(expected)
+        #expect(actual.scroll.hash == expected.scroll.hash)
+        #expect(actual.paperHash == expected.paperHash)
+    }
+    styled.compareSound(plain)
+    #expect(styled.scroll.hash != plain.scroll.hash)
+    #expect(styled.paperHash != plain.paperHash)
+}
+
 // One authored mark per source, so a visible sibling cannot mask omitted ink.
 @MainActor
 @Test(arguments: ["staccato", "accent", "strong-accent", "tenuto", "detached-legato",

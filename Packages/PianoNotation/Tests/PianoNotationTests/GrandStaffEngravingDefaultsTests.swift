@@ -90,6 +90,48 @@ import Testing
 }
 
 
+@Test func writtenTextExplicitTraitsCanClearNamedFaceTraitsIndependently() {
+    let metrics = GrandStaffEngravingMetrics(defaults: .init(wordFont: .init(
+        fontFamilies: ["MissingFontForNotationTest", "Helvetica-BoldOblique"])))
+    let cases: [(ScoreFontStyle?, ScoreFontWeight?, String)] = [
+        (nil, nil, "Helvetica-BoldOblique"), (.normal, nil, "Helvetica-Bold"),
+        (nil, .normal, "Helvetica-Oblique"), (.normal, .normal, "Helvetica"),
+        (.italic, .normal, "Helvetica-Oblique"), (.normal, .bold, "Helvetica-Bold"),
+        (.italic, .bold, "Helvetica-BoldOblique")
+    ]
+    for (style, weight, face) in cases {
+        let actual = GrandStaffWrittenTextInk.measure("Allegro 123", attributes: .init(
+            fontStyle: style, fontWeight: weight), metrics: metrics)
+        let expected = GrandStaffWrittenTextInk.measure("Allegro 123", attributes: .init(fontFamilies: [face]))
+        #expect(actual == expected, "Expected \(face)")
+    }
+}
+
+@Test func writtenTextUsesOrderedFamiliesForMissingGlyphs() {
+    func ink(_ text: String, _ families: [String]) -> GrandStaffWrittenTextInk {
+        GrandStaffWrittenTextInk.measure(text, attributes: .init(fontFamilies: families))
+    }
+    let first = "ZapfDingbatsITC"
+    let ordered = [first, "MissingFontForNotationTest", "Menlo", "Times New Roman"]
+    #expect(ink("123", ordered) == ink("123", ["Menlo"]))
+    #expect(ink("123", ordered) != ink("123", ["Times New Roman"]))
+    #expect(ink("✂", ordered) == ink("✂", [first]))
+    #expect(ink("✂123", ordered) != ink("✂123", [first, "Times New Roman", "Menlo"]))
+    #expect(ink("✂123", ordered) != ink("✂123", ["Menlo"]))
+}
+
+@Test func writtenTextAcceptsFullFaceNamesWithoutAcceptingMissingFonts() {
+    func ink(_ families: [String]) -> GrandStaffWrittenTextInk {
+        GrandStaffWrittenTextInk.measure("Allegro 123", attributes: .init(fontFamilies: families))
+    }
+    #expect(ink(["Helvetica Bold Oblique", "Menlo"]) == ink(["Helvetica-BoldOblique"]))
+    #expect(ink(["mEnLo BoLd iTaLiC", "Helvetica"]) == ink(["Menlo-BoldItalic"]))
+    #expect(ink(["ヒラギノ角ゴシック W3", "Menlo"]) == ink(["HiraginoSans-W3"]))
+    #expect(ink(["ZapfDingbatsITC", "Times New Roman Bold", "Menlo"])
+        == ink(["ZapfDingbatsITC", "TimesNewRomanPS-BoldMT", "Menlo"]))
+    #expect(ink(["MissingFontForNotationTest", "Menlo"]) == ink(["Menlo"]))
+}
+
 @Test func writtenTextFontFallbackAndPhysicalScaleShareOneMeasurement() {
     let metrics = GrandStaffEngravingMetrics(defaults: .init(wordFont: .init(fontFamilies: ["MissingFontForNotationTest", "Menlo"], fontSize: .points(18),
         fontStyle: .italic, fontWeight: .bold)), millimeters: 7, tenths: 40)
