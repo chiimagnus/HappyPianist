@@ -436,6 +436,67 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func aTransferRequiresOwnedEvidenceAndAnUnoccupiedIncomingFinger() throws {
+        typealias M = RecitalEventMotion
+        typealias Witness = Generation.SurfaceWitness
+        let start = 0.2, end = 0.25
+        for side in [RecitalSkinSurface.Hand.left, .right] {
+            let other: RecitalSkinSurface.Hand = side == .left ? .right : .left
+            let target = side == .left ? 58 : 62
+            func note(_ id: String, _ owner: RecitalSkinSurface.Hand, _ digit: Int, _ key: Int, _ t: Double)
+            throws -> Generation.Event {
+                try .init(id: id, attackEventIDs: [id], midi: key, hand: owner, finger: digit,
+                          start: t, strike: t + 0.05, release: t + 0.35, end: t + 0.4)
+            }
+            func cut(_ key: Int, triangle: Int = 1, lower: Double = 0.0001) -> Witness {
+                .init(midi: key, part: 0, compactTriangleIndex: triangle,
+                      depthLowerBoundMeters: lower, depthUpperBoundMeters: 0.0003)
+            }
+            let held = try note("held", side, 1, 60, 0)
+            let next = try note("next", side, 2, target, end)
+            let pair = [held, next], cuts = [cut(60), cut(target)]
+            func match(_ notes: [Generation.Event], _ hits: [Witness], issues: [Generation.SurfaceIssue] = []) -> Bool {
+                let result = M.transfer(events: notes, between: start, and: end, witnesses: hits, issues: issues) {
+                    $0 == held && (target == $1 || $1 == 60) && $2 == 0 && $3 == 1
+                }
+                return result != nil
+            }
+            #expect(match(pair, cuts))
+            #expect(match([next, held], [cuts[1], cuts[0], cuts[0]]))
+            #expect(!match(pair, [cut(60)]))
+            #expect(!match(pair, cuts + [cut(61)]))
+            #expect(!match(pair, [cut(60), cut(target, triangle: 2)]))
+            #expect(!match(pair, [cut(60), cut(target, lower: 0)]))
+            let conflicts = try [
+                note("wrong side", other, 2, target, end),
+                note("same finger", side, 1, target, end),
+                note("already down", side, 2, target, end.nextDown),
+                note("later", side, 2, target, 0.5),
+            ]
+            for item in conflicts { #expect(!match([held, item], cuts)) }
+            let busy = try note("busy", side, 2, 65, 0)
+            let conflict = try note("conflict", side, 3, target, end.nextUp)
+            #expect(!match(pair + [busy], cuts))
+            #expect(!match(pair + [conflict], cuts))
+            let simultaneous = try note("simultaneous", side, 2, 65, end)
+            #expect(!match(pair + [simultaneous], cuts))
+            let returning = try Generation.Event(id: "return", attackEventIDs: ["return"], midi: target,
+                hand: other, finger: 3, start: 0.115, strike: 0.15, release: 0.235, end: 0.28)
+            let later = try note("later", side, 2, target, 0.30)
+            #expect(match([held, later], cuts))
+            #expect(!match([held, returning, later], cuts))
+            func boundary(_ midi: Int?, _ part: Int?, _ index: Int?, _ reason: String = "ambiguousBoundary")
+            -> Generation.SurfaceIssue {
+                .init(midi: midi, part: part, triangle: index, secondTriangle: nil, vertex: nil, reason: reason)
+            }
+            #expect(match(pair, cuts, issues: [boundary(target, 0, 1)]))
+            for other in [boundary(61, 0, 1), boundary(target, 1, 1), boundary(target, 0, 2),
+                          boundary(target, 0, nil), boundary(target, 0, 1, "invalid")] {
+                #expect(!match(pair, cuts, issues: [other]))
+            }
+        }
+    }
+
     @Test func entrySupportRequiresASingleLandingHandWithDistinctHeldKeys() throws {
         typealias M = RecitalEventMotion
         for side in [0, 1] {

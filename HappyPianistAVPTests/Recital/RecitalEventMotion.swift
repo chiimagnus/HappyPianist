@@ -227,15 +227,83 @@ enum RecitalEventMotion {
         return valid()
     }
 
+    // A held finger cuts into the adjacent upcoming key. The second key
+    // identifies the preparation, not the finger responsible for the cut.
+    static func transfer(
+        events: [Event], between start: Double, and end: Double,
+        witnesses: [Generation.SurfaceWitness], issues: [Generation.SurfaceIssue],
+        owns: (Event, Int, Int, Int) -> Bool
+    ) -> (held: Event, approaching: Event)? {
+        let keys = Set(witnesses.map(\.midi))
+        guard start < end, keys.count == 2 else { return nil }
+        let held = events.filter { keys.contains($0.midi) && $0.strike <= start && end <= $0.release }
+        let preparing = events.filter {
+            keys.contains($0.midi) && end <= $0.start && $0.start - end < approachHorizon
+        }
+        guard held.count == 1, preparing.count == 1, let pressed = held.first, let next = preparing.first,
+              pressed.hand == next.hand, pressed.finger != next.finger, pressed.midi != next.midi,
+              !events.contains(where: {
+                  $0.id != next.id && ($0.midi == next.midi || ($0.hand == next.hand && $0.finger == next.finger)) &&
+                      $0.start <= next.start && start < $0.end
+              }),
+              witnesses.allSatisfy({
+                  $0.depthLowerBoundMeters > 0 && owns(pressed, $0.midi, $0.part, $0.compactTriangleIndex)
+              }),
+              issues.allSatisfy({ issue in
+                  guard issue.reason == "ambiguousBoundary", let midi = issue.midi,
+                        let part = issue.part, let face = issue.triangle, issue.vertex == nil,
+                        issue.secondTriangle == nil else { return false }
+                  return keys.contains(midi) && owns(pressed, midi, part, face)
+              })
+        else { return nil }
+        return (pressed, next)
+    }
+
+    // The landmark and the lowest deformed point are different witnesses.
+    // Guide the former across the key while the latter follows its normal.
+    private static func recenter(
+        _ state: inout State, hand: Hand, finger: Int, key: Key, normal: V, top: V,
+        depth: Double, window: Window
+    ) {
+        let j = 7 + 4 * finger
+        for _ in 0..<10 {
+            let pose = state.forward(hand, finger)
+            let (point, mark, tip) = pose.samples(hand.digits[finger], normal)
+            let gap = simd_dot(normal, point - top)
+            let residual = V(key.x - mark.x, 0.00018 - gap, depth - mark.z)
+            if simd_length(residual) < 0.000006 { return }
+            func column(_ axis: V, _ pivot: V, _ tipArm: V? = nil) -> V {
+                let velocity = simd_cross(axis, tipArm ?? (point - pivot))
+                let tangent = simd_cross(axis, mark - pivot)
+                return V(tangent.x, simd_dot(normal, velocity), tangent.z)
+            }
+            let columns = [
+                column(pose.flex0, pose.a), column(pose.spread, pose.a),
+                column(pose.flex1, pose.b), column(pose.flex2, pose.c, tip),
+            ]
+            var system = simd_double3x3(diagonal: V(1e-6, 1e-8, 1e-6))
+            for c in columns {
+                system.columns.0 += c * c.x
+                system.columns.1 += c * c.y
+                system.columns.2 += c * c.z
+            }
+            let solution = system.inverse * residual
+            var delta = Vars.zero
+            for k in 0..<4 { delta[j + k] = simd_dot(solution, columns[k]) }
+            window.apply(&state, delta, j)
+        }
+    }
+
     // Propose interior knots for an already validated pair of event samples.
     // Keep the music clock and both endpoints fixed. The native sampler and
     // full surface checks, not this reduced pad model, decide acceptance.
     static func refine(
         _ a: Sample, _ b: Sample, hands: [Hand], request: Generation.Request,
-        geometry: PianoGeometry, inserting count: Int
+        geometry: PianoGeometry, inserting count: Int,
+        detour: (held: Event, approaching: Event)? = nil
     ) throws -> [Sample]? {
         try Task.checkCancellation()
-        guard (1...3).contains(count), a.time < b.time, a.values.count == 54, b.values.count == 54,
+        guard (1...3).contains(count), (detour == nil || count == 1), a.time < b.time, a.values.count == 54, b.values.count == 54,
             hands.count == 2, hands[0].left, !hands[1].left
         else { return nil }
         let active = request.events.filter { $0.start < b.time && a.time < $0.end }
@@ -258,15 +326,28 @@ enum RecitalEventMotion {
                     let k = 27 * side + j
                     s.x[j] = (1 - u) * a.values[k] + u * b.values[k]
                 }
-                s.limit(h)
+                if detour == nil { s.limit(h) } else { s.refreshArm(h) }
                 return s
             }
-            guard balanceArm(h, &states, times: times) else { return nil }
+            // A two-finger correction must leave the other 46 axes on their chord.
+            if detour == nil, !balanceArm(h, &states, times: times) { return nil }
             for i in 1...count {
                 let window = Window(
                     left: states[i - 1], right: states[i + 1], dl: (times[i] - times[i - 1]) / 1.25,
                     dr: (times[i + 1] - times[i]) / 1.25, lower: h.lower, upper: h.upper)
+                if let note = detour?.approaching, (note.hand == .left) == h.left {
+                    let f = note.finger - 1, j = 7 + 4 * f
+                    let pose = states[i].forward(h, f)
+                    let (hit, _, tip) = pose.samples(h.digits[f], -down)
+                    var g = Vars.zero
+                    g[j] = simd_cross(pose.flex0, hit - pose.a).y
+                    g[j + 2] = simd_cross(pose.flex1, hit - pose.b).y
+                    g[j + 3] = simd_cross(pose.flex2, tip).y
+                    // Provide clearance for the approaching pad while the held one recenters.
+                    window.apply(&states[i], g * (0.002 / ((g * g).sum() + 1e-8)), j)
+                }
                 for e in active where (e.hand == .left) == h.left {
+                    if let detour, e.id != detour.held.id { continue }
                     let f = e.finger - 1
                     let j = 7 + 4 * f
                     let index = e.midi - 21
@@ -274,6 +355,13 @@ enum RecitalEventMotion {
                     let turn = Q(angle: Double(Float(key.maxAngle) * depths[i][index]), axis: keyAxis)
                     let normal = turn.act(-down)
                     let top = key.pivot + turn.act(V(key.x, key.top, key.front) - key.pivot)
+                    if e.id == detour?.held.id {
+                        let z0 = states[0].forward(h, f).samples(h.digits[f], normal).1.z
+                        let z1 = states[count + 1].forward(h, f).samples(h.digits[f], normal).1.z
+                        recenter(&states[i], hand: h, finger: f, key: key, normal: normal,
+                                 top: top, depth: (z0 + z1) / 2, window: window)
+                        continue
+                    }
                     for step in 0...4 {
                         let pose = states[i].forward(h, f)
                         let (point, _, tip) = pose.samples(h.digits[f], normal)
