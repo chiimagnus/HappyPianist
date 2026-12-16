@@ -68,6 +68,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 同一指持续按同一音时，若相邻两个落点同向偏离键面，联合修正四轴，分别检查两外侧及内部速度；掌指关节屈曲或侧摆到限时，另一轴仍可利用余速；仅没有按压、预备或离键目标的闲指可向自然间距避让。两步都只提议姿态，不改变指派和时钟，也不替代实面校核。
 若一手开头含拇指的两三个白键同步压下、绕同一轴转动且初解漏触，先求满压支撑，再随键轴转动手腕；提前释放的单指独立退回。后续换指不重写原曲，所有候选段和补点均先检查关节及腕速，不能连续的边不发布。
 `eventContext.solveSeconds` 计入手部标定与整曲关节拟合，不含舞台捕获、验证、导出；`budget` 为协作式时限，已开始的单次几何检查可能延迟退出。
+只复算骨架和蒙皮时用 `PianoHandKinematics.pose`，与导数路径共用同一套关节次序及拇指修正，不为位置检查生成雅可比矩阵。
 首窗端点与原始中点分批并行，按乐谱顺序单写检查点、补验及扣减预算。`endpointAuditSeconds`、`intervalAuditSeconds` 是最终报告两阶段各自的墙钟时长；逐样本耗时之和不是墙钟。
 仅对请求窗口复验原生表面与局部 TRS 回读，端点均通过后再测同版播放器插值中点。
 同一姿态须先解码回读。关节名、局部矩阵、模型变换与命名形变权重逐位一致时，记录 `reusedPreconversionReview`，同一帧只算一次相同蒙皮和几何；其余重新测量。
@@ -85,6 +86,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 source-export 只连接原时间格中相邻且有效的真实候选，保留断格、孤点、取消及未算范围。
 motion-N.json 的来源哈希对应报告字节，而非检查点。
 
+同曲多段按起止时间、内容摘要排序，在版本目录名中用等宽序号排在摘要之前，避免每次重生成后默认片段随哈希变化。
 将实际候选保存到副本 `Resources/Music/<曲目>/motions/<版本>/motion.json`，
 运行 `python3 Tools/PerformanceExport/register_research_motion.py <motion路径>`。
 核对 bundle 确实含该候选及逐字身份；定向运行 `RecitalStageHandoffTests.stageSurvivesSongAndMotionBindingAndWindowHandoff()`，

@@ -168,9 +168,16 @@ public struct PianoHandKinematics: Sendable {
         try evaluate(values: values, points: points, includingJacobians: true)
     }
 
-    /// Uses the same FK, material validation and LBS path, without allocating or computing Jacobians.
+    /// Computes world transforms and skinned points together, without allocating or computing Jacobians.
+    public func pose(values: [Double], points: [MaterialPoint]) throws
+        -> (worldMatrices: [simd_double4x4], pointPositions: [SIMD3<Double>])
+    {
+        let result = try evaluate(values: values, points: points, includingJacobians: false)
+        return (result.worldMatrices, result.pointPositions)
+    }
+
     public func positions(values: [Double], points: [MaterialPoint]) throws -> [SIMD3<Double>] {
-        try evaluate(values: values, points: points, includingJacobians: false).pointPositions
+        try pose(values: values, points: points).pointPositions
     }
 
     /// The same ordered local-quaternion drivers used by evaluate, in cmcDrivers order.

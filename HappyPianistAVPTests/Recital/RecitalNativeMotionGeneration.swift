@@ -1541,7 +1541,7 @@ enum RecitalNativeMotionGeneration {
             let clearance = clearanceGeometry(keys: keys)
             let engine = self
             let surface = try constraints(keys: reviewKeys(depths)) { values in
-                let worlds = try engine.kinematics.evaluate(values: values, points: []).worldMatrices
+                let worlds = try engine.kinematics.pose(values: values, points: []).worldMatrices
                 let pose = try engine.rig.nativePose(worlds: worlds)
                 return try engine.rig.skin.deform(pose).flatMap(\.positions)
             }
@@ -1589,7 +1589,7 @@ enum RecitalNativeMotionGeneration {
         private func inspect(_ values: [Double], request: Request, at seconds: Double,
                              prepared: ContinuousClock.Instant, solved: ContinuousClock.Instant,
                              started: ContinuousClock.Instant) throws -> (NativePose, Measurement, Measurement, SolveTimings) {
-            let evaluation = try kinematics.evaluate(values: values, points: materials)
+            let evaluation = try kinematics.pose(values: values, points: materials)
             let output = try rig.nativeOutput(worlds: evaluation.worldMatrices)
             let native = output.surface
             let core = evaluation.pointPositions.map {
@@ -1852,7 +1852,7 @@ enum RecitalNativeMotionGeneration {
             }
             func evaluate(_ values: [Double], label: String) throws -> RecitalCompleteMotionDocument.Pose? {
                 do {
-                    let worlds = try kinematics.evaluate(values: values, points: []).worldMatrices
+                    let worlds = try kinematics.pose(values: values, points: []).worldMatrices
                     let output = try rig.nativeOutput(worlds: worlds)
                     let stored = NativePose(jointNames: output.surface.jointNames, joints: output.joints)
                     let result = try audit(output.surface, stored: stored, label: label, values: values)
@@ -2426,7 +2426,7 @@ extension RecitalEventMotion.Sample {
     fileprivate func native(rig: RecitalNativeHandRig, kinematics: PianoHandKinematics) throws
         -> RecitalNativeMotionGeneration.NativePose
     {
-        let f = try kinematics.evaluate(values: values, points: [])
+        let f = try kinematics.pose(values: values, points: [])
         let output = try rig.nativeOutput(worlds: f.worldMatrices)
         return .init(jointNames: output.surface.jointNames, joints: output.joints)
     }

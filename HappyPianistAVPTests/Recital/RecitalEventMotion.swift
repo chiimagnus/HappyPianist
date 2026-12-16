@@ -1135,7 +1135,7 @@ extension RecitalNativeMotionGeneration.Engine {
         typealias V = SIMD3<Double>
         typealias E = RecitalEventMotion
         let invalid = RecitalNativeMotionGeneration.Failure.input("Event hand calibration does not match native Rain")
-        let neutral = try kinematics.evaluate(values: Array(repeating: 0, count: parameters.count), points: [])
+        let neutral = try kinematics.pose(values: Array(repeating: 0, count: parameters.count), points: [])
             .worldMatrices
         let stage = rig.modelToContact
         let stageWorlds = neutral.map { stage * $0 }
