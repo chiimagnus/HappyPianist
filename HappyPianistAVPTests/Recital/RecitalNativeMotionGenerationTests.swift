@@ -235,6 +235,131 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func heldMaterialLayeredSearchRequiresDenseConfirmationWithoutChangingOtherAxes() throws {
+        typealias M = RecitalEventMotion
+        let hands = [true, false].map {
+            M.Hand(left: $0, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1,
+                   digits: [], axes: [], lower: .init(repeating: -0.01), upper: .init(repeating: 0.01))
+        }
+        let times = [0.0, 0.01, 0.02, 0.03]
+        let original = Array(repeating: 0.001, count: 54)
+        let samples = times.map { M.Sample(time: $0, values: original) }
+        for side in 0...1 {
+            let digit = side == 0 ? 1 : 0
+            let axis = side * 27 + 7 + 4 * digit
+            for denseAllows in [false, true] {
+                var resolutions: [Int] = []
+                let candidate = try M.pairedMarginCandidate(samples, hand: side, digit: digit, hands: hands,
+                    observe: { trial, _ in
+                        [.init(edge: 1, lower: [1, 0, 0, 0], upper: [1, 0, 0, 0],
+                               slack: trial[1].values[axis] + trial[2].values[axis] - 0.004)]
+                    }, layeredResolution: 16, confirm: { trial, resolution in
+                        resolutions.append(resolution)
+                        #expect(trial.map(\.time) == times)
+                        #expect(trial[0].values == original && trial[3].values == original)
+                        for i in 1...2 {
+                            #expect(trial[i].values.indices.filter { trial[i].values[$0] != original[$0] } == [axis])
+                        }
+                        return resolution < 16 || denseAllows
+                    }, verify: { _ in
+                        Issue.record("Layered verification must not fall back to the legacy callback")
+                        return true
+                    })
+                #expect(resolutions.contains(16))
+                if denseAllows {
+                    #expect(candidate?.map(\.time) == [0.01, 0.02])
+                } else {
+                    #expect(candidate == nil)
+                }
+            }
+        }
+    }
+
+    @Test func twoKnotHeldMaterialRepairRequiresBothOccurrenceIdentitiesInEveryChild() throws {
+        typealias Edge = Generation.InterpolationSample
+        let left = try event("held-left", hand: .left, start: 0, strike: 0.05, release: 0.95, end: 1)
+        let right = try event("held-right", hand: .right, start: 0, strike: 0.05, release: 0.95, end: 1)
+        let events = [left, right]
+        let lower = 0.125, upper = 0.875
+        let times = [lower] + (1...2).map { lower + (upper - lower) * (Double($0) / 3) } + [upper]
+        func contact(_ e: Generation.Event, id: String? = nil, hand: String? = nil,
+                     finger: Int? = nil, midi: Int? = nil) -> Generation.ContactMeasurement {
+            .init(occurrenceID: id ?? e.id, hand: hand ?? e.hand.rawValue,
+                  finger: finger ?? e.finger, midi: midi ?? e.midi, depth: 1,
+                  coreDistanceMeters: 0.00018, nativeDistanceMeters: 0.00018,
+                  coreProjectionInside: true, nativeProjectionInside: true,
+                  coreNormalDot: -1, nativeNormalDot: -1, coreNormalY: -1, nativeNormalY: -1,
+                  compactTriangleIndex: 0, sourceModelID: "fixture", sourcePartID: "fixture",
+                  sourceTriangle: 0, sourceKeyCapTriangle: 0)
+        }
+        let a = contact(left), b = contact(right), identity = [a, b]
+        let rawFixture = try fixtureSample(time: (lower + upper) / 2, value: 0, clear: false)
+        func measure(_ contacts: [Generation.ContactMeasurement], clear: Bool = true) throws -> Generation.Measurement {
+            let basis = try fixtureSample(time: 0, value: 0, clear: clear).encodedPoseMeasurement
+            return .init(maximumCoreNativeDifferenceMeters: 0, lowestCoreVertexY: 1, lowestNativeVertexY: 1,
+                         highestKeyCapY: 0, contacts: contacts, surface: basis.surface)
+        }
+        func knot(_ index: Int, before: [Generation.ContactMeasurement], after: [Generation.ContactMeasurement])
+            throws -> Generation.Sample
+        {
+            let fixture = try fixtureSample(time: times[index], value: Double(index) / 8, event: true)
+            return .init(time: fixture.time, role: fixture.role, values: fixture.values, iterations: fixture.iterations,
+                         termination: fixture.termination, acceptedStepCount: fixture.acceptedStepCount,
+                         candidateEligibility: .eventSample, wallSeconds: 0, timings: nil, solverDiagnostics: nil,
+                         solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: fixture.pose,
+                         preconversionMeasurement: try measure(before), encodedPoseMeasurement: try measure(after))
+        }
+        func child(_ index: Int, contacts: [Generation.ContactMeasurement], clear: Bool = true) throws -> Edge {
+            .init(time: (times[index] + times[index + 1]) / 2, lowerTime: times[index], upperTime: times[index + 1],
+                  measurement: try measure(contacts, clear: clear), failure: nil)
+        }
+        let goodKnots = try [knot(1, before: identity, after: identity), knot(2, before: identity, after: identity)]
+        let goodChildren = try (0..<3).map { try child($0, contacts: identity) }
+        var parent = Edge(time: try #require(rawFixture.time), lowerTime: lower, upperTime: upper,
+                          measurement: try measure(identity, clear: false), failure: nil)
+        #expect(parent.acceptedInterior(for: events) == nil)
+        parent.repair = .init(knots: goodKnots, midpoints: goodChildren)
+        let bytes = try JSONEncoder().encode(Generation.Checkpoint.Record.interpolation(parent))
+        guard case .interpolation(let readBack) = try JSONDecoder().decode(Generation.Checkpoint.Record.self, from: bytes)
+        else { Issue.record("Missing two-knot midpoint repair in the checkpoint"); return }
+        #expect(readBack.measurement?.passesGeometry == false)
+        #expect(readBack.acceptedInterior(for: events)?.compactMap(\.time) == [times[1], times[2]])
+
+        let falseContacts = [
+            [a], [a, a], [b, a], [a, b, b], [a, contact(right, id: "other-occurrence")],
+            [a, contact(right, hand: left.hand.rawValue)], [a, contact(right, finger: 2)],
+            [a, contact(right, midi: right.midi + 1)]
+        ]
+        for contacts in falseContacts {
+            for index in 1...2 {
+                for encoded in [false, true] {
+                    var badKnots = goodKnots
+                    badKnots[index - 1] = try knot(index, before: encoded ? identity : contacts,
+                                                  after: encoded ? contacts : identity)
+                    #expect(badKnots[index - 1].isTimedCandidate)
+                    #expect(!badKnots[index - 1].eventVerified(for: events))
+                    parent.repair = .init(knots: badKnots, midpoints: goodChildren)
+                    #expect(parent.acceptedInterior(for: events) == nil)
+                }
+            }
+            for index in 0..<3 {
+                var badChildren = goodChildren
+                badChildren[index] = try child(index, contacts: contacts)
+                #expect(badChildren[index].measurement?.passesGeometry == true)
+                parent.repair = .init(knots: goodKnots, midpoints: badChildren)
+                #expect(parent.acceptedInterior(for: events) == nil)
+            }
+        }
+        let badProofs = try [
+            Array(goodChildren.dropLast()), Array(goodChildren.reversed()),
+            [goodChildren[0], child(1, contacts: identity, clear: false), goodChildren[2]]
+        ]
+        for children in badProofs {
+            parent.repair = .init(knots: goodKnots, midpoints: children)
+            #expect(parent.acceptedInterior(for: events) == nil)
+        }
+    }
+
     @Test func jointGridPreservesBothStrokesAndPrepositioningAcrossHands() throws {
         let long = try event("long", hand: .left, start: 0.3, strike: 0.354, release: 1.24, end: 1.315)
         let chord = try event("other", hand: .right, start: 0.3, strike: 0.354, release: 0.52, end: 0.58)

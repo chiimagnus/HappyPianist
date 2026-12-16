@@ -1258,6 +1258,7 @@ extension RecitalEventMotion {
     static func pairedMarginCandidate(
         _ frames: [Sample], hand: Int, digit: Int, hands: [Hand],
         observe: ([Sample], Int) throws -> [PairedMargin]?,
+        layeredResolution: Int? = nil, confirm: ([Sample], Int) throws -> Bool = { _, _ in false },
         verify: ([Sample]) throws -> Bool
     ) throws -> [Sample]? {
         typealias U = SIMD4<Double>
@@ -1288,16 +1289,18 @@ extension RecitalEventMotion {
         func project(_ rows: [PairedMargin], at base: [U]) throws -> [U] {
             var q = base
             // Project onto the velocity and angle domains alone in the final sweeps.
-            for pass in 0..<430 {
+            let rowSweeps = layeredResolution != nil ? 120 : 350
+            let closureSweeps = layeredResolution != nil ? 40 : 80
+            for pass in 0..<(rowSweeps + closureSweeps) {
                 if pass.isMultiple(of: 32) { try Task.checkCancellation() }
-                if pass < 350 {
+                if pass < rowSweeps {
                     for r in rows {
                         let i = r.edge
                         let a = i == 0 ? U.zero : r.lower, b = i == 2 ? U.zero : r.upper
                         let slack = r.slack + simd_dot(a, q[i] - base[i]) + simd_dot(b, q[i + 1] - base[i + 1])
                         guard slack < 0 else { continue }
                         let n = simd_length_squared(a) + simd_length_squared(b)
-                        if n < 1e-14 { continue }
+                        if layeredResolution == nil ? n < 1e-14 : n <= 0 { continue }
                         q[i] -= a * (slack / n)
                         q[i + 1] -= b * (slack / n)
                     }
@@ -1320,30 +1323,38 @@ extension RecitalEventMotion {
         }
         guard inside(initial) else { return nil }
         var q = initial
-        for resolution in [4, 8] {
-            for _ in 0..<8 {
+        let resolutions = layeredResolution.map { Set([4, 8, $0]).sorted() } ?? [4, 8]
+        for resolution in resolutions {
+            for _ in 0..<(layeredResolution == nil ? 8 : 6) {
                 try Task.checkCancellation()
+                if let last = layeredResolution, q != initial, inside(q), try confirm(poses(q), resolution) {
+                    if resolution == last { return Array(poses(q)[1...2]) }
+                    break
+                }
                 guard let rows = try observe(poses(q), resolution), !rows.isEmpty,
                       rows.allSatisfy({ (0...2).contains($0.edge) && $0.slack.isFinite &&
                           simd_length_squared($0.lower).isFinite && simd_length_squared($0.upper).isFinite })
                 else { return nil }
                 let before = cost(rows)
-                guard before > 1e-18 else { break }
+                guard before > (layeredResolution == nil ? 1e-18 : 0) else { break }
                 let target = try project(rows, at: q)
                 var improved = false
                 for amount in [1.0, 0.5, 0.25, 0.125] {
                     let trial = zip(q, target).map { $0 + ($1 - $0) * amount }
-                    // A projected update can round outside the rate disk when
-                    // added back to a nonzero angle. Try the shorter steps then.
+                    // Rounded addition can leave an analytically closed disk.
+                    // Never give the geometry callback an out-of-domain trial.
                     guard inside(trial), let fresh = try observe(poses(trial), resolution), !fresh.isEmpty,
                           cost(fresh) < before else { continue }
                     q = trial
                     improved = true
                     break
                 }
-                if !improved { break }
-                if q != initial, try verify(poses(q)) { return Array(poses(q)[1...2]) }
+                guard improved else { break }
+                if layeredResolution == nil, q != initial, try verify(poses(q)) { return Array(poses(q)[1...2]) }
             }
+        }
+        if let last = layeredResolution, q != initial, inside(q), try confirm(poses(q), last) {
+            return Array(poses(q)[1...2])
         }
         return nil
     }
