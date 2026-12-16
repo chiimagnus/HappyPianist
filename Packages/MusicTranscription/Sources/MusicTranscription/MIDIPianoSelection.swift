@@ -588,6 +588,7 @@ public struct MIDIPianoSelection: Sendable {
         var routes: [Route: Patch] = [:]
         var sounding: Set<Stream.ID> = []
         var soundingTracks: Set<Int> = []
+        var trackNames: [Stream.ID: Set<String>] = [:]
         for stream in streams {
             try Task.checkCancellation()
             let id = stream.id
@@ -595,6 +596,7 @@ public struct MIDIPianoSelection: Sendable {
             soundingTracks.insert(id.track)
             guard ids.contains(id) else { continue }
             if let issue = stream.exclusion { throw issue }
+            if !stream.trackNames.isEmpty { trackNames[id] = stream.trackNames }
             selectedChannels[id.track, default: []].insert(id.channel)
             try routes[Route(id, format: source.format), default: Patch()].include(stream.patch)
         }
@@ -638,6 +640,6 @@ public struct MIDIPianoSelection: Sendable {
         }
         if let ambiguous { throw Problem.ambiguousRelease(ambiguous.id) }
         return try MIDIPianoTimeline(source: source, tracks: tracks, channels: channels, metadataTracks: metadataTracks,
-                                     selectedChannels: selectedChannels)
+                                     selectedChannels: selectedChannels, trackNames: trackNames)
     }
 }

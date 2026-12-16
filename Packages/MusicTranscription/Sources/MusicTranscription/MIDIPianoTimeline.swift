@@ -25,6 +25,7 @@ public struct MIDIPianoTimeline: Sendable {
     public let tracks: [Track]
     // Share inspection routing by source ordinal. Port and device can change mid-track.
     let channels: [[MIDIPianoSelection.Stream.ID?]]
+    let trackNames: [MIDIPianoSelection.Stream.ID: Set<String>]
     /// Only explicit source declarations. No meter, key or tempo is inferred.
     public let changes: [Change]
 
@@ -48,7 +49,9 @@ public struct MIDIPianoTimeline: Sendable {
     }
 
     init(source: MIDIFileDocument, tracks: [Track], channels: [[MIDIPianoSelection.Stream.ID?]],
-         metadataTracks: Set<Int>, selectedChannels: [Int: Set<UInt8>]) throws {
+         metadataTracks: Set<Int>, selectedChannels: [Int: Set<UInt8>],
+         trackNames: [MIDIPianoSelection.Stream.ID: Set<String>]) throws {
+        self.trackNames = trackNames
         self.channels = channels
         self.source = source
         self.tracks = tracks

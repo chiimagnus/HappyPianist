@@ -98,6 +98,8 @@ public struct MIDIPianoRhythm: Sendable {
     /// Suppressed if missing or ambiguous durations could conceal held keys.
     public let rests: [Fragment]
     public let issues: [Issue]
+    let tupletGroups: [String: RhythmGrid.Group]
+    let uncertainOccupancy: [Range<Int>]
 
     public static func infer(from timeline: MIDIPianoTimeline,
                              configuration: Configuration = .init()) throws -> Self {
