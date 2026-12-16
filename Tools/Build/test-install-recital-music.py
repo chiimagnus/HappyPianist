@@ -90,6 +90,25 @@ class ResearchRecitalInstallTests(unittest.TestCase):
         self.assertFalse(self.seed.exists())
         self.assertEqual(self.catalog.read_bytes(), before)
 
+    def test_retained_research_binding_never_enters_release(self):
+        self.install("Release")
+        before = self.catalog.read_bytes()
+        for name in ("performance", "plan"):
+            with self.subTest(name=name):
+                path = self.base / (name + ".json")
+                original = path.read_bytes()
+                value = json.loads(original)
+                config = (value["source"]["jointPlanning"] if name == "performance"
+                          else value["physicalKeyPlan"]["planning"]["configuration"])
+                config["retaining"] = {"index": 0, "explorationOccurrenceIDs": [], "canonicalPlanSHA256": "a" * 64}
+                write_json(path, value)
+                try:
+                    with self.assertRaisesRegex(ValueError, "research-only"):
+                        self.install("Release")
+                    self.assertEqual(self.catalog.read_bytes(), before)
+                finally:
+                    path.write_bytes(original)
+
     def test_public_archive_materializes_only_canonical_music_and_geometry(self):
         installed = self.resources / "R1Recitals.bundle"
         original = self.base

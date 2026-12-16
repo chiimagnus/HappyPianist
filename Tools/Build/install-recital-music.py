@@ -73,6 +73,10 @@ def assembly(source_root, configuration):
         digests["keyboard"] = geometry_hash
         performance, plan = json.loads(contents["performance"]), json.loads(contents["plan"])
         facts = performance["source"]
+        if configuration != "Debug" and (
+                facts["jointPlanning"].get("retaining") is not None
+                or plan["physicalKeyPlan"]["planning"]["configuration"].get("retaining") is not None):
+            raise ValueError("Focused plan is research-only: " + str(folder))
         if (facts["sha256"] != digests["score"]
                 or plan["sourceScoreIdentity"]["scoreRevision"] != digests["score"]
                 or facts["nativePlanID"] != plan["id"]["rawValue"]

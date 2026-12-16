@@ -62,10 +62,44 @@ public extension PianoFingeringPlanner {
                     keyboardLayout: PianoFingeringKeyboardLayout,
                     hardOwnerHands: [String: [ScoreHand]] = [:],
                     options: PianoFingeringSearchOptions = .init()) throws -> JointSearchResult {
+        try jointPlans(contacts: timeline, keyboardLayout: keyboardLayout, hardOwnerHands: hardOwnerHands,
+                       options: options, retaining: nil)
+    }
+
+    internal func jointPlans(contacts timeline: PianoKeyContactTimeline,
+                             keyboardLayout: PianoFingeringKeyboardLayout,
+                             hardOwnerHands: [String: [ScoreHand]], options: PianoFingeringSearchOptions,
+                             retaining: ScorePhysicalKeyPlan?) throws -> JointSearchResult {
         try Task.checkCancellation()
         guard options.isValid else {
             return .init(status: .invalidInput, candidates: [], issues: [],
                          examinedTransitions: 0, prunedStates: 0, failedOccurrenceIDs: [])
+        }
+        var retainedDigits: [String: Int] = [:]
+        var fastRepeat: [String: String] = [:]
+        var hardOwnerHands = hardOwnerHands
+        if let retaining {
+            let editable = Set(options.explorationOccurrenceIDs)
+            var priorKey: [Int: ScorePhysicalKeyStroke] = [:]
+            for stroke in retaining.strokes {
+                let key = stroke.id.description
+                hardOwnerHands[key, default: []].append(stroke.handAssignment.hand)
+                if !editable.contains(key) { retainedDigits[key] = stroke.performance?.finger }
+                // A short same-digit reattack is indivisible, even with other attacks in between.
+                // An explicit member is never editable, so a chain containing one stays fixed.
+                let old = priorKey.updateValue(stroke, forKey: stroke.midiNote)
+                if let old,
+                   old.handAssignment.hand == stroke.handAssignment.hand,
+                   let a = old.performance, let b = stroke.performance,
+                   a.finger == b.finger,
+                   b.mechanicalGate.attackStart >= a.mechanicalGate.releaseEnd,
+                   b.mechanicalGate.attackStart - a.mechanicalGate.releaseEnd < PianoMechanicalTiming.r1.attackSeconds {
+                    guard editable.contains(key) == editable.contains(old.id.description) else {
+                        throw PianoPerformancePlanningFailure.invalidInput
+                    }
+                    if editable.contains(key) { fastRepeat[key] = old.id.description }
+                }
+            }
         }
         var inputs: [JointInput] = []
         var issues: [Result] = []
@@ -144,8 +178,8 @@ public extension PianoFingeringPlanner {
                                  explorationKey: "", explorationHandKey: "")]
         var paths: [JointPath] = []
         let explorationIDs = Set(options.explorationOccurrenceIDs)
-        var examined = 0
-        var pruned = 0
+        var examined = retaining?.planning?.examinedTransitions ?? 0
+        var pruned = retaining?.planning?.prunedStates ?? 0
         for (onset, rawGroup) in groups {
             try Task.checkCancellation()
             let group = rawGroup.sorted { $0.contact.occurrenceID < $1.contact.occurrenceID }
@@ -154,7 +188,26 @@ public extension PianoFingeringPlanner {
             // ponytail: 仅复用当前起音、每手相同接触集合的纯形状；前态转移与逻辑预算仍逐分支计算。
             var leftGroups: [[String]: [JointCandidateShape]] = [:]
             var rightGroups: [[String]: [JointCandidateShape]] = [:]
-            for state in states {
+            stateLoop: for state in states {
+                var required = retainedDigits
+                if !fastRepeat.isEmpty && exploresGroup {
+                    for input in group {
+                        let id = input.contact.occurrenceID
+                        guard let prior = fastRepeat[id] else { continue }
+                        // A new onset can replace the previous hand shape after the old key rose.
+                        // The retained path still owns the actual choice, not the baseline digit.
+                        var cursor = state.path
+                        while let index = cursor {
+                            if let old = paths[index].results.first(where: { $0.occurrenceID == prior }),
+                               case let .planned(_, finger, _) = old.resolution {
+                                required[id] = finger
+                                break
+                            }
+                            cursor = paths[index].parent
+                        }
+                        guard required[id] != nil else { continue stateLoop }
+                    }
+                }
                 let heldLeft = state.left?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
                 let heldRight = state.right?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
                 var allocations: [JointAllocation] = [.init(left: heldLeft, right: heldRight, newLeft: 0, newRight: 0, handCost: 0)]
@@ -182,11 +235,11 @@ public extension PianoFingeringPlanner {
                 for allocation in allocations {
                     let left = try jointShapes(contacts: allocation.left, newCount: allocation.newLeft,
                         previous: state.left, onset: onset, hand: .left,
-                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &leftGroups)
+                        retainedDigits: required, limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &leftGroups)
                     guard !left.isEmpty else { continue }
                     let right = try jointShapes(contacts: allocation.right, newCount: allocation.newRight,
                         previous: state.right, onset: onset, hand: .right,
-                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &rightGroups)
+                        retainedDigits: required, limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &rightGroups)
                     for l in left {
                         for r in right {
                             examined += 1
@@ -397,7 +450,7 @@ private extension PianoFingeringPlanner {
     }
 
     func jointShapes(contacts: [ResolvedContact], newCount: Int, previous: Shape?, onset: Double,
-                     hand: ScoreHand, limit: Int, pruned: inout Int,
+                     hand: ScoreHand, retainedDigits: [String: Int], limit: Int, pruned: inout Int,
                      groups: inout [[String]: [JointCandidateShape]]) throws -> [JointShape] {
         guard newCount > 0 else {
             return [.init(shape: previous, cost: 0, tieBreak: jointShapeKey(previous),
@@ -423,6 +476,10 @@ private extension PianoFingeringPlanner {
         for candidate in generated {
             try Task.checkCancellation()
             let shape = candidate.shape
+            guard retainedDigits.isEmpty || shape.assignments.allSatisfy({ assignment in
+                let key = assignment.contact.contact.occurrenceID
+                return retainedDigits[key].map { $0 == assignment.finger } ?? true
+            }) else { continue }
             let transition: Double
             if let previous {
                 guard let value = transitionCost(from: previous, to: shape, hand: hand) else { continue }
