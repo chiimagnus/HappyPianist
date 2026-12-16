@@ -89,7 +89,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 ## 研究动作预览
 
 source-export 只连接原时间格中相邻且有效的真实候选，保留断格、孤点、取消及未算范围。
-motion-N.json 的来源哈希对应报告字节，而非检查点。
+`motion-N.json` 采用紧凑 JSON，单个文件不超过 64 MiB；来源哈希对应报告字节，而非检查点。
 
 同曲多段按起止时间、内容摘要排序，在版本目录名中用等宽序号排在摘要之前，避免每次重生成后默认片段随哈希变化。
 将实际候选保存到副本 `Resources/Music/<曲目>/motions/<版本>/motion.json`，

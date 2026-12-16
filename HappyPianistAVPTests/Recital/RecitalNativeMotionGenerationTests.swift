@@ -1305,6 +1305,7 @@ struct RecitalNativeMotionGenerationTests {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(publication.rejectedFrames).write(
             to: directory.appendingPathComponent("publication-rejections.json"), options: .withoutOverwriting)
+        encoder.outputFormatting = [.sortedKeys]
         for (index, clip) in publication.clips.enumerated() {
             if let sourceReportSHA256 {
                 guard clip.provenance.sourceMotionSHA256 == sourceReportSHA256 else {
@@ -1312,6 +1313,7 @@ struct RecitalNativeMotionGenerationTests {
                 }
             }
             let data = try encoder.encode(clip)
+            guard data.count <= RecitalResearchMotion.maximumFileBytes else { throw RecitalArchiveError.fileTooLarge }
             let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
             let track = try RecitalResearchMotion(document: document, stage: stage, program: program)
             let validation = try clip.binding.poseValidation()
