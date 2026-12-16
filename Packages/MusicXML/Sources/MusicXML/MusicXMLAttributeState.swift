@@ -91,19 +91,16 @@ extension MusicXMLScore {
             guard let path, let boundary else { return false }
             return boundary.partwiseElementPath.lexicographicallyPrecedes(path.partwiseElementPath)
         }
-        return transposeEvents.filter { event in
-            guard event.tick <= note.tick, event.scope.applies(to: note) else { return false }
+        let latest = transposeEvents.lazy.filter { event in
+            guard event.tick <= note.tick, event.scope.applies(to: note, implicitStaff: 1) else { return false }
             guard event.tick == note.tick, let owner, let declaredOwner = currentOwner(event) else { return true }
             let reference = owner.sourceMeasureID == note.sourceID?.measureID ? note.sourceReference : nil
             return !isAfter(declaredOwner, event.sourceReference, owner.occurrenceID, reference)
-        }.max {
-            if $0.tick != $1.tick { return $0.tick < $1.tick }
-            if owner != nil, let a = currentOwner($0), let b = currentOwner($1) {
-                if isAfter(b, $1.sourceReference, a, $0.sourceReference) { return true }
-                if isAfter(a, $0.sourceReference, b, $1.sourceReference) { return false }
-            }
-            return $0.scope.specificity < $1.scope.specificity
+        }.reduce(nil as MusicXMLTransposeEvent?) { previous, event in
+            if let previous, event.precedes(previous) { return previous }
+            return event
         }
+        return latest.flatMap { $0.clearsTraversalState ? nil : $0 }
     }
 
     public func effectiveOctaveShifts(for note: MusicXMLNoteEvent) -> [MusicXMLOctaveShiftEvent] {
@@ -161,8 +158,9 @@ extension MusicXMLNoteEvent {
 }
 
 private extension MusicXMLScope {
-    func applies(to note: MusicXMLNoteEvent) -> Bool {
-        partID == note.partID && (staff == nil || staff == note.staff) && (voice == nil || voice == note.voice)
+    func applies(to note: MusicXMLNoteEvent, implicitStaff: Int? = nil) -> Bool {
+        partID == note.partID && (staff == nil || staff == (note.staff ?? implicitStaff))
+            && (voice == nil || voice == note.voice)
     }
     var specificity: Int { (staff == nil ? 0 : 1) + (voice == nil ? 0 : 1) }
 }

@@ -231,11 +231,6 @@ struct MusicXMLParserDelegateState {
     var clefOctaveChange: Int?
     var clefNumberToken: String?
     var clefAttributes: [String: String] = [:]
-    var isInTranspose = false
-    var transposeDiatonic: Int?
-    var transposeChromatic: Int?
-    var transposeOctaveChange: Int?
-    var transposeIsDouble = false
     var isInBackup = false
     var isInForward = false
     var isInDirection = false

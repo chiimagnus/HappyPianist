@@ -77,7 +77,13 @@ extension ScoreNotationProjection {
                 clef: sourceAttributeTimeline.clef(atTick: note.tick, partID: note.partID,
                     staffNumber: note.staff ?? 1, atSource: location)?.clef,
                 transpose: sourceScore.effectiveTranspose(for: note).map {
-                    .init(diatonic: $0.diatonic, chromatic: $0.chromatic, octaveChange: $0.octaveChange, isDouble: $0.isDouble)
+                    let doubling: TransposeFact.Doubling? = switch $0.doubling {
+                    case .up: .up
+                    case .down: .down
+                    case nil: nil
+                    }
+                    return .init(diatonic: $0.diatonic, chromatic: $0.chromatic,
+                        octaveChange: $0.octaveChange, doubling: doubling)
                 },
                 octaveShifts: sourceScore.effectiveOctaveShifts(for: note).map {
                     let kind: ScoreOctaveShiftKind = switch $0.kind {

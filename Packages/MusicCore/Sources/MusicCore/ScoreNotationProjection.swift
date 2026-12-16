@@ -119,21 +119,23 @@ public struct ScoreNotationProjection: Equatable, Sendable {
     }
 
     public struct TransposeFact: Equatable, Sendable {
+        public enum Doubling: Equatable, Sendable { case up, down }
+
         public let diatonic: Int?
-        public let chromatic: Int
+        public let chromatic: Double
         public let octaveChange: Int
-        public let isDouble: Bool
+        public let doubling: Doubling?
 
         public init(
             diatonic: Int?,
-            chromatic: Int,
+            chromatic: Double,
             octaveChange: Int,
-            isDouble: Bool
+            doubling: Doubling? = nil
         ) {
             self.diatonic = diatonic
             self.chromatic = chromatic
             self.octaveChange = octaveChange
-            self.isDouble = isDouble
+            self.doubling = doubling
         }
     }
 

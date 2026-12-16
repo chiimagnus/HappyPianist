@@ -17,21 +17,27 @@ enum MusicXMLAttributeTraversal {
         includesEvent: ((Event) -> Bool)? = nil,
         sourceAtEntry: ((Event) -> Bool)? = nil,
         restore: ((Event, Int) -> Event)? = nil,
+        precedes: ((Event, Event) -> Bool)? = nil,
+        clear: ((String, Int) -> Event)? = nil,
         retime: (Event, Int) -> Event
     ) throws {
+        func earlier(_ lhs: Event, than rhs: Event) -> Bool {
+            precedes?(lhs, rhs) ?? (lhs[keyPath: tick] < rhs[keyPath: tick])
+        }
+
         func snapshot(_ events: [Event], partID: String, at boundary: Int) -> [Int?: Event] {
             var latest: [Int?: Event] = [:]
             for event in events where persists(event) && event[keyPath: scope].partID == partID
                 && event[keyPath: tick] <= boundary {
                 let key = staff(event)
-                if let previous = latest[key], previous[keyPath: tick] > event[keyPath: tick] {
+                if let previous = latest[key], earlier(event, than: previous) {
                     continue
                 }
                 latest[key] = event
             }
             if let global = latest[nil] {
                 latest = latest.filter { key, event in
-                    key == nil || event[keyPath: tick] >= global[keyPath: tick]
+                    key == nil || !earlier(event, than: global)
                 }
             }
             return latest
@@ -58,8 +64,14 @@ enum MusicXMLAttributeTraversal {
                 // them in the comparison so no synthetic duplicate is emitted.
                 let explicit = local.filter {
                     $0[keyPath: scope].partID == partID && $0[keyPath: tick] == sourceTick
+                        && (sourceAtEntry?($0) ?? true)
                 }.map { retime($0, outputTick) }
                 var current = snapshot(output + explicit, partID: partID, at: outputTick)
+
+                if desired[nil] == nil, current.keys.contains(where: { desired[$0] == nil }), let clear {
+                    output.append(clear(partID, outputTick))
+                    current = snapshot(explicit, partID: partID, at: outputTick)
+                }
 
                 if let global = desired[nil] {
                     // Reasserting a part-wide value also clears stale staff
@@ -69,7 +81,7 @@ enum MusicXMLAttributeTraversal {
                         let restoredEvent = restored(global, at: outputTick)
                         output.append(restoredEvent)
                         current = current.filter { key, event in
-                            key != nil && event[keyPath: tick] == outputTick
+                            key != nil && !earlier(event, than: restoredEvent)
                         }
                         current[nil] = restoredEvent
                     }

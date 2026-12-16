@@ -542,9 +542,18 @@ public struct MusicXMLStructureExpander {
             passBySourceMeasureID[sourceMeasureID] = sourceOccurrencePass
             let pass = visit.repeatPass ?? sourceOccurrencePass
 
+            var firstTransposeQueryAtEntry: [String: MusicXMLSourceReference] = [:]
             for noteIndex in noteIndices(in: span, visits: sourceVisits) {
                 let note = original.notes[noteIndex]
                 guard let localMeasure = sourceVisits[note.partID] else { continue }
+                if discontinuous, !original.transposeEvents.isEmpty, note.tick == localMeasure.startTick,
+                   note.sourceID?.measureID == localMeasure.sourceMeasureID, let reference = note.sourceReference {
+                    if firstTransposeQueryAtEntry[note.partID].map({
+                        reference.partwiseElementPath.lexicographicallyPrecedes($0.partwiseElementPath)
+                    }) ?? true {
+                        firstTransposeQueryAtEntry[note.partID] = reference
+                    }
+                }
                 let shiftedTick = try MusicXMLTickPosition.retimed(note.tick,
                     from: localMeasure.startTick, to: currentMeasureStartTick)
                 outputNotes.append(
@@ -762,13 +771,26 @@ public struct MusicXMLStructureExpander {
                 tick: \.tick, scope: \.scope, staff: { $0.scope.staff },
                 includesEvent: { includes($0.measureOccurrenceID?.sourceMeasureID, part: $0.scope.partID,
                     occurrence: $0.measureOccurrenceID?.occurrenceIndex ?? 0, tick: $0.tick) },
-                sourceAtEntry: { attributeAtEntry($0.measureOccurrenceID, part: $0.scope.partID, tick: $0.tick) },
-                restore: { .init(tick: $1, diatonic: $0.diatonic, chromatic: $0.chromatic,
-                    octaveChange: $0.octaveChange, isDouble: $0.isDouble, scope: $0.scope,
-                    measureOccurrenceID: attributeOwner($0.measureOccurrenceID, $0.scope)) }) {
-                    MusicXMLTransposeEvent(tick: $1, diatonic: $0.diatonic, chromatic: $0.chromatic,
-                        octaveChange: $0.octaveChange, isDouble: $0.isDouble, scope: $0.scope,
-                        measureOccurrenceID: attributeOwner($0.measureOccurrenceID, $0.scope), sourceReference: $0.sourceReference)
+                sourceAtEntry: { event in
+                    let partID = event.scope.partID
+                    guard attributeAtEntry(event.measureOccurrenceID, part: partID, tick: event.tick) else { return false }
+                    guard event.measureOccurrenceID == sourceVisits[partID]?.occurrenceID,
+                          event.tick == inputStart(partID), let first = firstTransposeQueryAtEntry[partID],
+                          let declaration = event.sourceReference else { return true }
+                    return !first.partwiseElementPath.lexicographicallyPrecedes(declaration.partwiseElementPath)
+                },
+                restore: { $0.retimed(to: $1, owner: attributeOwner($0.measureOccurrenceID, $0.scope), keepingSource: false) },
+                precedes: { $0.precedes($1) },
+                clear: { partID, tick in
+                    let owner = sourceVisits[partID].map {
+                        MusicXMLMeasureOccurrenceID(sourceMeasureID: $0.sourceMeasureID, occurrenceIndex: occurrenceIndex)
+                    }
+                    var reset = MusicXMLTransposeEvent(tick: tick, chromatic: 0,
+                        scope: .init(partID: partID), measureOccurrenceID: owner)
+                    reset.clearsTraversalState = true
+                    return reset
+                }) {
+                    $0.retimed(to: $1, owner: attributeOwner($0.measureOccurrenceID, $0.scope), keepingSource: true)
                 }
             for event in original.octaveShiftEvents
                 where selectedPartIDs.contains(event.scope.partID)
