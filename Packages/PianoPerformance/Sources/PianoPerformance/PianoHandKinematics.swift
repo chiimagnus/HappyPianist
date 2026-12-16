@@ -165,19 +165,28 @@ public struct PianoHandKinematics: Sendable {
     /// Material positions are sum(weight * Wjoint * localPosition). No division by w is performed.
     /// Values outside the supplied closed domains are rejected, never clamped.
     public func evaluate(values: [Double], points: [MaterialPoint]) throws -> Evaluation {
-        try evaluate(values: values, points: points, includingJacobians: true)
+        try evaluate(values: values, points: points, jacobianColumns: rotations.indices)
     }
 
     /// Computes world transforms and skinned points together, without allocating or computing Jacobians.
     public func pose(values: [Double], points: [MaterialPoint]) throws
         -> (worldMatrices: [simd_double4x4], pointPositions: [SIMD3<Double>])
     {
-        let result = try evaluate(values: values, points: points, includingJacobians: false)
+        let result = try evaluate(values: values, points: points, jacobianColumns: nil)
         return (result.worldMatrices, result.pointPositions)
     }
 
     public func positions(values: [Double], points: [MaterialPoint]) throws -> [SIMD3<Double>] {
         try pose(values: values, points: points).pointPositions
+    }
+
+    /// Differentiate only the requested parameter range while applying every rotation in source order.
+    /// Each row has one entry per column, starting at index zero.
+    public func pointJacobians(values: [Double], points: [MaterialPoint], columns: Range<Int>) throws -> [[SIMD3<Double>]] {
+        try Task.checkCancellation()
+        guard columns.lowerBound >= 0 else { throw Failure.invalidRotation(columns.lowerBound) }
+        guard columns.upperBound <= rotations.count else { throw Failure.invalidRotation(columns.upperBound - 1) }
+        return try evaluate(values: values, points: points, jacobianColumns: columns).pointJacobians
     }
 
     /// The same ordered local-quaternion drivers used by evaluate, in cmcDrivers order.
@@ -293,7 +302,9 @@ public struct PianoHandKinematics: Sendable {
         return CMCState(weights: field.weights, parameters: parameters, derivatives: weightDerivatives)
     }
 
-    private func evaluate(values: [Double], points: [MaterialPoint], includingJacobians: Bool) throws -> Evaluation {
+    private func evaluate(values: [Double], points: [MaterialPoint], jacobianColumns: Range<Int>?) throws -> Evaluation {
+        let columns = jacobianColumns ?? 0..<0
+        let includingJacobians = jacobianColumns != nil
         try validate(values: values)
         for (index, point) in points.enumerated() {
             if index % 1024 == 0 { try Task.checkCancellation() }
@@ -302,7 +313,7 @@ public struct PianoHandKinematics: Sendable {
         let corrections = try cmcStates(values: values, includingJacobians: includingJacobians)
 
         let zero = simd_double4x4(diagonal: .zero)
-        let derivativeCount = includingJacobians ? rotations.count : 0
+        let derivativeCount = columns.count
         var localMatrices: [simd_double4x4] = [], worldMatrices: [simd_double4x4] = []
         var worldDerivatives: [[simd_double4x4]] = []
         localMatrices.reserveCapacity(joints.count)
@@ -316,8 +327,11 @@ public struct PianoHandKinematics: Sendable {
                 let (rotation, derivative) = Self.rotation(values[parameter], about: rotations[parameter].axis)
                 if includingJacobians {
                     for prior in preceding { localDerivatives[prior] = localDerivatives[prior] * rotation }
-                    localDerivatives[parameter] = local * derivative
-                    preceding.append(parameter)
+                    if columns.contains(parameter) {
+                        let slot = parameter - columns.lowerBound
+                        localDerivatives[slot] = local * derivative
+                        preceding.append(slot)
+                    }
                 }
                 local = local * rotation
             }
@@ -359,13 +373,13 @@ public struct PianoHandKinematics: Sendable {
                         derivatives[parameter] += influence.weight * (worldDerivatives[influence.joint][parameter] * local)
                     }
                     if includingJacobians {
-                        for (index, parameter) in state.parameters.enumerated() {
+                        for (index, parameter) in state.parameters.enumerated() where columns.contains(parameter) {
                             var localDerivative = SIMD4<Double>.zero
                             for channel in 0..<PianoCMCCorrectiveField.channelCount
                                 where state.derivatives[index][channel] != 0 {
                                 localDerivative += state.derivatives[index][channel] * offsets[channel]
                             }
-                            derivatives[parameter] += influence.weight * (worldMatrices[influence.joint] * localDerivative)
+                            derivatives[parameter - columns.lowerBound] += influence.weight * (worldMatrices[influence.joint] * localDerivative)
                         }
                     }
                 }
