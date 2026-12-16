@@ -1478,7 +1478,7 @@ enum RecitalNativeMotionGeneration {
                     for (a, b) in zip(segment, segment.dropFirst()) {
                         guard withinBudget else { return nil }
                         let raw = try midpoint(a, b)
-                        let edge = support != nil ? try await auditedInterval(a, b, checking: raw) : raw
+                        let edge = try await auditedInterval(a, b, checking: raw)
                         guard edge.acceptedInterior(for: request.events) != nil else { return nil }
                         checks.append(edge)
                     }

@@ -805,6 +805,46 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func refinementBalancesTheArmWithoutBorrowingTimeOrChangingDigits() {
+        typealias M = RecitalEventMotion
+        let axes: [M.V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 1], [1, 0, 0]]
+        let h = M.Hand(left: false, shoulder: .zero, elbow: [0, 0, 0.15], wrist: [0, 0, 0.3],
+                       l1: 0.15, l2: 0.15, digits: [], axes: axes, lower: .init(repeating: -1),
+                       upper: .init(repeating: 1))
+        let clock = [0.0, 0.05, 0.10]
+        var states = clock.map { t in
+            var state = M.State()
+            for j in 0...2 { state.x[j] = t * 2.58 }
+            state.x[12] = t * 0.5
+            state.limit(h)
+            return state
+        }
+        var narrow = states
+        let source = states.map(\.x)
+        let dt = clock[1] / 1.25
+        #expect(M.armCost(h, source[0], source[2]) < 2 * dt)
+        #expect(M.armCost(h, source[1], source[2]) > dt)
+        #expect(M.balanceArm(h, &states, times: clock))
+        #expect(states[0].x == source[0] && states[2].x == source[2])
+        #expect(states[1].x[0] > source[1][0] && states[1].x[12] == source[1][12])
+        for i in 0..<2 {
+            #expect(M.armCost(h, states[i].x, states[i + 1].x) <= dt)
+            #expect(M.wristRate(h, states[i].x, states[i + 1].x, dt).upper <= 6)
+        }
+        let arm = M.ArmFrame(h, states[1].x)
+        #expect(states[1].p == arm.wrist && states[1].q.vector == arm.qH.vector)
+        let solved = states.map(\.x)
+        #expect(M.balanceArm(h, &states, times: clock))
+        #expect(states.map(\.x) == solved)
+        #expect(!M.balanceArm(h, &states, times: [0, 0.04, 0.08]))
+        #expect(!M.balanceArm(h, &states, times: [0, 0, 0.10]))
+        let half = 0.049703530886714135
+        #expect(M.balanceArm(h, &narrow, times: [0, half, 2 * half]))
+        for i in 0..<2 {
+            #expect(M.armCost(h, narrow[i].x, narrow[i + 1].x) <= half / 1.25)
+        }
+    }
+
     @Test func discontinuousSupportsCannotBeJoinedByAnOtherwiseClearMidpoint() {
         typealias M = RecitalEventMotion
         let axes: [M.V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 1], [1, 0, 0]]
