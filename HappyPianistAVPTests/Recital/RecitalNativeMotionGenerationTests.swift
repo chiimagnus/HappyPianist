@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import MusicCore
 import PianoPerformance
 import ScorePerformance
 import ScorePreparation
@@ -12,6 +13,80 @@ import simd
 @Suite(.serialized)
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
+
+    @Test
+    func focusedDiscreteBudgetDoesNotInvalidateTheOpening() async throws {
+        typealias Owner = PianoPerformancePlanPreparation
+        let bytes = try Data(contentsOf: testFixtureURL("R1PianoGeometry.json"))
+        let keyboard = try PianoFingeringKeyboardLayout.fromPianoGeometry(bytes)
+        let hash = RecitalStageResources.digest(bytes)
+        let source = try await focusedSource("SingleStaffHandRoutingClear.musicxml")
+        let basis = try Owner.prepare(source, request: .init(keyboardLayout: keyboard, keyboardSHA256: hash))
+        let physical = try #require(basis.physicalKeyPlan)
+        let transitions = try #require(physical.planning?.examinedTransitions)
+        let focus = [try #require(physical.strokes.first?.id.description)]
+        let tight = try Owner.prepare(source, request: .init(keyboardLayout: keyboard, keyboardSHA256: hash,
+            search: .init(maximumTransitions: transitions)))
+        #expect(tight.physicalKeyPlan?.strokes == physical.strokes)
+
+        do {
+            _ = try Owner.retainedPlans(source: source, keyboard: keyboard, basis: tight, focus: focus)
+            Issue.record("The retained search must actually exceed its transition limit")
+        } catch PianoPerformancePlanningFailure.search(let diagnostic) {
+            #expect(diagnostic.status == .searchBudgetExhausted)
+            #expect(diagnostic.examinedTransitions == transitions + 1)
+            #expect(diagnostic.configuration.retaining != nil)
+        }
+        let live: () throws -> Void = { try Task.checkCancellation() }
+        #expect(try Generation.Engine.focusedPlans(source: source, keyboard: keyboard, basis: tight,
+                                                  focus: focus, checkBudget: live).isEmpty)
+        #expect(try !Generation.Engine.focusedPlans(source: source, keyboard: keyboard, basis: basis,
+                                                   focus: focus, checkBudget: live).isEmpty)
+        do {
+            _ = try Generation.Engine.focusedPlans(source: source, keyboard: keyboard, basis: tight,
+                                                   focus: ["not-an-occurrence"], checkBudget: live)
+            Issue.record("Invalid focus must not become an empty result")
+        } catch PianoPerformancePlanningFailure.invalidInput {}
+
+        let differentSource = try await focusedSource("SingleStaffHandRoutingInterleaving.musicxml")
+        do {
+            _ = try Generation.Engine.focusedPlans(source: differentSource, keyboard: keyboard, basis: tight,
+                                                   focus: focus, checkBudget: live)
+            Issue.record("A failing baseline rebuild must not become an empty result")
+        } catch PianoPerformancePlanningFailure.search(let diagnostic) {
+            #expect(diagnostic.status == .searchBudgetExhausted)
+            #expect(diagnostic.configuration.retaining == nil)
+        }
+        for attempt in [1, 2] {
+            var checks = 0
+            #expect(throws: Generation.Failure.budgetExceeded) {
+                try Generation.Engine.focusedPlans(source: source, keyboard: keyboard, basis: tight, focus: focus) {
+                    try Task.checkCancellation()
+                    checks += 1
+                    let deadline = ContinuousClock.now.advanced(by: .seconds(checks == attempt ? -1 : 60))
+                    guard .now < deadline else { throw Generation.Failure.budgetExceeded }
+                }
+            }
+            #expect(checks == attempt)
+            let cancelled = Task.detached {
+                var checks = 0
+                return try Generation.Engine.focusedPlans(source: source, keyboard: keyboard, basis: tight,
+                                                          focus: focus) {
+                    checks += 1
+                    if checks == attempt { withUnsafeCurrentTask { $0?.cancel() } }
+                    try Task.checkCancellation()
+                }
+            }
+            await #expect(throws: CancellationError.self) { try await cancelled.value }
+        }
+    }
+
+    private func focusedSource(_ name: String) async throws -> ScorePerformancePlan {
+        let input = try await ScorePreparationService().preparePerformanceSource(songID: UUID(),
+            from: testFixtureURL(name), options: .r1ReferencePlayback)
+        return try input.preparePerformance(handAssignments: PianoHandRouter().assignments(for: input.handRoutingInput))
+            .performancePlan
+    }
 
     @Test(arguments: [0, 2, RecitalEventMotion.strokeDivisions])
     func concurrentAuditsCommitOnlyTheAdmittedOrderedPrefix(lookAhead: Int) async throws {

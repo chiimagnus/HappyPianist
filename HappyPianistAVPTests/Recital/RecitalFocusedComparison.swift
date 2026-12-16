@@ -175,6 +175,23 @@ struct RecitalFocusedShape {
 /// Research only. Each projection must rebuild the one score plan through the existing archive owner.
 /// The result is evidence for a later motion audit, never a selected release plan or precomputed path.
 extension RecitalNativeMotionGeneration.Engine {
+    static func focusedPlans(source: ScorePerformancePlan, keyboard: PianoFingeringKeyboardLayout,
+                             basis: ScorePerformancePlan, focus: [String],
+                             checkBudget: () throws -> Void) throws -> [ScorePerformancePlan] {
+        try checkBudget()
+        let plans: [ScorePerformancePlan]
+        do {
+            plans = try PianoPerformancePlanPreparation.retainedPlans(source: source, keyboard: keyboard,
+                basis: basis, focus: focus)
+        } catch PianoPerformancePlanningFailure.search(let diagnostic) where diagnostic.configuration.retaining != nil &&
+            (diagnostic.status == .noDiscreteSolution || diagnostic.status == .searchBudgetExhausted) {
+            print("RAIN_NATIVE_FOCUSED_NO_CANDIDATE", diagnostic.status.rawValue, diagnostic.examinedTransitions)
+            plans = []
+        }
+        try checkBudget()
+        return plans
+    }
+
     func focusedComparison(original: LoadedRecital, source: ScorePerformancePlan,
                            keyboard: PianoFingeringKeyboardLayout,
                            opening: RecitalNativeMotionGeneration.Report, started: ContinuousClock.Instant,
@@ -211,11 +228,11 @@ extension RecitalNativeMotionGeneration.Engine {
         guard let primary = measured.repeated(first, editable: editable, timing: entry.mechanicalTiming) else { return nil }
         func projected(_ ids: [String], locks: [String: Int] = [:]) async throws -> LoadedRecital? {
             guard ids.count <= 32, ids.count == Set(ids).count else { return nil }
+            let options = try Self.focusedPlans(source: source, keyboard: keyboard, basis: basis, focus: ids,
+                checkBudget: { _ = try remaining() })
+            let selected = measured.ranked(options, scope: Set(ids), locked: locks).first
             _ = try remaining()
-            let options = try PianoPerformancePlanPreparation.retainedPlans(source: source, keyboard: keyboard,
-                basis: basis, focus: ids)
-            guard let (plan, _) = measured.ranked(options, scope: Set(ids), locked: locks).first else { return nil }
-            _ = try remaining()
+            guard let (plan, _) = selected else { return nil }
             let program = try await reproject(plan)
             guard program.prepared.performancePlan == plan, program.duration == original.duration,
                   program.manifest.score.sha256 == original.manifest.score.sha256,
