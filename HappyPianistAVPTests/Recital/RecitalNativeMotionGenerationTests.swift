@@ -536,6 +536,14 @@ struct RecitalNativeMotionGenerationTests {
                 (0..<5).contains(edge) && (1..<256).contains(index)
             }
             #expect(valid)
+            let coarse = try await Engine.verifyBridge(edges: 3, width: width, subdivisions: 64) { edge, index in
+                (0..<3).contains(edge) && (1..<64).contains(index)
+            }
+            #expect(coarse)
+            let intervening = try await Engine.verifyBridge(edges: 3, width: width) { edge, index in
+                index.isMultiple(of: 4) || edge != 1 || index != 101
+            }
+            #expect(!intervening)
             for missed in [(0, 1), (2, 149), (4, 255)] {
                 let admitted = try await Engine.verifyBridge(edges: 5, width: width) { edge, index in
                     edge != missed.0 || index != missed.1
