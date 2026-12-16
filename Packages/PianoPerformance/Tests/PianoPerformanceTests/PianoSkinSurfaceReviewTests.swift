@@ -131,10 +131,64 @@ import Testing
         }
     }
 
+    @Test(arguments: [0, 1, 2, 3])
+    func widerLinePredicatesUseAnotherExactProjection(_ index: Int) throws {
+        // The cold Rain views contain a shared author and a strictly disjoint pair.
+        // The third keeps the same wide coordinates but crosses in the triangle interiors.
+        let bitPatterns: [[[UInt32]]] = [
+            [
+                [0x248744a4, 0x3f41cb9e, 0x3e39527a],
+                [0x3b094c00, 0x3f42996e, 0x3e35f8ba],
+                [0x3b34c500, 0x3f42af01, 0x3e36c372],
+                [0x3b1ba400, 0x3f43b32c, 0x3e339dda],
+                [0x3b094c00, 0x3f42996e, 0x3e35f8ba],
+                [0x3b0cc980, 0x3f428ad8, 0x3e359e2e],
+            ],
+            [
+                [0xbb68c500, 0x3f4507eb, 0x3e31da0e],
+                [0xbb762c80, 0x3f43ffab, 0x3e2e677a],
+                [0xbbbce280, 0x3f44e3af, 0x3e2edafe],
+                [0xba63de00, 0x3f44213a, 0x3e305cd2],
+                [0x2489a44f, 0x3f430797, 0x3e30b6ea],
+                [0xbb70f380, 0x3f42f2a3, 0x3e2ef996],
+            ],
+            [
+                [0xb9fff800, 0x3f41a654, 0x3e36d592],
+                [0x3b0cc980, 0x3f428ad8, 0x3e359e2e],
+                [0xba33a800, 0x3f41a5d3, 0x3e38a7d2],
+                [0xbb6b2000, 0x3f41ffc1, 0x3e39faae],
+                [0xba359600, 0x3f41c71e, 0x3e328154],
+                [0x248744a4, 0x3f41cb9e, 0x3e39527a],
+            ],
+        ]
+        let expected = ["sharedVertex", "separated", "crossing", "sharedVertex"][index]
+        var points = bitPatterns[index == 3 ? 0 : index].map { b in
+            Point(Float(bitPattern: b[0]), Float(bitPattern: b[1]), Float(bitPattern: b[2]))
+        }
+        if index == 3 {
+            // This exponent shift keeps the normal cross in range but makes the
+            // first projection's rational endpoint too wide, exercising the second trigger.
+            points[0].x *= 0x1p79
+        }
+        let first = Array(points[..<3]), second = Array(points[3...])
+        let shared = expected == "sharedVertex" ? [points[1]] : []
+        for a in Self.permutations {
+            for b in Self.permutations {
+                let left = a.map { first[$0] }, right = b.map { second[$0] }
+                for swap in [false, true] {
+                    let report = try Self.pair(swap ? right : left, swap ? left : right, shared: shared)
+                    #expect(report.issues.isEmpty)
+                    #expect(Self.classification(report) == expected)
+                    #expect(report.status == (expected == "crossing" ? .violation : .clear))
+                }
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
-    func straddlingSharedVertexCannotHideTheNormalCrossProductCapacity(_ swapped: Bool) throws {
-        // Each face fits its exact lattice; both planes straddle and the two
-        // normals require products wider than Int128. A shared vertex is not a pass.
+    func straddlingSharedVertexRemainsUnresolvedWhenEverySliceExceedsCapacity(_ swapped: Bool) throws {
+        // Both planes straddle. Every nonzero projection needs a rational endpoint
+        // wider than Int128; an unresolved pair is never an automatic shared-vertex pass.
         let a: [Point] = [
             .zero,
             [-1.2276837825775146, 0.00012893197708763182, -1.2031646966934204],
