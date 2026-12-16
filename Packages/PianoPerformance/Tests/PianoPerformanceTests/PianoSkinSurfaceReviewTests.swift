@@ -74,6 +74,24 @@ import Testing
         }}
     }
 
+    @Test(arguments: [16, 17])
+    func exactPlaneDecisionsAcrossRawExponentSpanBoundary(_ span: Int) throws {
+        let tiny = Float(sign: .plus, exponent: -span, significand: 1)
+        let a: [Point] = [[-1, 0, 0], [1, 0, 0], [tiny, 4, 0]]
+        let b: [Point] = [[-1, -0.0, 0], [1, 0, -0.0], [tiny, 0, 4]]
+        let edge = try Self.pair(a, b, shared: [a[0], a[1]])
+        #expect(edge.status == .clear)
+        #expect(edge.metrics.aabbCandidatePairs == 1)
+        #expect(edge.metrics.sharedEdgePairs == 1)
+
+        // Boxes meet at x = tiny, y = z = 0, but the planes are strictly apart.
+        let separated = try Self.pair([[1, 0, 0], [0, 1, 0], [tiny, 0, 1 - tiny]],
+                                      [[-1, 0, 0], [0, -1, 0], [tiny, 0, -1 - tiny]])
+        #expect(separated.status == .clear)
+        #expect(separated.metrics.aabbCandidatePairs == 1)
+        #expect(separated.metrics.separatedPairs == 1)
+    }
+
     @Test func commonVertexExemptsOnlyTheActualSharedPoint() throws {
         let report = try Self.pair(Self.first, [[0, 0, 0], [4, 0, 0], [0, -4, 0]], shared: [[0, 0, 0]])
         #expect(report.metrics.sharedVertexPairs == 0)
@@ -428,6 +446,8 @@ import Testing
                 let report = review.review(vertices: vertices)
                 #expect(report.status == .unresolved)
                 #expect(report.issues.first?.reason == .nonfiniteVertex)
+                #expect(report.issues.first?.vertexIndex == 1)
+                #expect(report.metrics.aabbCandidatePairs == 0)
             }
         }
         let degenerate = review.review(vertices: [[0, 0, 0], [1, 1, 1], [2, 2, 2]])
