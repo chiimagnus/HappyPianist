@@ -1114,8 +1114,10 @@ enum RecitalNativeMotionGeneration {
                         modelID: $0.sourcePart.modelID, partID: $0.sourcePart.partID, sourceIndex: $0.sourceIndex) })
             }
             guard materials.count == materialVertexIDs.count else { throw Failure.input("Material mapping") }
+            let referenceVertices = try rig.skin.deform(rig.rest).flatMap(\.positions)
             contactTopology = try .init(pointIndices: Array(materials.indices), triangles: faces,
-                                        materialVertexIDs: materialVertexIDs, parts: scopes)
+                                        materialVertexIDs: materialVertexIDs, parts: scopes,
+                                        referenceVertices: referenceVertices)
             restingKeys = try keyboard.keys.map { try RecitalPianoContactSurface.reviewKey($0, depth: 0) }
         }
 

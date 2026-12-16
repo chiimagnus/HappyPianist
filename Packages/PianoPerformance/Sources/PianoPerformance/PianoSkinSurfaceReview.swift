@@ -54,10 +54,15 @@ public struct PianoSkinSurfaceReview: Sendable {
     private let triangles: [SIMD3<Int>]
     private let materialIDs: [Int]
     private let materialRepresentatives: [Int]
+    private let reference: Partition?
 
     /// Material identities must come from the static source binding, never from posed positions.
     /// Separate render vertices at a real material seam may share an identity.
     public init(triangles: [SIMD3<Int>], materialVertexIDs: [Int]) throws {
+        try self.init(triangles: triangles, materialVertexIDs: materialVertexIDs, referenceVertices: nil)
+    }
+
+    init(triangles: [SIMD3<Int>], materialVertexIDs: [Int], referenceVertices: [SIMD3<Float>]?) throws {
         guard !triangles.isEmpty, !materialVertexIDs.isEmpty else { throw InputError.emptyMesh }
         guard materialVertexIDs.allSatisfy({ $0 >= 0 }) else { throw InputError.invalidMaterialIdentity }
         var representatives: [Int: Int] = [:]
@@ -78,6 +83,13 @@ public struct PianoSkinSurfaceReview: Sendable {
         }
         self.triangles = triangles
         materialIDs = materialVertexIDs
+        // Reference positions only choose the partition; they never bound a posed face.
+        if let vertices = referenceVertices, vertices.count == materialVertexIDs.count,
+           vertices.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) {
+            reference = Self.tree(triangles.map { Bounds([vertices[$0.x], vertices[$0.y], vertices[$0.z]]) }).partition
+        } else {
+            reference = nil
+        }
     }
 
     /// Uses exact dyadic predicates for Float coordinates. No distance, area, or adjacency epsilon.
@@ -89,6 +101,11 @@ public struct PianoSkinSurfaceReview: Sendable {
         metrics.originalTriangles = triangles.count
         var intersections: [Intersection] = [], issues: [Issue] = []
         func finish() -> Report {
+            intersections.sort {
+                $0.firstTriangleIndex == $1.firstTriangleIndex
+                    ? $0.secondTriangleIndex < $1.secondTriangleIndex
+                    : $0.firstTriangleIndex < $1.firstTriangleIndex
+            }
             let duration = start.duration(to: .now).components
             metrics.elapsedSeconds = Double(duration.seconds) + Double(duration.attoseconds) / 1e18
             let status: Status = metrics.crossingPairs > 0 || metrics.coplanarOverlapPairs > 0
@@ -115,6 +132,8 @@ public struct PianoSkinSurfaceReview: Sendable {
         }
         var faces: [Face] = []
         faces.reserveCapacity(triangles.count)
+        var boxes: [Bounds] = []
+        boxes.reserveCapacity(triangles.count)
         for (index, indices) in triangles.enumerated() {
             let points = [vertices[indices.x], vertices[indices.y], vertices[indices.z]]
             do {
@@ -133,12 +152,11 @@ public struct PianoSkinSurfaceReview: Sendable {
             }
             faces.append(.init(points: points,
                 materialIDs: [materialIDs[indices.x], materialIDs[indices.y], materialIDs[indices.z]]))
+            boxes.append(Bounds(points))
         }
-        let (nodes, order) = Self.tree(faces)
-        var pending = [(0, 0)]
-        func inspect(_ a: Int, _ b: Int) {
+        func inspect(_ a: Int, _ b: Int, stopOnIssue: Bool) -> Bool {
             let first = min(a, b), second = max(a, b)
-            guard !faces[first].bounds.separated(from: faces[second].bounds) else { return }
+            guard !boxes[first].separated(from: boxes[second]) else { return true }
             metrics.aabbCandidatePairs += 1
             do {
                 switch try Self.classify(faces[first], faces[second]) {
@@ -155,37 +173,55 @@ public struct PianoSkinSurfaceReview: Sendable {
                                                secondTriangleIndex: second, kind: kind))
                 }
             } catch {
+                if stopOnIssue { return false }
                 metrics.unresolvedPairs += 1
                 issues.append(.init(firstTriangleIndex: first, secondTriangleIndex: second,
                                     vertexIndex: nil, reason: .exactArithmeticCapacity))
             }
+            return true
         }
-        while let (first, second) = pending.popLast() {
-            let a = nodes[first], b = nodes[second]
-            if a.bounds.separated(from: b.bounds) { continue }
-            if first == second {
-                if a.left >= 0 {
-                    pending.append((a.left, a.left))
-                    pending.append((a.left, a.right))
-                    pending.append((a.right, a.right))
-                } else {
-                    for i in a.range {
-                        for j in (i + 1)..<a.range.upperBound { inspect(order[i], order[j]) }
+        func scan(_ partition: Partition, bounds: [Bounds], stopOnIssue: Bool) -> Bool {
+            let nodes = partition.nodes, order = partition.order
+            var pending = [(0, 0)]
+            while let (first, second) = pending.popLast() {
+                let a = nodes[first], b = nodes[second]
+                if bounds[first].separated(from: bounds[second]) { continue }
+                if first == second {
+                    if a.left >= 0 {
+                        pending.append((a.left, a.left))
+                        pending.append((a.left, a.right))
+                        pending.append((a.right, a.right))
+                    } else {
+                        for i in a.range {
+                            for j in (i + 1)..<a.range.upperBound {
+                                guard inspect(order[i], order[j], stopOnIssue: stopOnIssue) else { return false }
+                            }
+                        }
                     }
+                } else if a.left < 0 && b.left < 0 {
+                    for i in a.range {
+                        for j in b.range {
+                            guard inspect(order[i], order[j], stopOnIssue: stopOnIssue) else { return false }
+                        }
+                    }
+                } else if a.left >= 0 && (b.left < 0 || a.range.count >= b.range.count) {
+                    pending.append((a.left, second)); pending.append((a.right, second))
+                } else {
+                    pending.append((first, b.left)); pending.append((first, b.right))
                 }
-            } else if a.left < 0 && b.left < 0 {
-                for i in a.range { for j in b.range { inspect(order[i], order[j]) } }
-            } else if a.left >= 0 && (b.left < 0 || a.range.count >= b.range.count) {
-                pending.append((a.left, second)); pending.append((a.right, second))
-            } else {
-                pending.append((first, b.left)); pending.append((first, b.right))
             }
+            return true
         }
-        intersections.sort {
-            $0.firstTriangleIndex == $1.firstTriangleIndex
-                ? $0.secondTriangleIndex < $1.secondTriangleIndex
-                : $0.firstTriangleIndex < $1.firstTriangleIndex
+        if let reference {
+            let initial = metrics
+            if scan(reference, bounds: reference.refit(boxes), stopOnIssue: true) { return finish() }
+            // The dynamically sorted hierarchy owns unresolved issue order.
+            // Discard the partial pass, but keep its cost in the outer clock.
+            metrics = initial
+            intersections.removeAll(keepingCapacity: true)
         }
+        let tree = Self.tree(boxes)
+        _ = scan(tree.partition, bounds: tree.bounds, stopOnIssue: false)
         return finish()
     }
 }
@@ -202,6 +238,11 @@ private extension PianoSkinSurfaceReview {
             minimum = simd_min(first.minimum, second.minimum)
             maximum = simd_max(first.maximum, second.maximum)
         }
+        static func enclosing(_ boxes: [Self], order: [Int], range: Range<Int>) -> Self {
+            var result = boxes[order[range.lowerBound]]
+            for i in range.dropFirst() { result = Self(result, boxes[order[i]]) }
+            return result
+        }
         func separated(from other: Self) -> Bool {
             minimum.x > other.maximum.x || maximum.x < other.minimum.x
                 || minimum.y > other.maximum.y || maximum.y < other.minimum.y
@@ -211,31 +252,37 @@ private extension PianoSkinSurfaceReview {
     struct Face: Sendable {
         let points: [SIMD3<Float>]
         let materialIDs: [Int]
-        let bounds: Bounds
-        init(points: [SIMD3<Float>], materialIDs: [Int]) {
-            self.points = points
-            self.materialIDs = materialIDs
-            bounds = Bounds(points)
-        }
     }
-    struct Node {
-        let bounds: Bounds
+    struct Node: Sendable {
         let range: Range<Int>
         let left: Int
         let right: Int
     }
-    static func tree(_ faces: [Face]) -> ([Node], [Int]) {
-        var nodes: [Node] = [], order = Array(faces.indices)
+    struct Partition: Sendable {
+        let nodes: [Node]
+        let order: [Int]
+
+        func refit(_ boxes: [Bounds]) -> [Bounds] {
+            var bounds = Array(repeating: boxes[order[0]], count: nodes.count)
+            for (i, node) in nodes.enumerated().reversed() {
+                bounds[i] = node.left >= 0 ? Bounds(bounds[node.left], bounds[node.right])
+                    : Bounds.enclosing(boxes, order: order, range: node.range)
+            }
+            return bounds
+        }
+    }
+    static func tree(_ boxes: [Bounds]) -> (partition: Partition, bounds: [Bounds]) {
+        var nodes: [Node] = [], bounds: [Bounds] = [], order = Array(boxes.indices)
         func build(_ range: Range<Int>) -> Int {
-            var bounds = faces[order[range.lowerBound]].bounds
-            for i in range.dropFirst() { bounds = Bounds(bounds, faces[order[i]].bounds) }
+            let box = Bounds.enclosing(boxes, order: order, range: range)
             let index = nodes.count
-            nodes.append(.init(bounds: bounds, range: range, left: -1, right: -1))
+            nodes.append(.init(range: range, left: -1, right: -1))
+            bounds.append(box)
             if range.count > 8 {
-                let span = SIMD3<Double>(bounds.maximum) - SIMD3<Double>(bounds.minimum)
+                let span = SIMD3<Double>(box.maximum) - SIMD3<Double>(box.minimum)
                 let axis = span.x >= span.y && span.x >= span.z ? 0 : span.y >= span.z ? 1 : 2
                 let sorted = order[range].sorted {
-                    let a = faces[$0].bounds, b = faces[$1].bounds
+                    let a = boxes[$0], b = boxes[$1]
                     let x = Double(a.minimum[axis]) + Double(a.maximum[axis])
                     let y = Double(b.minimum[axis]) + Double(b.maximum[axis])
                     return x == y ? $0 < $1 : x < y
@@ -243,12 +290,12 @@ private extension PianoSkinSurfaceReview {
                 order.replaceSubrange(range, with: sorted)
                 let middle = range.lowerBound + range.count / 2
                 let left = build(range.lowerBound..<middle), right = build(middle..<range.upperBound)
-                nodes[index] = .init(bounds: bounds, range: range, left: left, right: right)
+                nodes[index] = .init(range: range, left: left, right: right)
             }
             return index
         }
         _ = build(order.indices)
-        return (nodes, order)
+        return (.init(nodes: nodes, order: order), bounds)
     }
 
     enum ArithmeticError: Error { case capacity }

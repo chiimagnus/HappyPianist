@@ -238,6 +238,114 @@ import Testing
         #expect(report.issues.isEmpty)
     }
 
+    private struct Snapshot: Equatable, Sendable {
+        let status: Review.Status
+        let counts: [Int]
+        let intersections: [Review.Intersection]
+        let issues: [String]
+
+        init(_ report: Review.Report) {
+            let m = report.metrics
+            status = report.status
+            counts = [m.originalVertices, m.originalTriangles, m.aabbCandidatePairs, m.separatedPairs,
+                      m.sharedVertexPairs, m.sharedEdgePairs, m.crossingPairs, m.coplanarOverlapPairs,
+                      m.boundaryContactPairs, m.unresolvedPairs]
+            intersections = report.intersections
+            issues = report.issues.map {
+                "\($0.firstTriangleIndex ?? -1):\($0.secondTriangleIndex ?? -1):\($0.vertexIndex ?? -1):\($0.reason)"
+            }
+        }
+    }
+
+    @Test func refitChecksCurrentBoundsAfterLargeDisplacements() throws {
+        let triangles = (0..<32).map { SIMD3<Int>(3 * $0, 3 * $0 + 1, 3 * $0 + 2) }
+        let ids = Array(0..<96)
+        let reference: [Point] = (0..<32).flatMap { i -> [Point] in
+            let center = Point(0, Float((i * 13) % 32) * 1_024, 0)
+            return Self.first.map { $0 + center }
+        }
+        let moved: [Point] = (0..<32).flatMap { i -> [Point] in
+            let center = Point(8_192 + Float(i / 2) * 128, 0, 0)
+            let points = i % 4 == 3 ? Self.fixtures[1].second : Self.first
+            return points.map { $0 + center }
+        }
+        let dynamic = try Review(triangles: triangles, materialVertexIDs: ids)
+        let prepared = try Review(triangles: triangles, materialVertexIDs: ids, referenceVertices: reference)
+        let original = dynamic.review(vertices: moved)
+        #expect(original.metrics.coplanarOverlapPairs == 8)
+        #expect(original.metrics.crossingPairs == 8)
+        #expect(Snapshot(prepared.review(vertices: moved)) == Snapshot(original))
+        #expect(Snapshot(prepared.review(vertices: reference)) == Snapshot(dynamic.review(vertices: reference)))
+    }
+
+    @Test func refitRestartsInOriginalOrderAtTheFirstUnresolvedPair() throws {
+        let triangles = (0..<16).map { SIMD3<Int>(3 * $0, 3 * $0 + 1, 3 * $0 + 2) }
+        let ids = Array(0..<48)
+        let tiny = Float.leastNonzeroMagnitude
+        let small: [Point] = [[tiny, 0, 0], [2 * tiny, 0, 0], [tiny, tiny, 0]]
+        let vertices: [Point] = (0..<16).flatMap { $0.isMultiple(of: 2) ? Self.first : small }
+        let scrambledReference: [Point] = (0..<16).flatMap { i -> [Point] in
+            let center = Point(Float((i * 11) % 16) * 8, 0, 0)
+            return Self.first.map { $0 + center }
+        }
+        let dynamic = try Review(triangles: triangles, materialVertexIDs: ids)
+        let prepared = try Review(triangles: triangles, materialVertexIDs: ids, referenceVertices: scrambledReference)
+        let original = dynamic.review(vertices: vertices)
+        #expect(original.issues.count == 64)
+        #expect(original.metrics.coplanarOverlapPairs == 56)
+        #expect(Snapshot(prepared.review(vertices: vertices)) == Snapshot(original))
+    }
+
+    @Test func aReferenceNeverChangesValidationOfThePosedInput() throws {
+        let triangles: [SIMD3<Int>] = [[0, 1, 2], [3, 4, 5]]
+        let ids = [0, 1, 2, 0, 1, 3]
+        let reference = Self.first + [[0, 0, 0], [8, 0, 0], [0, 0, 8]]
+        let dynamic = try Review(triangles: triangles, materialVertexIDs: ids)
+        var nonfinite = reference, torn = reference, degenerate = reference
+        nonfinite[2].y = .infinity
+        torn[3].y = Float.leastNonzeroMagnitude
+        degenerate[2] = degenerate[0]
+        let poses = [reference, nonfinite, torn, degenerate, Array(reference.dropLast())]
+        let reasons = [nil, Review.UnresolvedReason.nonfiniteVertex, .materialPositionMismatch, .degenerateTriangle, .vertexCountMismatch]
+        for seed in [reference, nonfinite, Array(reference.dropLast())] {
+            let prepared = try Review(triangles: triangles, materialVertexIDs: ids, referenceVertices: seed)
+            for (pose, reason) in zip(poses, reasons) {
+                let result = prepared.review(vertices: pose)
+                #expect(result.issues.first?.reason == reason)
+                #expect(Snapshot(result) == Snapshot(dynamic.review(vertices: pose)))
+            }
+        }
+    }
+
+    @Test func preparedPartitionIsDeterministicAcrossConcurrentSamples() async throws {
+        let triangles = (0..<16).map { SIMD3<Int>(3 * $0, 3 * $0 + 1, 3 * $0 + 2) }
+        let ids = Array(0..<48)
+        let reference: [Point] = (0..<16).flatMap { i -> [Point] in
+            let center = Point(Float(i) * 32, 0, 0)
+            return Self.first.map { $0 + center }
+        }
+        let pose: [Point] = (0..<16).flatMap { i -> [Point] in
+            let center = Point(Float(i / 2) * 32, 0, 0)
+            let f = i.isMultiple(of: 2) ? Self.first : Self.fixtures[1].second
+            return f.map { $0 + center }
+        }
+        let prepared = try Review(triangles: triangles, materialVertexIDs: ids, referenceVertices: reference)
+        let dynamic = try Review(triangles: triangles, materialVertexIDs: ids)
+        let poses = [reference, pose, Array(pose.dropLast())]
+        let expected = poses.map { Snapshot(dynamic.review(vertices: $0)) }
+        #expect(expected.map(\.status) == [.clear, .violation, .unresolved])
+        await withTaskGroup(of: (Int, Snapshot).self) { group in
+            for i in 0..<24 {
+                group.addTask {
+                    let j = i % poses.count
+                    return (j, Snapshot(prepared.review(vertices: poses[j])))
+                }
+            }
+            for await (j, value) in group { #expect(value == expected[j]) }
+        }
+    }
+
+
     @Test func staticMaterialSeamsRequireExactlyTheSameDeformedPosition() throws {
         let a = Self.first, b: [Point] = [[0, 0, 0], [8, 0, 0], [0, -8, 0]]
         let review = try Review(triangles: [[0, 1, 2], [3, 4, 5]], materialVertexIDs: [0, 1, 2, 0, 1, 3])
