@@ -33,6 +33,61 @@ enum RecitalEventMotion {
 
     static let strokeDivisions = 8
 
+    /// Lift a released finger along a single arc. The four free axes follow the
+    /// anchors; one bend coefficient fits the measured pad height along the path.
+    /// The caller rechecks every edge, rate and posed surface before admission.
+    static func clearReleasedDigit(
+        _ frames: [Sample], hands: [Hand], events: [Event], key: Int, owns: (Event) -> Bool
+    ) -> [Sample]? {
+        guard let a = frames.first, let b = frames.last, (3...strokeDivisions + 2).contains(frames.count),
+              frames.allSatisfy({ $0.values.count == 54 }),
+              zip(frames, frames.dropFirst()).allSatisfy({ $0.time < $1.time }) else { return nil }
+        let departing = events.filter { $0.end == a.time }
+        guard departing.count == 1, let exit = departing.first, exit.midi == key, owns(exit),
+              !events.contains(where: {
+                  a.time < $0.end && $0.start <= b.time &&
+                      ($0.midi == key || ($0.hand == exit.hand && $0.finger == exit.finger))
+              }) else { return nil }
+        let side = exit.hand == .left ? 0 : 1, f = exit.finger - 1
+        let h = hands[side], digit = h.digits[f], base = side * 27, axis = 7 + 4 * f
+        func pad(_ values: [Double]) -> (height: Double, slope: Double) {
+            var s = State()
+            for k in 0..<27 { s.x[k] = values[base + k] }
+            s.limit(h)
+            let pose = s.forward(h, f), low = pose.samples(digit, -down).0
+            return (low.y, simd_dot(simd_cross(pose.flex0, low - pose.a), -down))
+        }
+        let start = pad(a.values).height, rise = pad(b.values).height - start
+        guard rise > 0 else { return nil }
+        func phase(_ p: Sample) -> Double { (p.time - a.time) / (b.time - a.time) }
+        var knots = [Sample](), numerator = 0.0, denominator = 0.0
+        for p in frames.dropFirst().dropLast() {
+            let u = phase(p)
+            var values = p.values
+            for j in base + axis..<base + axis + 4 {
+                values[j] = a.values[j] + (b.values[j] - a.values[j]) * u
+            }
+            let low = pad(values), row = low.slope * u * (1 - u)
+            numerator += row * (start + rise * u - low.height)
+            denominator += row * row
+            knots.append(Sample(time: p.time, values: values))
+        }
+        guard denominator > 0 else { return nil }
+        let bend = numerator / denominator
+        var previous = start
+        for i in knots.indices {
+            let u = phase(knots[i])
+            var values = knots[i].values
+            values[base + axis] += bend * u * (1 - u)
+            guard (h.lower[axis]...h.upper[axis]).contains(values[base + axis]) else { return nil }
+            let y = pad(values).height
+            guard previous < y && y < start + rise else { return nil }
+            previous = y
+            knots[i] = Sample(time: knots[i].time, values: values)
+        }
+        return knots
+    }
+
     // Resolve the key stroke before dividing the spaces between musical boundaries.
     // Preserve real times even when ULP-sized intervals collapse internal fractions.
     static func times(_ events: [Event], within window: ClosedRange<Double>) throws -> [Double] {

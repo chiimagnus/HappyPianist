@@ -8,6 +8,10 @@ import simd
 /// support, then move the wrist with the keys instead of solving each finger
 /// independently at every depth. A proposal, never proof of contact.
 extension RecitalEventMotion {
+    // Proposal geometry, not contact tolerances. Keep material clear of the
+    // front bevel, and reserve the same thumb band for arrival and release.
+    private static let sideInset = 0.001, frontInset = 0.0015, thumbFraction = 1.0 / 8
+
     private struct SupportPoint {
         let key: Key
         let normal, front: V
@@ -74,13 +78,13 @@ extension RecitalEventMotion {
             }
             // One actual low point controls all three coordinates. Keep the short thumb
             // on the leading edge, slightly outward. The long digits have a free band.
-            let width = t.key.width, half = width * 0.5 - 0.001
+            let width = t.key.width, half = width * 0.5 - sideInset
             let off = t.front - p, along = cross(keyAxis, n), behind = dot(off, along)
             step.add(row(p, n, tip), dot(off, n) + 0.00018, 1.5, f)
             step.add(row(p, keyAxis, tip),
-                     f == 0 ? off.x + (h.left ? width : -width) / 8 : off.x - clamp(off.x, -half, half), 1, f)
+                     f == 0 ? off.x + (h.left ? width : -width) * thumbFraction : off.x - clamp(off.x, -half, half), 1, f)
             step.add(row(p, along, tip),
-                     f == 0 ? behind - width / 10 : behind - clamp(behind, 0.0015, 0.057), 1, f)
+                     f == 0 ? behind - width / 10 : behind - clamp(behind, frontInset, 0.057), 1, f)
 
             // Proposal penalties only. Skin triangles and exact key solids are checked separately.
             let r0 = simd_double3x3(g.q0), r1 = simd_double3x3(g.q1), r2 = simd_double3x3(g.q2)
@@ -250,18 +254,58 @@ extension RecitalEventMotion {
         return (side, pivot, guide)
     }
 
-    /// Fit the release endpoint first, then project both spans onto the actual caps.
-    static func releaseBridge(
+    /// Exactly one hand is landing its thumb beside held keys. The other hand
+    /// may move freely, but cannot own the same key at the same time.
+    static func entrySupport(_ frames: ArraySlice<Sample>, events: [Event])
+        -> (hand: Int, pivot: Int, guide: [Event])?
+    {
+        guard let a = frames.first, let b = frames.last, frames.count >= 3,
+              frames.allSatisfy({ $0.values.count == 54 }),
+              zip(frames, frames.dropFirst()).allSatisfy({ $0.time < $1.time })
+        else { return nil }
+        let active = events.filter { $0.start <= b.time && a.time <= $0.end }
+        var only: (Int, Int, [Event])?
+        for e in active where e.finger == 1 && a.time < e.start && e.start < b.time && b.time <= e.strike {
+            let guide = active.filter { $0.hand == e.hand }
+            guard guide.count >= 2, guide.allSatisfy({ $0 == e || ($0.strike <= a.time && b.time <= $0.release) }),
+                  Set(guide.map(\.finger)).count == guide.count, Set(guide.map(\.midi)).count == guide.count
+            else { continue }
+            guard only == nil, let pivot = frames.firstIndex(where: { $0.time == e.start }) else { return nil }
+            for other in active where other.hand != e.hand {
+                if guide.contains(where: { $0.midi == other.midi && $0.start <= other.end && other.start <= $0.end }) {
+                    return nil
+                }
+            }
+            only = (e.hand == .left ? 0 : 1, pivot, guide)
+        }
+        return only
+    }
+
+    /// Fit the mechanical endpoint first, then project both spans onto the actual caps.
+    static func supportBridge(
         _ frames: ArraySlice<Sample>, hands: [Hand], request: Generation.Request, geometry: PianoGeometry
     ) throws -> [Sample]? {
         try Task.checkCancellation()
-        guard hands.count == 2, let (side, pivot, guide) = releaseSupport(frames, events: request.events),
+        let release = releaseSupport(frames, events: request.events)
+        guard hands.count == 2, let (side, pivot, guide) = release ?? entrySupport(frames, events: request.events),
               guide.allSatisfy({ !geometry.keys[$0.midi - 21].black }) else { return nil }
         let h = hands[side]
         func state(_ sample: Sample) -> State {
             var s = State()
             for j in 0..<27 { s.x[j] = sample.values[side * 27 + j] }
             return s
+        }
+        let l = frames.startIndex, r = frames.index(before: frames.endIndex)
+        var left = state(frames[l])
+        let right = state(frames[r])
+        var approach: Double?
+        if release == nil, let thumb = guide.first(where: { $0.finger == 1 }) {
+            left.limit(h)
+            let key = Key(geometry.keys[thumb.midi - 21])
+            let low = left.forward(h, 0).samples(h.digits[0], -down).0
+            let half = key.width / 2 - sideInset
+            guard half > 0 else { return nil }
+            approach = clamp(low.x - key.x, -half, half)
         }
         func project(_ i: Int, from l: Int, to r: Int, _ left: State, _ right: State) -> State {
             let time = frames[i].time
@@ -270,7 +314,7 @@ extension RecitalEventMotion {
             s.limit(h)
             let depths = request.pianoMotion.keyDepths(at: time)
             let support = guide.compactMap { e -> (Int, SupportPoint)? in
-                guard time <= e.end else { return nil }
+                guard e.start <= time, time <= e.end else { return nil }
                 let k = e.midi - 21, key = geometry.keys[k]
                 return (e.finger - 1, SupportPoint(Key(key), Double(key.maxAngle * depths[k])))
             }
@@ -289,11 +333,17 @@ extension RecitalEventMotion {
                     // Center sustained contacts. Give the short thumb room behind the front bevel.
                     if i == pivot && pass < 4 {
                         let w = t.key.width
-                        add(keyAxis, offset.x + (f == 0 ? (h.left ? w : -w) / 8 : 0), 0.00005)
+                        let thumb = approach ?? ((h.left ? w : -w) * thumbFraction)
+                        add(keyAxis, offset.x + (f == 0 ? thumb : 0), 0.00005)
                         if f == 0 {
                             let along = cross(keyAxis, t.normal)
-                            add(along, dot(offset, along) - w / 4, 0.00005)
+                            add(along, dot(offset, along) - (approach == nil ? 2 * w * thumbFraction : frontInset), 0.00005)
                         }
+                    } else if approach != nil, f == 0, pass < 4 {
+                        // Protect against a change of lowest pad vertex at the front bevel.
+                        let along = cross(keyAxis, t.normal)
+                        let retreat = dot(offset, along) - t.key.width * thumbFraction * (2 - fraction)
+                        if retreat < 0 { add(along, retreat, 0.00005) }
                     }
                 }
                 s.x += update.step(h, s)
@@ -301,13 +351,12 @@ extension RecitalEventMotion {
             }
             return s
         }
-        let l = frames.startIndex, r = frames.index(before: frames.endIndex)
-        let left = state(frames[l]), right = state(frames[r]), release = project(pivot, from: l, to: r, left, right)
+        let contact = project(pivot, from: l, to: r, left, right)
         return try frames.indices.dropFirst().dropLast().map { i in
             try Task.checkCancellation()
-            let s = i == pivot ? release : i < pivot
-                ? project(i, from: l, to: pivot, left, release)
-                : project(i, from: pivot, to: r, release, right)
+            let s = i == pivot ? contact : i < pivot
+                ? project(i, from: l, to: pivot, left, contact)
+                : project(i, from: pivot, to: r, contact, right)
             var values = frames[i].values
             for j in 0..<27 { values[side * 27 + j] = s.x[j] }
             return Sample(time: frames[i].time, values: values)
@@ -330,7 +379,7 @@ extension RecitalEventMotion {
         var keys = [Int: Key]()
         for f in digits {
             guard let t = point(attack, f), t.angle == 0, !t.key.black,
-                  t.key.maxAngle == k.maxAngle, k.maxAngle > 0, t.key.width > 0.002,
+                  t.key.maxAngle == k.maxAngle, k.maxAngle > 0, t.key.width > 2 * sideInset,
                   t.key.pivot.y == k.pivot.y, t.key.pivot.z == k.pivot.z,
                   t.key.front == k.front, t.key.top == k.top,
                   keys.values.allSatisfy({ h.left ? $0.x > t.key.x : $0.x < t.key.x }) else { return nil }

@@ -360,6 +360,113 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func entrySupportRequiresASingleLandingHandWithDistinctHeldKeys() throws {
+        typealias M = RecitalEventMotion
+        for side in [0, 1] {
+            let hand: RecitalSkinSurface.Hand = side == 0 ? .left : .right
+            let other: RecitalSkinSurface.Hand = side == 0 ? .right : .left
+            let neighbor = side == 0 ? 59 : 62
+            func note(_ id: String, _ owner: RecitalSkinSurface.Hand, _ digit: Int, _ key: Int,
+                      _ start: Double = 0, _ strike: Double = 0.1, _ up: Double = 0.4, _ end: Double = 0.5)
+            throws -> Generation.Event {
+                try .init(id: id, attackEventIDs: [id], midi: key, hand: owner, finger: digit,
+                          start: start, strike: strike, release: up, end: end)
+            }
+            let entry = try note("entry", hand, 1, 60, 0.25, 0.3)
+            let held = try note("guide", hand, 2, neighbor)
+            let solo = [entry, held]
+            var grid = [0.1, 0.2, 0.23, 0.25, 0.3].map {
+                M.Sample(time: $0, values: Array(repeating: 0, count: 54))
+            }
+            var x = grid[2].values
+            x[27 * (1 - side)] = 0.001
+            grid[2] = .init(time: grid[2].time, values: x)
+            let frames = grid.dropFirst()
+            let independent = try note("other", other, 1, 67, 0.25, 0.3)
+            let first = try #require(M.entrySupport(frames, events: solo + [independent]))
+            #expect(first.hand == side && first.pivot == 3 && first.guide == solo)
+            let second = try note("second", other, 2, 65)
+            #expect(M.entrySupport(frames, events: solo + [independent, second]) == nil)
+            #expect(M.entrySupport(frames, events: [independent, second] + solo) == nil)
+            let conflicts = try [
+                note("same finger", hand, 2, 64), note("same key", hand, 3, neighbor),
+                note("new finger", hand, 3, 64, 0.23, 0.35),
+                note("other guide", other, 4, neighbor), note("other thumb", other, 4, 60),
+                note("touch boundary", other, 4, 60, 0, 0.1, 0.2, 0.25)
+            ]
+            for conflict in conflicts {
+                #expect(M.entrySupport(frames, events: solo + [conflict]) == nil)
+            }
+            let prior = try note("prior", other, 4, 60, 0, 0.1, 0.2, 0.25.nextDown)
+            #expect(M.entrySupport(frames, events: solo + [prior]) != nil)
+            for wrong in try [
+                note("too early", hand, 1, 60, 0.2, 0.3), note("too late", hand, 1, 60, 0.3, 0.35),
+                note("already down", hand, 1, 60, 0.25, 0.3.nextDown),
+                note("missing knot", hand, 1, 60, 0.25.nextDown, 0.3),
+                note("not thumb", hand, 3, 60, 0.25, 0.3), note("duplicate key", hand, 1, neighbor, 0.25, 0.3)
+            ] {
+                #expect(M.entrySupport(frames, events: [wrong, held]) == nil)
+            }
+            #expect(M.entrySupport(frames, events: [entry]) == nil)
+            #expect(M.entrySupport(frames, events: solo + [held]) == nil)
+            #expect(M.entrySupport([grid[1], grid[3], grid[3], grid[4]][...], events: solo) == nil)
+        }
+    }
+
+    @Test func anIdleReleaseFollowsTheNewFingerOwnerOnlyUntilReentry() throws {
+        typealias M = RecitalEventMotion
+        let x = M.V(1, 0, 0), y = M.V(0, 1, 0), z = M.V(0, 0, 1)
+        let pad = M.PadVertex(a: .zero, b: z * 0.02, wa: 0, wb: 1)
+        let digit = M.Digit(edges: [], pivots: [z * 0.5, z * 0.54, z * 0.57],
+                            axes: [-x, -x, -x], vertices: [pad], restMark: z * 0.59)
+        let hands = [true, false].map { left in
+            M.Hand(left: left, shoulder: .zero, elbow: z * 0.25, wrist: z * 0.5, l1: 0.25, l2: 0.25,
+                   digits: Array(repeating: digit, count: 5), axes: [x, y, z, x, z, x],
+                   lower: .init(repeating: -1), upper: .init(repeating: 1))
+        }
+        for side in 0...1 {
+            let exit = try Generation.Event(id: "release", attackEventIDs: ["release"], midi: 72,
+                hand: side == 0 ? .left : .right, finger: 3,
+                start: 0, strike: 0.05, release: 0.1, end: 0.16)
+            let a = Array(repeating: 0.0, count: 54), axis = side * 27 + 15
+            var b = a, miss = a
+            b[axis] = 0.18
+            b[axis + 2] = 0.06
+            for j in axis..<axis + 4 { miss[j] = -0.002 }
+            miss[(1 - side) * 27 + 14] = 0.003
+            func frame(_ t: Double, _ x: [Double]) -> M.Sample { .init(time: t, values: x) }
+            let times = [0.16, 0.161, 0.165, 0.17, 0.181, 0.2]
+            let path = [frame(times[0], a)] + times.dropFirst().dropLast().map {
+                frame($0, miss)
+            } + [frame(times[5], b)]
+            func trial(_ events: [Generation.Event], key: Int = 72, owner: Bool = true) -> [M.Sample]? {
+                M.clearReleasedDigit(path, hands: hands, events: events, key: key) { _ in owner }
+            }
+            let proposal = try #require(trial([exit]))
+            #expect(proposal.map(\.time) == Array(times[1...4]))
+            var bends = [Double]()
+            for (i, pose) in proposal.enumerated() {
+                let changed = pose.values.indices.filter { pose.values[$0] != path[i + 1].values[$0] }
+                #expect(changed == Array(axis..<axis + 4))
+                let u = (pose.time - times[0]) / (times[5] - times[0])
+                #expect(pose.values[axis + 2] == 0.06 * u)
+                bends.append((pose.values[axis] - 0.18 * u) / (u * (1 - u)))
+            }
+            #expect(abs(bends[0]) > 1e-7)
+            #expect(bends.allSatisfy { abs($0 - bends[0]) < 1e-13 })
+            #expect(M.clearReleasedDigit(Array(path.dropLast()) + [frame(times[5], a)], hands: hands,
+                                         events: [exit], key: 72, owns: { _ in true }) == nil)
+            #expect(trial([exit], owner: false) == nil)
+            #expect(trial([exit], key: 73) == nil)
+            #expect(trial([exit, exit]) == nil)
+            for (key, finger) in [(72, 1), (74, 3)] {
+                let next = try Generation.Event(id: "next", attackEventIDs: ["next"], midi: key, hand: exit.hand,
+                    finger: finger, start: 0.2, strike: 0.23, release: 0.25, end: 0.28)
+                #expect(trial([exit, next]) == nil)
+            }
+        }
+    }
+
     @Test func jointGridPreservesBothStrokesAndPrepositioningAcrossHands() throws {
         let long = try event("long", hand: .left, start: 0.3, strike: 0.354, release: 1.24, end: 1.315)
         let chord = try event("other", hand: .right, start: 0.3, strike: 0.354, release: 0.52, end: 0.58)
@@ -422,21 +529,40 @@ struct RecitalNativeMotionGenerationTests {
         #expect(!Generation.CandidateEligibility.eventRejected.hasCandidate)
     }
 
-    @Test func failedOptionalCorrectionCannotEraseAnInspectedEvent() throws {
+    @Test func supportCoverageRejectsAnOffCentreMissAndDoesNotMaskCancellation() async throws {
+        typealias Engine = Generation.Engine
+        for width in [1, 3, 8] {
+            let valid = try await Engine.verifyBridge(edges: 5, width: width) { edge, index in
+                (0..<5).contains(edge) && (1..<256).contains(index)
+            }
+            #expect(valid)
+            for missed in [(0, 1), (2, 149), (4, 255)] {
+                let admitted = try await Engine.verifyBridge(edges: 5, width: width) { edge, index in
+                    edge != missed.0 || index != missed.1
+                }
+                #expect(!admitted)
+            }
+        }
+        await #expect(throws: CancellationError.self) {
+            try await Engine.verifyBridge(edges: 1, width: 2) { _, _ in throw CancellationError() }
+        }
+    }
+
+    @Test func failedOptionalCorrectionCannotEraseAnInspectedEvent() async throws {
         enum Probe: Error { case measurement }
         let original = try fixtureSample(time: 0.5, value: 0.35, rejectedEvent: true, clear: false)
-        let failed = try original.attemptingCorrection { throw Probe.measurement }
+        let failed = try await original.attemptingCorrection { throw Probe.measurement }
         #expect(failed.values == original.values && failed.time == original.time)
         #expect(failed.candidateEligibility == .eventRejected && failed.correctionFailure != nil)
         #expect(!failed.preconversionMeasurement.passesGeometry && !failed.encodedPoseMeasurement.passesGeometry)
-        #expect(throws: CancellationError.self) {
-            try original.attemptingCorrection { throw CancellationError() }
+        await #expect(throws: CancellationError.self) {
+            try await original.attemptingCorrection { throw CancellationError() }
         }
-        let mismatched = try original.attemptingCorrection {
+        let mismatched = try await original.attemptingCorrection {
             try fixtureSample(time: 0.6, value: 0.3, event: true)
         }
         #expect(mismatched.candidateEligibility == .eventRejected)
-        let corrected = try original.attemptingCorrection {
+        let corrected = try await original.attemptingCorrection {
             try fixtureSample(time: 0.5, value: 0.3, event: true)
         }
         let bytes = try JSONEncoder().encode(Generation.Checkpoint.Record.sample(corrected))
