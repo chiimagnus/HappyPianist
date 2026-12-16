@@ -72,6 +72,8 @@ extension LoadedRecital {
 /// Research data keeps its real coverage and missing evidence. It cannot be
 /// constructed as RecitalCompleteMotion or supplied to a distribution profile.
 struct RecitalResearchMotion: Sendable {
+    static let maximumFileBytes = 64 * 1_048_576
+
     struct Document: Decodable, Sendable {
         struct Identities: Decodable, Sendable {
             let score: String
@@ -241,7 +243,7 @@ extension RecitalArchiveLoader {
               let url = stage.researchMotionURLs[candidateID] else {
             throw RecitalCompleteMotionError.identity
         }
-        let data = try limitedData(url, limit: 64 * 1_048_576)
+        let data = try limitedData(url, limit: RecitalResearchMotion.maximumFileBytes)
         guard RecitalStageResources.digest(data) == candidate.motion.sha256 else {
             throw RecitalArchiveError.hashMismatch(url.lastPathComponent)
         }
