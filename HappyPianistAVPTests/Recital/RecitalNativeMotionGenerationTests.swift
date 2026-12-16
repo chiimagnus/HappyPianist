@@ -12,7 +12,7 @@ import simd
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
-    @Test(arguments: [0, 2])
+    @Test(arguments: [0, 2, RecitalEventMotion.strokeDivisions])
     func concurrentAuditsCommitOnlyTheAdmittedOrderedPrefix(lookAhead: Int) async throws {
         enum Probe: Error { case failed }
         for width in [1, 3, 16] {
@@ -28,7 +28,9 @@ struct RecitalNativeMotionGenerationTests {
                 return true
             } commit: { i, result, next in
                 #expect(pending == [i])
-                if i == 5 && lookAhead == 2 { #expect(next == [36, 49]) }
+                if i == 5 {
+                    #expect(next == Array([36, 49, 64, 81].prefix(lookAhead)))
+                }
                 pending.removeAll()
                 committed.append((try? result.get()) ?? -1)
             }
@@ -37,7 +39,28 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
-    @Test(arguments: [0, 2])
+    @Test(arguments: [0, 2, RecitalEventMotion.strokeDivisions])
+    func cancellationDuringBudgetRefusalDoesNotReturnNormally(lookAhead: Int) async throws {
+        for stop in [0, 1, 3] {
+            let commits = try await Task.detached {
+                var written = [Int]()
+                do {
+                    try await Generation.Engine.orderedAudits(Array(0..<4), width: 2, lookAhead: lookAhead) { $0 } begin: { i in
+                        if i != stop { return true }
+                        withUnsafeCurrentTask { $0?.cancel() }
+                        return false
+                    } commit: { i, _, _ in
+                        written.append(i)
+                    }
+                    Issue.record("A cancelled budget refusal must not produce a normal ending")
+                } catch is CancellationError {}
+                return written
+            }.value
+            #expect(commits == Array(0..<stop))
+        }
+    }
+
+    @Test(arguments: [0, 2, RecitalEventMotion.strokeDivisions])
     func cancellationInCommitStopsBeforeAnotherAttemptOrSuccess(lookAhead: Int) async throws {
         for (count, stop) in [(1, 0), (3, 0), (4, 1)] {
             let (attempts, commits) = try await Task.detached {
@@ -48,7 +71,7 @@ struct RecitalNativeMotionGenerationTests {
                         return true
                     } commit: { i, _, next in
                         written.append(i)
-                        if i == 1 && lookAhead == 2 { #expect(next == [2, 3]) }
+                        if i == 1 && lookAhead > 0 { #expect(next == [2, 3]) }
                         if i == stop { withUnsafeCurrentTask { $0?.cancel() } }
                     }
                     Issue.record("A cancelled final commit must not produce a successful ending")
@@ -60,7 +83,7 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
-    @Test(arguments: [0, 2])
+    @Test(arguments: [0, 2, RecitalEventMotion.strokeDivisions])
     func checkpointWriteFailureStopsLaterAuditCommits(lookAhead: Int) async {
         enum Probe: Error { case writeFailed }
         var attempts = [Int](), commits = [Int]()
@@ -80,22 +103,26 @@ struct RecitalNativeMotionGenerationTests {
         #expect(commits == [0])
     }
 
-    @Test func auditPreviewKeepsFailuresInPlaceAndNeverAdmitsTheLookAhead() async throws {
+    @Test(arguments: [2, RecitalEventMotion.strokeDivisions])
+    func auditPreviewKeepsFailuresInPlaceAndNeverAdmitsTheLookAhead(lookAhead: Int) async throws {
         enum Probe: Error { case failed }
-        for width in [1, 2, 5, 16] {
-            var attempts = [Int](), seen = [[Int?]]()
-            try await Generation.Engine.orderedAudits(Array(0..<5), width: width, lookAhead: 2) { i in
-                if i == 2 { throw Probe.failed }
+        for width in [1, lookAhead, lookAhead + 1, 2 * lookAhead] {
+            let frames = Array(0...2 * lookAhead)
+            var attempts = [Int](), commits = [Int]()
+            try await Generation.Engine.orderedAudits(frames, width: width, lookAhead: lookAhead) { i in
+                if i == lookAhead { throw Probe.failed }
                 return i
             } begin: { i in
                 attempts.append(i)
                 return true
             } commit: { i, result, next in
                 #expect(attempts == Array(0...i))
-                #expect((try? result.get()) == (i == 2 ? nil : i))
-                seen.append(next)
+                #expect((try? result.get()) == (i == lookAhead ? nil : i))
+                let expected = frames.dropFirst(i + 1).prefix(lookAhead).map { $0 == lookAhead ? nil : $0 }
+                #expect(next == expected)
+                commits.append(i)
             }
-            #expect(seen == [[1, nil], [nil, 3], [3, 4], [4], []])
+            #expect(commits == frames)
         }
     }
 
@@ -227,6 +254,36 @@ struct RecitalNativeMotionGenerationTests {
         #expect(try RecitalEventMotion.times([chord, long], within: 0...2) == grid)
         #expect(throws: Generation.Failure.self) {
             try RecitalEventMotion.times([], within: 0...3001)
+        }
+    }
+
+    @Test func releaseSupportRequiresOneActualReleaseBetweenUnchangedAnchors() throws {
+        typealias M = RecitalEventMotion
+        for side in [0, 1] {
+            let hand: RecitalSkinSurface.Hand = side == 0 ? .left : .right
+            let exit = try event("exit", hand: hand, start: 0, strike: 0.1, release: 0.2, end: 0.25)
+            func held(_ finger: Int = 2, _ midi: Int = 62) throws -> Generation.Event {
+                try .init(id: "held", attackEventIDs: ["held"], midi: midi, hand: hand,
+                          finger: finger, start: 0, strike: 0.1, release: 0.4, end: 0.45)
+            }
+            let events = try [exit, held()]
+            let grid = [0.1, 0.2, 0.23, 0.25, 0.3].map {
+                M.Sample(time: $0, values: Array(repeating: 0, count: 54))
+            }
+            let frames = grid.dropFirst()
+            let support = try #require(M.releaseSupport(frames, events: events))
+            #expect(support.hand == side && support.pivot == 3 && support.guide == events)
+            #expect(M.releaseSupport(frames, events: [exit]) == nil)
+            for conflict in try [held(1), held(2, exit.midi)] {
+                #expect(M.releaseSupport(frames, events: [exit, conflict]) == nil)
+            }
+            #expect(M.releaseSupport(grid[...], events: events) == nil)
+            #expect(M.releaseSupport([grid[1], grid[2], grid[4]][...], events: events) == nil)
+            var changed = grid
+            var x = grid[2].values
+            x[27 * (1 - side)] = 0.001
+            changed[2] = .init(time: grid[2].time, values: x)
+            #expect(M.releaseSupport(changed.dropFirst(), events: events) == nil)
         }
     }
 

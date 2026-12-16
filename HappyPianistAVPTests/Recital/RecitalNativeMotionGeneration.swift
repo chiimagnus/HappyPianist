@@ -1188,8 +1188,13 @@ enum RecitalNativeMotionGeneration {
             begin: (Input) throws -> Bool, commit: (Input, Result<Output, any Error>, [Output?]) throws -> Void
         ) async throws {
             try Task.checkCancellation()
-            guard let first = frames.first, try begin(first) else { return }
-            let count = min(frames.count, max(1 + lookAhead, width))
+            func admit(_ frame: Input) throws -> Bool {
+                let accepted = try begin(frame)
+                try Task.checkCancellation()
+                return accepted
+            }
+            guard let first = frames.first, try admit(first) else { return }
+            let count = min(frames.count, max(1, width))
             typealias Outcome = Result<Output, any Error>
             try await withThrowingTaskGroup(of: (Int, Outcome).self) { group in
                 @Sendable func review(_ i: Int) throws -> (Int, Outcome) {
@@ -1198,7 +1203,7 @@ enum RecitalNativeMotionGeneration {
                 }
                 for i in 0..<count { group.addTask { try review(i) } }
                 var ready: [Int: Outcome] = [:]
-                var next = 0
+                var next = 0, scheduled = count
                 while let (i, result) = try await group.next() {
                     ready[i] = result
                     while next < frames.count {
@@ -1210,15 +1215,22 @@ enum RecitalNativeMotionGeneration {
                         try Task.checkCancellation()
                         next += 1
                         guard next < frames.count else { return }
-                        guard try begin(frames[next]) else {
+                        guard try admit(frames[next]) else {
                             group.cancelAll()
                             return
                         }
-                        let j = next + count - 1
-                        if j < frames.count { group.addTask { try review(j) } }
+                    }
+                    // Keep at most width reviews in flight and lookAhead extra results
+                    // buffered. A completed preview no longer occupies a worker slot.
+                    let limit = next + count + min(lookAhead, ready.count)
+                    while scheduled < frames.count && scheduled < limit {
+                        let j = scheduled
+                        group.addTask { try review(j) }
+                        scheduled += 1
                     }
                 }
             }
+            try Task.checkCancellation()
         }
 
         func generate(request: Request, stage: LoadedRecitalStage, budget: Budget,
@@ -1275,51 +1287,80 @@ enum RecitalNativeMotionGeneration {
                                               keys: reviewKeys(request.pianoMotion.keyDepths(at: time)))
                 return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
             }
-            // Keep two raw results in view without committing them. An isolated rejection
-            // or a pair of consecutive rejections may share one sounding digit. Only the
-            // measured failures can change; both untouched supports are fixed.
-            var pendingCorrection: Sample?
+            // Look ahead through one mechanical stroke. A future result is not a committed
+            // sample; only an unbroken run of rejected frames between two verified originals
+            // may change. Each accepted frame keeps its own original native rejection.
+            var pendingCorrection = ArraySlice<Sample>()
+            var capacity = 30_000 - path.count
+            var checkedSupports: [Double: InterpolationSample] = [:]
             var withinBudget: Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
             func reviewed(_ source: Sample, next: [Sample?]) throws -> Sample {
-                if let queued = pendingCorrection {
-                    pendingCorrection = nil
+                if let queued = pendingCorrection.popFirst() {
                     guard queued.time == source.time, queued.originalEventRejection?.values == source.values
-                    else { throw Failure.input("Mismatched paired material correction") }
+                    else { throw Failure.input("Mismatched support correction") }
                     return queued
                 }
                 guard source.candidateEligibility == .eventRejected, let time = source.time,
                       let i = scheduledPositions[time], i > 0,
                       let left = samples.last, left.time == path[i - 1].time,
-                      left.originalEventRejection == nil, left.eventVerified(for: request.events),
-                      let first = next.first ?? nil else { return source }
-                let paired = first.candidateEligibility == .eventRejected
-                let count = paired ? 2 : 1
-                guard next.count >= count, let right = next[count - 1], right.eventVerified(for: request.events)
-                else { return source }
+                      left.originalEventRejection == nil, left.eventVerified(for: request.events) else { return source }
+                let tail = next.prefix { $0?.candidateEligibility == .eventRejected }
+                let count = tail.count + 1
+                guard next.count >= count, let right = next[count - 1],
+                      right.time == path[i + count].time, right.eventVerified(for: request.events) else { return source }
                 return try source.attemptingCorrection {
-                    guard withinBudget, let proposed = try materialCandidates(
-                        paired ? [source, first] : [source], between: path[i - 1], and: path[i + count],
-                        hands: hands, request: request, paths: paths, morphs: morphs, validation: validation,
-                        canContinue: { withinBudget }), proposed.count == count else { return nil }
-                    let adjusted = try proposed.map(eventSample)
-                    guard adjusted.allSatisfy({ $0.eventVerified(for: request.events) }) else { return nil }
-                    let path = [left] + adjusted + [right]
-                    for (a, b) in zip(path, path.dropFirst()) {
-                        guard withinBudget, try midpoint(a, b).acceptedInterior(for: request.events)?.isEmpty == true
+                    guard withinBudget else { return nil }
+                    let rejected = [source] + tail.compactMap { $0 }
+                    let proposal: [RecitalEventMotion.Sample]?
+                    if count <= 2 {
+                        proposal = try materialCandidates(
+                            rejected, between: path[i - 1], and: path[i + count],
+                            hands: hands, request: request, paths: paths, morphs: morphs, validation: validation,
+                            canContinue: { withinBudget })
+                    } else {
+                        proposal = try RecitalEventMotion.releaseBridge(
+                            path[(i - 1)...(i + count)], hands: hands, request: request, geometry: stage.geometry)
+                    }
+                    guard let proposal, proposal.count == count else { return nil }
+                    let controls = [path[i - 1]] + proposal + [path[i + count]]
+                    for (a, b) in zip(controls, controls.dropFirst()) {
+                        guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
                         else { return nil }
                     }
-                    guard withinBudget else { return nil }
-                    if paired {
-                        let second = try first.attemptingCorrection { adjusted[1] }
-                        guard second.originalEventRejection != nil else { return nil }
-                        pendingCorrection = second
+                    var adjusted: [Sample] = []
+                    for (original, frame) in zip(rejected, proposal) {
+                        try Task.checkCancellation()
+                        guard withinBudget, original.time == frame.time else { return nil }
+                        let candidate = try eventSample(frame)
+                        guard candidate.eventVerified(for: request.events) else { return nil }
+                        // The outer review preserves the first rejection.
+                        let stamped = adjusted.isEmpty ? candidate : try original.attemptingCorrection { candidate }
+                        adjusted.append(stamped)
                     }
+                    // Reserve the existing interpolation allowance only for a complete path.
+                    let available = capacity
+                    var committed = false
+                    defer { if !committed { capacity = available } }
+                    var checks: [InterpolationSample] = []
+                    let segment = [left] + adjusted + [right]
+                    for (a, b) in zip(segment, segment.dropFirst()) {
+                        guard withinBudget else { return nil }
+                        let raw = try midpoint(a, b)
+                        let edge = count > 2 ? try auditedInterval(a, b, checking: raw) : raw
+                        guard edge.acceptedInterior(for: request.events) != nil else { return nil }
+                        checks.append(edge)
+                    }
+                    guard withinBudget else { return nil }
+                    for edge in checks { checkedSupports[edge.lowerTime] = edge }
+                    pendingCorrection = adjusted.dropFirst()
+                    committed = true
                     return adjusted[0]
                 }
             }
             let auditStart = ContinuousClock.now
             let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
-            try await Self.orderedAudits(path, width: width, lookAhead: 2, evaluate: eventSample) { frame in
+            try await Self.orderedAudits(path, width: width, lookAhead: RecitalEventMotion.strokeDivisions,
+                                         evaluate: eventSample) { frame in
                 if Self.seconds(started.duration(to: .now)) >= budget.maximumSeconds {
                     failures.append(.init(time: frame.time, reason: "Generation budget exhausted; remaining window has no output"))
                     try checkpoint?(.failure(failures.last!))
@@ -1341,7 +1382,6 @@ enum RecitalNativeMotionGeneration {
                 }
             }
             context.endpointAuditSeconds = Self.seconds(auditStart.duration(to: .now))
-            var capacity = 30_000 - path.count
             func auditedInterval(_ a: Sample, _ b: Sample, checking value: InterpolationSample) throws -> InterpolationSample {
                 var original = value
                 guard original.measurement?.passesGeometry == false else { return original }
@@ -1389,9 +1429,11 @@ enum RecitalNativeMotionGeneration {
                 let time = (lower + upper) / 2
                 return lower < time && time < upper ? (a, b, lower, upper, time) : nil
             }
+            let approved = checkedSupports
             let midStart = ContinuousClock.now
             try await Self.orderedAudits(edges, width: width) { edge in
-                try midpoint(edge.a, edge.b)
+                if let prior = approved[edge.lower] { return prior }
+                return try midpoint(edge.a, edge.b)
             } begin: { edge in
                 if withinBudget { return true }
                 failures.append(.init(time: edge.time, reason: "Interpolation audit budget exhausted"))
@@ -1401,7 +1443,8 @@ enum RecitalNativeMotionGeneration {
                 // Only the serial owner proposes repairs and spends the knot budget.
                 let checked: InterpolationSample
                 do {
-                    checked = try auditedInterval(edge.a, edge.b, checking: result.get())
+                    let raw = try result.get()
+                    checked = raw.repair != nil ? raw : try auditedInterval(edge.a, edge.b, checking: raw)
                 } catch is CancellationError { throw CancellationError() }
                 catch {
                     checked = .init(time: edge.time, lowerTime: edge.lower, upperTime: edge.upper,
