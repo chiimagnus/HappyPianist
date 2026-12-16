@@ -131,7 +131,9 @@ public struct PianoHandSurfaceConstraints: Sendable {
         fileprivate let skinReview: PianoSkinSurfaceReview
         fileprivate let representatives: [Int]
 
-        public init(pointIndices: [Int], triangles: [SIMD3<Int>], materialVertexIDs: [Int], parts: [Part]) throws {
+        /// Optional source-order reference positions choose a reusable spatial partition only.
+        public init(pointIndices: [Int], triangles: [SIMD3<Int>], materialVertexIDs: [Int], parts: [Part],
+                    referenceVertices: [SIMD3<Float>]? = nil) throws {
             guard pointIndices.count == materialVertexIDs.count, !parts.isEmpty,
                   pointIndices.allSatisfy({ $0 >= 0 }), Set(pointIndices).count == pointIndices.count,
                   Set(parts.map(\.id)).count == parts.count, parts.allSatisfy({ !$0.id.isEmpty })
@@ -142,7 +144,8 @@ public struct PianoHandSurfaceConstraints: Sendable {
                 offset = part.triangles.upperBound
             }
             guard offset == triangles.count else { throw Failure.invalidTopology }
-            skinReview = try .init(triangles: triangles, materialVertexIDs: materialVertexIDs)
+            skinReview = try .init(triangles: triangles, materialVertexIDs: materialVertexIDs,
+                                   referenceVertices: referenceVertices)
             var first: [Int: Int] = [:]
             representatives = materialVertexIDs.enumerated().map { i, id in
                 if let old = first[id] { return old }; first[id] = i; return i
