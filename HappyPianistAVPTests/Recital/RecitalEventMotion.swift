@@ -42,8 +42,8 @@ enum RecitalEventMotion {
         guard let a = frames.first, let b = frames.last, (3...strokeDivisions + 2).contains(frames.count),
               frames.allSatisfy({ $0.values.count == 54 }),
               zip(frames, frames.dropFirst()).allSatisfy({ $0.time < $1.time }) else { return nil }
-        let departing = events.filter { $0.end == a.time }
-        guard departing.count == 1, let exit = departing.first, exit.midi == key, owns(exit),
+        let departing = events.filter { $0.end == a.time && $0.midi == key }
+        guard departing.count == 1, let exit = departing.first, owns(exit),
               !events.contains(where: {
                   a.time < $0.end && $0.start <= b.time &&
                       ($0.midi == key || ($0.hand == exit.hand && $0.finger == exit.finger))

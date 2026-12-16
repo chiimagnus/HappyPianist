@@ -443,6 +443,13 @@ struct RecitalNativeMotionGenerationTests {
                 M.clearReleasedDigit(path, hands: hands, events: events, key: key) { _ in owner }
             }
             let proposal = try #require(trial([exit]))
+            let other = try Generation.Event(id: "other", attackEventIDs: ["other"], midi: 60,
+                hand: side == 0 ? .right : .left, finger: 2,
+                start: 0, strike: 0.05, release: 0.1, end: exit.end)
+            #expect(trial([other, exit])?.map(\.values) == proposal.map(\.values))
+            #expect(trial([exit, other])?.map(\.values) == proposal.map(\.values))
+            #expect(trial([other, exit], owner: false) == nil)
+            #expect(trial([other, exit, exit]) == nil)
             #expect(proposal.map(\.time) == Array(times[1...4]))
             var bends = [Double]()
             for (i, pose) in proposal.enumerated() {
