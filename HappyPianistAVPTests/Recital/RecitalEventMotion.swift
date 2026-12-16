@@ -1241,6 +1241,109 @@ extension RecitalNativeMotionGeneration.Engine {
 }
 
 extension RecitalEventMotion {
+
+    /// Project four-axis digit corrections for two authored knots onto the
+    /// linearized signed margins. The outer poses never change. Rate disks
+    /// couple the inner knots even when their individual updates look legal.
+    struct PairedMargin {
+        let edge: Int
+        let lower, upper: SIMD4<Double>
+        let slack: Double
+    }
+
+    static func pairedMarginCandidate(
+        _ frames: [Sample], hand: Int, digit: Int, hands: [Hand],
+        observe: ([Sample], Int) throws -> [PairedMargin]?,
+        verify: ([Sample]) throws -> Bool
+    ) throws -> [Sample]? {
+        typealias U = SIMD4<Double>
+        guard frames.count == 4, hands.indices.contains(hand), (0..<5).contains(digit),
+              frames.allSatisfy({ $0.values.count == 54 }) else { return nil }
+        let h = hands[hand], j = 7 + 4 * digit, start = hand * 27 + j
+        let low = U((j..<j + 4).map { h.lower[$0] }), high = U((j..<j + 4).map { h.upper[$0] })
+        let limits = zip(frames, frames.dropFirst()).map { correctionSpeed * (($1.time - $0.time) / 1.25) }
+        guard limits.allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
+        let initial = frames.map { U(Array($0.values[start..<start + 4])) }
+        func inside(_ q: [U]) -> Bool {
+            guard q.allSatisfy({ v in (0..<4).allSatisfy { (low[$0]...high[$0]).contains(v[$0]) } })
+            else { return false }
+            return limits.indices.allSatisfy {
+                let d = q[$0 + 1] - q[$0]
+                return max(hypot(d.x, d.y), abs(d.z), abs(d.w)) <= limits[$0]
+            }
+        }
+        func poses(_ q: [U]) -> [Sample] {
+            var candidate = frames
+            for i in 1...2 {
+                var x = frames[i].values
+                for k in 0..<4 { x[start + k] = q[i][k] }
+                candidate[i] = .init(time: frames[i].time, values: x)
+            }
+            return candidate
+        }
+        func project(_ rows: [PairedMargin], at base: [U]) throws -> [U] {
+            var q = base
+            // Project onto the velocity and angle domains alone in the final sweeps.
+            for pass in 0..<430 {
+                if pass.isMultiple(of: 32) { try Task.checkCancellation() }
+                if pass < 350 {
+                    for r in rows {
+                        let i = r.edge
+                        let a = i == 0 ? U.zero : r.lower, b = i == 2 ? U.zero : r.upper
+                        let slack = r.slack + simd_dot(a, q[i] - base[i]) + simd_dot(b, q[i + 1] - base[i + 1])
+                        guard slack < 0 else { continue }
+                        let n = simd_length_squared(a) + simd_length_squared(b)
+                        if n < 1e-14 { continue }
+                        q[i] -= a * (slack / n)
+                        q[i + 1] -= b * (slack / n)
+                    }
+                }
+                for i in 1...2 { q[i] = simd_clamp(q[i], low, high) }
+                for k in 0...2 {
+                    let i = pass.isMultiple(of: 2) ? k : 2 - k
+                    let d = q[i + 1] - q[i], radius = limits[i].nextDown
+                    let m = hypot(d.x, d.y)
+                    let s = m > radius ? radius / m : 1
+                    let extra = d - U(d.x * s, d.y * s, clamp(d.z, -radius, radius), clamp(d.w, -radius, radius))
+                    if i > 0 { q[i] += extra * (i == 2 ? 1 : 0.5) }
+                    if i < 2 { q[i + 1] -= extra * (i == 0 ? 1 : 0.5) }
+                }
+            }
+            return q
+        }
+        func cost(_ rows: [PairedMargin]) -> Double {
+            rows.reduce(0) { $0 + min(0, $1.slack) * min(0, $1.slack) }
+        }
+        guard inside(initial) else { return nil }
+        var q = initial
+        for resolution in [4, 8] {
+            for _ in 0..<8 {
+                try Task.checkCancellation()
+                guard let rows = try observe(poses(q), resolution), !rows.isEmpty,
+                      rows.allSatisfy({ (0...2).contains($0.edge) && $0.slack.isFinite &&
+                          simd_length_squared($0.lower).isFinite && simd_length_squared($0.upper).isFinite })
+                else { return nil }
+                let before = cost(rows)
+                guard before > 1e-18 else { break }
+                let target = try project(rows, at: q)
+                var improved = false
+                for amount in [1.0, 0.5, 0.25, 0.125] {
+                    let trial = zip(q, target).map { $0 + ($1 - $0) * amount }
+                    // A projected update can round outside the rate disk when
+                    // added back to a nonzero angle. Try the shorter steps then.
+                    guard inside(trial), let fresh = try observe(poses(trial), resolution), !fresh.isEmpty,
+                          cost(fresh) < before else { continue }
+                    q = trial
+                    improved = true
+                    break
+                }
+                if !improved { break }
+                if q != initial, try verify(poses(q)) { return Array(poses(q)[1...2]) }
+            }
+        }
+        return nil
+    }
+
     /// A measured signed slack (positive is legal) and its derivative for the
     /// four source axes of one digit. Caller uses actual key and material
     /// supports. These rows are predictors only; native posterior owns acceptance.

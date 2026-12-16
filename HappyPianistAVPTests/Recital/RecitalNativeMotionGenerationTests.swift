@@ -25,7 +25,7 @@ struct RecitalNativeMotionGenerationTests {
                 guard i < 6 else { return false }
                 pending.append(i)
                 return true
-            } commit: { i, result in
+            } commit: { i, result, _ in
                 #expect(pending == [i])
                 pending.removeAll()
                 committed.append((try? result.get()) ?? -1)
@@ -43,7 +43,7 @@ struct RecitalNativeMotionGenerationTests {
                     try await Generation.Engine.orderedAudits(Array(0..<count), width: 2) { $0 } begin: { i in
                         trace.append(i)
                         return true
-                    } commit: { _, _ in
+                    } commit: { _, _, _ in
                         withUnsafeCurrentTask { $0?.cancel() }
                     }
                     Issue.record("A cancelled final commit must not produce a successful ending")
@@ -61,7 +61,7 @@ struct RecitalNativeMotionGenerationTests {
             try await Generation.Engine.orderedAudits(Array(0..<12), width: 4) { $0 } begin: { i in
                 attempts.append(i)
                 return true
-            } commit: { i, _ in
+            } commit: { i, _, _ in
                 if i == 1 { throw Probe.writeFailed }
             }
             Issue.record("Missing checkpoint error")
@@ -69,6 +69,78 @@ struct RecitalNativeMotionGenerationTests {
             #expect(error is Probe)
         }
         #expect(attempts == [0, 1])
+    }
+
+    @Test func auditPreviewKeepsFailuresInPlaceAndNeverAdmitsTheLookAhead() async throws {
+        enum Probe: Error { case failed }
+        for width in [1, 2, 5, 16] {
+            var attempts = [Int](), seen = [[Int?]]()
+            try await Generation.Engine.orderedAudits(Array(0..<5), width: width, lookAhead: 2) { i in
+                if i == 2 { throw Probe.failed }
+                return i
+            } begin: { i in
+                attempts.append(i)
+                return true
+            } commit: { i, result, next in
+                #expect(attempts == Array(0...i))
+                #expect((try? result.get()) == (i == 2 ? nil : i))
+                seen.append(next)
+            }
+            #expect(seen == [[1, nil], [nil, 3], [3, 4], [4], []])
+        }
+    }
+
+    @Test func pairedCorrectionsRequireBothRateDisksAndAnIndependentNativeReview() throws {
+        typealias M = RecitalEventMotion
+        let hands = [true, false].map {
+            M.Hand(left: $0, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1, digits: [], axes: [],
+                   lower: .init(repeating: -0.01), upper: .init(repeating: 0.01))
+        }
+        for side in 0...1 {
+            for digit in 0..<5 {
+                let j = side * 27 + digit * 4 + 7
+                let values = Array(repeating: 0.0, count: 54)
+                func tryPair(dt: Double, accept: Bool) throws -> [M.Sample]? {
+                    let q = (0..<4).map { M.Sample(time: Double($0) * dt, values: values) }
+                    return try M.pairedMarginCandidate(q, hand: side, digit: digit, hands: hands) { trial, _ in
+                        [.init(edge: 1, lower: [1, 0, 0, 0], upper: [1, 0, 0, 0],
+                               slack: trial[1].values[j] + trial[2].values[j] - 0.002)]
+                    } verify: { candidate in
+                        #expect(candidate.map(\.time) == q.map(\.time))
+                        #expect(candidate[0].values == values && candidate[3].values == values)
+                        return accept && candidate[1].values[j] >= 0.001 && candidate[2].values[j] >= 0.001
+                    }
+                }
+                let valid = try #require(try tryPair(dt: 0.01, accept: true))
+                #expect(valid.count == 2)
+                for frame in valid { #expect(values.indices.filter { frame.values[$0] != 0 } == [j]) }
+                #expect(try tryPair(dt: 0.01, accept: false) == nil)
+                #expect(try tryPair(dt: 0.000001, accept: true) == nil)
+                #expect(try tryPair(dt: 0, accept: true) == nil)
+            }
+        }
+    }
+
+    @Test func pairedProjectionFallsBackToAnInteriorStepWhenRoundingReachesPastTheRateLimit() throws {
+        typealias M = RecitalEventMotion
+        let hands = [true, false].map {
+            M.Hand(left: $0, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1, digits: [], axes: [],
+                   lower: .init(repeating: -1), upper: .init(repeating: 1))
+        }
+        var x = Array(repeating: 0.0, count: 54)
+        x[9] = 0.5
+        let q = (0..<4).map { M.Sample(time: Double($0) / 1000, values: x) }
+        func slack(_ point: M.Sample) -> Double { 0.005 * (point.values[9] - 0.5) - 0.00005 }
+        let inner = try #require(try M.pairedMarginCandidate(q, hand: 0, digit: 0, hands: hands) { trial, _ in
+            [.init(edge: 0, lower: .zero, upper: [0, 0, 0.005, 0], slack: slack(trial[1])),
+             .init(edge: 2, lower: [0, 0, 0.005, 0], upper: .zero, slack: slack(trial[2]))]
+        } verify: { trial in
+            trial[1...2].allSatisfy { slack($0) >= -0.00003 }
+        })
+        for frame in inner {
+            #expect(slack(frame) >= -0.00003)
+            #expect(abs(frame.values[9] - 0.5) <= M.correctionSpeed * (0.001 / 1.25))
+        }
     }
 
     @Test func skinReviewReuseRequiresIdenticalDeformationInputs() {
