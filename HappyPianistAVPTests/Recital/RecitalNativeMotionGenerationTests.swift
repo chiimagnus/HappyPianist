@@ -202,6 +202,73 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func materialArrivalRequiresUniqueOwnerAndAnAlreadySupportedDifferentFinger() throws {
+        typealias E = RecitalEventMotion
+        let held = try Generation.Event(id: "held", attackEventIDs: ["held"], midi: 72, hand: .right,
+            finger: 4, start: 0.1, strike: 0.2, release: 0.8, end: 0.9)
+        func arrival(_ id: String, start: Double = 0.4, strike: Double = 0.5,
+                     hand: RecitalSkinSurface.Hand = .right, finger: Int = 5) throws -> Generation.Event {
+            try .init(id: id, attackEventIDs: [id], midi: 76, hand: hand, finger: finger,
+                start: start, strike: strike, release: 0.8, end: 0.9)
+        }
+        let coming = try arrival("coming")
+        #expect(E.supportedMaterialArrival([held, coming], between: 0.3, and: 0.5, through: 0.5,
+            owns: { $0.id == coming.id }) == coming)
+        #expect(E.supportedMaterialArrival([coming], between: 0.3, and: 0.5, through: 0.5, owns: { _ in true }) == nil)
+        #expect(E.supportedMaterialArrival([held, coming], between: 0.3, and: 0.5, through: 0.5, owns: { _ in false }) == nil)
+        for rejected in try [arrival("too-late", start: 0.5, strike: 0.6),
+                             arrival("past-strike", strike: 0.49),
+                             arrival("other-hand", hand: .left), arrival("same-finger", finger: 4)] {
+            #expect(E.supportedMaterialArrival([held, rejected], between: 0.3, and: 0.5, through: 0.5,
+                owns: { $0.id == rejected.id }) == nil)
+        }
+        let ambiguous = try arrival("ambiguous")
+        #expect(E.supportedMaterialArrival([held, coming, ambiguous], between: 0.3, and: 0.5, through: 0.5,
+            owns: { $0.id != held.id }) == nil)
+    }
+
+    @Test func arrivalDoesNotModifyAThirdStrokeOrTreatPreparationOrReleaseAsHolding() throws {
+        typealias E = RecitalEventMotion
+        func event(_ id: String, _ key: Int, _ finger: Int, _ start: Double, _ strike: Double,
+                   _ release: Double, _ end: Double, _ hand: RecitalSkinSurface.Hand = .right) throws -> Generation.Event {
+            try .init(id: id, attackEventIDs: [id], midi: key, hand: hand, finger: finger,
+                start: start, strike: strike, release: release, end: end)
+        }
+        let arriving = try event("arrival", 76, 5, 0.31, 0.345, 0.8, 0.845)
+        let held = try event("held", 72, 4, 0.10, 0.135, 0.4, 0.445)
+        func accepted(_ notes: [Generation.Event], through end: Double = 0.335) -> Bool {
+            E.supportedMaterialArrival(notes + [arriving], between: 0.3, and: 0.32, through: end) {
+                $0.id == arriving.id
+            } == arriving
+        }
+        #expect(accepted([held]))
+        #expect(!accepted([held], through: 0.346))
+        #expect(!accepted([try event("preparing", 72, 4, 0.28, 0.315, 0.4, 0.445)]))
+        #expect(!accepted([try event("releasing", 72, 4, 0.1, 0.135, 0.295, 0.340)]))
+        #expect(!accepted([try event("releasing-in-tail", 72, 4, 0.1, 0.135, 0.325, 0.37)]))
+        #expect(!accepted([held, try event("same-digit", 71, 5, 0.22, 0.255, 0.262, 0.307)]))
+        #expect(!accepted([held, try event("other-digit", 71, 3, 0.321, 0.356, 0.4, 0.445)]))
+        #expect(!accepted([held, try event("other-hand-key", 76, 2, 0.22, 0.255, 0.261, 0.306, .left)]))
+        #expect(accepted([held, try event("independent", 64, 2, 0.28, 0.315, 0.325, 0.37, .left)]))
+    }
+
+    @Test func materialSearchDoesNotObserveAfterCancellation() async throws {
+        typealias E = RecitalEventMotion
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            var observed = false
+            do {
+                _ = try E.improvingMaterialStep(from: 0.0, toward: 1.0, before: 2.0, fractions: [1],
+                    blend: { a, b, u in a + (b - a) * u },
+                    assess: { _ in observed = true; return 1.0 })
+            } catch is CancellationError { return !observed }
+            return false
+        }
+        let cancelled = try await task.value
+        #expect(cancelled)
+    }
+
+
     @Test func pairedCorrectionsRequireBothRateDisksAndAnIndependentNativeReview() throws {
         typealias M = RecitalEventMotion
         let hands = [true, false].map {
