@@ -34,6 +34,11 @@ Each `MusicXMLFingering` carries its own typed `appearance`, including placement
 
 Current attribute state is available through `score.timeSignature(atTick:partID:staffNumber:)`, `keySignature(atTick:partID:staffNumber:)` and `clef(atTick:partID:staffNumber:)`. These queries include restored traversal declarations and return nil when no event applies. Meter and key queries without a staff number consider part-wide declarations; at the same tick, a matching staff declaration takes precedence. Clef queries require a staff number, exclude additional clefs and use the last declaration at an equal tick.
 
+`score.effectiveTranspose(for:)` resolves the declaration for a note's written or expanded position, including staff scope (omitted note staff means 1).
+`MusicXMLTransposeEvent` retains fractional chromatic semitones, diatonic and octave changes, optional octave doubling direction, and the parsed element and address.
+An expanded stream can contain synthetic restoration events without XML provenance; `clearsTraversalState` distinguishes a return to undeclared transposition from an explicit zero.
+This lookup neither rewrites the note's written pitch nor generates sounding notes.
+
 Tuplets expose `resolvedShowNumber`, `resolvedShowType` and `resolvedLineShape` with the [MusicXML defaults](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/tuplet/) actual, none and straight. Optional declarations and unsupported-token diagnostics remain available. The SDK does not choose an omitted bracket.
 
 Notation playback declarations use `playbackRole`, `playbackMatchingNumber`, `playbackPlacement`, `playbackAccidentalAlter` and `playbackTremoloMarks`. They preserve the existing tolerant lexical interpretation independently of strict written appearance and source pairing. `MusicXMLTremolo.strokes` retains the complete parsed integer; `writtenStrokeCount` limits the written subset to 0…8. Playback support, timing and generated notes remain consumer decisions. Programmatic notation construction derives playback facts from its typed arguments; `playbackMatchingNumber` can supply an already-resolved nonnumeric group identity without fabricating a source token.

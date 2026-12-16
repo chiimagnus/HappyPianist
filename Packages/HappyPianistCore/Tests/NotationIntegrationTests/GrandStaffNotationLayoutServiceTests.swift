@@ -398,8 +398,7 @@ func projectionResolvesKeyAndMeasureAccidentalStateWithoutLosingPitchTransforms(
     #expect(projection.sourceNotes.first?.transpose == .init(
         diatonic: -1,
         chromatic: -2,
-        octaveChange: 0,
-        isDouble: false
+        octaveChange: 0
     ))
     #expect(projection.sourceNotes.first?.octaveShifts == [
         .init(kind: .up, size: 8, numberToken: "1"),
@@ -1034,7 +1033,6 @@ private func accidentalStateScore() -> MusicXMLScore {
                 diatonic: -1,
                 chromatic: -2,
                 octaveChange: 0,
-                isDouble: false,
                 scope: .init(partID: "P1", staff: nil, voice: nil)
             ),
         ],

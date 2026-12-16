@@ -2,7 +2,7 @@ import Foundation
 
 extension MusicXMLParserDelegate: XMLParserDelegate {
     private static let writtenAttributeNames: Set<String> = [
-        "staves", "instruments", "staff-details", "part-symbol", "measure-style"
+        "staves", "instruments", "staff-details", "part-symbol", "measure-style", "transpose"
     ]
 
     private static let writtenPartNames: Set<String> = [
@@ -105,6 +105,12 @@ extension MusicXMLParserDelegate: XMLParserDelegate {
                     sourceReference: state.writtenElementRootSourceReference))
             } else if element.name == "defaults" {
                 state.writtenDefaults = element
+            } else if element.name == "transpose" {
+                let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
+                if let event = MusicXMLTransposeEvent(element: element, tick: tick, owner: currentMeasureOccurrenceID,
+                        sourceReference: state.writtenElementRootSourceReference) {
+                    state.transposeEvents.append(event)
+                }
             } else if Self.writtenPartNames.contains(element.name) {
                 state.currentScorePartMetadata?.writtenNames.append(element)
             } else {

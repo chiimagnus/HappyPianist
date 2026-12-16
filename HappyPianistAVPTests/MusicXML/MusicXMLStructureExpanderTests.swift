@@ -458,7 +458,7 @@ func structureExpanderPreservesParsedNoteAndScoreFieldsWhenMaterializing() {
             scope: scope
         )],
         transposeEvents: [MusicXMLTransposeEvent(
-            tick: 0, diatonic: 1, chromatic: 2, octaveChange: 0, isDouble: false, scope: scope
+            tick: 0, diatonic: 1, chromatic: 2, octaveChange: 0, scope: scope
         )],
         octaveShiftEvents: [MusicXMLOctaveShiftEvent(
             sourceID: directionID, tick: 0, kind: .up, size: 8, numberToken: "1", scope: scope

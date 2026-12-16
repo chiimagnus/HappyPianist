@@ -975,16 +975,17 @@ func parserPreservesTransposeAndOctaveShiftFacts() throws {
 
     let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(xml.utf8))
 
-    #expect(score.transposeEvents == [
-        MusicXMLTransposeEvent(
-            tick: 0,
-            diatonic: -1,
-            chromatic: -2,
-            octaveChange: 0,
-            isDouble: false,
-            scope: MusicXMLScope(partID: "P1", staff: nil, voice: nil)
-        ),
-    ])
+    let transpose = try #require(score.transposeEvents.first)
+    #expect(score.transposeEvents.count == 1)
+    #expect(transpose.tick == 0)
+    #expect(transpose.diatonic == -1)
+    #expect(transpose.chromatic == -2)
+    #expect(transpose.octaveChange == 0)
+    #expect(transpose.doubling == nil)
+    #expect(transpose.scope == MusicXMLScope(partID: "P1", staff: nil, voice: nil))
+    #expect(transpose.measureOccurrenceID == score.measures.first?.occurrenceID)
+    #expect(transpose.sourceReference != nil)
+    #expect(transpose.sourceElement?.name == "transpose")
     #expect(score.notes.first?.writtenPitch?.step == "C")
     #expect(score.octaveShiftEvents.map(\.kind) == [.up, .stop])
     #expect(score.octaveShiftEvents.map(\.tick) == [0, ScoreTimebase.ticksPerQuarter])

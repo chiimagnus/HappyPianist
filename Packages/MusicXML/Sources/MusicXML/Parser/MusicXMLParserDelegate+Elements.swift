@@ -123,14 +123,6 @@ extension MusicXMLParserDelegate {
             state.keyOctaveAttributes = attributeDict
         case "key-accidental" where state.isInKey:
             state.keyAlteration?.smuflName = attributeDict["smufl"]
-        case "transpose":
-            if state.isInAttributes {
-                state.isInTranspose = true
-                state.transposeDiatonic = nil
-                state.transposeChromatic = nil
-                state.transposeOctaveChange = nil
-                state.transposeIsDouble = false
-            }
         case "clef":
             if state.isInAttributes {
                 state.isInClef = true
@@ -532,30 +524,6 @@ extension MusicXMLParserDelegate {
                 )
             }
             state.isInKey = false
-        case "diatonic" where state.isInTranspose:
-            state.transposeDiatonic = Int(text)
-        case "chromatic" where state.isInTranspose:
-            state.transposeChromatic = Int(text)
-        case "octave-change" where state.isInTranspose:
-            state.transposeOctaveChange = Int(text)
-        case "double" where state.isInTranspose:
-            state.transposeIsDouble = true
-        case "transpose" where state.isInTranspose:
-            if let chromatic = state.transposeChromatic {
-                let tick = state.partTick[state.currentPartID] ?? state.currentMeasureStartTick
-                state.transposeEvents.append(
-                    MusicXMLTransposeEvent(
-                        tick: tick,
-                        diatonic: state.transposeDiatonic,
-                        chromatic: chromatic,
-                        octaveChange: state.transposeOctaveChange ?? 0,
-                        isDouble: state.transposeIsDouble,
-                        scope: MusicXMLScope(partID: state.currentPartID, staff: nil, voice: nil),
-                        measureOccurrenceID: currentMeasureOccurrenceID, sourceReference: state.currentSourceReference
-                    )
-                )
-            }
-            state.isInTranspose = false
         case "sign" where state.isInClef:
             state.clefSignToken = sourceText
         case "line" where state.isInClef:
@@ -845,7 +813,6 @@ extension MusicXMLParserDelegate {
             state.isInTime = false
             state.isInKey = false
             state.isInClef = false
-            state.isInTranspose = false
         case "direction":
             finalizeWedgeEvents()
             finalizeWrittenDirections()
