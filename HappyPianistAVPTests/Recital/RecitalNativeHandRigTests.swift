@@ -193,9 +193,57 @@ struct RecitalNativeHandRigTests {
             .flatMap { zip($0.0.positions, $0.1.positions).map { simd_distance($0.0, $0.1) } }.max()!
         #expect(leftMovement > 0.005)
         #expect(rightMovement < 0.00001)
+        #if DEBUG
+        try await assertPlaybackGeometry(rig: rig, keyboard: keyboard, moved: output)
+        #endif
         print("RAIN_NATIVE_SEMANTIC", rig.skin.parts.map { ($0.hand.rawValue, $0.positions.count, $0.triangles.count/3) },
               "errorM",error,"leftMovementM",leftMovement,"rightMovementM",rightMovement)
     }
+
+    #if DEBUG
+    private func assertPlaybackGeometry(
+        rig: RecitalNativeHandRig, keyboard: RecitalPianoContactSurface, moved: RecitalNativeHandRig.NativeOutput
+    ) async throws {
+        typealias G = RecitalNativeMotionGeneration
+        let engine = try G.Engine(rig: rig, keyboard: keyboard)
+        let names = moved.surface.jointNames
+        let joints = moved.joints
+        let a = try engine.playbackGeometry(joints: joints, names: names)
+        let b = try engine.playbackGeometry(joints: Array(joints.reversed()), names: Array(names.reversed()))
+        #expect(a.native.jointNames == names && b.native.jointNames == names)
+        #expect(zip(a.native.jointTransforms, moved.surface.jointTransforms).allSatisfy(==))
+        #expect(zip(b.native.jointTransforms, a.native.jointTransforms).allSatisfy(==))
+        try #require(a.core.count == b.core.count)
+        #expect(zip(a.core, b.core).allSatisfy { a, b in
+            a.x.bitPattern == b.x.bitPattern && a.y.bitPattern == b.y.bitPattern && a.z.bitPattern == b.z.bitPattern
+        })
+        let observed = try rig.skin.deform(moved.surface).flatMap(\.positions)
+        try #require(a.core.count == observed.count && !observed.isEmpty)
+        let error = try #require(zip(a.core, observed).map { simd_distance($0, SIMD3<Double>($1)) }.max())
+        try #require(error < 0.000002)
+
+        var duplicate = names
+        duplicate[0] = names[1]
+        var foreign = names
+        foreign[0] += "/nonexistent"
+        for invalidNames in [duplicate, foreign] {
+            #expect(throws: G.Failure.unsupportedPose) {
+                try engine.playbackGeometry(joints: joints, names: invalidNames)
+            }
+        }
+        var nonfinite = joints
+        nonfinite[0] = .init(position: [.nan, 0, 0], rotation: joints[0].rotation, scale: joints[0].scale)
+        #expect(throws: G.Failure.unsupportedPose) {
+            try engine.playbackGeometry(joints: nonfinite, names: names)
+        }
+        let cancelled = Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = try engine.playbackGeometry(joints: joints, names: names)
+        }
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
+    }
+
+    #endif
 
     private func sourceBinding(_ contract: RecitalNativeImportContract) -> RecitalCompleteMotionDocument.Binding {
         .init(joints: contract.sourceJoints.map {

@@ -1070,6 +1070,10 @@ enum RecitalNativeMotionGeneration {
         let parameters: [RecitalNativeHandRig.Parameter]
         let kinematics: PianoHandKinematics
         let materials: [PianoHandKinematics.MaterialPoint]
+        // These influences retain the imported skin joint order, not the solver's anatomical order.
+        private let playbackMaterial: [PianoHandKinematics.MaterialPoint]
+        private let playbackSkinColumns: [Int]
+        private let playbackToOutput: simd_double4x4
         let pads: [RecitalNativeHandRig.FingerPad]
         private let contactTopology: PianoHandSurfaceConstraints.Topology
         var triangles: [SIMD3<Int>] { contactTopology.triangles }
@@ -1121,6 +1125,13 @@ enum RecitalNativeMotionGeneration {
                                         materialVertexIDs: materialVertexIDs, parts: scopes,
                                         referenceVertices: referenceVertices)
             restingKeys = try keyboard.keys.map { try RecitalPianoContactSurface.reviewKey($0, depth: 0) }
+            playbackMaterial = try rig.skin.materialPoints(morphWeights: rig.rest.morphWeights).flatMap { $0 }
+            let restColumns = Dictionary(uniqueKeysWithValues: rig.rest.jointNames.enumerated().map { ($0.element, $0.offset) })
+            playbackSkinColumns = try rig.skin.joints.map { joint in
+                guard let column = restColumns[joint.name] else { throw Failure.unsupportedPose }
+                return column
+            }
+            playbackToOutput = Self.doubleMatrix(rig.rest.modelToOutput)
         }
 
         @MainActor
@@ -2201,23 +2212,37 @@ enum RecitalNativeMotionGeneration {
             _ pose: RecitalCompleteMotionDocument.Pose, paths: [String], request: Request,
             audit: SurfaceAudit = { try $0.review(values: []) }
         ) throws -> Measurement {
-            let native = try nativePose(joints: pose.joints, names: paths)
-            return try measure(native: native, core: doublePositions(native), request: request, time: pose.time,
+            let geometry = try playbackGeometry(joints: pose.joints, names: paths)
+            return try measure(native: geometry.native, core: geometry.core, request: request, time: pose.time,
                                keys: reviewKeys(request.pianoMotion.keyDepths(at: pose.time)), audit: audit)
+        }
+
+        func playbackGeometry(joints: [RecitalCompleteMotionDocument.JointTransform], names: [String])
+            throws -> (native: RecitalSkinSurface.Pose, core: [SIMD3<Double>]) {
+            let native = try nativePose(joints: joints, names: names)
+            return (native, try doublePositions(nativeLocals: native.jointTransforms))
         }
 
         private func nativePose(joints: [RecitalCompleteMotionDocument.JointTransform],
                                 names: [String]) throws -> RecitalSkinSurface.Pose {
-            guard Set(names) == Set(rig.rest.jointNames), joints.count == names.count,
-                  Set(names).count == names.count, joints.allSatisfy(\.isValid) else {
-                throw Failure.unsupportedPose
+            let rest = rig.rest
+            guard joints.count == names.count, names.count == rest.jointNames.count,
+                  joints.allSatisfy(\.isValid) else { throw Failure.unsupportedPose }
+            let locals: [simd_float4x4]
+            if names == rest.jointNames {
+                locals = joints.map { $0.nativeTransform.matrix }
+            } else {
+                var indices = [String: Int](minimumCapacity: names.count)
+                for (i, name) in names.enumerated() {
+                    guard indices.updateValue(i, forKey: name) == nil else { throw Failure.unsupportedPose }
+                }
+                locals = try rest.jointNames.map { name in
+                    guard let i = indices[name] else { throw Failure.unsupportedPose }
+                    return joints[i].nativeTransform.matrix
+                }
             }
-            let byName = Dictionary(uniqueKeysWithValues: zip(names, joints))
-            return .init(jointNames: rig.rest.jointNames,
-                jointTransforms: try rig.rest.jointNames.map {
-                    guard let joint = byName[$0] else { throw Failure.unsupportedPose }
-                    return joint.nativeTransform.matrix
-                }, morphWeights: rig.rest.morphWeights, modelToOutput: rig.rest.modelToOutput)
+            return .init(jointNames: rest.jointNames, jointTransforms: locals,
+                morphWeights: rest.morphWeights, modelToOutput: rest.modelToOutput)
         }
 
         private func boundPose(_ native: NativePose, time: Double, paths: [String],
@@ -2255,25 +2280,26 @@ enum RecitalNativeMotionGeneration {
             }
         }
 
-        /// Independent Double accumulation for the exact published local-TRS interpolation.
-        private func doublePositions(_ pose: RecitalSkinSurface.Pose) throws -> [SIMD3<Double>] {
-            let index = Dictionary(uniqueKeysWithValues: pose.jointNames.enumerated().map { ($0.element, $0.offset) })
+        /// Independent Double accumulation for local TRS decoded by nativePose, in captured order.
+        private func doublePositions(nativeLocals: [simd_float4x4]) throws -> [SIMD3<Double>] {
             var worlds: [simd_double4x4] = []
-            for joint in rig.skin.joints {
-                guard let i = index[joint.name] else { throw Failure.unsupportedPose }
+            worlds.reserveCapacity(playbackSkinColumns.count)
+            for (i, joint) in rig.skin.joints.enumerated() {
                 worlds.append((joint.parent.map { worlds[$0] } ?? matrix_identity_double4x4) *
-                              Self.doubleMatrix(pose.jointTransforms[i]))
+                              Self.doubleMatrix(nativeLocals[playbackSkinColumns[i]]))
             }
-            return try rig.skin.materialPoints(morphWeights: pose.morphWeights).flatMap { part in
-                part.map { point in
-                    var result = SIMD4<Double>.zero
-                    for influence in point.influences {
-                        result += influence.weight * (worlds[influence.joint] * influence.localPosition)
-                    }
-                    let p = Self.doubleMatrix(pose.modelToOutput) * SIMD4(result.x, result.y, result.z, 1)
-                    return SIMD3(p.x, p.y, p.z)
+            var positions: [SIMD3<Double>] = []
+            positions.reserveCapacity(playbackMaterial.count)
+            for (i, point) in playbackMaterial.enumerated() {
+                if i % 1024 == 0 { try Task.checkCancellation() }
+                var result = SIMD4<Double>.zero
+                for influence in point.influences {
+                    result += influence.weight * (worlds[influence.joint] * influence.localPosition)
                 }
+                let p = playbackToOutput * SIMD4(result.x, result.y, result.z, 1)
+                positions.append(SIMD3(p.x, p.y, p.z))
             }
+            return positions
         }
 
         private func report(kind: String, request: Request, budget: Budget, samples: [Sample],
@@ -2943,8 +2969,8 @@ extension RecitalNativeMotionGeneration.Engine {
                         let u = Double(j) / Double(subdivisions)
                         let t = q[i].time + (q[i + 1].time - q[i].time) * u
                         let p = try RecitalPoseSampling.interpolate(q[i], q[i + 1], at: t, using: validation)
-                        let native = try nativePose(joints: p.joints, names: paths)
-                        let geometry = try measure(native: native, core: doublePositions(native),
+                        let playback = try playbackGeometry(joints: p.joints, names: paths)
+                        let geometry = try measure(native: playback.native, core: playback.core,
                             request: request, time: t, keys: reviewKeys(request.pianoMotion.keyDepths(at: t)))
                         return (t, geometry)
                     }
@@ -3031,8 +3057,8 @@ extension RecitalNativeMotionGeneration.Engine {
                             guard canContinue() else { return false }
                             let t = q[i].time + (q[i + 1].time - q[i].time) * (Double(j) / 8)
                             let p = try RecitalPoseSampling.interpolate(q[i], q[i + 1], at: t, using: validation)
-                            let native = try nativePose(joints: p.joints, names: paths)
-                            let geometry = try measure(native: native, core: doublePositions(native),
+                            let playback = try playbackGeometry(joints: p.joints, names: paths)
+                            let geometry = try measure(native: playback.native, core: playback.core,
                                 request: request, time: t, keys: reviewKeys(request.pianoMotion.keyDepths(at: t)))
                             guard !geometry.passesGeometry || !geometry.covers(request.events, at: t) else { continue }
                             accepted = false
