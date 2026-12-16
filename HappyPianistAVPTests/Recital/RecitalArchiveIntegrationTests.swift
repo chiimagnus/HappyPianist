@@ -229,11 +229,13 @@ struct RecitalArchiveIntegrationTests {
         #expect(loaded.notationOverlay(at: 1.6).activeEventIDs.count == 1)
         #expect(loaded.notationOverlay(at: 8).activeEventIDs.isEmpty)
         #expect(try await fixture.loader.catalog() == [fixture.entry])
-        #expect(loaded.notationContext(at: 1.1) == GrandStaffNotationContext(
-            trebleClef: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: "1"),
-            bassClef: .init(signToken: "F", line: 4, octaveChange: nil, numberToken: "2"),
-            keySignatures: [1: .init(fifths: 2), 2: .init(fifths: 2)],
-            meters: [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)]))
+        let context = try #require(loaded.notationContext(at: 1.1))
+        #expect(context.clefs == [
+            1: .init(signToken: "G", line: 2, octaveChange: nil, numberToken: "1"),
+            2: .init(signToken: "F", line: 4, octaveChange: nil, numberToken: "2"),
+        ])
+        #expect(context.keySignatures == [1: .init(fifths: 2), 2: .init(fifths: 2)])
+        #expect(context.meters == [1: .init(beats: 4, beatType: 4), 2: .init(beats: 4, beatType: 4)])
     }
 
     @Test func archivedPlanRepreparesTypedAppearanceAndMeasuredNotation() async throws {
