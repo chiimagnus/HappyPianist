@@ -1494,9 +1494,9 @@ extension RecitalEventMotion {
     static func pairedMarginCandidate(
         _ frames: [Sample], hand: Int, digit: Int, hands: [Hand],
         observe: ([Sample], Int) throws -> [PairedMargin]?,
-        layeredResolution: Int? = nil, confirm: ([Sample], Int) throws -> Bool = { _, _ in false },
+        layeredResolution: Int? = nil, confirm: ([Sample], Int) async throws -> Bool = { _, _ in false },
         verify: ([Sample]) throws -> Bool
-    ) throws -> [Sample]? {
+    ) async throws -> [Sample]? {
         typealias U = SIMD4<Double>
         guard frames.count == 4, hands.indices.contains(hand), (0..<5).contains(digit),
               frames.allSatisfy({ $0.values.count == 54 }) else { return nil }
@@ -1563,7 +1563,7 @@ extension RecitalEventMotion {
         for resolution in resolutions {
             for _ in 0..<(layeredResolution == nil ? 8 : 6) {
                 try Task.checkCancellation()
-                if let last = layeredResolution, q != initial, inside(q), try confirm(poses(q), resolution) {
+                if let last = layeredResolution, q != initial, inside(q), try await confirm(poses(q), resolution) {
                     if resolution == last { return Array(poses(q)[1...2]) }
                     break
                 }
@@ -1587,7 +1587,7 @@ extension RecitalEventMotion {
                 if layeredResolution == nil, q != initial, try verify(poses(q)) { return Array(poses(q)[1...2]) }
             }
         }
-        if let last = layeredResolution, q != initial, inside(q), try confirm(poses(q), last) {
+        if let last = layeredResolution, q != initial, inside(q), try await confirm(poses(q), last) {
             return Array(poses(q)[1...2])
         }
         return nil
