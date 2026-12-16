@@ -270,6 +270,10 @@ private extension PianoSkinSurfaceReview {
         return result
     }
     static func multiply(_ a: Int128, _ b: Int128) throws -> Int128 {
+        if let x = Int64(exactly: a), let y = Int64(exactly: b) {
+            let full = x.multipliedFullWidth(by: y)
+            return (Int128(full.high) << 64) | Int128(full.low)
+        }
         let (result, overflow) = a.multipliedReportingOverflow(by: b)
         guard !overflow, result != .min else { throw ArithmeticError.capacity }
         return result
