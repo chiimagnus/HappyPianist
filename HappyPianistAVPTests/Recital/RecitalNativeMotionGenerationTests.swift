@@ -269,7 +269,7 @@ struct RecitalNativeMotionGenerationTests {
     }
 
 
-    @Test func pairedCorrectionsRequireBothRateDisksAndAnIndependentNativeReview() throws {
+    @Test func pairedCorrectionsRequireBothRateDisksAndAnIndependentNativeReview() async throws {
         typealias M = RecitalEventMotion
         let hands = [true, false].map {
             M.Hand(left: $0, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1, digits: [], axes: [],
@@ -279,9 +279,9 @@ struct RecitalNativeMotionGenerationTests {
             for digit in 0..<5 {
                 let j = side * 27 + digit * 4 + 7
                 let values = Array(repeating: 0.0, count: 54)
-                func tryPair(dt: Double, accept: Bool) throws -> [M.Sample]? {
+                func tryPair(dt: Double, accept: Bool) async throws -> [M.Sample]? {
                     let q = (0..<4).map { M.Sample(time: Double($0) * dt, values: values) }
-                    return try M.pairedMarginCandidate(q, hand: side, digit: digit, hands: hands) { trial, _ in
+                    return try await M.pairedMarginCandidate(q, hand: side, digit: digit, hands: hands) { trial, _ in
                         [.init(edge: 1, lower: [1, 0, 0, 0], upper: [1, 0, 0, 0],
                                slack: trial[1].values[j] + trial[2].values[j] - 0.002)]
                     } verify: { candidate in
@@ -290,17 +290,19 @@ struct RecitalNativeMotionGenerationTests {
                         return accept && candidate[1].values[j] >= 0.001 && candidate[2].values[j] >= 0.001
                     }
                 }
-                let valid = try #require(try tryPair(dt: 0.01, accept: true))
+                let proposed = try await tryPair(dt: 0.01, accept: true)
+                let valid = try #require(proposed)
                 #expect(valid.count == 2)
                 for frame in valid { #expect(values.indices.filter { frame.values[$0] != 0 } == [j]) }
-                #expect(try tryPair(dt: 0.01, accept: false) == nil)
-                #expect(try tryPair(dt: 0.000001, accept: true) == nil)
-                #expect(try tryPair(dt: 0, accept: true) == nil)
+                for (dt, accept) in [(0.01, false), (0.000001, true), (0.0, true)] {
+                    let rejected = try await tryPair(dt: dt, accept: accept)
+                    #expect(rejected == nil)
+                }
             }
         }
     }
 
-    @Test func pairedProjectionFallsBackToAnInteriorStepWhenRoundingReachesPastTheRateLimit() throws {
+    @Test func pairedProjectionFallsBackToAnInteriorStepWhenRoundingReachesPastTheRateLimit() async throws {
         typealias M = RecitalEventMotion
         let hands = [true, false].map {
             M.Hand(left: $0, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1, digits: [], axes: [],
@@ -310,12 +312,13 @@ struct RecitalNativeMotionGenerationTests {
         x[9] = 0.5
         let q = (0..<4).map { M.Sample(time: Double($0) / 1000, values: x) }
         func slack(_ point: M.Sample) -> Double { 0.005 * (point.values[9] - 0.5) - 0.00005 }
-        let inner = try #require(try M.pairedMarginCandidate(q, hand: 0, digit: 0, hands: hands) { trial, _ in
+        let proposed = try await M.pairedMarginCandidate(q, hand: 0, digit: 0, hands: hands) { trial, _ in
             [.init(edge: 0, lower: .zero, upper: [0, 0, 0.005, 0], slack: slack(trial[1])),
              .init(edge: 2, lower: [0, 0, 0.005, 0], upper: .zero, slack: slack(trial[2]))]
         } verify: { trial in
             trial[1...2].allSatisfy { slack($0) >= -0.00003 }
-        })
+        }
+        let inner = try #require(proposed)
         for frame in inner {
             #expect(slack(frame) >= -0.00003)
             #expect(abs(frame.values[9] - 0.5) <= M.correctionSpeed * (0.001 / 1.25))
@@ -378,7 +381,7 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
-    @Test func heldMaterialLayeredSearchRequiresDenseConfirmationWithoutChangingOtherAxes() throws {
+    @Test func heldMaterialLayeredSearchRequiresDenseConfirmationWithoutChangingOtherAxes() async throws {
         typealias M = RecitalEventMotion
         let hands = [true, false].map {
             M.Hand(left: $0, shoulder: .zero, elbow: .zero, wrist: .zero, l1: 1, l2: 1,
@@ -390,13 +393,21 @@ struct RecitalNativeMotionGenerationTests {
         for side in 0...1 {
             let digit = side == 0 ? 1 : 0
             let axis = side * 27 + 7 + 4 * digit
+            func rows(_ trial: [M.Sample], _: Int) -> [M.PairedMargin]? {
+                [.init(edge: 1, lower: [1, 0, 0, 0], upper: [1, 0, 0, 0],
+                       slack: trial[1].values[axis] + trial[2].values[axis] - 0.004)]
+            }
+            do {
+                _ = try await M.pairedMarginCandidate(samples, hand: side, digit: digit, hands: hands,
+                    observe: rows, layeredResolution: 16, confirm: { _, _ in
+                        throw CancellationError()
+                    }, verify: { _ in false })
+                Issue.record("Cancelled geometry must not become an ordinary rejection or a candidate")
+            } catch is CancellationError {}
             for denseAllows in [false, true] {
                 var resolutions: [Int] = []
-                let candidate = try M.pairedMarginCandidate(samples, hand: side, digit: digit, hands: hands,
-                    observe: { trial, _ in
-                        [.init(edge: 1, lower: [1, 0, 0, 0], upper: [1, 0, 0, 0],
-                               slack: trial[1].values[axis] + trial[2].values[axis] - 0.004)]
-                    }, layeredResolution: 16, confirm: { trial, resolution in
+                let candidate = try await M.pairedMarginCandidate(samples, hand: side, digit: digit, hands: hands,
+                    observe: rows, layeredResolution: 16, confirm: { trial, resolution in
                         resolutions.append(resolution)
                         #expect(trial.map(\.time) == times)
                         #expect(trial[0].values == original && trial[3].values == original)

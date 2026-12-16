@@ -2568,7 +2568,7 @@ extension RecitalNativeMotionGeneration.Engine {
             groups = held.compactMap { event in groups.first { $0.0.id == event.id } }
             for subdivisions in [8, 16] {
                 for (event, seed) in groups {
-                    guard canContinue(), let inner = try materialCandidate(event, seed: seed, frames: frames,
+                    guard canContinue(), let inner = try await materialCandidate(event, seed: seed, frames: frames,
                         failed: nil, time: time, hands: hands, request: request, paths: paths, morphs: morphs,
                         validation: validation, canContinue: canContinue, verifyHeldResolution: subdivisions)
                     else { return nil }
@@ -2698,7 +2698,7 @@ extension RecitalNativeMotionGeneration.Engine {
             event.start <= previous.time && next.time <= event.end && encoded.allSatisfy { owns(event, $0) }
         }
         guard options.count == 1, let event = options.first else { return nil }
-        return try materialCandidate(event, seed: encoded, frames: frames, failed: failed, time: time,
+        return try await materialCandidate(event, seed: encoded, frames: frames, failed: failed, time: time,
             hands: hands, request: request, paths: paths, morphs: morphs, validation: validation, canContinue: canContinue)
     }
 
@@ -2706,9 +2706,9 @@ extension RecitalNativeMotionGeneration.Engine {
         _ event: MaterialGeneration.Event, seed: Set<Face>, frames initial: [RecitalEventMotion.Sample],
         failed: MaterialGeneration.Sample?, time: Double, hands: [RecitalEventMotion.Hand],
         request: MaterialGeneration.Request, paths: [String], morphs: [[Double]],
-        validation: RecitalCompleteMotionDocument.Binding.PoseValidation, canContinue: () -> Bool,
+        validation: RecitalCompleteMotionDocument.Binding.PoseValidation, canContinue: @escaping @Sendable () -> Bool,
         verifyHeldResolution: Int = 8
-    ) throws -> [RecitalEventMotion.Sample]? {
+    ) async throws -> [RecitalEventMotion.Sample]? {
         typealias Motion = RecitalEventMotion
         typealias G = MaterialGeneration
         typealias V = SIMD3<Double>
@@ -2930,46 +2930,68 @@ extension RecitalNativeMotionGeneration.Engine {
                 }
                 var best = frames
                 var least = Double.infinity
-                func localSound(_ trial: [Motion.Sample], subdivisions: Int) throws -> Bool {
+                func localSound(_ trial: [Motion.Sample], subdivisions: Int) async throws -> Bool {
                     let q = try knots(trial)
                     var bad = [Face: Double]()
                     var defect = 0.0
                     var valid = true
-                    for i in 0..<3 {
-                        for j in 0..<(subdivisions + (i == 2 ? 1 : 0)) {
-                            try Task.checkCancellation()
-                            guard canContinue() else { return false }
-                            let u = Double(j) / Double(subdivisions)
-                            let t = q[i].time + (q[i + 1].time - q[i].time) * u
-                            let p = try RecitalPoseSampling.interpolate(q[i], q[i + 1], at: t, using: validation)
-                            let native = try nativePose(joints: p.joints, names: paths)
-                            let geometry = try measure(native: native, core: doublePositions(native),
-                                request: request, time: t, keys: reviewKeys(request.pianoMotion.keyDepths(at: t)))
-                            guard geometry.covers(request.events, at: t),
-                                  geometry.surface.skinStatus == "clear", geometry.surface.crossingPairs.isEmpty,
-                                  let contact = geometry.contacts.first(where: { $0.occurrenceID == event.id })
-                            else { return false }
-                            var deepest = 0.0
-                            for witness in geometry.surface.keyWitnesses where belongs(witness.part) {
-                                let face = Face(key: witness.midi - 21, part: witness.part, index: witness.compactTriangleIndex)
-                                bad[face] = max(bad[face] ?? 0, witness.depthUpperBoundMeters)
-                                deepest = max(deepest, witness.depthUpperBoundMeters)
-                                valid = false
-                            }
-                            defect += deepest
-                            for issue in geometry.surface.issues where issue.part.map(belongs) ?? true {
-                                guard issue.reason == "ambiguousBoundary", let midi = issue.midi,
-                                      let part = issue.part, let triangle = issue.triangle else { return false }
-                                let face = Face(key: midi - 21, part: part, index: triangle)
-                                bad[face] = max(bad[face] ?? 0, 0.00004)
-                                valid = false
-                            }
-                            defect += max(0, contact.nativeDistanceMeters - G.Measurement.contactLimit)
-                            if !contact.nativeProjectionInside { defect += 0.002 }
-                            valid = valid && contact.nativeProjectionInside && contact.nativeNormalDot <= -0.2 &&
-                                (contact.nativeNormalY ?? 1) <= -0.2 && contact.nativeDistanceMeters <= G.Measurement.contactLimit
-                        }
+                    enum RejectedProbe: Error { case invalid }
+                    @Sendable func observe(_ index: Int) throws -> (Double, G.Measurement) {
+                        try Task.checkCancellation()
+                        guard canContinue() else { throw RejectedProbe.invalid }
+                        let i = min(index / subdivisions, 2), j = index - i * subdivisions
+                        let u = Double(j) / Double(subdivisions)
+                        let t = q[i].time + (q[i + 1].time - q[i].time) * u
+                        let p = try RecitalPoseSampling.interpolate(q[i], q[i + 1], at: t, using: validation)
+                        let native = try nativePose(joints: p.joints, names: paths)
+                        let geometry = try measure(native: native, core: doublePositions(native),
+                            request: request, time: t, keys: reviewKeys(request.pianoMotion.keyDepths(at: t)))
+                        return (t, geometry)
                     }
+                    func consume(_ pair: (Double, G.Measurement)) throws {
+                        let (t, geometry) = pair
+                        guard geometry.covers(request.events, at: t),
+                              geometry.surface.skinStatus == "clear", geometry.surface.crossingPairs.isEmpty,
+                              let contact = geometry.contacts.first(where: { $0.occurrenceID == event.id })
+                        else { throw RejectedProbe.invalid }
+                        var deepest = 0.0
+                        for witness in geometry.surface.keyWitnesses where belongs(witness.part) {
+                            let face = Face(key: witness.midi - 21, part: witness.part, index: witness.compactTriangleIndex)
+                            bad[face] = max(bad[face] ?? 0, witness.depthUpperBoundMeters)
+                            deepest = max(deepest, witness.depthUpperBoundMeters)
+                            valid = false
+                        }
+                        defect += deepest
+                        for issue in geometry.surface.issues where issue.part.map(belongs) ?? true {
+                            guard issue.reason == "ambiguousBoundary", let midi = issue.midi,
+                                  let part = issue.part, let triangle = issue.triangle else { throw RejectedProbe.invalid }
+                            let face = Face(key: midi - 21, part: part, index: triangle)
+                            bad[face] = max(bad[face] ?? 0, 0.00004)
+                            valid = false
+                        }
+                        defect += max(0, contact.nativeDistanceMeters - G.Measurement.contactLimit)
+                        if !contact.nativeProjectionInside { defect += 0.002 }
+                        valid = valid && contact.nativeProjectionInside && contact.nativeNormalDot <= -0.2 &&
+                            (contact.nativeNormalY ?? 1) <= -0.2 && contact.nativeDistanceMeters <= G.Measurement.contactLimit
+                    }
+                    let indices = Array(0..<(3 * subdivisions + 1))
+                    var consumed = 0
+                    do {
+                        // Only the immutable measurements run concurrently. Sampling
+                        // order, fault precedence, witness learning and defect sums do not change.
+                        try await Self.orderedAudits(indices, width: min(8, ProcessInfo.processInfo.activeProcessorCount),
+                            evaluate: observe, begin: { _ in canContinue() }) { _, result, _ in
+                            let pair = try result.get()
+                            guard canContinue() else { throw RejectedProbe.invalid }
+                            try consume(pair)
+                            consumed += 1
+                        }
+                    } catch is RejectedProbe {
+                        try Task.checkCancellation()
+                        return false
+                    }
+                    try Task.checkCancellation()
+                    guard consumed == indices.count else { return false }
                     defect /= Double(3 * subdivisions + 1)
                     if defect < least { least = defect; best = trial }
                     let extra = bad.filter { !encoded.contains($0.key) && owns(event, $0.key) }.sorted {
@@ -2985,10 +3007,10 @@ extension RecitalNativeMotionGeneration.Engine {
                 }
                 // An independently improved digit is only a proposal. This is
                 // never a statement that the other hand, or the interval, passed.
-                if try localSound(frames, subdivisions: verifyHeldResolution) { return Array(frames[1...2]) }
-                if let proposal = try Motion.pairedMarginCandidate(
+                if try await localSound(frames, subdivisions: verifyHeldResolution) { return Array(frames[1...2]) }
+                if let proposal = try await Motion.pairedMarginCandidate(
                     frames, hand: side, digit: digit, hands: hands, observe: rows,
-                    layeredResolution: verifyHeldResolution, confirm: { try localSound($0, subdivisions: $1) },
+                    layeredResolution: verifyHeldResolution, confirm: { try await localSound($0, subdivisions: $1) },
                     verify: { _ in false })
                 {
                     return proposal
@@ -2996,7 +3018,7 @@ extension RecitalNativeMotionGeneration.Engine {
                 guard canContinue() else { return nil }
                 return Array(best[1...2])
             }
-            return try Motion.pairedMarginCandidate(frames, hand: side, digit: digit, hands: hands, observe: rows) { trial in
+            return try await Motion.pairedMarginCandidate(frames, hand: side, digit: digit, hands: hands, observe: rows) { trial in
                 // A different key or a different part of the same finger may now
                 // be hit. Require the complete native gate before either edit.
                 let q = try knots(trial)
