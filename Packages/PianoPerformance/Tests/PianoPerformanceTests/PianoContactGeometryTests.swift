@@ -48,6 +48,60 @@ func closedContactSurfaceHandlesFacesEdgesVerticesAndBothWindingDirections() thr
     }
 }
 
+@Test(arguments: [false, true])
+func closedContactSurfaceKeepsAuthoredProjectionAcrossSignedZeroSeams(_ reverse: Bool) throws {
+    let splitCorners = contactBox().enumerated().map { index, facet in
+        func authored(_ point: SIMD3<Double>) -> SIMD3<Double> {
+            let translated = point + 1
+            return index.isMultiple(of: 2) ? translated
+                : translated.replacing(with: -0.0, where: translated .== 0)
+        }
+        return Triangle(authored(facet.a), authored(facet.b), authored(facet.c))
+    }
+    let surface = try Geometry.ClosedSurface(triangles: reverse ? splitCorners.reversed() : splitCorners)
+    let x = SIMD3(1.0, 0.0, 0.0), y = SIMD3(0.0, 1.0, 0.0)
+    let cases: [(query: SIMD3<Double>, point: SIMD3<Double>, distance: Double, facet: Int, normal: SIMD3<Double>)] = [
+        ([1.5, 2.25, 0.25], [1.5, 2, 0.25], 0.25, reverse ? 8 : 3, y),
+        ([2.25, 2.25, 1.25], [2, 2, 1.25], 0.125.squareRoot(), reverse ? 1 : 3, reverse ? x : y),
+        ([2.25, 2.25, 2.25], [2, 2, 2], 0.1875.squareRoot(), reverse ? 0 : 2, reverse ? x : y),
+        ([2, 2, 1.25], [2, 2, 1.25], 0, reverse ? 1 : 3, reverse ? x : y),
+        ([0.125, 0.25, 0.375], [0, 0.25, 0.375], -0.125, reverse ? 3 : 8, [-1, 0, 0]),
+        ([-0.0, -0.0, -0.0], reverse ? [-0.0, -0.0, -0.0] : .zero,
+         0, reverse ? 2 : 0, reverse ? [-1, 0, 0] : [0, -1, 0]),
+    ]
+    func bits(_ v: SIMD3<Double>) -> SIMD3<UInt64> { [v.x.bitPattern, v.y.bitPattern, v.z.bitPattern] }
+    for item in cases {
+        let result = try surface.signedDistance(to: item.query)
+        let gradient = item.distance == 0 ? item.normal : (item.query - item.point) * (1 / item.distance)
+        #expect(result.signedDistanceMeters.bitPattern == item.distance.bitPattern)
+        #expect(bits(result.closestPoint) == bits(item.point))
+        #expect(bits(result.gradient) == bits(gradient))
+        #expect(bits(result.faceNormal) == bits(item.normal))
+        #expect(result.triangleIndex == item.facet)
+        #expect(result.isInside == (item.distance < 0))
+    }
+}
+
+@Test
+func closedContactSurfaceKeepsFacetsOfComponentsThatOnlyShareAPosition() throws {
+    // Only the corner coincides; none of the authored edges or faces do.
+    let second = contactBox().map { Triangle($0.a + 2, $0.b + 2, $0.c + 2) }
+    let surface = try Geometry.ClosedSurface(triangles: contactBox() + second)
+    let corner = try surface.signedDistance(to: [1, 1, 1])
+    #expect(corner.signedDistanceMeters == 0)
+    #expect(corner.triangleIndex == 2)
+    let insideSecond = try surface.signedDistance(to: [1.125, 1.375, 1.5])
+    #expect(insideSecond.signedDistanceMeters == -0.125)
+    #expect(insideSecond.closestPoint == [1, 1.375, 1.5])
+    #expect(insideSecond.triangleIndex == 20)
+    #expect(insideSecond.isInside)
+    let outsideBoth = try surface.signedDistance(to: [0.75, 1.125, 1.5])
+    #expect(outsideBoth.signedDistanceMeters == 0.25)
+    #expect(outsideBoth.closestPoint == [1, 1.125, 1.5])
+    #expect(outsideBoth.triangleIndex == 20)
+    #expect(!outsideBoth.isInside)
+}
+
 @Test(arguments: [1e-6, 1.0, 1e6])
 func contactGeometryPreservesMetresAcrossScaleMirrorRotationAndTranslation(_ scale: Double) throws {
     let rotation = simd_quatd(angle: 0.37, axis: simd_normalize(SIMD3(1, 2, 3)))
@@ -74,6 +128,14 @@ func overlappingClosedPartsAreSearchDistanceToAuthoredFacetsNotUnionPenetration(
     #expect(result.closestPoint.x == 0.5)
     // The actual union extends to x=-1 and x=2.5. Its interior face at x=0.5 is not an exit.
     #expect(result.gradient.x == -1)
+
+    // This search sign is winding, not a Boolean union of crossing components.
+    let opposite = try Geometry.ClosedSurface(triangles: contactBox() + second.map { .init($0.a, $0.c, $0.b) })
+    let cancelled = try opposite.signedDistance(to: [0.75, 0.125, 0.25])
+    #expect(!cancelled.isInside)
+    #expect(cancelled.signedDistanceMeters == 0.25)
+    #expect(cancelled.closestPoint == [1, 0.125, 0.25])
+    #expect(cancelled.triangleIndex == 11)
 }
 
 
@@ -413,6 +475,13 @@ func contactGeometryRejectsInvalidAndAmbiguousInputs() throws {
     #expect(throws: Geometry.GeometryError.inconsistentTopology) {
         try Geometry.ClosedSurface(triangles: Array(contactBox().dropLast()))
     }
+    #expect(throws: Geometry.GeometryError.degenerateTriangle) {
+        try Geometry.ClosedSurface(triangles: [.init(.zero, [-0.0, 0, 0], [0, 1, 0])])
+    }
+    var separated = contactBox()
+    let first = separated[0]
+    separated[0] = .init([first.a.x.nextUp, first.a.y, first.a.z], first.b, first.c)
+    #expect(throws: Geometry.GeometryError.inconsistentTopology) { try Geometry.ClosedSurface(triangles: separated) }
     var reversed = contactBox()
     reversed[0] = .init(reversed[0].a, reversed[0].c, reversed[0].b)
     #expect(throws: Geometry.GeometryError.inconsistentTopology) { try Geometry.ClosedSurface(triangles: reversed) }

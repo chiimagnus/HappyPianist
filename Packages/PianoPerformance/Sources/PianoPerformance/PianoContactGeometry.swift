@@ -92,14 +92,30 @@ public enum PianoContactGeometry {
         /// Bounds of every authored closed component in the query coordinate system, not just the cap.
         public let minimum: SIMD3<Double>
         public let maximum: SIMD3<Double>
-        private let mesh: Mesh
+        private let faces: [Face]
+        private let windingVertices: [SIMD3<Double>]
+        private let windingFaces: [SIMD3<Int>]
 
         public init(triangles: [Triangle]) throws {
             let mesh = try Mesh(triangles)
             guard mesh.edges.allSatisfy({ $0.count == 2 }) else {
                 throw GeometryError.inconsistentTopology
             }
-            self.mesh = mesh
+            faces = mesh.faces
+            var vertices = [SIMD3<Double>]()
+            var indices = [SIMD3<UInt64>: Int]()
+            // Topology validation allows +0 and -0 to share an edge.
+            // Winding reuses only exact authored bit patterns.
+            func index(_ point: SIMD3<Double>) -> Int {
+                let bits = SIMD3(point.x.bitPattern, point.y.bitPattern, point.z.bitPattern)
+                if let index = indices[bits] { return index }
+                let index = vertices.count
+                indices[bits] = index
+                vertices.append(point)
+                return index
+            }
+            windingFaces = triangles.map { SIMD3(index($0.a), index($0.b), index($0.c)) }
+            windingVertices = vertices
             minimum = mesh.vertices.reduce(mesh.vertices[0]) { simd_min($0, $1) }
             maximum = mesh.vertices.reduce(mesh.vertices[0]) { simd_max($0, $1) }
         }
@@ -109,7 +125,7 @@ public enum PianoContactGeometry {
             var closest = SIMD3<Double>.zero
             var nearest = Double.infinity
             var index = 0
-            for (i, face) in mesh.faces.enumerated() {
+            for (i, face) in faces.enumerated() {
                 let candidate = try closestPoint(point, on: face.triangle, normal: face.normal)
                 let squared = simd_length_squared(point - candidate)
                 guard squared.isFinite else { throw GeometryError.nonfiniteGeometry }
@@ -120,7 +136,7 @@ public enum PianoContactGeometry {
                 }
             }
             let distance = nearest.squareRoot()
-            let normal = mesh.faces[index].normal
+            let normal = faces[index].normal
             // A surface point has no unique inside/outside derivative; return its authored normal.
             if distance == 0 {
                 return .init(signedDistanceMeters: 0, closestPoint: closest, gradient: normal,
@@ -128,13 +144,15 @@ public enum PianoContactGeometry {
             }
             var angle = 0.0
             var compensation = 0.0
-            for face in mesh.faces {
-                let offsets = [face.triangle.a - point, face.triangle.b - point, face.triangle.c - point]
-                let lengths = offsets.map(simd_length)
-                guard lengths.allSatisfy({ $0.isFinite && $0 > 0 }) else {
-                    throw GeometryError.nonfiniteGeometry
-                }
-                let a = offsets[0] / lengths[0], b = offsets[1] / lengths[1], c = offsets[2] / lengths[2]
+            let rays: [SIMD3<Double>] = try windingVertices.map { vertex in
+                let offset = vertex - point
+                let length = simd_length(offset)
+                guard length.isFinite, length > 0 else { throw GeometryError.nonfiniteGeometry }
+                return offset / length
+            }
+            // Keep the original face order and arithmetic, including Kahan compensation.
+            for face in windingFaces {
+                let a = rays[face.x], b = rays[face.y], c = rays[face.z]
                 let value = 2 * atan2(simd_dot(a, simd_cross(b, c)),
                                       1 + simd_dot(a, b) + simd_dot(b, c) + simd_dot(c, a))
                 let adjusted = value - compensation
