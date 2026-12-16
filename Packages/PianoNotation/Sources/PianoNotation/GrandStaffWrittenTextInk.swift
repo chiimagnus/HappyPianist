@@ -206,30 +206,43 @@ struct GrandStaffWrittenTextInk: Equatable {
             try? PianoNotationFont.register()
             return CTFontCreateWithName(metrics.musicFont(local: attributes).postScriptName as CFString, size, nil)
         }
-        let language = attributes.language.map { $0 as CFString }
-        let system = CTFontCreateUIFontForLanguage(.system, size, language) ??
-            CTFontCreateWithName("Helvetica" as CFString, size, nil)
-        let families = attributes.fontFamilies ?? []
-        var selected = system
-        for family in families {
+        var mask: CTFontSymbolicTraits = []
+        var traits: CTFontSymbolicTraits = []
+        if attributes.fontWeight != nil { mask.insert(.boldTrait) }
+        if attributes.fontStyle != nil { mask.insert(.italicTrait) }
+        if attributes.fontWeight == .bold { traits.insert(.boldTrait) }
+        if attributes.fontStyle == .italic { traits.insert(.italicTrait) }
+        func styled(_ font: CTFont) -> CTFont {
+            guard !mask.isEmpty else { return font }
+            return CTFontCreateCopyWithSymbolicTraits(font, size, nil, traits, mask) ?? font
+        }
+        var primary: CTFont?
+        var cascade: [CTFontDescriptor] = []
+        let requiredName = NSSet(object: kCTFontNameAttribute) as CFSet
+        for family in attributes.fontFamilies ?? [] {
             let name: String = switch family.lowercased() {
             case "serif": "Times New Roman"
             case "sans-serif": "Helvetica"
             case "monospace": "Menlo"
             default: family
             }
-            let font = CTFontCreateWithName(name as CFString, size, nil)
-            if (CTFontCopyFamilyName(font) as String).compare(name, options: .caseInsensitive) == .orderedSame ||
-               (CTFontCopyPostScriptName(font) as String).compare(name, options: .caseInsensitive) == .orderedSame {
-                selected = font
-                break
+            let requested = CTFontDescriptorCreateWithNameAndSize(name as CFString, size)
+            guard let match = CTFontDescriptorCreateMatchingFontDescriptor(requested, requiredName) else { continue }
+            let font = styled(CTFontCreateWithFontDescriptor(match, size, nil))
+            if primary == nil {
+                primary = font
+            } else {
+                cascade.append(CTFontCopyFontDescriptor(font))
             }
         }
-        var traits: CTFontSymbolicTraits = []
-        if attributes.fontWeight == .bold { traits.insert(.boldTrait) }
-        if attributes.fontStyle == .italic { traits.insert(.italicTrait) }
-        return traits.isEmpty ? selected :
-            CTFontCreateCopyWithSymbolicTraits(selected, size, nil, traits, traits) ?? selected
+        guard let primary else {
+            let language = attributes.language.map { $0 as CFString }
+            return styled(CTFontCreateUIFontForLanguage(.system, size, language) ??
+                CTFontCreateWithName("Helvetica" as CFString, size, nil))
+        }
+        guard !cascade.isEmpty else { return primary }
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontCascadeListAttribute: cascade] as CFDictionary)
+        return CTFontCreateCopyWithAttributes(primary, size, nil, descriptor)
     }
 
     static func finiteNumber(_ token: Double?) -> Double? {
