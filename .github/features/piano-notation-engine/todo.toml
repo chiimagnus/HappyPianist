@@ -92,7 +92,7 @@ title = "完整保留钢琴音符与奏法记号"
 status = "in_progress"
 plan = "plan-p1.md#p1-t3"
 commit = ""
-note = "单音与双音震音的字号、显式坐标和部分零主体组合已定向验证，见 plan-p1.md#remaining-semantics。跨谱表演奏配对、局部字体回退与其余音符及奏法组合仍待核验。"
+note = "跨谱表双音震音播放配对已修复；局部字体回退及其余音符、奏法组合仍待核验，见 plan-p1.md#remaining-semantics 与 research/p1-reference/coverage-baseline.md#current-scope-review。"
 
 [[tasks]]
 id = "P1-T4"

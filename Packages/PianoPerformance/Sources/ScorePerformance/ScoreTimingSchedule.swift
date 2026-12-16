@@ -43,6 +43,8 @@ public struct ScoreTimingEntry: Equatable {
     public let writtenOffTick: Int
     public let performedOnTick: Int
     public let performedOffTick: Int
+    /// Signed shifts from the written interval, including any inserted grace time.
+    /// Performed ticks are bounded at zero and cannot end before the attack.
     public let onsetOffsetTicks: Int
     public let releaseOffsetTicks: Int
     public let releasePolicy: ScoreTimingReleasePolicy
@@ -82,6 +84,8 @@ public enum ScoreGeneratedNotePurpose: String, Codable, Equatable {
 }
 
 public struct ScoreGeneratedNoteEvent: Equatable {
+    /// The first index owns identity, spelling, velocity, staff and hand. The rest
+    /// contribute to the event without overriding this member's interpretation.
     public let sourceNoteIndices: [Int]
     public let sourceNotationID: ScoreNotationSourceID?
     public let notationKind: ScorePerformanceNotationKind

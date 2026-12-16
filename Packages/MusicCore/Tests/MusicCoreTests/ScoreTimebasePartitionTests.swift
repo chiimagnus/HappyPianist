@@ -31,6 +31,19 @@ import Testing
         }
     }
 
+    @Test func signedGraceTotalsRemainExactAboveIntCapacity() {
+        let total = Int128(Int.max) * 2
+        for count in [1, 2, 3, 7, 256] {
+            let pieces = ScoreTimebase.partitionTicks(duration: total, count: count)
+            #expect(pieces.count == count)
+            #expect(pieces.reduce(0, +) == total)
+            #expect(zip(pieces, pieces.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 <= 1 })
+        }
+        #expect(ScoreTimebase.partitionTicks(duration: total, count: 0).isEmpty)
+        #expect(ScoreTimebase.partitionTicks(duration: Int128(Int.max) + 2, count: 2) ==
+            [Int128(Int.max / 2) + 2, Int128(Int.max / 2) + 1])
+    }
+
     @Test func maximumDurationDoesNotOverflowForSmallCounts() {
         #expect(ScoreTimebase.partitionTicks(duration: Int.max, count: 1) == [Int.max])
         #expect(ScoreTimebase.partitionTicks(duration: Int.max, count: 2) == [Int.max / 2 + 1, Int.max / 2])

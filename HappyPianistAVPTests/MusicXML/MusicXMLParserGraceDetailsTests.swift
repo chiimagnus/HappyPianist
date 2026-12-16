@@ -63,7 +63,7 @@ struct MusicXMLParserGraceDetailsTests {
     }
 
     @Test
-    func scheduleStealsPreviousAndFollowingFromTheirOwnAnchors() {
+    func scheduleStealsPreviousAndFollowingFromTheirOwnAnchors() throws {
         let notes = [
             makeNote(tick: 0, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0)),
             makeNote(
@@ -77,7 +77,7 @@ struct MusicXMLParserGraceDetailsTests {
             makeNote(tick: 480, duration: 480, pitch: .init(step: "E", octave: 4, alter: 0)),
         ]
 
-        let schedule = ScoreTimingScheduleBuilder().build(notes: notes)
+        let schedule = try ScoreTimingScheduleBuilder().build(notes: notes)
 
         #expect(schedule[0].performedOffTick == 360)
         #expect(schedule[1].performedOnTick == 360)
@@ -88,7 +88,7 @@ struct MusicXMLParserGraceDetailsTests {
     }
 
     @Test
-    func scheduleMakeTimeShiftsFollowingMeasuresWithoutStealing() {
+    func scheduleMakeTimeShiftsFollowingMeasuresWithoutStealing() throws {
         let notes = [
             makeNote(tick: 0, duration: 480, pitch: .init(step: "C", octave: 4, alter: 0), measure: 1),
             makeNote(tick: 480, duration: 0, pitch: .init(step: "D", octave: 4, alter: 0), measure: 2, isGrace: true, makeTime: 120),
@@ -96,7 +96,7 @@ struct MusicXMLParserGraceDetailsTests {
             makeNote(tick: 960, duration: 480, pitch: .init(step: "F", octave: 4, alter: 0), measure: 3),
         ]
 
-        let schedule = ScoreTimingScheduleBuilder().build(notes: notes)
+        let schedule = try ScoreTimingScheduleBuilder().build(notes: notes)
 
         #expect(schedule[0].performedOnTick == 0)
         #expect(schedule[0].performedOffTick == 480)
@@ -109,13 +109,13 @@ struct MusicXMLParserGraceDetailsTests {
     }
 
     @Test
-    func scheduleKeepsInvalidPreviousStealAsUnresolvedEvidence() {
+    func scheduleKeepsInvalidPreviousStealAsUnresolvedEvidence() throws {
         let notes = [
             makeNote(tick: 0, duration: 0, pitch: .init(step: "D", octave: 4, alter: 0), isGrace: true, stealPrevious: 0.25),
             makeNote(tick: 0, duration: 480, pitch: .init(step: "E", octave: 4, alter: 0)),
         ]
 
-        let schedule = ScoreTimingScheduleBuilder().build(notes: notes)
+        let schedule = try ScoreTimingScheduleBuilder().build(notes: notes)
 
         #expect(schedule[0].performedOnTick == 0)
         #expect(schedule[0].performedOffTick == 0)
@@ -124,7 +124,7 @@ struct MusicXMLParserGraceDetailsTests {
     }
 
     @Test
-    func schedulePartitionsConsecutiveGraceNotesAndRecordsSlashProvenance() {
+    func schedulePartitionsConsecutiveGraceNotesAndRecordsSlashProvenance() throws {
         let notes = [
             makeNote(
                 tick: 480,
@@ -138,7 +138,7 @@ struct MusicXMLParserGraceDetailsTests {
             makeNote(tick: 480, duration: 480, pitch: .init(step: "E", octave: 4, alter: 0)),
         ]
 
-        let schedule = ScoreTimingScheduleBuilder().build(notes: notes)
+        let schedule = try ScoreTimingScheduleBuilder().build(notes: notes)
 
         #expect(schedule[0].performedOnTick == 480)
         #expect(schedule[0].performedOffTick == 540)
@@ -150,12 +150,12 @@ struct MusicXMLParserGraceDetailsTests {
     }
 
     @Test
-    func scheduleRecordsDefaultGraceRuleWhenFollowingAnchorIsMissing() {
+    func scheduleRecordsDefaultGraceRuleWhenFollowingAnchorIsMissing() throws {
         let notes = [
             makeNote(tick: 480, duration: 0, pitch: .init(step: "C", octave: 4, alter: 0), isGrace: true, graceSlash: true),
         ]
 
-        let entry = ScoreTimingScheduleBuilder().build(notes: notes)[0]
+        let entry = try ScoreTimingScheduleBuilder().build(notes: notes)[0]
 
         #expect(entry.performedOnTick == 480)
         #expect(entry.performedOffTick == 480)

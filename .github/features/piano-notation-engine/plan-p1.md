@@ -22,7 +22,8 @@
 此后已定向验证装饰音声音声明的原谱保真和书写独立性，以及单音与双音震音的局部字号、颜色、坐标和零主体组合。
 双音震音共用一组笔画。两端声明冲突时，字号和颜色分别取可见起端的首个显式值，缺省时再取可见止端。最终采用的字号为零时隐藏笔画，两端各保留自己的位置。
 [覆盖基线](research/p1-reference/coverage-baseline.md#current-scope-review)记录精确路径与未验组合。
-已验证的跨谱表双音震音样本中，书写跨度正确，演奏调度仍会拆成两个孤立端点，须独立修复并验证。
+本轮修复跨谱表双音震音的演奏配对：依据原谱和弦及展开后的访问配对端点，脉冲只高亮实际发声成员；异常端点不替换源音，并保留诊断。
+验证场景与未覆盖边界见[覆盖基线](research/p1-reference/coverage-baseline.md#current-scope-review)。该工作包仍在进行中，其余音符、奏法组合与边界尚未核销。
 
 当前正式链为独立 `MusicXMLParser` → 类型化 `MusicXMLScore` → `ScorePreparation` 的 `ScoreNotationProjection(sourceScore:)` 与 `associatingPerformance` → `PianoNotation` 的 `GrandStaffNotationLayoutService`、`GrandStaffNotationRenderer` 与 `GrandStaffScorePaperRenderer`。MusicXML 负责格式语义、源关联与结构；MusicCore 持有中立书写事实；ScorePreparation 显式组合与映射；PianoNotation 仅消费中立模型。以[现行模块边界](../../../docs/architecture.md#target-package-boundaries)和当前源码为准，P0 历史路径不再是实施入口；已完成的发夹及依赖门禁继续复用。
 

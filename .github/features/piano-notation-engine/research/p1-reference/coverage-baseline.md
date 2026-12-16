@@ -46,7 +46,12 @@ JSON 与 TSV 逐行一致，再生成字节不变；回执及完整逐路径差�
 新批次双配置各 131 份震音 XML 通过冻结 XSD。滚动与纸面核对同谱、跨谱、局部字号覆盖零字号主体、带梁变更谱表尺寸及零端点、离屏位移等组合。
 两个配置分别复核默认单音 84 条和双音 147 条墨迹记录，均与 Gate5 同配置一致。
 旧索引中两条震音字号说明保留其批次边界，成对字号证据见本次[独立核查](../p1-independent-review-20261216/review.md)。
-已对照的样式变化未改变演奏事件。跨谱表播放配对、任意字体、颜色继承和混合极值仍需单独验证。
+已对照的样式变化未改变演奏事件。其后定位到跨谱表双音震音的演奏端点未配对，本轮修复后按原谱和弦及展开访问关联声音成员。
+
+MusicCore 的 `performedChordVisitTickBoundariesMatchExactlyAndRejectOverflow` 覆盖恰好相邻的时序边界、`Int.max` 及溢出拒绝。
+HappyPianistCore 的 `doubleTremoloPlaybackFollowsEachSoundingMember` 覆盖 partwise／timewise、跨谱表和声音成员组合；`doubleTremoloPlaybackOnlyConsumesAdjacentVisits` 覆盖反复后只配对相邻访问；`doubleTremoloPlaybackHighlightsOnlyTheActiveVisit` 覆盖缩写重复小节与当前访问高亮。
+`doubleTremoloPlaybackRejectsConflictsWithoutReplacingSources` 核对冲突时不生成替代脉冲并保留源音与诊断。
+任意字体、颜色继承和混合极值仍需单独验证。
 
 ### 范围变更依据
 

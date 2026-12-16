@@ -188,6 +188,12 @@ extension ScorePerformanceOrderSelection {
     }
 }
 
+private extension ScorePerformanceNoteEvent {
+    var isDoubleTremoloAttack: Bool {
+        purpose == .tremolo && contributingPerformedNoteIDs.count > 1
+    }
+}
+
 private extension ScorePerformancePlanBuilder {
 
     func makePhysicalKeyPlan(
@@ -201,6 +207,14 @@ private extension ScorePerformancePlanBuilder {
             .compactMapValues { $0.count == 1 ? $0[0] : nil }
         let sourceIndices = events.map { event in
             event.contributingPerformedNoteIDs.compactMap { sourceIndexByID[$0] }
+        }
+        // A tremolo span explains the attack, but only its sounding member plays this key.
+        // Ties still impose constraints from every contributing segment.
+        let playingSources = events.indices.map { index in
+            let event = events[index]
+            return event.isDoubleTremoloAttack
+                ? [sourceIndexByID[event.performedNoteID]].compactMap { $0 }
+                : sourceIndices[index]
         }
         var issues: [ScorePerformanceApproximation] = []
         func reject(_ reason: String, _ index: Int) {
@@ -248,12 +262,12 @@ private extension ScorePerformancePlanBuilder {
         }
         for index in events.indices {
             let sources = sourceIndices[index]
-            if sources.count != events[index].contributingPerformedNoteIDs.count {
+            if sources.count != events[index].contributingPerformedNoteIDs.count || playingSources[index].isEmpty {
                 reject("physical-key-source-identity-ambiguous", index)
             }
             // The logical event retains only its first tie segment's fingering facts.
             // An extra continuation constraint must not be silently dropped or invented in the physical table.
-            if Set(sources.flatMap { notes[$0].soundingFingerings.map(MusicXMLCoreMapping.fingering) }) != Set(events[index].fingerings) {
+            if Set(playingSources[index].flatMap { notes[$0].soundingFingerings.map(MusicXMLCoreMapping.fingering) }) != Set(events[index].fingerings) {
                 reject("physical-key-continuation-fingering-unrepresented", index)
             }
             if sources.contains(where: {
@@ -266,7 +280,7 @@ private extension ScorePerformancePlanBuilder {
                 reject("physical-key-hand-or-fingering-unresolved", index)
                 continue
             }
-            if !sourceHandsAgree(sources, with: hand.hand) {
+            if !sourceHandsAgree(playingSources[index], with: hand.hand) {
                 reject("physical-key-source-hand-or-fingering-conflict", index)
             }
         }
@@ -289,7 +303,7 @@ private extension ScorePerformancePlanBuilder {
         for index in attackIndices {
             let members = attackMembers[index]!
             releases[index] = members.map { events[$0].performedOffTick }.max()!
-            let sources = members.flatMap { sourceIndices[$0] }
+            let sources = members.flatMap { playingSources[$0] }
             let candidates = members.sorted { left, right in
                 let explicit: (Int) -> Bool = {
                     resolvedHands[$0].map { [.score, .user, .teacher].contains($0.provenance) } ?? false
@@ -355,7 +369,7 @@ private extension ScorePerformancePlanBuilder {
                     continue
                 }
                 guard let hand = resolvedHands[owner],
-                      sourceHandsAgree(sourceIndices[owner] + members.flatMap { sourceIndices[$0] }, with: hand.hand) else {
+                      sourceHandsAgree(playingSources[owner] + members.flatMap { playingSources[$0] }, with: hand.hand) else {
                     reject("physical-key-owner-hand-or-fingering-conflict", index)
                     continue
                 }
@@ -431,14 +445,22 @@ private extension ScorePerformancePlanBuilder {
         let sourceIndexByIdentity = Dictionary(grouping: notes.indices, by: { notes[$0].performedID.map(MusicXMLCoreMapping.noteOccurrence) })
             .compactMapValues { indices in indices.count == 1 ? indices[0] : nil }
         var eligible: [ScoreNoteOccurrenceID: TieCategory] = [:]
+        var tremoloSources = Set<ScoreNoteOccurrenceID>()
         for (identity, index) in sourceIndexByIdentity {
             guard let identity else { continue }
             let note = notes[index]
             guard note.isSoundingNote, !note.isGrace, note.articulations.isEmpty, note.releaseTicks == nil,
-                  note.soundingPerformanceNotations.isEmpty,
                   let releasePolicy = timingByNoteIndex[index]?.releasePolicy,
                   releasePolicy == .writtenDuration || releasePolicy == .slurLegato else { continue }
-            eligible[identity] = tieCategory(for: note)
+            let notations = note.soundingPerformanceNotations
+            let category = tieCategory(for: note)
+            if notations.isEmpty { eligible[identity] = category }
+            guard category == .normal, releasePolicy == .writtenDuration, note.attackTicks ?? 0 == 0,
+                  note.soundingArpeggiates.isEmpty, note.soundingSlurs.isEmpty,
+                  notations.allSatisfy(\.isDoubleTremoloEndpoint) else { continue }
+            tremoloSources.insert(identity)
+            // An unpaired endpoint keeps its ordinary source attack and diagnostic.
+            if !notations.isEmpty { eligible[identity] = .normal }
         }
         let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
         for midi in byKey.keys.sorted() {
@@ -466,6 +488,9 @@ private extension ScorePerformancePlanBuilder {
                 }
                 func mayRearticulate(_ index: Int) -> Bool {
                     let event = events[index]
+                    if event.isDoubleTremoloAttack {
+                        return independentNext && tremoloSources.contains(event.performedNoteID)
+                    }
                     let categories = event.contributingPerformedNoteIDs.compactMap { eligible[$0] }
                     let completeTie = categories.count > 1 && categories.first == .start && categories.last == .end
                         && categories.dropFirst().dropLast().allSatisfy { $0 == .middle }

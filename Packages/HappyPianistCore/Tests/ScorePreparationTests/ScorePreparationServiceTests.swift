@@ -395,7 +395,7 @@ func r1PhysicalOwnershipHonorsExplicitHandAssignments(provenance: ScoreHandAssig
     let attack = try #require(baseline.performancePlan.noteEvents.first { $0.staff == 2 && $0.midiNote == 66 })
     var assignments = baseline.scoreContext.handAssignments
     assignments[attack.sourceNoteID] = .init(hand: hand, provenance: provenance)
-    let plan = buildR1ReviewPlan(from: baseline, handAssignments: assignments)
+    let plan = try buildR1ReviewPlan(from: baseline, handAssignments: assignments)
     #expect(plan.noteEvents.first { $0.id == attack.id }?.handAssignment == assignments[attack.sourceNoteID])
     if hand == .left {
         #expect(plan.physicalKeyValidationIssues.contains { $0.reason == "physical-key-owner-hand-or-fingering-conflict" })
@@ -874,7 +874,7 @@ func slurKeepsDefaultReleaseWhenExplicitPerformanceTimingIsDisabled(attributes: 
         + r1Note(notations: "<slur type=\"stop\" number=\"1\"/>").replacing("<step>C</step>", with: "<step>D</step>")
     let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
     let sourceNotes = baseline.scoreContext.sourceScore.notes
-    let disabled = ScoreTimingScheduleBuilder().build(notes: sourceNotes, performanceTimingEnabled: false)
+    let disabled = try ScoreTimingScheduleBuilder().build(notes: sourceNotes, performanceTimingEnabled: false)
     #expect(disabled[0].performedOffTick == disabled[2].performedOnTick)
     #expect(disabled[0].releasePolicy == .slurLegato)
     #expect(!disabled[0].provenance.contains(.performanceOffset))
@@ -1242,7 +1242,7 @@ func sharedPreparationKeepsItsExistingPolicyForTieStartReleaseConflicts(release:
 private func buildR1ReviewPlan(
     from baseline: PreparedScorePerformance,
     handAssignments: [ScoreSourceNoteID: ScoreHandAssignment]? = nil
-) -> ScorePerformancePlan {
+) throws -> ScorePerformancePlan {
     let context = baseline.scoreContext, score = context.preparedScore
     let profile = MusicXMLInterpretationProfile.r1PianoReference
     let expressivity = MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true, fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true)
@@ -1250,7 +1250,7 @@ private func buildR1ReviewPlan(
         ? MusicXMLWordsSemanticsInterpreter().interpret(wordsEvents: score.wordsEvents, tempoEvents: score.tempoEvents) : nil
     let tempo = MusicXMLTempoAdapter.makeMap(tempoEvents: score.tempoEvents + (words?.derivedTempoEvents ?? []),
         tempoRamps: words?.derivedTempoRamps ?? [], partID: context.structuralPartID)
-    let timing = ScoreTimingScheduleBuilder().build(notes: score.notes,
+    let timing = try ScoreTimingScheduleBuilder().build(notes: score.notes,
         performanceTimingEnabled: true,
         graceEnabled: expressivity.graceEnabled, logicalInstruments: [context.logicalInstrument],
         arpeggiateEnabled: expressivity.arpeggiateEnabled, interpretationProfile: profile)
@@ -1275,8 +1275,8 @@ private func prepareR1PlanReview(
     let service = ScorePreparationService()
     let songID = UUID()
     let baseline = try await preparePerformanceForTest(service: service, songID: songID, from: url, options: .referencePlayback)
-    let plan = buildR1ReviewPlan(from: baseline)
-    #expect(plan == buildR1ReviewPlan(from: baseline))
+    let plan = try buildR1ReviewPlan(from: baseline)
+    #expect(try plan == buildR1ReviewPlan(from: baseline))
     if playable {
         #expect(plan.physicalKeyValidationIssues.isEmpty)
         let prepared = try await preparePerformanceForTest(service: service, songID: songID, from: url, options: .r1ReferencePlayback)
