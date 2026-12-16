@@ -12,12 +12,13 @@ import simd
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
-    @Test func concurrentAuditsCommitOnlyTheAdmittedOrderedPrefix() async throws {
+    @Test(arguments: [0, 2])
+    func concurrentAuditsCommitOnlyTheAdmittedOrderedPrefix(lookAhead: Int) async throws {
         enum Probe: Error { case failed }
         for width in [1, 3, 16] {
             var pending = [Int]()
             var committed = [Int]()
-            try await Generation.Engine.orderedAudits(Array(0..<10), width: width) { i in
+            try await Generation.Engine.orderedAudits(Array(0..<10), width: width, lookAhead: lookAhead) { i in
                 if i == 2 { throw Probe.failed }
                 return i * i
             } begin: { i in
@@ -25,8 +26,9 @@ struct RecitalNativeMotionGenerationTests {
                 guard i < 6 else { return false }
                 pending.append(i)
                 return true
-            } commit: { i, result, _ in
+            } commit: { i, result, next in
                 #expect(pending == [i])
+                if i == 5 && lookAhead == 2 { #expect(next == [36, 49]) }
                 pending.removeAll()
                 committed.append((try? result.get()) ?? -1)
             }
@@ -35,40 +37,47 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
-    @Test func cancellationInCommitStopsBeforeAnotherAttemptOrSuccess() async throws {
-        for count in [1, 3] {
-            let attempts = try await Task.detached {
-                var trace = [Int]()
+    @Test(arguments: [0, 2])
+    func cancellationInCommitStopsBeforeAnotherAttemptOrSuccess(lookAhead: Int) async throws {
+        for (count, stop) in [(1, 0), (3, 0), (4, 1)] {
+            let (attempts, commits) = try await Task.detached {
+                var began = [Int](), written = [Int]()
                 do {
-                    try await Generation.Engine.orderedAudits(Array(0..<count), width: 2) { $0 } begin: { i in
-                        trace.append(i)
+                    try await Generation.Engine.orderedAudits(Array(0..<count), width: 2, lookAhead: lookAhead) { $0 } begin: { i in
+                        began.append(i)
                         return true
-                    } commit: { _, _, _ in
-                        withUnsafeCurrentTask { $0?.cancel() }
+                    } commit: { i, _, next in
+                        written.append(i)
+                        if i == 1 && lookAhead == 2 { #expect(next == [2, 3]) }
+                        if i == stop { withUnsafeCurrentTask { $0?.cancel() } }
                     }
                     Issue.record("A cancelled final commit must not produce a successful ending")
                 } catch is CancellationError {}
-                return trace
+                return (began, written)
             }.value
-            #expect(attempts == [0])
+            #expect(attempts == Array(0...stop))
+            #expect(commits == attempts)
         }
     }
 
-    @Test func checkpointWriteFailureStopsLaterAuditCommits() async {
+    @Test(arguments: [0, 2])
+    func checkpointWriteFailureStopsLaterAuditCommits(lookAhead: Int) async {
         enum Probe: Error { case writeFailed }
-        var attempts = [Int]()
+        var attempts = [Int](), commits = [Int]()
         do {
-            try await Generation.Engine.orderedAudits(Array(0..<12), width: 4) { $0 } begin: { i in
+            try await Generation.Engine.orderedAudits(Array(0..<12), width: 4, lookAhead: lookAhead) { $0 } begin: { i in
                 attempts.append(i)
                 return true
             } commit: { i, _, _ in
                 if i == 1 { throw Probe.writeFailed }
+                commits.append(i)
             }
             Issue.record("Missing checkpoint error")
         } catch {
             #expect(error is Probe)
         }
         #expect(attempts == [0, 1])
+        #expect(commits == [0])
     }
 
     @Test func auditPreviewKeepsFailuresInPlaceAndNeverAdmitsTheLookAhead() async throws {
