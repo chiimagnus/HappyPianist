@@ -31,15 +31,18 @@ struct RhythmWriter {
                       bars: WrittenBars, configuration: Rhythm.Configuration) throws -> Rhythm {
         let grid = try RhythmGrid(keys: keys, clock: clock, bars: bars, timing: configuration.timing)
         var writer = RhythmWriter(bars: bars)
+        var groups: [String: Group] = [:]
         for position in grid.values {
             try Task.checkCancellation()
             if let g = position.group {
+                groups[g.id] = g
                 if position.start > g.start { writer.boundaries[position.start] = g }
                 if let end = position.end, end < g.end { writer.boundaries[end] = g }
             }
         }
         var notes: [Rhythm.Note] = []
         var occupied: [Range<Int>] = []
+        var uncertain: [Range<Int>] = []
         var issues = keys.issues + grid.alternatives
         if bars.padded { issues.append(.paddedLastMeasure) }
         var possibleNesting: Set<Group> = []
@@ -66,7 +69,7 @@ struct RhythmWriter {
                     let step = RhythmGrid.finest
                     let ceiling = (until + step - 1) / step * step
                     let limit = until > start && last <= sourceEnd ? min(last, ceiling) : last
-                    occupied.append(first..<limit)
+                    uncertain.append(first..<limit)
                 }
             }
             if position.uncertain { issues.append(.uncertainTiming(id)) }
@@ -79,6 +82,7 @@ struct RhythmWriter {
             notes.append(.init(id: id, release: attack.release?.id, confirmedByTrack: attack.confirmed,
                                onsetTick: start, fragments: fragments))
         }
+        occupied.append(contentsOf: uncertain)
         try occupied.sort {
             try Task.checkCancellation()
             return $0.lowerBound < $1.lowerBound
@@ -97,7 +101,103 @@ struct RhythmWriter {
         }
         issues.append(contentsOf: writer.unresolvedRests)
         return Rhythm(timeline: timeline, configuration: configuration, measures: bars.measures,
-                      notes: notes, rests: rests, issues: issues)
+                      notes: notes, rests: rests, issues: issues, tupletGroups: groups,
+                      uncertainOccupancy: try merging(uncertain))
+    }
+
+    private static func merging(_ intervals: [Range<Int>]) throws -> [Range<Int>] {
+        let ordered = try intervals.sorted {
+            try Task.checkCancellation()
+            return $0.lowerBound < $1.lowerBound
+        }
+        var merged: [Range<Int>] = []
+        for interval in ordered where !interval.isEmpty {
+            try Task.checkCancellation()
+            if let last = merged.last, interval.lowerBound <= last.upperBound {
+                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, interval.upperBound)
+            } else {
+                merged.append(interval)
+            }
+        }
+        return merged
+    }
+
+    static func voiceRests(rhythm: Rhythm, notes: [MIDIPianoVoices.Note], order: [Int]) throws
+        -> (rests: [MIDIPianoVoices.Rest], gaps: [MIDIPianoVoices.Gap]) {
+        var writer = RhythmWriter(bars: WrittenBars(reading: rhythm))
+        var lanes: [Int: [Int]] = [:]
+        for index in order {
+            try Task.checkCancellation()
+            guard let voice = notes[index].voice else { continue }
+            if let previous = lanes[voice]?.last,
+               rhythm.notes[previous].onsetTick == rhythm.notes[index].onsetTick { continue }
+            lanes[voice, default: []].append(index)
+        }
+        var rests: [MIDIPianoVoices.Rest] = []
+        var gaps: [MIDIPianoVoices.Gap] = []
+        for voice in lanes.keys.sorted() {
+            var prior: Rhythm.Fragment?
+            var staff = MIDIPianoVoices.Staff.upper
+            func write(_ interval: Range<Int>, until next: Rhythm.Fragment?) throws {
+                guard !interval.isEmpty else { return }
+                writer.boundaries.removeAll(keepingCapacity: true)
+                if let prior, let id = prior.tuplet?.groupID, let group = rhythm.tupletGroups[id],
+                   prior.endTick < group.end { writer.boundaries[prior.endTick] = group }
+                if let next, let id = next.tuplet?.groupID, let group = rhythm.tupletGroups[id],
+                   next.startTick > group.start { writer.boundaries[next.startTick] = group }
+                func writeSilence(_ range: Range<Int>) throws {
+                    for fragment in try writer.spell(range, group: nil, isRest: true) {
+                        rests.append(.init(voice: voice, staff: staff, fragment: fragment))
+                    }
+                    for issue in writer.unresolvedRests {
+                        if case let .unresolvedRest(range) = issue { gaps.append(.init(voice: voice, interval: range)) }
+                    }
+                    writer.unresolvedRests.removeAll(keepingCapacity: true)
+                }
+
+                let occupancy = rhythm.uncertainOccupancy
+                var lower = 0
+                var upper = occupancy.count
+                while lower < upper {
+                    let middle = lower + (upper - lower) / 2
+                    if occupancy[middle].upperBound <= interval.lowerBound {
+                        lower = middle + 1
+                    } else {
+                        upper = middle
+                    }
+                }
+                var cursor = interval.lowerBound
+                for block in occupancy[lower...] {
+                    try Task.checkCancellation()
+                    guard block.lowerBound < interval.upperBound else { break }
+                    if cursor < block.lowerBound { try writeSilence(cursor..<block.lowerBound) }
+                    let overlap = max(cursor, block.lowerBound)..<min(interval.upperBound, block.upperBound)
+                    gaps.append(.init(voice: voice, interval: overlap))
+                    cursor = overlap.upperBound
+                }
+                try writeSilence(cursor..<interval.upperBound)
+            }
+            for index in lanes[voice, default: []] {
+                try Task.checkCancellation()
+                let fragments = rhythm.notes[index].fragments
+                guard let first = fragments.first, let last = fragments.last else { continue }
+                if let prior, prior.measureIndex == first.measureIndex {
+                    try write(prior.endTick..<first.startTick, until: first)
+                } else {
+                    if let prior {
+                        try write(prior.endTick..<rhythm.measures[prior.measureIndex].span.endTick, until: nil)
+                    }
+                    staff = notes[index].staff
+                    try write(rhythm.measures[first.measureIndex].span.startTick..<first.startTick, until: first)
+                }
+                staff = notes[index].staff
+                prior = last
+            }
+            if let prior {
+                try write(prior.endTick..<rhythm.measures[prior.measureIndex].span.endTick, until: nil)
+            }
+        }
+        return (rests, gaps)
     }
 
     private mutating func spell(_ interval: Range<Int>, group: Group?, isRest: Bool) throws -> [Rhythm.Fragment] {

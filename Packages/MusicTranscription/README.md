@@ -1,8 +1,8 @@
 # MusicTranscription
 
-Select one logical piano, inspect its timing declarations and infer a revisable rhythmic reading.
+Select one logical piano, inspect its timing declarations and infer a revisable written reading.
 This Swift package depends on [MIDIFile](../MIDIFile/README.md) and [MusicCore](../MusicCore/README.md).
-Voice and staff assignment, full score projection and product import remain separate work.
+It does not project a complete score or import MIDI into the product.
 
 ```swift
 import MIDIFile
@@ -130,6 +130,40 @@ func readRhythm(_ timeline: MIDIPianoTimeline, confirmedMeter: ScoreMeter?) thro
   A reading has limits of 65,536 measures and 1,048,576 written fragments, including rests.
   Unrepresentable rhythms, inseparable repetitions and excessive output raise explicit errors.
   No partial performance or replacement file is created.
+
+## Reading staves, voices and pitch
+
+Pass the rhythmic reading to the voice reader in the same worker task.
+When someone has reviewed the result, rerun with their corrections for this same source and rhythmic reading.
+
+```swift
+func readVoices(_ rhythm: MIDIPianoRhythm,
+                corrections: [MIDIPianoRhythm.EventID: MIDIPianoVoices.Correction]) throws -> MIDIPianoVoices {
+    var options = MIDIPianoVoices.Configuration()
+    options.corrections = corrections
+    return try MIDIPianoVoices.infer(from: rhythm, configuration: options)
+}
+```
+
+- Every result note keeps the original attack ID, including attacks without a writable duration.
+  `rhythm` still owns the unmodified timeline, key-up pairing, meter and written fragments.
+  Voice and staff never determine hand, fingering, articulation or playback.
+- Reviewed notes and streams take priority over explicit staff labels and then register separation.
+  Conflicting staff labels do not count as evidence. When equally supported register splits disagree,
+  the intervening streams still require local context. Staff assignments without confirmation are suggestions.
+- The selected spelling and optional alternative represent the same MIDI key.
+  An explicit key signature applies at the original attack; a held note keeps its spelling across a change.
+  Without a declared key, the reader does not claim to infer the author's key or spelling.
+- A voice may cross staves; incompatible overlaps or two copies of the same key cannot form one chord.
+  Per-voice rests fill gaps in measures where that voice has notes. A fully inactive measure does not get
+  an additional rest for every dormant voice. Use `rhythm.rests` for silence shared by the whole piano;
+  absence of a per-voice rest is not evidence of a held key or silence.
+  A possible held key blocks rests only in the affected interval; the range remains in `unresolvedRests`.
+- Preserve source identity, both configurations and `MIDIPianoRhythm.version` and
+  `MIDIPianoVoices.version` together. Review event-based corrections when the source or reading changes.
+  Voice IDs are local to a reading, not original MusicXML voice labels. Corrections cannot invent a duration
+  or change the key. Overlapping voice assignments, unknown inputs and more than 128 simultaneous
+  independent lines raise explicit errors instead of creating partial output.
 
 From the repository root, run `swift test --package-path Packages/MusicTranscription -j 2`.
 The target declares visionOS 27.2 and supports independent macOS tests.

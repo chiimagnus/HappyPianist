@@ -5,10 +5,10 @@ import MusicTranscription
 import Testing
 
 private typealias Rhythm = MIDIPianoRhythm
-private typealias Point = (time: Int, bytes: [UInt8])
+typealias Point = (time: Int, bytes: [UInt8])
 private let q = Rhythm.ticksPerQuarter
 
-private func meter(_ n: UInt8 = 4, _ power: UInt8 = 2, at tick: Int = 0, units: UInt8 = 8) -> Point {
+func meter(_ n: UInt8 = 4, _ power: UInt8 = 2, at tick: Int = 0, units: UInt8 = 8) -> Point {
     (tick, [255, 88, 4, n, power, 24, units])
 }
 
@@ -16,7 +16,7 @@ private func tempo(_ value: Int, at tick: Int = 0) -> Point {
     (tick, [255, 81, 3, UInt8(value >> 16), UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)])
 }
 
-private func note(_ pitch: UInt8, _ on: Int, _ off: Int, velocity: UInt8 = 80, channel: UInt8 = 0) -> [Point] {
+func note(_ pitch: UInt8, _ on: Int, _ off: Int, velocity: UInt8 = 80, channel: UInt8 = 0) -> [Point] {
     [(on, [144 + channel, pitch, velocity]), (off, [128 + channel, pitch, 45])]
 }
 
@@ -35,8 +35,8 @@ private func variable(_ n: Int) -> [UInt8] {
 }
 
 /// Original SMF bytes exercise the public reader, with no writer dependency.
-private func piano(_ tracks: [[Point]], division: Int = 480, end: Int = 0,
-                   sequence: Int? = nil) throws -> MIDIPianoTimeline {
+func piano(_ tracks: [[Point]], division: Int = 480, end: Int = 0,
+           sequence: Int? = nil) throws -> MIDIPianoTimeline {
     let format = sequence != nil ? 2 : tracks.count == 1 ? 0 : 1
     var file = Data([77, 84, 104, 100, 0, 0, 0, 6, 0, UInt8(format)])
     file.append(contentsOf: bytes(tracks.count, width: 2) + bytes(division, width: 2))

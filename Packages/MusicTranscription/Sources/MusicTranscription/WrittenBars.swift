@@ -38,6 +38,11 @@ struct WrittenBars {
     let measures: [Rhythm.Measure]
     let padded: Bool
 
+    init(reading: MIDIPianoRhythm) {
+        measures = reading.measures
+        padded = reading.issues.contains(.paddedLastMeasure)
+    }
+
     init(timeline: MIDIPianoTimeline, keys: PianoKeys, clock: RhythmClock,
          configuration: Rhythm.Configuration) throws {
         let end = try clock.written(keys.end)
