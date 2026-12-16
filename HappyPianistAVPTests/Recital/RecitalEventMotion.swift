@@ -31,6 +31,8 @@ enum RecitalEventMotion {
         }
     }
 
+    static let strokeDivisions = 8
+
     // Resolve the key stroke before dividing the spaces between musical boundaries.
     // Preserve real times even when ULP-sized intervals collapse internal fractions.
     static func times(_ events: [Event], within window: ClosedRange<Double>) throws -> [Double] {
@@ -40,7 +42,9 @@ enum RecitalEventMotion {
             for (start, end) in [(e.start, e.strike), (e.release, e.end)] {
                 include(start)
                 include(end)
-                for n in 1..<8 { include(start + (end - start) * (Double(n) / 8)) }
+                for n in 1..<strokeDivisions {
+                    include(start + (end - start) * (Double(n) / Double(strokeDivisions)))
+                }
             }
             for dt in [0.065, 0.140] {
                 include(e.start - dt)

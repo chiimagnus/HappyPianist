@@ -1,6 +1,8 @@
 #if DEBUG
 import Foundation
+import RecitalAssets
 import simd
+@testable import HappyPianistAVP
 
 /// Co-moving white keys rotate about the same hinge. Solve one material
 /// support, then move the wrist with the keys instead of solving each finger
@@ -43,6 +45,17 @@ extension RecitalEventMotion {
         }
     }
 
+    private static func supportRow(
+        _ arm: ArmFrame, _ h: Hand, _ g: FingerPose, _ j: Int, _ v: V, _ r: V, _ dip: V, _ pip: V? = nil
+    ) -> Vars {
+        var a = arm.jacobian(h, v, r)
+        a[j] = dot(cross(g.flex0, v - g.a), r)
+        a[j + 1] = dot(cross(g.spread, v - g.a), r)
+        a[j + 2] = dot(cross(g.flex1, pip ?? v - g.b), r)
+        a[j + 3] = dot(cross(g.flex2, dip), r)
+        return a
+    }
+
     private static func supportStep(_ h: Hand, _ s: State, _ goal: Goal) -> ContactStep {
         var step = ContactStep()
         let arm = ArmFrame(h, s.x)
@@ -53,12 +66,7 @@ extension RecitalEventMotion {
             let n = target?.normal ?? up
             let (p, _, tip) = g.samples(d, n)
             func row(_ v: V, _ r: V, _ dip: V, _ pip: V? = nil) -> Vars {
-                var a = arm.jacobian(h, v, r)
-                a[j] = dot(cross(g.flex0, v - g.a), r)
-                a[j + 1] = dot(cross(g.spread, v - g.a), r)
-                a[j + 2] = dot(cross(g.flex1, pip ?? v - g.b), r)
-                a[j + 3] = dot(cross(g.flex2, dip), r)
-                return a
+                supportRow(arm, h, g, j, v, r, dip, pip)
             }
             guard let t = target else {
                 step.add(row(p, up, tip), max(0, goal.whiteTop + 0.016 - p.y), 0.35, f)
@@ -216,6 +224,94 @@ extension RecitalEventMotion {
             guard max(hypot(d[j], d[j + 1]), abs(d[j + 2]), abs(d[j + 3])) <= correctionSpeed * dt else { return false }
         }
         return true
+    }
+
+    /// A release bridge must start during exactly one upstroke. No other key may
+    /// change before the next anchor, and the other hand must be stationary throughout.
+    static func releaseSupport(_ frames: ArraySlice<Sample>, events: [Event])
+        -> (hand: Int, pivot: Int, guide: [Event])?
+    {
+        guard let a = frames.first, let b = frames.last, frames.count >= 3,
+              frames.allSatisfy({ $0.values.count == 54 }),
+              zip(frames, frames.dropFirst()).allSatisfy({ $0.time < $1.time })
+        else { return nil }
+        let active = events.filter { $0.start < b.time && a.time < $0.end }
+        let releases = active.filter { $0.end < b.time }
+        guard releases.count == 1, let exit = releases.first, exit.release <= a.time,
+              let pivot = frames.firstIndex(where: { $0.time == exit.end }),
+              active.allSatisfy({ $0.id == exit.id || ($0.strike <= a.time && b.time <= $0.release) })
+        else { return nil }
+        let guide = active.filter { $0.hand == exit.hand }
+        let side = exit.hand == .left ? 0 : 1
+        let fixed = (1 - side) * 27 ..< (2 - side) * 27
+        guard guide.count >= 2, Set(guide.map(\.finger)).count == guide.count,
+              Set(guide.map(\.midi)).count == guide.count,
+              frames.allSatisfy({ $0.values[fixed] == a.values[fixed] }) else { return nil }
+        return (side, pivot, guide)
+    }
+
+    /// Fit the release endpoint first, then project both spans onto the actual caps.
+    static func releaseBridge(
+        _ frames: ArraySlice<Sample>, hands: [Hand], request: Generation.Request, geometry: PianoGeometry
+    ) throws -> [Sample]? {
+        try Task.checkCancellation()
+        guard hands.count == 2, let (side, pivot, guide) = releaseSupport(frames, events: request.events),
+              guide.allSatisfy({ !geometry.keys[$0.midi - 21].black }) else { return nil }
+        let h = hands[side]
+        func state(_ sample: Sample) -> State {
+            var s = State()
+            for j in 0..<27 { s.x[j] = sample.values[side * 27 + j] }
+            return s
+        }
+        func project(_ i: Int, from l: Int, to r: Int, _ left: State, _ right: State) -> State {
+            let time = frames[i].time
+            let fraction = (time - frames[l].time) / (frames[r].time - frames[l].time)
+            var s = State(x: left.x + (right.x - left.x) * fraction)
+            s.limit(h)
+            let depths = request.pianoMotion.keyDepths(at: time)
+            let support = guide.compactMap { e -> (Int, SupportPoint)? in
+                guard time <= e.end else { return nil }
+                let k = e.midi - 21, key = geometry.keys[k]
+                return (e.finger - 1, SupportPoint(Key(key), Double(key.maxAngle * depths[k])))
+            }
+            var update = Update()
+            for pass in 0..<6 {
+                update.reset(.zero)
+                let arm = ArmFrame(h, s.x)
+                for (f, t) in support {
+                    let p = s.forward(h, f)
+                    let (low, _, tip) = p.samples(h.digits[f], t.normal)
+                    let offset = t.front - low
+                    func add(_ v: V, _ e: Double, _ tolerance: Double) {
+                        update.add(supportRow(arm, h, p, 7 + 4 * f, low, v, tip), e, tolerance, f)
+                    }
+                    add(t.normal, dot(offset, t.normal) + 0.00018, 0.00001)
+                    // Center sustained contacts. Give the short thumb room behind the front bevel.
+                    if i == pivot && pass < 4 {
+                        let w = t.key.width
+                        add(keyAxis, offset.x + (f == 0 ? (h.left ? w : -w) / 8 : 0), 0.00005)
+                        if f == 0 {
+                            let along = cross(keyAxis, t.normal)
+                            add(along, dot(offset, along) - w / 4, 0.00005)
+                        }
+                    }
+                }
+                s.x += update.step(h, s)
+                s.limit(h)
+            }
+            return s
+        }
+        let l = frames.startIndex, r = frames.index(before: frames.endIndex)
+        let left = state(frames[l]), right = state(frames[r]), release = project(pivot, from: l, to: r, left, right)
+        return try frames.indices.dropFirst().dropLast().map { i in
+            try Task.checkCancellation()
+            let s = i == pivot ? release : i < pivot
+                ? project(i, from: l, to: pivot, left, release)
+                : project(i, from: pivot, to: r, release, right)
+            var values = frames[i].values
+            for j in 0..<27 { values[side * 27 + j] = s.x[j] }
+            return Sample(time: frames[i].time, values: values)
+        }
     }
 
     static func commonStroke(_ h: Hand, _ goals: [Goal], _ states: [State]) throws -> [State]? {
