@@ -395,31 +395,42 @@ private extension PianoSkinSurfaceReview {
                         }
                     }
                 }
-                let direction = try cross(na, nb)
-                guard let axis = (0..<3).first(where: { direction[$0] != 0 }) else {
-                    // Parallel distinct planes were already separated by their exact signed distances.
-                    throw ArithmeticError.capacity
-                }
-                return try withUnsafeTemporaryAllocation(of: Fraction.self, capacity: 6) { slices -> PairResult in
-                    slices.initialize(repeating: Fraction(0))
-                    defer { slices.deinitialize() }
-                    let firstSlice = UnsafeMutableBufferPointer(rebasing: slices[..<3])
-                    let secondSlice = UnsafeMutableBufferPointer(rebasing: slices[3...])
-                    let firstCount = try slice(a, distances: da, axis: axis, into: firstSlice)
-                    let secondCount = try slice(b, distances: db, axis: axis, into: secondSlice)
-                    // Construct both complete slices before comparing any fractions, preserving capacity failures.
-                    let sa = UnsafeBufferPointer(rebasing: UnsafeBufferPointer(firstSlice)[..<firstCount])
-                    let sb = UnsafeBufferPointer(rebasing: UnsafeBufferPointer(secondSlice)[..<secondCount])
-                    guard let amin = sa.min(), let amax = sa.max(), let bmin = sb.min(), let bmax = sb.max() else {
-                        return .separated
+                func projected(_ axis: Int) throws -> PairResult {
+                    try withUnsafeTemporaryAllocation(of: Fraction.self, capacity: 6) { slices -> PairResult in
+                        slices.initialize(repeating: Fraction(0))
+                        defer { slices.deinitialize() }
+                        let firstSlice = UnsafeMutableBufferPointer(rebasing: slices[..<3])
+                        let secondSlice = UnsafeMutableBufferPointer(rebasing: slices[3...])
+                        let firstCount = try slice(a, distances: da, axis: axis, into: firstSlice)
+                        let secondCount = try slice(b, distances: db, axis: axis, into: secondSlice)
+                        // Construct both complete slices before comparing any fractions, preserving capacity failures.
+                        let sa = UnsafeBufferPointer(rebasing: UnsafeBufferPointer(firstSlice)[..<firstCount])
+                        let sb = UnsafeBufferPointer(rebasing: UnsafeBufferPointer(secondSlice)[..<secondCount])
+                        guard let amin = sa.min(), let amax = sa.max(), let bmin = sb.min(), let bmax = sb.max() else {
+                            return .separated
+                        }
+                        let lower = max(amin, bmin), upper = min(amax, bmax)
+                        if lower > upper { return .separated }
+                        if shared.count == 1, lower == upper, lower == Fraction(a[shared.first][axis]) {
+                            return .sharedVertex
+                        }
+                        return .contact(lower < upper && straddles(da) && straddles(db) ? .crossing : .boundaryContact)
                     }
-                    let lower = max(amin, bmin), upper = min(amax, bmax)
-                    if lower > upper { return .separated }
-                    if shared.count == 1, lower == upper, lower == Fraction(a[shared.first][axis]) {
-                        return .sharedVertex
-                    }
-                    return .contact(lower < upper && straddles(da) && straddles(db) ? .crossing : .boundaryContact)
                 }
+                let preferred = (try? cross(na, nb)).flatMap { direction in
+                    (0..<3).first { direction[$0] != 0 }
+                }
+                if let preferred, let result = try? projected(preferred) { return result }
+                // Any nonzero direction component is an injective coordinate on this line.
+                // Compare the exact wide products, without constructing an overflowing cross.
+                for axis in 0..<3 where axis != preferred {
+                    let j = (axis + 1) % 3, k = (axis + 2) % 3
+                    let u = na[j].multipliedFullWidth(by: nb[k])
+                    let v = na[k].multipliedFullWidth(by: nb[j])
+                    if u.high != v.high || u.low != v.low,
+                       let result = try? projected(axis) { return result }
+                }
+                throw ArithmeticError.capacity
             }
         }
     }
