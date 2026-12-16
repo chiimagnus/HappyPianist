@@ -1237,11 +1237,12 @@ enum RecitalNativeMotionGeneration {
         /// opposite hand. Check the actual sampler over the entire replacement
         /// before committing any of it. Workers have no checkpoint or queue access.
         static func verifyBridge(
-            edges: Int, width: Int, accept: @escaping @Sendable (Int, Int) throws -> Bool
+            edges: Int, width: Int, subdivisions: Int = 256,
+            accept: @escaping @Sendable (Int, Int) throws -> Bool
         ) async throws -> Bool {
             try Task.checkCancellation()
-            guard edges > 0, width > 0 else { return false }
-            let steps = 255, count = edges * steps, lanes = min(width, count)
+            guard edges > 0, width > 0, subdivisions >= 2 else { return false }
+            let steps = subdivisions - 1, count = edges * steps, lanes = min(width, count)
             let valid = try await withThrowingTaskGroup(of: Bool.self) { group in
                 for lane in 0..<lanes {
                     group.addTask {
@@ -1319,7 +1320,8 @@ enum RecitalNativeMotionGeneration {
             var pendingCorrection = ArraySlice<Sample>()
             var capacity = 30_000 - path.count
             var checkedSupports: [Double: InterpolationSample] = [:]
-            var withinBudget: Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
+            @Sendable func mayContinue() -> Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
+            var withinBudget: Bool { mayContinue() }
             let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
             func reviewed(_ source: Sample, next: [Sample?]) async throws -> Sample {
                 if let queued = pendingCorrection.popFirst() {
@@ -1340,10 +1342,15 @@ enum RecitalNativeMotionGeneration {
                     let rejected = [source] + tail.compactMap { $0 }
                     let support = count > 2 ? try RecitalEventMotion.supportBridge(
                         path[(i - 1)...(i + count)], hands: hands, request: request, geometry: stage.geometry) : nil
-                    let proposal = try support ?? materialCandidates(
-                        rejected, between: path[i - 1], and: path[i + count],
-                        hands: hands, request: request, geometry: stage.geometry, paths: paths, morphs: morphs, validation: validation,
-                        canContinue: { withinBudget })
+                    let proposal: [RecitalEventMotion.Sample]?
+                    if let support {
+                        proposal = support
+                    } else {
+                        proposal = try await materialCandidates(
+                            rejected, between: path[i - 1], and: path[i + count], hands: hands,
+                            request: request, geometry: stage.geometry, paths: paths, morphs: morphs, validation: validation,
+                            canContinue: mayContinue)
+                    }
                     guard let proposal, proposal.count == count else { return nil }
                     let controls = [path[i - 1]] + proposal + [path[i + count]]
                     for (a, b) in zip(controls, controls.dropFirst()) {
@@ -1369,7 +1376,7 @@ enum RecitalNativeMotionGeneration {
                     for (a, b) in zip(segment, segment.dropFirst()) {
                         guard withinBudget else { return nil }
                         let raw = try midpoint(a, b)
-                        let edge = support != nil ? try auditedInterval(a, b, checking: raw) : raw
+                        let edge = support != nil ? try await auditedInterval(a, b, checking: raw) : raw
                         guard edge.acceptedInterior(for: request.events) != nil else { return nil }
                         checks.append(edge)
                     }
@@ -1422,7 +1429,7 @@ enum RecitalNativeMotionGeneration {
                 }
             }
             context.endpointAuditSeconds = Self.seconds(auditStart.duration(to: .now))
-            func auditedInterval(_ a: Sample, _ b: Sample, checking value: InterpolationSample) throws -> InterpolationSample {
+            func auditedInterval(_ a: Sample, _ b: Sample, checking value: InterpolationSample) async throws -> InterpolationSample {
                 var original = value
                 guard original.measurement?.passesGeometry == false else { return original }
                 let start = RecitalEventMotion.Sample(time: original.lowerTime, values: a.values)
@@ -1465,9 +1472,9 @@ enum RecitalNativeMotionGeneration {
                 }
                 if capacity >= 2, withinBudget, let observation = original.measurement {
                     do {
-                        if let bridge = try materialCandidates(
+                        if let bridge = try await materialCandidates(
                             [], between: start, and: end, hands: hands, request: request, geometry: stage.geometry,
-                            paths: paths, morphs: morphs, validation: validation, canContinue: { withinBudget },
+                            paths: paths, morphs: morphs, validation: validation, canContinue: mayContinue,
                             heldBody: (original.time, observation)),
                             try accept(bridge) { return original }
                         guard withinBudget else { return original }
@@ -1502,7 +1509,7 @@ enum RecitalNativeMotionGeneration {
                 let checked: InterpolationSample
                 do {
                     let raw = try result.get()
-                    checked = raw.repair != nil ? raw : try auditedInterval(edge.a, edge.b, checking: raw)
+                    checked = raw.repair != nil ? raw : try await auditedInterval(edge.a, edge.b, checking: raw)
                 } catch is CancellationError { throw CancellationError() }
                 catch {
                     checked = .init(time: edge.time, lowerTime: edge.lower, upperTime: edge.upper,
@@ -2202,9 +2209,9 @@ extension RecitalNativeMotionGeneration.Engine {
         hands: [RecitalEventMotion.Hand], request: RecitalNativeMotionGeneration.Request, geometry: PianoGeometry,
         paths: [String], morphs: [[Double]],
         validation: RecitalCompleteMotionDocument.Binding.PoseValidation,
-        canContinue: () -> Bool,
+        canContinue: @escaping @Sendable () -> Bool,
         heldBody: (Double, RecitalNativeMotionGeneration.Measurement)? = nil
-    ) throws -> [RecitalEventMotion.Sample]? {
+    ) async throws -> [RecitalEventMotion.Sample]? {
         typealias Motion = RecitalEventMotion
         typealias G = RecitalNativeMotionGeneration
         func faces(_ observation: G.Measurement, at time: Double) -> Set<Face>? {
@@ -2271,38 +2278,48 @@ extension RecitalNativeMotionGeneration.Engine {
             func pose(_ f: Motion.Sample) throws -> RecitalCompleteMotionDocument.Pose {
                 try boundPose(f.native(rig: rig, kinematics: kinematics), time: f.time, paths: paths, morphs: morphs)
             }
-            // At most one bounded cap-only retry, and only for an offending
-            // interior control. No time inserts or geometry exceptions on failure.
-            var adjusted = false
-            for pass in 0...1 {
-                guard canConnect(frames) else { return nil }
-                let poses = try frames.map(pose)
-                var capFault: (Int, G.ContactMeasurement)?
-                // 64 subdivisions expose most misses, but provably miss some
-                // off-centre contacts. Check the intervening quarters as well.
-                let divisions = pass == 0 ? 64 : 256
-                for i in 0..<3 {
-                    for j in 0..<(divisions + (i == 2 ? 1 : 0)) {
-                        if pass == 1 && !adjusted && j.isMultiple(of: 4) { continue }
-                        try Task.checkCancellation()
-                        guard canContinue() else { return nil }
-                        let t = poses[i].time + (poses[i + 1].time - poses[i].time) * (Double(j) / Double(divisions))
-                        let p = try RecitalPoseSampling.interpolate(poses[i], poses[i + 1], at: t, using: validation)
-                        let actual = try playbackMeasurement(p, paths: paths, request: request)
-                        guard actual.surface.clear, actual.covers(request.events, at: t) else { return nil }
-                        if !actual.passesContacts {
-                            guard pass == 0, capFault == nil, j == 0, i > 0,
-                                  actual.contacts.allSatisfy({
-                                      $0.nativeProjectionInside && $0.nativeNormalDot <= -0.2 &&
-                                      ($0.nativeNormalY ?? 1) <= -0.2
-                                  }) else { return nil }
-                            let misses = actual.contacts.filter { $0.nativeDistanceMeters > G.Measurement.contactLimit }
-                            guard misses.count == 1, let miss = misses.first else { return nil }
-                            capFault = (i, miss)
-                        }
-                    }
-                }
-                guard let (i, miss) = capFault else { continue }
+            let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
+            @Sendable func verified(_ poses: [RecitalCompleteMotionDocument.Pose], edge: Int, step: Int,
+                                    subdivisions: Int) throws -> Bool {
+                guard canContinue() else { return false }
+                let a = poses[edge], b = poses[edge + 1]
+                let t = a.time + (b.time - a.time) * (Double(step) / Double(subdivisions))
+                let p = try RecitalPoseSampling.interpolate(a, b, at: t, using: validation)
+                let measured = try playbackMeasurement(p, paths: paths, request: request)
+                return measured.passesGeometry && measured.covers(request.events, at: t)
+            }
+            // A pre-polish motion is still required to pass every non-author
+            // 64th. Only a single, isolated author cap miss may change.
+            guard canConnect(frames) else { return nil }
+            let before = try frames.map(pose)
+            let lastEdge = before.count - 2
+            let terminalTime = before[lastEdge].time + (before[lastEdge + 1].time - before[lastEdge].time)
+            var capFault: (Int, G.ContactMeasurement)?
+            for (i, author) in before.enumerated() {
+                try Task.checkCancellation()
+                guard canContinue() else { return nil }
+                // Preserve the old final 64th arithmetic even if rounding
+                // in a widely spaced edge differs from its exact end time.
+                let p = i == lastEdge + 1 && terminalTime != author.time
+                    ? try RecitalPoseSampling.interpolate(before[lastEdge], author, at: terminalTime, using: validation)
+                    : author
+                let actual = try playbackMeasurement(p, paths: paths, request: request)
+                guard actual.surface.clear, actual.covers(request.events, at: p.time) else { return nil }
+                guard !actual.passesContacts else { continue }
+                guard capFault == nil, i > 0, i < before.count - 1,
+                      actual.contacts.allSatisfy({
+                          $0.nativeProjectionInside && $0.nativeNormalDot <= -0.2 &&
+                          ($0.nativeNormalY ?? 1) <= -0.2
+                      }) else { return nil }
+                let misses = actual.contacts.filter { $0.nativeDistanceMeters > G.Measurement.contactLimit }
+                guard misses.count == 1, let miss = misses.first else { return nil }
+                capFault = (i, miss)
+            }
+            guard try await Self.verifyBridge(edges: before.count - 1, width: width, subdivisions: 64,
+                accept: { try verified(before, edge: $0, step: $1, subdivisions: 64) })
+            else { return nil }
+            var updated: Int?
+            if let (i, miss) = capFault {
                 guard let event = groups.first(where: { $0.0.id == miss.occurrenceID })?.0 else { return nil }
                 let start = (event.hand == .left ? 0 : 27) + 7 + 4 * (event.finger - 1)
                 let depths = request.pianoMotion.keyDepths(at: frames[i].time)
@@ -2344,8 +2361,28 @@ extension RecitalNativeMotionGeneration.Engine {
                 }
                 guard let polished else { return nil }
                 frames = polished
-                adjusted = true
+                updated = i
             }
+            let changed = updated
+            var checked = before
+            if let changed {
+                try Task.checkCancellation()
+                guard canContinue() else { return nil }
+                let point = try pose(frames[changed])
+                let actual = try playbackMeasurement(point, paths: paths, request: request)
+                guard actual.passesGeometry, actual.covers(request.events, at: point.time) else { return nil }
+                checked[changed] = point
+            }
+            let after = checked
+            if changed == lastEdge, terminalTime != after[lastEdge + 1].time,
+               try !verified(after, edge: lastEdge, step: 256, subdivisions: 256) { return nil }
+            // The 64ths on untouched edges have the identical two bound
+            // poses, exact binary time fractions, and immutable key clock.
+            guard try await Self.verifyBridge(edges: after.count - 1, width: width, accept: { i, step in
+                let touched = changed.map { i == $0 || i + 1 == $0 } ?? false
+                if !touched && step.isMultiple(of: 4) { return true }
+                return try verified(after, edge: i, step: step, subdivisions: 256)
+            }), canContinue() else { return nil }
             return Array(frames[1...2])
         }
         guard let failed = rejected.first, let time = failed.time else { return nil }
