@@ -1453,6 +1453,44 @@ extension RecitalEventMotion {
         let slack: Double
     }
 
+    /// Shared nonlinear line search for finite native margin problems.
+    /// The caller supplies the same deterministic signed-distance objective
+    /// and limits; only caller-owned posterior verification may accept output.
+    static func improvingMaterialStep<T>(
+        from base: T, toward target: T, before: Double, tolerance: Double = 0,
+        fractions: [Double],
+        blend: (T, T, Double) -> T,
+        assess: (T) throws -> Double?
+    ) throws -> T? {
+        for amount in fractions {
+            try Task.checkCancellation()
+            let trial = blend(base, target, amount)
+            if let loss = try assess(trial), loss < before - tolerance { return trial }
+        }
+        return nil
+    }
+
+    /// Admit only a single arriving digit with one different digit holding
+    /// its key throughout the full (including verified continuation) corridor.
+    static func supportedMaterialArrival(
+        _ events: [Generation.Event], between left: Double, and firstVerified: Double, through last: Double,
+        owns: (Generation.Event) -> Bool
+    ) -> Generation.Event? {
+        guard left < firstVerified, firstVerified <= last else { return nil }
+        let overlapping = events.filter { $0.start < last && left < $0.end }
+        let possible = overlapping.filter { arriving in
+            left < arriving.start && arriving.start < firstVerified && last <= arriving.strike && owns(arriving)
+        }
+        guard possible.count == 1, let arriving = possible.first else { return nil }
+        let sameHand = overlapping.filter { $0.hand == arriving.hand && $0.id != arriving.id }
+        guard sameHand.count == 1, let held = sameHand.first, held.finger != arriving.finger,
+              held.midi != arriving.midi, held.strike <= left, last <= held.release,
+              !overlapping.contains(where: {
+                  $0.hand != arriving.hand && ($0.midi == arriving.midi || $0.midi == held.midi)
+              }) else { return nil }
+        return arriving
+    }
+
     static func pairedMarginCandidate(
         _ frames: [Sample], hand: Int, digit: Int, hands: [Hand],
         observe: ([Sample], Int) throws -> [PairedMargin]?,
@@ -1536,18 +1574,16 @@ extension RecitalEventMotion {
                 let before = cost(rows)
                 guard before > (layeredResolution == nil ? 1e-18 : 0) else { break }
                 let target = try project(rows, at: q)
-                var improved = false
-                for amount in [1.0, 0.5, 0.25, 0.125] {
-                    let trial = zip(q, target).map { $0 + ($1 - $0) * amount }
-                    // Rounded addition can leave an analytically closed disk.
-                    // Never give the geometry callback an out-of-domain trial.
-                    guard inside(trial), let fresh = try observe(poses(trial), resolution), !fresh.isEmpty,
-                          cost(fresh) < before else { continue }
-                    q = trial
-                    improved = true
-                    break
-                }
-                guard improved else { break }
+                guard let trial = try improvingMaterialStep(
+                    from: q, toward: target, before: before, fractions: [1, 0.5, 0.25, 0.125],
+                    blend: { base, target, amount in zip(base, target).map { $0 + ($1 - $0) * amount } },
+                    assess: { trial in
+                        // Rounded addition can leave an analytically closed disk.
+                        guard inside(trial), let fresh = try observe(poses(trial), resolution), !fresh.isEmpty
+                        else { return nil }
+                        return cost(fresh)
+                    }) else { break }
+                q = trial
                 if layeredResolution == nil, q != initial, try verify(poses(q)) { return Array(poses(q)[1...2]) }
             }
         }
