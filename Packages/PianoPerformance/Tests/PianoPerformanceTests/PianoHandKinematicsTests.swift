@@ -36,6 +36,25 @@ func handKinematicsJacobianMatchesCentralDifferencesThroughOrderedScaledParents(
 }
 
 @Test
+func handKinematicsSelectedColumnsPreserveLaterRotationsOfTheSameJoint() throws {
+    let fixture = handKinematicsFixture()
+    let kinematics = try Kinematics(joints: fixture.joints, rotations: fixture.rotations)
+    let values = [0.17, -0.11, 0.23, -0.19, 0.13, 0.07]
+    let full = try kinematics.evaluate(values: values, points: fixture.points).pointJacobians
+    for i in 0...values.count {
+        for j in i...values.count {
+            let rows = try kinematics.pointJacobians(values: values, points: fixture.points, columns: i..<j)
+            #expect(rows == full.map { Array($0[i..<j]) })
+        }
+    }
+    for i in [-1, values.count] {
+        #expect(throws: Kinematics.Failure.invalidRotation(i)) {
+            try kinematics.pointJacobians(values: values, points: fixture.points, columns: i..<i + 1)
+        }
+    }
+}
+
+@Test
 func handKinematicsUsesRestThenDeclaredRotationOrderAndScaleLast() throws {
     let fixture = handKinematicsFixture()
     let values = [0.17, -0.11, 0.23, -0.19, 0.13, 0.07]

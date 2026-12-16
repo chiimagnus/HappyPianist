@@ -107,6 +107,10 @@ func cmcMaterialPreservesAllHomogeneousOffsetsWeightsAndStaticResults() throws {
     let pose = try kinematics.pose(values: values, points: points)
     #expect(pose.worldMatrices == evaluation.worldMatrices)
     #expect(pose.pointPositions == evaluation.pointPositions)
+    for i in values.indices {
+        let column = try kinematics.pointJacobians(values: values, points: points, columns: i..<i + 1)
+        #expect(column == evaluation.pointJacobians.map { [$0[i]] })
+    }
     let weights = try kinematics.cmcWeights(values: values)
     for (index, point) in points.enumerated() {
         var expected = SIMD4<Double>.zero
@@ -235,7 +239,7 @@ func cmcMaterialRejectsOutOfFieldDomainEvenWhenSearchParameterIsWithinItsDomain(
 @Test
 func cmcMaterialCancellationPropagatesThroughEveryPublicComputation() async throws {
     let (kinematics, points, values) = try cmcMaterialFixture()
-    for operation in 0..<7 {
+    for operation in 0..<8 {
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             switch operation {
@@ -245,6 +249,7 @@ func cmcMaterialCancellationPropagatesThroughEveryPublicComputation() async thro
             case 3: _ = try kinematics.parameterDependencies(of: points[0])
             case 4: _ = try kinematics.cmcDomainViolations(values: values)
             case 5: _ = try kinematics.pose(values: values, points: points)
+            case 6: _ = try kinematics.pointJacobians(values: values, points: points, columns: 0..<1)
             default: _ = try CMCHand(joints: kinematics.joints, rotations: kinematics.rotations, cmcDrivers: kinematics.cmcDrivers)
             }
         }

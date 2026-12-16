@@ -2289,12 +2289,12 @@ extension RecitalNativeMotionGeneration.Engine {
             let material = rows.flatMap {
                 [materials[$0.point.ids.x], materials[$0.point.ids.y], materials[$0.point.ids.z]]
             }
-            let f = try kinematics.evaluate(values: values, points: material)
+            let jacobians = try kinematics.pointJacobians(values: values, points: material, columns: expected..<expected + 4)
             return rows.enumerated().map { i, row in
                 var slope = SIMD4<Double>.zero
                 for k in 0..<4 {
                     var v = V.zero
-                    for n in 0..<3 { v += row.point.bary[n] * f.pointJacobians[3 * i + n][axes[k]] }
+                    for n in 0..<3 { v += row.point.bary[n] * jacobians[3 * i + n][k] }
                     slope[k] = simd_dot(row.normal, point(v, through: rig.modelToContact, vector: true))
                 }
                 return .init(signed: row.slack, derivative: slope, cap: row.cap)
