@@ -870,12 +870,13 @@ func explicitReleaseSurvivesSlurInPlanPlaybackAndContacts(releaseOffset: Double,
 @Test(arguments: ["", " attack=\"0.25\"", " release=\"-0.25\"", " release=\"0\"", " release=\"0.25\""])
 func slurKeepsDefaultReleaseWhenExplicitPerformanceTimingIsDisabled(attributes: String) async throws {
     let notes = r1Note(attributes: attributes, notations: "<slur type=\"start\" number=\"1\"/>")
-        + "<note><rest/><duration>1</duration><voice>1</voice><type>32nd</type><staff>1</staff></note>"
-        + r1Note(notations: "<slur type=\"stop\" number=\"1\"/>").replacing("<step>C</step>", with: "<step>D</step>")
+        + r1Note(attributes: " attack=\"0.25\"", notations: "<slur type=\"stop\" number=\"1\"/>")
+            .replacing("<step>C</step>", with: "<step>D</step>")
     let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
     let sourceNotes = baseline.scoreContext.sourceScore.notes
     let disabled = try ScoreTimingScheduleBuilder().build(notes: sourceNotes, performanceTimingEnabled: false)
-    #expect(disabled[0].performedOffTick == disabled[2].performedOnTick)
+    #expect(disabled[0].performedOffTick == disabled[1].performedOnTick)
+    #expect(disabled[0].performedOffTick == disabled[0].writtenOffTick)
     #expect(disabled[0].releasePolicy == .slurLegato)
     #expect(!disabled[0].provenance.contains(.performanceOffset))
     if !attributes.contains("release") {
@@ -886,6 +887,95 @@ func slurKeepsDefaultReleaseWhenExplicitPerformanceTimingIsDisabled(attributes: 
             #expect(first.performedOnTick == (attributes.isEmpty ? 0 : ScoreTimebase.ticksPerQuarter / 32))
             try expectPlanReleasesReachPlaybackAndContacts(prepared)
         }
+    }
+}
+
+@Test(arguments: [false, true])
+func slurAcrossWrittenSilenceDoesNotKeepTheKeyDown(useForward: Bool) async throws {
+    let silence = useForward ? "<forward><duration>1</duration></forward>"
+        : "<note><rest/><duration>1</duration><voice>1</voice><type>32nd</type><staff>1</staff></note>"
+    let notes = r1Note(notations: "<slur type=\"start\" number=\"1\"/>") + silence
+        + r1Note(notations: "<slur type=\"stop\" number=\"1\"/>").replacing("<step>C</step>", with: "<step>D</step>")
+    let (baseline, recital, _) = try await prepareR1Pair(r1Fixture(notes: notes))
+    let disabled = try ScoreTimingScheduleBuilder().build(notes: baseline.scoreContext.sourceScore.notes,
+        performanceTimingEnabled: false)
+    #expect(disabled[0].performedOffTick == disabled[0].writtenOffTick)
+    #expect(disabled[0].releasePolicy == .writtenDuration)
+    for prepared in [baseline, recital] {
+        let plan = prepared.performancePlan
+        let first = try #require(plan.noteEvents.first)
+        let last = try #require(plan.noteEvents.last)
+        #expect(plan.noteEvents.count == 2)
+        #expect(plan.controllerEvents.isEmpty)
+        #expect(first.performedOffTick == first.writtenOffTick)
+        #expect(last.performedOnTick - first.performedOffTick == ScoreTimebase.ticksPerQuarter / 8)
+        try expectPlanReleasesReachPlaybackAndContacts(prepared)
+    }
+}
+
+@Test(arguments: [false, true], [false, true])
+func slurUsesOnlyTheMarkedNotesAtChordBoundaries(startOnFirst: Bool, stopOnFirst: Bool) async throws {
+    let starts = "<slur type=\"start\" number=\"1\"/>"
+    let stops = "<slur type=\"stop\" number=\"1\"/>"
+    let notes = r1Note(notations: startOnFirst ? starts : "")
+        + r1Note(notations: startOnFirst ? "" : starts, chord: true)
+            .replacing("<step>C</step>", with: "<step>G</step>")
+            .replacing("<staff>1</staff>", with: "<staff>2</staff>")
+        + r1Note(attributes: " attack=\"0.25\"", notations: stopOnFirst ? stops : "")
+            .replacing("<step>C</step>", with: "<step>D</step>")
+        + r1Note(attributes: " attack=\"0.5\"", notations: stopOnFirst ? "" : stops, chord: true)
+            .replacing("<step>C</step>", with: "<step>F</step>")
+            .replacing("<staff>1</staff>", with: "<staff>2</staff>")
+    let fixture = r1Fixture(notes: notes).replacing("</divisions>", with: "</divisions><staves>2</staves>")
+    let (baseline, recital, _) = try await prepareR1Pair(fixture)
+    let q = ScoreTimebase.ticksPerQuarter / 8
+    for prepared in [baseline, recital] {
+        let byPitch = Dictionary(grouping: prepared.performancePlan.noteEvents, by: \.midiNote)
+        let marked = try #require(byPitch[startOnFirst ? 60 : 67]?.first)
+        let sibling = try #require(byPitch[startOnFirst ? 67 : 60]?.first)
+        let stop = try #require(byPitch[stopOnFirst ? 62 : 65]?.first)
+        let otherStop = try #require(byPitch[stopOnFirst ? 65 : 62]?.first)
+        #expect(byPitch.count == 4)
+        #expect(stop.performedOnTick == (stopOnFirst ? q * 5 / 4 : q * 3 / 2))
+        #expect(marked.performedOffTick == stop.performedOnTick)
+        #expect(sibling.performedOffTick == q)
+        #expect(stop.performedOffTick == q * 2 && otherStop.performedOffTick == q * 2)
+        #expect(marked.timingProvenance.contains { $0.kind == .performanceNotation && $0.detail?.hasPrefix("slur:") == true })
+        #expect(!sibling.timingProvenance.contains { $0.kind == .performanceNotation && $0.detail?.hasPrefix("slur:") == true })
+        try expectPlanReleasesReachPlaybackAndContacts(prepared)
+    }
+}
+
+@Test(arguments: [false, true])
+func slurCannotConsumeADifferentPlaybackVoicesStop(upperStopMatches: Bool) async throws {
+    func lower(_ xml: String) -> String {
+        xml.replacing("<staff>1</staff>", with: "<staff>2</staff>")
+            .replacing("<voice>1</voice>", with: "<voice>2</voice>")
+    }
+    let upperStart = r1Note(notations: "<slur type=\"start\" number=\"01\"/>")
+    let lowerStart = lower(r1Note(notations: "<slur type=\"start\" number=\"1\"/>")
+        .replacing("<step>C</step>", with: "<step>E</step>"))
+    let upperStop = r1Note(attributes: " attack=\"0.25\"",
+        notations: "<slur type=\"stop\" number=\"\(upperStopMatches ? "01" : "1")\"/>")
+        .replacing("<step>C</step>", with: "<step>D</step>")
+    let lowerStop = lower(r1Note(attributes: " attack=\"0.5\"", notations: "<slur type=\"stop\" number=\"1\"/>")
+        .replacing("<step>C</step>", with: "<step>F</step>"))
+    let backup = "<backup><duration>1</duration></backup>"
+    let fixture = r1Fixture(notes: upperStart + backup + lowerStart + upperStop + backup + lowerStop)
+        .replacing("</divisions>", with: "</divisions><staves>2</staves>")
+    let (baseline, recital, _) = try await prepareR1Pair(fixture)
+    let quarterOfWrittenDuration = ScoreTimebase.ticksPerQuarter / 32
+    for prepared in [baseline, recital] {
+        let events = prepared.performancePlan.noteEvents
+        let c = try #require(events.first { $0.midiNote == 60 })
+        let d = try #require(events.first { $0.midiNote == 62 })
+        let e = try #require(events.first { $0.midiNote == 64 })
+        let f = try #require(events.first { $0.midiNote == 65 })
+        #expect(events.count == 4)
+        #expect(c.performedOffTick == (upperStopMatches ? d.performedOnTick : c.writtenOffTick))
+        #expect(f.performedOnTick - e.writtenOffTick == 2 * quarterOfWrittenDuration)
+        #expect(e.performedOffTick == f.performedOnTick)
+        try expectPlanReleasesReachPlaybackAndContacts(prepared)
     }
 }
 

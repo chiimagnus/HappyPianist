@@ -71,7 +71,7 @@ public struct ScoreTimingScheduleBuilder {
             entries: &entries
         )
         applySlurs(
-            notes: notes,
+            sourceNotes: sourceNotes, notes: notes,
             profile: interpretationProfile,
             entries: &entries
         )
@@ -120,16 +120,6 @@ private extension ScoreTimingScheduleBuilder {
     struct MakeTimeGroup {
         let group: GraceGroup
         let durationTicks: Int128
-    }
-
-    struct SlurKey: Hashable {
-        let lane: GraceLane
-        let numberToken: String
-    }
-
-    struct ActiveSlur {
-        let startPosition: Int
-        let sourceID: ScoreNotationSourceID?
     }
 
     struct ArpeggioGroupKey: Hashable {
@@ -592,74 +582,141 @@ private extension ScoreTimingScheduleBuilder {
     }
 
     func applySlurs(
-        notes: [MusicXMLNoteEvent],
-        profile: MusicXMLInterpretationProfile,
-        entries: inout [MutableEntry]
+        sourceNotes: [MusicXMLNoteEvent], notes: [MusicXMLNoteEvent],
+        profile: MusicXMLInterpretationProfile, entries: inout [MutableEntry]
     ) {
-        let playableIndices = notes.indices.filter { index in
-            notes[index].isSoundingNote && !notes[index].isGrace
+        let written = MusicXMLCurvePairing(notes: sourceNotes, slurAssociation: .playback)
+        let spans = written.spans.filter {
+            $0.kind == .slur && $0.endpoints.allSatisfy { !$0.isEditorialReference }
         }
-        let indicesByLane = Dictionary(grouping: playableIndices) { lane(for: notes[$0]) }
-
-        for (lane, indices) in indicesByLane {
-            let ordered = indices.sorted { lhs, rhs in
-                if entries[lhs].intendedOnTick != entries[rhs].intendedOnTick {
-                    return entries[lhs].intendedOnTick < entries[rhs].intendedOnTick
-                }
-                return lhs < rhs
+        struct UnresolvedSlurGroup: Hashable {
+            let partID: String
+            let voice: String?
+            let number: String
+        }
+        let missing = written.invalidEndpoints.filter { !$0.isEditorialReference && $0.kind == .slur }
+        let missingSources = Set(missing.map(\.sourceNoteID))
+        let sourceVoices = Dictionary(grouping: sourceNotes.compactMap { note -> (MusicXMLNoteID, String)? in
+            guard let id = note.sourceID, missingSources.contains(id) else { return nil }
+            return (id, MusicXMLCurvePairing.slurPlaybackVoiceToken(for: note))
+        }, by: { $0.0 }).mapValues { Set($0.map(\.1)) }
+        let unresolved = missing.compactMap { endpoint -> (MusicXMLCurvePairing.Endpoint, UnresolvedSlurGroup)? in
+            guard let number = endpoint.playbackSlurMatchingNumber else { return nil }
+            let voices = sourceVoices[endpoint.sourceNoteID] ?? []
+            let voice = voices.count == 1 ? voices.first : nil
+            return (endpoint, .init(partID: endpoint.sourceNoteID.partID, voice: voice, number: number))
+        }
+        var roles: [UnresolvedSlurGroup: Set<String>] = [:]
+        for (endpoint, group) in unresolved {
+            if let role = endpoint.role { roles[group, default: []].insert(role.rawValue) }
+        }
+        var reasons: [ScoreSourceNoteID: [String]] = [:]
+        for (endpoint, group) in unresolved {
+            let groupRoles = roles[group] ?? []
+            let reason: String
+            switch endpoint.role {
+            case .start where group.voice != nil && !groupRoles.contains(MusicXMLCurveRole.stop.rawValue):
+                reason = "slur-start-without-stop-\(group.number)"
+            case .stop where group.voice != nil && !groupRoles.contains(MusicXMLCurveRole.start.rawValue):
+                reason = "slur-stop-without-start-\(group.number)"
+            case nil:
+                reason = "slur-missing-or-unsupported-type"
+            default:
+                // Both roles exist but the real association remains unknown.
+                reason = "slur-unresolved-written-endpoint"
             }
-            var activeByNumber: [String: ActiveSlur] = [:]
-
-            for (position, noteIndex) in ordered.enumerated() {
-                for slur in notes[noteIndex].soundingSlurs {
-                    let numberToken = slur.matchingNumber
-                    let key = SlurKey(lane: lane, numberToken: numberToken)
-                    switch slur.playbackRole {
-                    case .start:
-                        if let existing = activeByNumber[numberToken] {
-                            markApproximation(
-                                "slur-restarted-before-stop-\(key.numberToken)",
-                                noteIndices: [ordered[existing.startPosition], noteIndex],
-                                entries: &entries
-                            )
-                        }
-                        activeByNumber[numberToken] = ActiveSlur(
-                            startPosition: position,
-                            sourceID: slur.sourceID.map(MusicXMLCoreMapping.notationID)
-                        )
-                    case .continuation:
-                        if activeByNumber[numberToken] == nil {
-                            entries[noteIndex].appendProvenance(
-                                .approximation(reason: "slur-continue-without-start-\(key.numberToken)")
-                            )
-                        }
-                    case .stop:
-                        guard let active = activeByNumber.removeValue(forKey: numberToken) else {
-                            entries[noteIndex].appendProvenance(
-                                .approximation(reason: "slur-stop-without-start-\(key.numberToken)")
-                            )
-                            continue
-                        }
-                        connectSlur(
-                            noteIndices: Array(ordered[active.startPosition ... position]),
-                            sourceID: active.sourceID ?? slur.sourceID.map(MusicXMLCoreMapping.notationID),
-                            profile: profile,
-                            notes: notes,
-                            entries: &entries
-                        )
-                    default:
-                        entries[noteIndex].appendProvenance(
-                            .approximation(reason: "slur-missing-or-unsupported-type")
-                        )
-                    }
-                }
+            reasons[MusicXMLCoreMapping.noteID(endpoint.sourceNoteID), default: []].append(reason)
+        }
+        for i in notes.indices {
+            guard let source = entries[i].sourceNoteID else { continue }
+            for reason in reasons[source] ?? [] {
+                entries[i].appendProvenance(.approximation(reason: reason))
             }
-
-            for (numberToken, active) in activeByNumber {
-                entries[ordered[active.startPosition]].appendProvenance(
-                    .approximation(reason: "slur-start-without-stop-\(numberToken)")
-                )
+        }
+        guard !spans.isEmpty else { return }
+        // The existing neutral binder uses source-relative tick arithmetic.
+        // Nonnegative parser ticks fit this checked combined range.
+        let maxSourceTick = spans.flatMap(\.endpoints).map(\.tick).max() ?? 0
+        let maxPerformedTick = notes.map(\.tick).max() ?? 0
+        guard maxSourceTick >= 0, maxPerformedTick >= 0,
+              !maxSourceTick.addingReportingOverflow(maxPerformedTick).overflow else { return }
+        let visits: [ScoreNotationProjection.PerformedOccurrence] = notes.indices.compactMap { i in
+            guard let id = entries[i].performedNoteID, let source = entries[i].sourceNoteID else { return nil }
+            return .init(id: id, sourceNoteID: source, performanceEventIDs: [],
+                         writtenOnTick: entries[i].writtenOnTick, handAssignment: .unknown)
+        }
+        let pairs = ScoreCurvePairing(sourceSpans: spans.map(MusicXMLCoreMapping.curveSpan),
+                                      performedOccurrences: visits)
+        let indexed = Dictionary(grouping: notes.indices.compactMap { i in
+            entries[i].performedNoteID.map { ($0, i) }
+        }, by: { $0.0 }).compactMapValues { $0.count == 1 ? $0.first?.1 : nil }
+        struct Voice: Hashable {
+            let part: String
+            let token: String
+            init(_ note: MusicXMLNoteEvent) {
+                part = note.partID
+                token = MusicXMLCurvePairing.slurPlaybackVoiceToken(for: note)
             }
+        }
+        let voices = Dictionary(grouping: notes.indices.filter {
+            notes[$0].isSoundingNote && !notes[$0].isGrace
+        }, by: { Voice(notes[$0]) }).mapValues { indices in
+            indices.sorted { a, b in
+                if notes[a].tick != notes[b].tick { return notes[a].tick < notes[b].tick }
+                return a < b
+            }
+        }
+        // A <chord> spans one source attack, not independent overlaps. Use
+        // the SDK's chord owner with the actual visit and position.
+        let chords = MusicXMLChordAssociation(notes: sourceNotes).chordIDs
+        struct WrittenAttack: Hashable {
+            let voice: Voice
+            let root: MusicXMLNoteID
+            let visit: Int
+            let tick: Int
+        }
+        var ends: [WrittenAttack: Int128] = [:]
+        for note in notes {
+            guard !note.isGrace, !note.isCue, note.appearance.editorial?.isReference != true,
+                  note.staffTypeToken != "alternate", note.isRest || note.isSoundingNote,
+                  let id = note.sourceID else { continue }
+            let attack = WrittenAttack(voice: Voice(note), root: chords[id] ?? id,
+                                       visit: note.performedOccurrenceIndex, tick: note.tick)
+            let end = Int128(note.tick) + Int128(note.durationTicks)
+            ends[attack] = max(ends[attack] ?? end, end)
+        }
+        let lineHeads = Dictionary(grouping: ends, by: { $0.key.voice }).mapValues { rows in
+            rows.sorted { $0.key.tick == $1.key.tick ? $0.value < $1.value : $0.key.tick < $1.key.tick }
+        }
+        func uniqueWrittenLine(_ voice: Voice, from start: Int, through stop: Int) -> Bool {
+            let boundary = Int128(start)
+            var end = boundary
+            for (attack, off) in lineHeads[voice] ?? [] {
+                let on = Int128(attack.tick)
+                guard on <= Int128(stop) else { break }
+                guard off > boundary else { continue }
+                if max(boundary, on) < end { return false }
+                end = off
+            }
+            return true
+        }
+        for pair in pairs.occurrences {
+            guard let start = pair.visits.first.flatMap({ indexed[$0.noteID] }),
+                  let stop = pair.visits.last.flatMap({ indexed[$0.noteID] }),
+                  let voice = voices[Voice(notes[start])],
+                  Voice(notes[start]) == Voice(notes[stop]),
+                  notes[start].tick < notes[stop].tick else { continue }
+            let startTick = notes[start].tick, stopTick = notes[stop].tick
+            guard uniqueWrittenLine(Voice(notes[start]), from: startTick, through: stopTick) else {
+                entries[start].appendProvenance(.approximation(reason: "slur-ambiguous-written-voice"))
+                continue
+            }
+            // The source endpoints identify particular notes. A sibling in
+            // either boundary attack is not an endpoint just by its ordering.
+            let middle = voice.filter { startTick < notes[$0].tick && notes[$0].tick < stopTick }
+            connectSlur(noteIndices: [start] + middle + [stop],
+                sourceID: pair.span.endpoints.first?.sourceID ?? pair.span.endpoints.last?.sourceID,
+                profile: profile, notes: notes, entries: &entries)
         }
     }
 
@@ -678,15 +735,21 @@ private extension ScoreTimingScheduleBuilder {
         )
 
         for (offset, noteIndex) in noteIndices.dropLast().enumerated() {
-            // Two attacks clipped to zero cannot be connected by shortening
-            // the first note to the (pre-origin) onset of the second.
+            // Skip members of this attack; even if arpeggiated they are
+            // not a new step of the written voice. For a genuine middle
+            // chord receive its first actual attack, not its source order.
+            // Two attacks clipped to zero still cannot connect.
             let currentOnTick = entries[noteIndex].playableOnTick
-            guard let nextIndex = noteIndices[(offset + 1)...].first(where: {
-                entries[$0].playableOnTick > currentOnTick
-            }) else {
-                continue
-            }
+            guard let firstNext = noteIndices[(offset + 1)...].first(where: {
+                notes[$0].tick > notes[noteIndex].tick && entries[$0].playableOnTick > currentOnTick
+            }) else { continue }
+            let nextIndex = noteIndices[(offset + 1)...].prefix {
+                notes[$0].tick <= notes[firstNext].tick
+            }.filter { notes[$0].tick == notes[firstNext].tick }.min {
+                entries[$0].playableOnTick < entries[$1].playableOnTick
+            } ?? firstNext
             let nextOnTick = entries[nextIndex].playableOnTick
+            guard nextOnTick > currentOnTick else { continue }
 
             if notes[noteIndex].startsTie || notes[noteIndex].stopsTie {
                 entries[noteIndex].appendProvenance(provenance)
@@ -711,6 +774,13 @@ private extension ScoreTimingScheduleBuilder {
                 continue
             }
 
+            // A written gap (including an explicit rest or a forward)
+            // is not filled by the graphical arc. Existing source release,
+            // tie and short-articulation handling remains above.
+            guard Int128(entries[nextIndex].writtenOnTick) <= entries[noteIndex].writtenOffTick else {
+                entries[noteIndex].appendProvenance(provenance)
+                continue
+            }
             entries[noteIndex].setInterval(
                 offTick: nextOnTick,
                 policy: .slurLegato,

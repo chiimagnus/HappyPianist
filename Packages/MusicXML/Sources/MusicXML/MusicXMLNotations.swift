@@ -69,7 +69,10 @@ public struct MusicXMLSlur: Equatable, Sendable {
     public let numberToken: String?
     public let placementToken: String?
     public var playbackRole: MusicXMLPlaybackCurveRole? { (typeToken?.lowercased()).flatMap(MusicXMLPlaybackCurveRole.init(rawValue:)) }
-    public var matchingNumber: String { MusicXMLLexical.nonempty(numberToken) ?? "1" }
+    public var matchingNumber: String { Self.matchingNumber(from: numberToken) }
+    static func matchingNumber(from numberToken: String?) -> String {
+        MusicXMLLexical.nonempty(numberToken) ?? "1"
+    }
     public init(sourceID: MusicXMLNotationID? = nil, role: MusicXMLCurveRole?,
                 numberLevel: MusicXMLNumberLevel = .init(value: nil),
                 matchingNumber: String? = nil,
