@@ -1051,6 +1051,40 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func fingerCorrectionRejectsRoundedExteriorOfSpeedCircle() {
+        typealias M = RecitalEventMotion
+        // Two adjacent author poses from a held-note repair. The squared
+        // distance passes at this boundary, but the rounded norm is one ULP out.
+        let dt = (61.295129551820736 - 61.28950455182074) / 1.25
+        let radius = 11.85 * dt
+        for sign in [-1.0, 1.0] {
+            var anchor = M.State()
+            anchor.x[11] = sign * 0.15233121031034152
+            anchor.x[12] = sign * -0.059880310876618395
+            var outside = anchor
+            outside.x[11] = sign * 0.17601733331979563
+            outside.x[12] = sign * -0.012104551314097184
+            let dx = outside.x[11] - anchor.x[11]
+            let dy = outside.x[12] - anchor.x[12]
+            let window = M.Window(left: anchor, right: anchor, dl: dt, dr: dt,
+                                  lower: .init(repeating: -1), upper: .init(repeating: 1))
+            #expect(hypot(dx, dy) == radius.nextUp)
+            #expect(!window.contains(outside, 11))
+
+            var corrected = anchor
+            var step = M.Vars.zero
+            step[11] = 4 * dx
+            step[12] = 4 * dy
+            step[13] = 0.006
+            step[14] = -0.011
+            window.apply(&corrected, step, 11)
+            let reached = hypot(corrected.x[11] - anchor.x[11], corrected.x[12] - anchor.x[12])
+            #expect(reached <= radius && reached >= radius.nextDown)
+            #expect(window.contains(corrected, 11))
+            #expect(corrected.x[13] == step[13] && corrected.x[14] == step[14])
+        }
+    }
+
     @Test func fingerCorrectionKeepsClosedJointLimitsAfterRounding() {
         typealias Motion = RecitalEventMotion
         // The fraction to the limit is rounded. Multiplying it back can overshoot by one ULP.
