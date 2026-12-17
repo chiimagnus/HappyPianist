@@ -68,6 +68,67 @@ func preparationAcceptsExactlyRecoverableOmittedType() async throws {
     #expect(!prepared.performancePlan.noteEvents.isEmpty)
 }
 
+@Test(arguments: [false, true])
+func ordinaryRestUsesItsDurationWithoutInventingAWrittenType(explicitType: Bool) async throws {
+    let shape = explicitType ? "<type>quarter</type><dot/>" : ""
+    let fixture = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>24</divisions><time><beats>6</beats><beat-type>8</beat-type></time><staves>2</staves></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+    <note><pitch><step>D</step><octave>4</octave></pitch><duration>48</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+    <backup><duration>72</duration></backup>
+    <note><rest/><duration>36</duration><voice>5</voice>\(shape)<staff>2</staff></note>
+    <note><pitch><step>G</step><octave>2</octave></pitch><duration>36</duration><voice>5</voice><type>quarter</type><dot/><staff>2</staff></note>
+    </measure></part></score-partwise>
+    """
+    let url = try writePreparationFixture(named: "ordinary-rest-playback", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let service = ScorePreparationService()
+    let identity = UUID()
+    let written = try await service.prepareWritten(songID: identity, from: url)
+    let restNote = written.sourceScore.notes.first(where: \.isRest)
+    let originalRest = try #require(restNote)
+    let restID = try #require(originalRest.sourceID)
+    let projectedRest = try #require(written.notationProjection.sourceNotes.first {
+        $0.id == MusicXMLCoreMapping.noteID(restID)
+    })
+    let quarter = ScoreTimebase.ticksPerQuarter
+    #expect(!originalRest.isMeasureRest)
+    #expect(originalRest.durationTicks == quarter * 3 / 2)
+    #expect(projectedRest.writtenRhythm?.resolvedNoteType == (explicitType ? .quarter : nil))
+
+    let prepared = try await preparePerformanceForTest(service: service, songID: identity, from: url,
+        options: .r1ReferencePlayback)
+    #expect(prepared.scoreContext.sourceScore.source?.originalData == Data(fixture.utf8))
+    #expect(prepared.scoreContext.sourceScore.notes == written.sourceScore.notes)
+    let plan = prepared.performancePlan
+    #expect(plan.noteEvents.map(\.midiNote) == [60, 62, 43])
+    #expect(plan.noteEvents.map(\.performedOnTick) == [0, quarter, quarter * 3 / 2])
+    #expect(plan.noteEvents.map(\.performedOffTick) == [quarter, quarter * 3, quarter * 3])
+    #expect(plan.controllerEvents.isEmpty)
+    try expectPlanReleasesReachPlaybackAndContacts(prepared)
+}
+
+@Test(arguments: [
+    ("", MusicXMLWrittenRhythmFailure.missingDuration),
+    ("<duration>0</duration>", .invalidDuration),
+    ("<duration>9223372036854775807</duration>", .invalidDuration),
+    ("<duration>3</duration><type>future</type>", .unsupportedType),
+])
+func ordinaryRestDoesNotMaskInvalidTimingOrExplicitType(contents: String, failure: MusicXMLWrittenRhythmFailure) async throws {
+    let fixture = preparationFixture.replacing("<barline location=\"right\"><repeat direction=\"backward\"/></barline>",
+        with: "<note><rest/>\(contents)</note>")
+    let url = try writePreparationFixture(named: "invalid-ordinary-rest", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let service = ScorePreparationService()
+    await #expect(throws: ScorePreparationError.invalidWrittenRhythm(failure)) {
+        _ = try await service.preparePerformanceSource(songID: UUID(), from: url, options: .r1ReferencePlayback)
+    }
+    await #expect(throws: ScorePreparationError.invalidWrittenRhythm(failure)) {
+        _ = try await service.prepareWritten(songID: UUID(), from: url)
+    }
+}
+
 @Test
 func preparationMapsInvalidWrittenRhythmToTypedFailure() async throws {
     let invalidFixture = preparationFixture.replacing("<type>quarter</type>", with: "")

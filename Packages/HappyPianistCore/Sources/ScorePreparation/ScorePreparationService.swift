@@ -237,9 +237,17 @@ public actor ScorePreparationService: ScorePreparationServiceProtocol {
     }
 
     private static func validateWrittenRhythm(in score: MusicXMLScore) throws {
-        for note in score.notes {
-            if note.isMeasureRest == false,
-               MusicXMLCoreMapping.rhythm(note)?.resolvedNoteType == nil {
+        for note in score.notes where !note.isMeasureRest {
+            // An unadorned rest can advance the parsed musical cursor without
+            // declaring a graphical note type. Leave its notation unresolved.
+            if note.isRest, !note.isGrace, !note.isCue, !note.isChord,
+               note.hasExplicitDuration, note.durationTicks > 0,
+               let rhythm = note.writtenRhythm, rhythm.noteType == nil, rhythm.noteTypeToken == nil,
+               rhythm.dotCount == 0, rhythm.timeModification == nil,
+               let units = rhythm.duration.units, units > 0, rhythm.duration.divisions.unitsPerQuarter > 0 {
+                continue
+            }
+            if MusicXMLCoreMapping.rhythm(note)?.resolvedNoteType == nil {
                 throw ScorePreparationError.invalidWrittenRhythm(.missingType)
             }
         }
