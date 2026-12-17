@@ -132,6 +132,32 @@ import Testing
     #expect(ink(["MissingFontForNotationTest", "Menlo"]) == ink(["Menlo"]))
 }
 
+@Test func writtenTextUsesAllGenericTextClassesInCascadeOrder() {
+    func ink(_ text: String, _ families: [String]?, language: String = "en") -> GrandStaffWrittenTextInk {
+        GrandStaffWrittenTextInk.measure(text, attributes: .init(fontFamilies: families, language: language))
+    }
+    let cases: [(String, String)] = [
+        ("serif", "Times New Roman"), ("sans-serif", "Helvetica"), ("monospace", "Menlo"),
+        ("cursive", "Snell Roundhand"), ("fantasy", "Chalkduster")
+    ]
+    for (generic, face) in cases {
+        let alternate = generic == "monospace" ? "Helvetica" : "Menlo"
+        let missing = "MissingFontForNotationTest"
+        #expect(ink("Allegro 123", [missing, generic, alternate]) == ink("Allegro 123", [face, alternate]), "\(generic)")
+        #expect(ink("Allegro 123", [generic, alternate]) != ink("Allegro 123", [alternate]), "\(generic)")
+        let primary = "ZapfDingbatsITC"
+        #expect(ink("123", [primary, generic, alternate]) == ink("123", [primary, face, alternate]), "\(generic)")
+        #expect(ink("123", [primary, generic, alternate]) != ink("123", [primary, alternate, generic]), "\(generic)")
+    }
+    for language in ["en", "ja", "ar"] {
+        let system = ink("123", nil, language: language)
+        #expect(ink("123", ["TEXT", "Menlo"], language: language) == system)
+        #expect(ink("123", ["ZapfDingbatsITC", "text", "Menlo"], language: language) == system)
+        #expect(ink("123", ["music", "engraved", "handwritten", "Menlo"], language: language)
+            == ink("123", ["Menlo"], language: language))
+    }
+}
+
 @Test func writtenTextFontFallbackAndPhysicalScaleShareOneMeasurement() {
     let metrics = GrandStaffEngravingMetrics(defaults: .init(wordFont: .init(fontFamilies: ["MissingFontForNotationTest", "Menlo"], fontSize: .points(18),
         fontStyle: .italic, fontWeight: .bold)), millimeters: 7, tenths: 40)

@@ -216,30 +216,41 @@ struct GrandStaffWrittenTextInk: Equatable {
             guard !mask.isEmpty else { return font }
             return CTFontCreateCopyWithSymbolicTraits(font, size, nil, traits, mask) ?? font
         }
+        func systemFont() -> CTFont {
+            CTFontCreateUIFontForLanguage(.system, size, attributes.language.map { $0 as CFString }) ??
+                CTFontCreateWithName("Helvetica" as CFString, size, nil)
+        }
         var primary: CTFont?
         var cascade: [CTFontDescriptor] = []
         let requiredName = NSSet(object: kCTFontNameAttribute) as CFSet
         for family in attributes.fontFamilies ?? [] {
-            let name: String = switch family.lowercased() {
-            case "serif": "Times New Roman"
-            case "sans-serif": "Helvetica"
-            case "monospace": "Menlo"
-            default: family
+            let generic = family.lowercased()
+            let selected: CTFont
+            if generic == "text" {
+                selected = systemFont()
+            } else {
+                let name: String
+                switch generic {
+                case "serif": name = "Times New Roman"
+                case "sans-serif": name = "Helvetica"
+                case "monospace": name = "Menlo"
+                case "cursive": name = "Snell Roundhand"
+                case "fantasy": name = "Chalkduster"
+                case "music", "engraved", "handwritten": continue
+                default: name = family
+                }
+                let requested = CTFontDescriptorCreateWithNameAndSize(name as CFString, size)
+                guard let match = CTFontDescriptorCreateMatchingFontDescriptor(requested, requiredName) else { continue }
+                selected = CTFontCreateWithFontDescriptor(match, size, nil)
             }
-            let requested = CTFontDescriptorCreateWithNameAndSize(name as CFString, size)
-            guard let match = CTFontDescriptorCreateMatchingFontDescriptor(requested, requiredName) else { continue }
-            let font = styled(CTFontCreateWithFontDescriptor(match, size, nil))
+            let font = styled(selected)
             if primary == nil {
                 primary = font
             } else {
                 cascade.append(CTFontCopyFontDescriptor(font))
             }
         }
-        guard let primary else {
-            let language = attributes.language.map { $0 as CFString }
-            return styled(CTFontCreateUIFontForLanguage(.system, size, language) ??
-                CTFontCreateWithName("Helvetica" as CFString, size, nil))
-        }
+        guard let primary else { return styled(systemFont()) }
         guard !cascade.isEmpty else { return primary }
         let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontCascadeListAttribute: cascade] as CFDictionary)
         return CTFontCreateCopyWithAttributes(primary, size, nil, descriptor)
