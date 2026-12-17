@@ -45,6 +45,9 @@ status = "in_progress"
 plan = "plan-p1.md#p1-t22"
 commit = ""
 note = """
+2026-12-17：006ba9ed 仅在真实持键区间联修，原时标、键帽避碰及正式资产不变。三曲实际时钟样例 33/33（旧选 24/33）；macOS 官方 Swift Testing 定向 1/1，尚未验证 visionOS 27.2 正式测试目标或整轨。萨蒂左 A3 两点找到不破坏实际支承的上抬方向，未证完全松键。
+见 research/2026-12-17/r1-whole-song-acceptance/ 的 hold-phase.tgz、hold-phase-landed-macos.log、satie-speed-aware-direction-A.tar.gz。
+
 2026-12-17 四曲按新判据进行整曲诊断：同版 Rain/88 键、1,660 次机械击键、52,472 个原生姿态及插值样本。低音换位与持键约束失位并存；\
 先解腕位与去掉宽泛净空代理两轮对照均有退化，未采用。另复验 28 个实际解码姿态，在萨蒂、巴赫、布格确认双手表面交叉；莫扎特所查疑似点为包围盒假警。优先修双手协调和跨键指派，并独立核对击键与复奏。\
 抽样不是连续证明，未通过整曲演出。证据 research/2026-12-17/r1-whole-song-acceptance/。
