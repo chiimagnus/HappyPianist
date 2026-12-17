@@ -72,6 +72,10 @@ Mac M1 Pro，macOS 27.3，Swift 6.4.2，Release 优化，几何验证 4 个工�
    仅在高误差或清障不足区间细分。关节参数插值后生成原生姿态，正式判定必须按发布后的同版解码重测。
 3. [两曲短窗的 676 点分相量测](../research/2026-12-17/r1-whole-song-acceptance/geometry-phase-breakdown-A.tar.gz)中，手面相交约占独立几何复验的 49–52%；既有 BVH 的边界更新实耗很小。最近姿态的精确缓存零命中，[定向轴](../research/2026-12-17/r1-whole-song-acceptance/directional-skin-probe-A.tar.gz)仅能剪去 0.246%／0% 的候选，均未采用。[逐对归因](../research/2026-12-17/r1-whole-song-acceptance/shared-material-cost-A.tar.gz)指向通用精确判定，比缓存材料拓扑更值得优先调查；仅是局部热点，不是整曲提速。
    [自动精查](../research/2026-12-17/r1-whole-song-acceptance/adaptive-auto.tgz)由 361 增至 387 点，找回同口径的两个 C♯4 材料见证，但[区间证据复查](../research/2026-12-17/r1-whole-song-acceptance/interval-feasibility-A.tar.gz)显示：两档都看到同一次 D♯3 浅擦的两个材料点下行，只有 1,441 点密参见到它们上行并确认离键，不代表两个错音。精查只补局部见证，不能替代连续轨迹验收，也不证明整曲加速。
+   [曲库外开发谱 BWV 779 对照](../research/2026-12-17/r1-whole-song-acceptance/bwv779-release-hot-module-A.tar.gz)在混合构建中换用同源 Release 热模块：两固定姿态的检查中位合计从 781.5 降到 21.0 毫秒，四次输出逐字一致。
+   整段机械请求算到 7,836/7,836 点，生成阶段 66.047 秒、进程 94.34 秒；仅有 13 段研究片，首个 G4 非目标几何穿入不变。
+   与旧预算截断运行共用的 4,504 点，姿态、原生几何和资格相同，325 点只有 Core 诊断值有差（其中法向差不全是末位）。
+   两次都无连续整曲，未实际播放；音频尾不在动作请求。不同工作量不算整曲倍率，也不归功单一编译选项。旧落点阈值仅是工程检查；60 秒交付目标未通过。
    先过空闲食指、双手跨指、保持音换位和端点合格但中间穿键的反例，再验多曲连续短段和原生回放。失败不回填旧轨。
 
 ## 复算与来源
