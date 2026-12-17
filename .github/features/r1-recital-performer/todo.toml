@@ -49,6 +49,7 @@ note = """
 萨蒂-U 早期锁 A3 的 C♯4 未完成；后续共同松键候选经当前原生观察器用每轨固定 1,969 点复核，A3、C♯4、F♯4 各有局部按／持／松见证，C♯4 两个同材见证属于同一音（1831 另证先升后离）。
 谱外 D♯3 为一次浅擦的两材料，与下一 G2 入键时刻重叠；G2／D2 仍无完整击键，未发布、未验整曲或真机。见 research/2026-12-17/r1-whole-song-acceptance/ 的 satie-joint-finite-release-A、satie-joint-release-world-A 与前期 phase-motion-replay-A、phase-attribution 归档。
 原 U 身份的 9.298333–10.940833 秒三音研究窗，隔离 Mac 宿主用生产加载器冷载两次，输出逐字一致（35 作者结点、1,026 生产姿态、4,100 有限帽观测），保留三音按持松见证及 D2 原尾音；错计划／摘要、发行版候选、窗外均拒绝。仅验证冷载，未接正式 App、播音或启动模拟器；见 research/2026-12-17/r1-whole-song-acceptance/satie-u-three-note-cold-handoff/。
+2026-12-18：隔离 Mac Debug 的真实曲库实播萨蒂三音片 9.298333–10.940833 秒至自然停止，AX 定位、切到仅音乐再切回研究片、选巴赫再回萨蒂均实查；巴赫只见选中并开始载入，未证载入完成或播放。未验听、整曲、身体碰撞、visionOS 27.2 或真机；见 research/2026-12-17/r1-whole-song-acceptance/satie-u-mac-ui/。
 
 2026-12-17：006ba9ed 仅在真实持键区间联修，原时标、键帽避碰及正式资产不变。三曲实际时钟样例 33/33（旧选 24/33）；macOS 官方 Swift Testing 定向 1/1，尚未验证 visionOS 27.2 正式测试目标或整轨。萨蒂左 A3 两点找到不破坏实际支承的上抬方向，未证完全松键。
 见 research/2026-12-17/r1-whole-song-acceptance/ 的 hold-phase.tgz、hold-phase-landed-macos.log、satie-speed-aware-direction-A.tar.gz。
