@@ -78,9 +78,143 @@ struct RecitalTouchExportTests {
             let data = try encoder.encode(track)
             try data.write(to: url, options: .atomic)
             print("TOUCH_OUTPUT", url.lastPathComponent, data.count, RecitalStageResources.digest(data))
+            if env["HP_TOUCH_STRIKES"] == "1" {
+                let report = StrikeReport(
+                    motionSHA256: candidate.motion.sha256, identities: candidate.identities,
+                    pads: sampler.pads.map { .init(hand: $0.hand, finger: $0.finger) },
+                    windows: try await observeStrikes(clip, times: times, ranges: ranges,
+                                                     fixture: fixture, sampler: sampler)
+                )
+                let url = URL.documentsDirectory.appending(path: id + "-strikes.json")
+                let data = try encoder.encode(report)
+                try data.write(to: url, options: .atomic)
+                print("STRIKE_OUTPUT", url.lastPathComponent, data.count, RecitalStageResources.digest(data))
+            }
             return
         }
         Issue.record("No installed research motion matching \(id)")
+    }
+
+    private struct StrikeReport: Encodable {
+        struct Pad: Encodable {
+            let hand: RecitalSkinSurface.Hand
+            let finger: Int
+        }
+        struct Window: Encodable {
+            let lowerBound: Double
+            let upperBound: Double
+            let samples: Int
+            let splitBefore: [Double]
+            let episodes: [RecitalStrikeProbe.Episode]
+        }
+        let version = 1
+        let motionSHA256: String
+        let identities: RecitalStageConfiguration.ResearchMotion.Identities
+        let pads: [Pad]
+        let windows: [Window]
+        let limitation = "Discrete CPU-skinned samples, linearized un-driven key travel. Local geometry only; no score association, full-path collision, peak speed, force or accuracy conclusion."
+    }
+
+    /// Use only decoder times and segment midpoints, never the planned key depth
+    /// or the cadence of score events. A rate bound violation opens a new episode.
+    private func observeStrikes(_ clip: RecitalResearchMotion, times: [Double], ranges: [ClosedRange<Double>],
+                                fixture: Fixture, sampler: Sampler) async throws -> [StrikeReport.Window] {
+        let rate = try RecitalStrikeRate(rig: sampler.rig)
+        var result: [StrikeReport.Window] = []
+        for range in ranges {
+            let lower = max(range.lowerBound, clip.window.lowerBound)
+            let upper = min(range.upperBound, clip.window.upperBound)
+            guard lower <= upper else { continue }
+            let covered = lower ... upper
+            let ends = Set([lower, upper] + times.filter(covered.contains)).sorted()
+            var probe = RecitalStrikeProbe(pads: sampler.pads, raised: sampler.raised, held: sampler.held)
+            var previous: (time: Double, rate: RecitalStrikeRate.Sample)?
+            var samples = 0
+            for time in ends {
+                try Task.checkCancellation()
+                let pose = try #require(try clip.pose(at: time))
+                let native = try await fixture.publish(pose)
+                let current = try rate.measure(native)
+                var split = false
+                if let previous {
+                    let duration = time - previous.time
+                    split = !rate.canConnect(previous.rate, current, elapsed: duration)
+                    let middle = previous.time + duration / 2
+                    if !split && previous.time < middle && middle < time {
+                        let middlePose = try #require(try clip.pose(at: middle))
+                        let snapshot = try await fixture.publish(middlePose)
+                        let middleRate = try rate.measure(snapshot)
+                        split = !rate.canConnect(previous.rate, middleRate, elapsed: middle - previous.time) ||
+                            !rate.canConnect(middleRate, current, elapsed: time - middle)
+                        if !split {
+                            try probe.observe(try sampler.rig.skin.deform(snapshot), at: middle, breakBefore: false)
+                            samples += 1
+                        }
+                    }
+                }
+                try probe.observe(try sampler.rig.skin.deform(native), at: time, breakBefore: split)
+                previous = (time, current)
+                samples += 1
+            }
+            let episodes = probe.finish()
+            result.append(.init(lowerBound: lower, upperBound: upper, samples: samples,
+                                splitBefore: probe.splitBefore, episodes: episodes))
+        }
+        return result
+    }
+
+    @Test func repeatedPressNeedsAnIndependentReleaseAndDownwardMotion() throws {
+        typealias O = RecitalStrikeObservation
+        let stroke: [O.Measure] = [.free, .swept(0.4), .bottomed, .swept(0.2), .free]
+        func observe(_ values: [O.Measure]) -> [O.Stroke] {
+            O.infer(values.enumerated().map { .init(t: Double($0.offset), value: $0.element, y: height($0.element)) })
+        }
+        let repeated = observe(stroke + stroke)
+        #expect(repeated.count == 2 && repeated.allSatisfy { $0.attackWitness && $0.releaseWitness })
+        let held = observe([.free, .swept(0.4), .bottomed, .bottomed, .swept(0.2), .free])
+        #expect(held.count == 1)
+        let slide = try #require(observe([.outside, .bottomed, .outside]).first)
+        #expect(!slide.attackWitness && slide.end == .slidOff)
+        let gap = observe([.free, .swept(0.4), .ambiguous, .bottomed, .swept(0.2), .free])
+        #expect(gap.count == 2 && gap.first?.end == .uncertain && gap.last?.attackWitness == false)
+        #expect(observe([.free, .free]).isEmpty)
+
+        let overSlopedKey = O.infer(stroke.enumerated().map {
+            .init(t: Double($0.offset), value: $0.element, y: 0.5)
+        })
+        let horizontal = try #require(overSlopedKey.first)
+        #expect(!horizontal.attackWitness && !horizontal.releaseWitness && horizontal.end == .uncertain)
+    }
+
+    private func height(_ value: RecitalStrikeObservation.Measure) -> Double? {
+        switch value {
+        case .free: 0.1
+        case .swept(let depth): -depth
+        case .bottomed: -1
+        case .outside, .ambiguous: nil
+        }
+    }
+
+    @Test func decoderCutAndSaturatedPenetrationAreNotPressOrReleaseEvidence() throws {
+        typealias O = RecitalStrikeObservation
+        #expect(O.Measure.fromGaps(raised: -2, full: -1) == .bottomed)
+        #expect(O.Measure.fromGaps(raised: -2, full: 2, supportsTop: false) == .ambiguous)
+        let samples: [O.Measure] = [.bottomed, .bottomed, .swept(0.2)]
+        let clipped = try #require(O.infer(samples.enumerated().map {
+            .init(t: Double($0.offset), value: $0.element, y: height($0.element))
+        }).first)
+        #expect(!clipped.attackWitness && !clipped.releaseWitness && clipped.end == .cutOff)
+
+        var observed = O()
+        let free = observed.consume(.init(t: 0, value: .free, y: 0.1))
+        let loaded = observed.consume(.init(t: 1, value: .swept(0.4), y: -0.4))
+        let rebounding = observed.consume(.init(t: 2, value: .swept(0.2), y: -0.2))
+        #expect(free == nil && loaded == nil && rebounding == nil)
+        let interrupted = observed.interrupt()
+        let broken = try #require(interrupted)
+        #expect(broken.end == .uncertain && !broken.releaseWitness && broken.endTime == 2)
+        let afterGap = observed.consume(.init(t: 4, value: .free, y: 0.1))
+        #expect(afterGap == nil)
     }
 
     @MainActor private final class Fixture {
