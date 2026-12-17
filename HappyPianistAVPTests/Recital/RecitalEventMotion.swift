@@ -1121,7 +1121,7 @@ enum RecitalEventMotion {
                 x[i] = s
             }
         }
-        repairHolds(h, &x, goals)
+        repairSameStrokeSupport(h, &x, goals)
         separateIdle(h, &x, times: goals.map(\.t)) { i, f in
             guard let target = goals[i].targets[f] else { return .idle }
             return target.active ? .playing : .transition
@@ -1178,7 +1178,8 @@ enum RecitalEventMotion {
         return (l, r)
     }
 
-    private static func repairHolds(_ h: Hand, _ states: inout [State], _ goals: [Goal]) {
+    // Attack and rebound also follow each sample's posed key cap within the same stroke.
+    private static func repairSameStrokeSupport(_ h: Hand, _ states: inout [State], _ goals: [Goal]) {
         guard states.count >= 4 else { return }
         for i in 1..<(states.count - 2) {
             for f in 0..<5 {
