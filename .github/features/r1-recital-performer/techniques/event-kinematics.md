@@ -55,6 +55,8 @@ Mac M1 Pro，macOS 27.3，Swift 6.4.2，Release 优化，几何验证 4 个工�
 - **持键、预备及离键需同段求解。** 现有单指目标优先保仍按住的键，因而不能同时表达手腕提前换位；只改名义腕位又会增加邻键、皮肤交叉及接缝超速。保留现有活动键约束，把下一按键引出的腕路与前音支承、释放和接棒一起送入同一求解段，不新增播放器或按曲特例。在[萨蒂-U 同源短窗](../research/2026-12-17/r1-whole-song-acceptance/satie-joint-release-world-A.tar.gz)中，联立真实材料、有限键帽和相邻速率后，才取得 A3、C♯4、F♯4 的局部按／持／松证据。[更早的共同转位](../research/2026-12-17/r1-whole-song-acceptance/satie-g2-earlier-shared-release-A.tar.gz)中，后继 G2 到有限键帽边仍差约 20.65 mm，没有按到。[早备单截面](../research/2026-12-17/r1-whole-song-acceptance/satie-hold-pinky-preparation-A.tar.gz)在 A3、C♯4、F♯4 真实持键时，原左小指约提前 0.37 秒横向靠近 G2 约 21.7 mm；[贯通尝试](../research/2026-12-17/r1-whole-song-acceptance/satie-hold-pinky-transport-A.tar.gz)在 11.000 秒距 G2 有限键帽边仍约 22.2 mm，并新增谱外邻键刷碰，未采用。[落键倒推](../research/2026-12-17/r1-whole-song-acceptance/event-reachback-A.tar.gz)分别核对末端可达、按时过渡与旧音保留：萨蒂 G2 的三个静态末姿都不能证明准时，24 层 132 个候选中唯一过速度检查的路径丢了 A3、C♯4，不能采用。将这种失配反馈给现有联合指法规划器重排合法候选，不把有限搜索当成全域不可达。
 - **复奏看实际松键与再击，不看零程缝长短。** [同键复奏对照](../research/2026-12-17/r1-whole-song-acceptance/mechanical-repeat-contract/README.md)在三曲四个键位观察到同一材料点两次有序按／持／松；近零程缝只是前次松键末与下次压键始之间，不是整段移动时间。普通落点偏移或手指与正确琴键的局部交叠不作硬门，也不代替实际按键证据。
 
+- **闲指避让要复查整只手。** 巴赫[48 秒窗](../research/2026-12-17/r1-whole-song-acceptance/bach-idle-arc-48-recovery-A.tar.gz)重跑旧 A 后的 B 将双手局部相交样点从 83 降至 0，键钟和 486 条世界材料观测逐值不变，四音同材按／持／松见证保留；另一次 B4 原有提前失撑未修。[30 秒对照](../research/2026-12-17/r1-whole-song-acceptance/bach-idle-interhand-clearance-A.tar.gz)虽避开拇指，却新增食指相交，双手相交样点反增，未采用。两者都不是整段或整曲通过。
+
 ## 落地顺序
 
 1. T15 在 Rain 原始比例上测指对与多指、持键、预备和闲指；T2 先修已证实阻碍可达性的肩部连接。
