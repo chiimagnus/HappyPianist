@@ -99,9 +99,10 @@ struct RecitalNativeHandRigTests {
             .url(forResource: "RainNativeBinding", withExtension: "json"))
         let contract = try JSONDecoder().decode(RecitalNativeImportContract.self, from: Data(contentsOf: fixtureURL))
         let expected = try #require(contract.models.first { $0.entityName == model.name })
+        let binding = sourceBinding(contract)
         let rig = try RecitalNativeHandRig.capture(model: model, relativeTo: piano,
             semantics: semantics, modelSHA256: stage.configuration.performer.model.sha256,
-            expectedNativeModel: expected, expectedBinding: sourceBinding(contract))
+            expectedNativeModel: expected, expectedBinding: binding)
         let pads = try rig.fingerPads()
         #expect(pads.count == 10)
         #expect(Set(pads.flatMap(\.sourceFaces)).count == pads.flatMap(\.sourceFaces).count)
@@ -194,6 +195,7 @@ struct RecitalNativeHandRigTests {
         #expect(leftMovement > 0.005)
         #expect(rightMovement < 0.00001)
         #if DEBUG
+        try assertStrikeRateUsesAnatomicalParent(rig: rig, binding: binding)
         try await assertPlaybackGeometry(rig: rig, keyboard: keyboard, moved: output)
         #endif
         print("RAIN_NATIVE_SEMANTIC", rig.skin.parts.map { ($0.hand.rawValue, $0.positions.count, $0.triangles.count/3) },
@@ -201,6 +203,49 @@ struct RecitalNativeHandRigTests {
     }
 
     #if DEBUG
+    private func assertStrikeRateUsesAnatomicalParent(
+        rig: RecitalNativeHandRig, binding: RecitalCompleteMotionDocument.Binding
+    ) throws {
+        let validation = try binding.poseValidation()
+        let paths = try binding.jointPaths()
+        let distal = try #require(binding.joints.firstIndex { $0.name == "DEF_Ring4_L" })
+        let proximal = try #require(binding.joints.firstIndex { $0.name == "DEF_Ring3_L" })
+        try #require(validation.geometricParents[distal] == proximal)
+        try #require(validation.parents[distal] == validation.parents[proximal])
+        let order = try rig.rest.jointNames.map { name in try #require(paths.firstIndex(of: name)) }
+        let rate = try RecitalStrikeRate(rig: rig, binding: binding)
+        let elapsed = 0.00625 // 5 ms at the observation clock; 0.04 rad is within the limit.
+        let morphs = binding.morphs.map { Array(repeating: 0.0, count: $0.names.count) }
+        func pose(time: Double, proximalAngle: Double, distalAngle: Double) throws
+            -> RecitalCompleteMotionDocument.Pose {
+            var rotations = binding.joints.map(\.rest.rotation)
+            for (index, angle) in [(proximal, proximalAngle), (distal, distalAngle)] {
+                let turn = simd_quatd(angle: angle, axis: SIMD3(1, 0, 0))
+                let q = (turn * simd_quatd(vector: SIMD4(rotations[index]))).vector
+                rotations[index] = [q.x, q.y, q.z, q.w]
+            }
+            return .init(time: time, joints: try validation.jointTransforms(rotations: rotations), morphs: morphs)
+        }
+        func sample(_ pose: RecitalCompleteMotionDocument.Pose) throws -> RecitalStrikeRate.Sample {
+            try validation.validate(pose)
+            let native = order.map { pose.joints[$0].nativeTransform }
+            return try rate.measure(.init(jointNames: rig.rest.jointNames, jointTransforms: native.map(\.matrix),
+                morphWeights: rig.rest.morphWeights, modelToOutput: rig.rest.modelToOutput, nativeTransforms: native))
+        }
+        let a = try pose(time: 0, proximalAngle: 0, distalAngle: 0)
+        // Imported distal local moves 0.08 rad; relative to Ring3 the increment is only 0.04 rad.
+        let b = try pose(time: elapsed, proximalAngle: 0.04, distalAngle: 0.08)
+        let mid = try RecitalPoseSampling.interpolate(a, b, at: elapsed / 2, using: validation)
+        let start = try sample(a), end = try sample(b), middle = try sample(mid)
+        #expect(rate.canConnect(start, end, elapsed: elapsed))
+        #expect(rate.canConnect(start, middle, elapsed: elapsed / 2))
+        #expect(rate.canConnect(middle, end, elapsed: elapsed / 2))
+
+        let jump = try sample(pose(time: elapsed / 2, proximalAngle: 0.02, distalAngle: 0.24))
+        #expect(!rate.canConnect(start, jump, elapsed: elapsed / 2))
+        #expect(!rate.canConnect(jump, end, elapsed: elapsed / 2))
+    }
+
     private func assertPlaybackGeometry(
         rig: RecitalNativeHandRig, keyboard: RecitalPianoContactSurface, moved: RecitalNativeHandRig.NativeOutput
     ) async throws {
