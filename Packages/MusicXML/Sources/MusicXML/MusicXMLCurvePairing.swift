@@ -4,6 +4,14 @@ import Foundation
 /// occurrences belongs to a consumer's neutral occurrence model.
 public struct MusicXMLCurvePairing: Equatable, Sendable {
     public enum Kind: String, Hashable, Sendable { case tie = "tied", slur }
+    public enum SlurAssociation: Sendable {
+        case written
+        case playback
+    }
+    private enum MatchingNumber: Hashable {
+        case written(Int)
+        case playback(String)
+    }
     public struct Endpoint: Equatable, Sendable {
         public let kind: Kind
         public let sourceNoteID: MusicXMLNoteID
@@ -18,6 +26,9 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
         public let isVisible: Bool
         public let editorial: MusicXMLEditorial?
         public let isEditorialReference: Bool
+        public var playbackSlurMatchingNumber: String? {
+            kind == .slur ? MusicXMLSlur.matchingNumber(from: numberToken) : nil
+        }
         var number: Int? { numberLevel.effective(default: kind == .slur ? 1 : nil) }
     }
     public struct Span: Equatable, Sendable {
@@ -29,6 +40,7 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
         let partID: String
         let pitch: Double?
         let reference: Bool
+        let playbackVoice: String?
     }
     public let spans: [Span]
     public let invalidEndpoints: [Endpoint]
@@ -37,8 +49,22 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
         self.init(notes: notes, sources: MusicXMLSourceNotes.canonical(notes))
     }
 
-    init(notes: [MusicXMLNoteEvent], sources: [MusicXMLCanonicalNote]) {
+    /// A missing voice uses the existing piano playback default. Explicit
+    /// voice tokens stay distinct across staff changes within the part.
+    public static func slurPlaybackVoiceToken(for note: MusicXMLNoteEvent) -> String {
+        note.voiceToken ?? String(note.voice ?? 1)
+    }
+
+    /// Playback keeps the current sounding slur role and lexical matching
+    /// group. The default notation association still uses typed numbers.
+    public init(notes: [MusicXMLNoteEvent], slurAssociation: SlurAssociation) {
+        self.init(notes: notes, sources: MusicXMLSourceNotes.canonical(notes), slurAssociation: slurAssociation)
+    }
+
+    init(notes: [MusicXMLNoteEvent], sources: [MusicXMLCanonicalNote],
+         slurAssociation: SlurAssociation = .written) {
         var endpoints: [Endpoint] = []
+        var matchingNumbers: [MatchingNumber?] = []
         var groups: [Key: [Int]] = [:]
         var resolved: [[Int]] = []
         var consumed = Set<Int>()
@@ -56,7 +82,7 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
             guard let noteID = note.sourceID else { continue }
             func add(_ kind: Kind, _ sourceID: MusicXMLNotationID?, _ ordinal: Int,
                      _ role: MusicXMLCurveRole?, _ numberLevel: MusicXMLNumberLevel, _ numberToken: String?,
-                     _ appearance: MusicXMLCurveStyle, _ visible: Bool) {
+                     _ appearance: MusicXMLCurveStyle, _ visible: Bool, playbackLabel: String? = nil) {
                 let endpoint = Endpoint(kind: kind, sourceNoteID: noteID,
                     sourceID: sourceID, ordinal: sourceID?.sourceOrdinal ?? ordinal,
                     tick: note.tick, isGrace: note.isGrace, role: role, numberLevel: numberLevel, numberToken: numberToken, appearance: appearance,
@@ -65,11 +91,12 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
                     isEditorialReference: note.appearance.isReferenceNotation(sourceID?.sourceOrdinal))
                 let index = endpoints.count
                 endpoints.append(endpoint)
+                matchingNumbers.append(playbackLabel.map(MatchingNumber.playback) ?? endpoint.number.map(MatchingNumber.written))
                 guard let role = endpoint.role, sourceID?.sourceNoteID == nil || sourceID?.sourceNoteID == noteID
                 else { return }
                 let writtenPitch = kind == .tie ? pitch(note.writtenPitch) : nil
                 guard kind != .tie || (!note.isRest && writtenPitch != nil) else { return }
-                if numberLevel.isPresent {
+                if playbackLabel == nil && numberLevel.isPresent {
                     guard let number = endpoint.number, (1...16).contains(number) else { return }
                 }
                 if role == .letRing {
@@ -77,7 +104,10 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
                     resolved.append([index])
                     consumed.insert(index)
                 } else {
-                    groups[.init(kind: kind, partID: noteID.partID, pitch: writtenPitch, reference: endpoint.isEditorialReference),
+                    let playbackVoice = playbackLabel.map { _ in Self.slurPlaybackVoiceToken(for: note) }
+                    let partID = playbackVoice == nil ? noteID.partID : note.partID
+                    groups[.init(kind: kind, partID: partID, pitch: writtenPitch,
+                                 reference: endpoint.isEditorialReference, playbackVoice: playbackVoice),
                         default: []].append(index)
                 }
             }
@@ -85,7 +115,16 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
                 add(.tie, tie.sourceID, ordinal, tie.role, tie.numberLevel, tie.numberToken, tie.appearance, tie.isPrintObjectVisible)
             }
             for (ordinal, slur) in note.slurs.enumerated() {
-                add(.slur, slur.sourceID, ordinal, slur.role, slur.numberLevel, slur.numberToken, slur.appearance, slur.isPrintObjectVisible)
+                switch slurAssociation {
+                case .written:
+                    add(.slur, slur.sourceID, ordinal, slur.role, slur.numberLevel, slur.numberToken,
+                        slur.appearance, slur.isPrintObjectVisible)
+                case .playback:
+                    add(.slur, slur.sourceID, ordinal,
+                        slur.playbackRole.flatMap { MusicXMLCurveRole(rawValue: $0.rawValue) },
+                        slur.numberLevel, slur.numberToken, slur.appearance, slur.isPrintObjectVisible,
+                        playbackLabel: slur.matchingNumber)
+                }
             }
         }
 
@@ -106,7 +145,8 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
                   let start = pair.first(where: { endpoints[$0].role == .start }),
                   let stop = pair.first(where: { endpoints[$0].role == .stop }) else { return nil }
             let a = endpoints[start], b = endpoints[stop]
-            guard a.number == nil || b.number == nil || a.number == b.number else { return nil }
+            let one = matchingNumbers[start], two = matchingNumbers[stop]
+            guard one == nil || two == nil || one == two else { return nil }
             guard a.tick < b.tick ||
                 (a.tick == b.tick && documentOrder(start, stop) &&
                     (a.kind == .tie ? a.sourceNoteID == b.sourceNoteID : a.isGrace))
@@ -132,15 +172,15 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
                 pairs.append(contentsOf: matched)
                 used.formUnion(matched.flatMap { $0 })
             }
-            let numbered = boundaries.filter { endpoints[$0].number != nil }
-            for group in Dictionary(grouping: numbered, by: { endpoints[$0].number }).values {
+            let numbered = boundaries.filter { matchingNumbers[$0] != nil }
+            for group in Dictionary(grouping: numbered, by: { matchingNumbers[$0] }).values {
                 pairBoundaries(group)
             }
             if key.kind == .tie {
                 // Omitted tie numbers are implied, not defaulted to 1.
                 // Resolve independent voices first; accept a voice change or
                 // an omitted number only for a unique remaining association.
-                let unnumbered = boundaries.filter { endpoints[$0].number == nil }
+                let unnumbered = boundaries.filter { matchingNumbers[$0] == nil }
                 for group in Dictionary(grouping: unnumbered, by: { endpoints[$0].sourceNoteID.voice }).values {
                     pairBoundaries(group)
                 }
@@ -157,9 +197,10 @@ public struct MusicXMLCurvePairing: Equatable, Sendable {
                 let endpoint = endpoints[index]
                 var candidates = pairs.indices.filter { i in
                     let a = endpoints[pairs[i][0]], b = endpoints[pairs[i][1]]
-                    let number = a.number ?? b.number
+                    let number = matchingNumbers[pairs[i][0]] ?? matchingNumbers[pairs[i][1]]
+                    let current = matchingNumbers[index]
                     return a.tick < endpoint.tick && endpoint.tick < b.tick &&
-                        (number == nil || endpoint.number == nil || number == endpoint.number)
+                        (number == nil || current == nil || number == current)
                 }
                 if candidates.count > 1 && key.kind == .tie {
                     let sameVoice = candidates.filter {

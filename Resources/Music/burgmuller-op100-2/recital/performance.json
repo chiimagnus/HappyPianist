@@ -7227,10 +7227,6 @@
       "timingProvenance": [
         {
           "kind": "score"
-        },
-        {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
         }
       ],
       "velocityResolution": {
@@ -7742,10 +7738,6 @@
       "timingProvenance": [
         {
           "kind": "score"
-        },
-        {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
         },
         {
           "detail": "slur:r1-piano-physical-ownership-v6",
@@ -20193,10 +20185,6 @@
       "timingProvenance": [
         {
           "kind": "score"
-        },
-        {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
         }
       ],
       "velocityResolution": {
@@ -20417,10 +20405,6 @@
       "timingProvenance": [
         {
           "kind": "score"
-        },
-        {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
         },
         {
           "detail": "slur:r1-piano-physical-ownership-v6",
@@ -33305,10 +33289,6 @@
           "kind": "score"
         },
         {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
-        },
-        {
           "detail": "physical-key-stroke:r1-piano-physical-ownership-v6",
           "kind": "interpretationProfile",
           "sourceIdentity": "P1:9:9:1:1:1@16"
@@ -33921,10 +33901,6 @@
       "physicalProvenance": [
         {
           "kind": "score"
-        },
-        {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
         },
         {
           "detail": "slur:r1-piano-physical-ownership-v6",
@@ -50692,10 +50668,6 @@
           "kind": "score"
         },
         {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
-        },
-        {
           "detail": "physical-key-stroke:r1-piano-physical-ownership-v6",
           "kind": "interpretationProfile",
           "sourceIdentity": "P1:26:26:1:1:2@48"
@@ -51009,10 +50981,6 @@
       "physicalProvenance": [
         {
           "kind": "score"
-        },
-        {
-          "detail": "slur-restarted-before-stop-1",
-          "kind": "approximation"
         },
         {
           "detail": "slur:r1-piano-physical-ownership-v6",
@@ -54742,20 +54710,16 @@
   "performanceSchemaVersion": 2,
   "source": {
     "approximations": [
-      "slur-restarted-before-stop-1",
-      "slur-restarted-before-stop-1",
       "slur-release-deferred-to-tie",
-      "slur-release-deferred-to-tie",
-      "slur-restarted-before-stop-1",
-      "slur-restarted-before-stop-1"
+      "slur-release-deferred-to-tie"
     ],
     "changes": "Unchanged XML extracted byte-for-byte from the original MXL.",
     "edition": "Complete Noctave edition after the documented public-domain Mutopia source",
     "handAllocation": {
-      "inputPerformanceSHA256": "410661a189721a96875c74134098463a777797b3f5684bb67f54649647a6ee8c",
+      "inputPerformanceSHA256": "80db177a83c533f6ffc9586e8b5ff0917d45fa47396060e60a29350549592e7a",
       "keyboardSHA256": "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de",
       "musicXMLSHA256": "415c7e0d025d0c8fbd6d7275ec5e167d0cd068bf38ed52aa7a261f213a884544",
-      "plannerSourceSHA256": "484fca677e53bf446468500eee649d5c606f05e014c045c4815e2bc0e5ae7b83",
+      "plannerSourceSHA256": "64ea9876788cefb447b83e6f266b77007758a231f0fc66241bd78d3cbb1da060",
       "policy": "native-source/v1",
       "status": "discrete-validated-motion-unvalidated",
       "transferredOccurrenceIDs": []

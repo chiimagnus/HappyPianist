@@ -51,35 +51,11 @@ func timingScheduleKeepsFullTenutoDurationAndRecordsItsProfileRule() throws {
 
 @Test
 func timingScheduleConnectsSlurReleaseWithoutPedalSemantics() throws {
-    let notes = [
-        MusicXMLNoteEvent(
-            partID: "P1",
-            measureNumber: 1,
-            tick: 0,
-            durationTicks: 240,
-            writtenPitch: .init(step: "C", octave: 4, alter: 0),
-            isRest: false,
-            isChord: false,
-            slurs: [makeSlur(typeToken: "start", numberToken: "2")],
-            staff: 1,
-            voice: 1
-        ),
-        MusicXMLNoteEvent(
-            partID: "P1",
-            measureNumber: 1,
-            tick: 480,
-            durationTicks: 480,
-            writtenPitch: .init(step: "D", octave: 4, alter: 0),
-            isRest: false,
-            isChord: false,
-            slurs: [makeSlur(typeToken: "stop", numberToken: "2")],
-            staff: 1,
-            voice: 1
-        ),
-    ]
-
-    let schedule = try ScoreTimingScheduleBuilder().build(notes: notes)
-    #expect(schedule[0].performedOffTick == 480)
+    let notes = try parsedSlurNotes(nextAttack: " attack=\"1\"")
+    let schedule = try ScoreTimingScheduleBuilder().build(notes: notes, performanceTimingEnabled: true)
+    #expect(schedule[0].writtenOffTick == 480)
+    #expect(schedule[0].performedOffTick == 600)
+    #expect(schedule[0].performedOffTick == schedule[1].performedOnTick)
     #expect(schedule[0].releasePolicy == .slurLegato)
     #expect(schedule[0].provenance.contains {
         guard case let .performanceNotation(kind, _, profileID) = $0 else { return false }
@@ -122,34 +98,7 @@ func timingScheduleCreatesBreathGapAndCaesuraPauseDirective() throws {
 
 @Test
 func timingSchedulePreservesShortArticulationWhenItConflictsWithSlur() throws {
-    let notes = [
-        MusicXMLNoteEvent(
-            partID: "P1",
-            measureNumber: 1,
-            tick: 0,
-            durationTicks: 480,
-            writtenPitch: .init(step: "C", octave: 4, alter: 0),
-            isRest: false,
-            isChord: false,
-            slurs: [makeSlur(typeToken: "start")],
-            staff: 1,
-            voice: 1,
-            articulations: [.staccato]
-        ),
-        MusicXMLNoteEvent(
-            partID: "P1",
-            measureNumber: 1,
-            tick: 480,
-            durationTicks: 480,
-            writtenPitch: .init(step: "D", octave: 4, alter: 0),
-            isRest: false,
-            isChord: false,
-            slurs: [makeSlur(typeToken: "stop")],
-            staff: 1,
-            voice: 1
-        ),
-    ]
-
+    let notes = try parsedSlurNotes(firstArticulation: "<articulations><staccato/></articulations>")
     let first = try ScoreTimingScheduleBuilder().build(notes: notes)[0]
     #expect(first.performedOffTick == 240)
     #expect(first.releasePolicy == .interpretationProfile)
@@ -274,6 +223,18 @@ func performancePlanBuilderPublishesTimingApproximations() throws {
         $0.eventIdentity == plan.noteEvents[0].id.description
             && $0.reason == "slur-conflicts-with-short-articulation"
     })
+}
+
+private func parsedSlurNotes(firstArticulation: String = "", nextAttack: String = "") throws -> [MusicXMLNoteEvent] {
+    try MusicXMLParser(ticksPerQuarter: 480).parse(data: Data("""
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1"><attributes><divisions>4</divisions></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type>
+    <notations><slur type="start" number="2"/>\(firstArticulation)</notations></note>
+    <note\(nextAttack)><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type>
+    <notations><slur type="stop" number="2"/></notations></note>
+    </measure></part></score-partwise>
+    """.utf8)).notes
 }
 
 private func makePerformancePlan(

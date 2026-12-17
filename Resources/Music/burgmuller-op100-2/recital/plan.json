@@ -32,16 +32,6 @@
   ],
   "approximations" : [
     {
-      "eventIdentity" : "P1:9:9:1:1:1@16",
-      "reason" : "slur-restarted-before-stop-1",
-      "scope" : "note"
-    },
-    {
-      "eventIdentity" : "P1:12:12:1:1:0@18",
-      "reason" : "slur-restarted-before-stop-1",
-      "scope" : "note"
-    },
-    {
       "eventIdentity" : "P1:25:25:1:1:1@31",
       "reason" : "slur-release-deferred-to-tie",
       "scope" : "note"
@@ -49,16 +39,6 @@
     {
       "eventIdentity" : "P1:25:25:1:1:1@47",
       "reason" : "slur-release-deferred-to-tie",
-      "scope" : "note"
-    },
-    {
-      "eventIdentity" : "P1:26:26:1:1:2@48",
-      "reason" : "slur-restarted-before-stop-1",
-      "scope" : "note"
-    },
-    {
-      "eventIdentity" : "P1:28:28:1:1:0@49",
-      "reason" : "slur-restarted-before-stop-1",
       "scope" : "note"
     }
   ],
@@ -14680,10 +14660,6 @@
       "timingProvenance" : [
         {
           "kind" : "score"
-        },
-        {
-          "detail" : "slur-restarted-before-stop-1",
-          "kind" : "approximation"
         }
       ],
       "velocityResolution" : {
@@ -15731,10 +15707,6 @@
       "timingProvenance" : [
         {
           "kind" : "score"
-        },
-        {
-          "detail" : "slur-restarted-before-stop-1",
-          "kind" : "approximation"
         },
         {
           "detail" : "slur:r1-piano-physical-ownership-v6",
@@ -40712,10 +40684,6 @@
       "timingProvenance" : [
         {
           "kind" : "score"
-        },
-        {
-          "detail" : "slur-restarted-before-stop-1",
-          "kind" : "approximation"
         }
       ],
       "velocityResolution" : {
@@ -41176,10 +41144,6 @@
       "timingProvenance" : [
         {
           "kind" : "score"
-        },
-        {
-          "detail" : "slur-restarted-before-stop-1",
-          "kind" : "approximation"
         },
         {
           "detail" : "slur:r1-piano-physical-ownership-v6",
@@ -63038,10 +63002,6 @@
             "kind" : "score"
           },
           {
-            "detail" : "slur-restarted-before-stop-1",
-            "kind" : "approximation"
-          },
-          {
             "detail" : "physical-key-stroke:r1-piano-physical-ownership-v6",
             "kind" : "interpretationProfile",
             "sourceIdentity" : "P1:9:9:1:1:1@16"
@@ -64240,10 +64200,6 @@
         "provenance" : [
           {
             "kind" : "score"
-          },
-          {
-            "detail" : "slur-restarted-before-stop-1",
-            "kind" : "approximation"
           },
           {
             "detail" : "slur:r1-piano-physical-ownership-v6",
@@ -92786,10 +92742,6 @@
             "kind" : "score"
           },
           {
-            "detail" : "slur-restarted-before-stop-1",
-            "kind" : "approximation"
-          },
-          {
             "detail" : "physical-key-stroke:r1-piano-physical-ownership-v6",
             "kind" : "interpretationProfile",
             "sourceIdentity" : "P1:26:26:1:1:2@48"
@@ -93318,10 +93270,6 @@
         "provenance" : [
           {
             "kind" : "score"
-          },
-          {
-            "detail" : "slur-restarted-before-stop-1",
-            "kind" : "approximation"
           },
           {
             "detail" : "slur:r1-piano-physical-ownership-v6",

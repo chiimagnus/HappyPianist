@@ -24,21 +24,23 @@ import Testing
         #expect(current.notes[0].sourceReference == first.sourceReference)
         #expect(current.notes[0].slurs[0].numberLevel.rawValue == "1")
         #expect(MusicXMLCurvePairing(notes: current.notes).spans.count == 1)
-        let expected = try ScoreTimingScheduleBuilder().build(notes: clean.notes)
-        let actual = try ScoreTimingScheduleBuilder().build(notes: current.notes)
-        #expect(expected.entries[0].performedOffTick == 7680)
+        let expected = try ScoreTimingScheduleBuilder().build(notes: clean.notes, performanceTimingEnabled: true)
+        let actual = try ScoreTimingScheduleBuilder().build(notes: current.notes, performanceTimingEnabled: true)
+        #expect(expected.entries[0].performedOffTick == 4800)
         #expect(actual == expected)
-        #expect(actual.entries[0].performedOffTick == 7680)
+        #expect(actual.entries[0].performedOffTick == 4800)
         #expect(actual.entries[0].releasePolicy == .slurLegato)
     }
 
     @Test func parsedLeadingZeroLabelsDoNotSilentlyChangeLegato() throws {
         let distinct = try source(start: "01", stop: "1", includeTies: false)
         let same = try source(start: "01", stop: "01", includeTies: false)
-        let unmatched = try ScoreTimingScheduleBuilder().build(notes: distinct.notes)
-        let matched = try ScoreTimingScheduleBuilder().build(notes: same.notes)
+        #expect(MusicXMLCurvePairing(notes: distinct.notes).spans.count == 1)
+        #expect(MusicXMLCurvePairing(notes: distinct.notes, slurAssociation: .playback).spans.isEmpty)
+        let unmatched = try ScoreTimingScheduleBuilder().build(notes: distinct.notes, performanceTimingEnabled: true)
+        let matched = try ScoreTimingScheduleBuilder().build(notes: same.notes, performanceTimingEnabled: true)
         #expect(unmatched.entries[0].performedOffTick == 3840)
-        #expect(matched.entries[0].performedOffTick == 7680)
+        #expect(matched.entries[0].performedOffTick == 4800)
         #expect(unmatched.entries[0].provenance.contains(.approximation(reason: "slur-start-without-stop-01")))
         #expect(unmatched.entries[1].provenance.contains(.approximation(reason: "slur-stop-without-start-1")))
         #expect(matched.entries[0].releasePolicy == .slurLegato)
@@ -74,12 +76,15 @@ import Testing
         typedScore.notes[0] = replacingSlurs(first, [typed])
         var preservedScore = original
         preservedScore.notes[0] = replacingSlurs(first, [explicit])
-        let expected = try ScoreTimingScheduleBuilder().build(notes: original.notes)
-        let preserved = try ScoreTimingScheduleBuilder().build(notes: preservedScore.notes)
+        let expected = try ScoreTimingScheduleBuilder().build(notes: original.notes, performanceTimingEnabled: true)
+        let preserved = try ScoreTimingScheduleBuilder().build(notes: preservedScore.notes, performanceTimingEnabled: true)
         #expect(preservedScore.source == original.source && typedScore.source == original.source)
-        #expect(expected.entries[0].performedOffTick == 7680)
+        #expect(expected.entries[0].performedOffTick == 4800)
+        #expect(MusicXMLCurvePairing(notes: preservedScore.notes).spans.count == 1)
+        #expect(MusicXMLCurvePairing(notes: typedScore.notes).spans.count == 1)
+        #expect(MusicXMLCurvePairing(notes: typedScore.notes, slurAssociation: .playback).spans.isEmpty)
         #expect(preserved == expected)
-        #expect(try ScoreTimingScheduleBuilder().build(notes: typedScore.notes).entries[0].performedOffTick == 3840)
+        #expect(try ScoreTimingScheduleBuilder().build(notes: typedScore.notes, performanceTimingEnabled: true).entries[0].performedOffTick == 3840)
     }
 
     private func source(start: String?, stop: String?, includeTies: Bool = true) throws -> MusicXMLScore {
@@ -92,8 +97,7 @@ import Testing
         <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
         <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>
         <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations>\(declarations("start", start))</notations></note>
-        <forward><duration>1</duration></forward>
-        <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations>\(declarations("stop", stop))</notations></note>
+        <note attack="0.25"><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff><notations>\(declarations("stop", stop))</notations></note>
         </measure></part></score-partwise>
         """.utf8))
     }
