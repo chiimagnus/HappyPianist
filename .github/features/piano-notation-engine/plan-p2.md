@@ -48,6 +48,9 @@ T1 先建立真实字体与共同度量契约；完成独立度量、字形对�
 - **位置**：`GrandStaffNotationLayoutService.notationMarks`、`GrandStaffNotationLayoutService.Prepared`、`GrandStaffNotationViewportLayoutService`、`GrandStaffNotationRenderer.drawMarks` / `drawTuplets` / `drawEndings`，及 P1 新增的区间符号。
 - 将现有按 tick/staff/placement 的记号层级改为实际范围与形状驱动的布局；建立符头、符杠、休止符、加线、文字、力度、指法、装饰音、发夹、踏板、八度线、连音组、反复及跨段落标记之间的必要障碍关系。采用可解释且稳定的布局规则，先考虑专业记谱惯例、显式放置、最小间距和对齐，再选择最小位移；按真实高度扩张谱表间距及画布，拒绝通过重叠、隐藏或压扁符号“解决”。
 - **验证**：跨小节长文本、重叠发夹与踏板线、连续多个方向记号、谱表间极端密度、上下交叉记号及视口边界；全谱实际路径/字形的非允许碰撞为零，规范允许的接触和例外须具名解释。固定输入重复布局、不同排序和裁切得到稳定结果；异常输入可诊断、不会无限迭代或卡死。
+- **实谱复现入口**：肖邦《幻想即兴曲》第 137–138 小节同屏，[现行原生图](research/p1-text-font-cascade-20261216/chopin-measure-138-current.png)可见第 137 小节的 `ppp` 与和弦墨迹相叠。
+  冻结 MusicXML 将力度挂在谱表 1，`placement=below`，无显式坐标。
+  验证时须保留这条力度和原归属，按同一视口核对真实间距；波纹形状变更不能替代避碰。
 
 <a id="p2-t4"></a>
 ### P2-T4 完善延音线、圆滑线及跨界曲线

@@ -1,5 +1,5 @@
 version = 1
-current_task_id = "P1-T6"
+current_task_id = "P1-T3"
 
 [[tasks]]
 id = "P0-T1"
@@ -92,7 +92,11 @@ title = "完整保留钢琴音符与奏法记号"
 status = "in_progress"
 plan = "plan-p1.md#p1-t3"
 commit = ""
-note = "跨谱表双音震音播放配对已修复；局部字体回退及其余音符、奏法组合仍待核验，见 plan-p1.md#remaining-semantics 与 research/p1-reference/coverage-baseline.md#current-scope-review。"
+note = """
+跨谱表双音震音播放配对已修复；文字字体回退、字面字体与显式样式已提交（1b9b1f4c）。
+684c8f6a 补齐六种通用文字类别；词组、指法、双文档及实际缺字证据见 research/p1-generic-font-families-20261216/verification.md。
+纯音乐字形与其他音符/奏法按当前方案继续核销。\
+"""
 
 [[tasks]]
 id = "P1-T4"
@@ -100,7 +104,11 @@ title = "补齐方向事件、踏板、结构与书写布局语义"
 status = "in_progress"
 plan = "plan-p1.md#p1-t4"
 commit = ""
-note = "方向、属性、谱表及结构的源事实和证据见 plan-p1.md#remaining-semantics。长谱归属与边界索引已通过 Gate5，仍需核销各适用路径和最新组合。"
+note = """
+已提交移调书写范围、小数半音、倍增方向与反复恢复（0758e8da）。
+独立 SDK 双配置、实际准备/滚动/纸面分别验证；精确证据与依赖差异见 research/p1-reference/transpose-red-20261216/verification.md。
+不把写谱保真当作移调发声；方向、属性、谱表及结构其余路径见 plan-p1.md#remaining-semantics。\
+"""
 
 [[tasks]]
 id = "P2-T1"
@@ -153,10 +161,15 @@ note = ""
 [[tasks]]
 id = "P3-T1"
 title = "选择准确、可维护的 MIDI 解析与推断路线"
-status = "in_progress"
+status = "completed"
 plan = "plan-p3.md#p3-t1"
 commit = ""
-note = "用户授权并行验证独立 SDK。原生对照复现同刻顺序与长音精度损失，SMF 读取路线见 P3-T2。推断路线与集成仍待，P2–P4 尚未验收。"
+no_commit_reason = "本任务交付独立路线核销和本地实验证据；生产实现已分别由 T2、T6、T3 及 T4 独立提交，无新增代码。"
+note = """
+见 research/p3-t1-route-review-20261216/verification.md。原生 API 顺序与精度反例、独立 reader、固定 Verovio 导出、真人演奏、\
+Magenta 与实际 Claw DAW 直拍/摇摆均有实测。
+路线结论不代替 P3 正式接入、T4 实际手别和其它 DAW 互操作。\
+"""
 
 [[tasks]]
 id = "P3-T2"
@@ -188,10 +201,14 @@ note = "独立包按原事件与配置可复现小节、节奏和共同休止。
 [[tasks]]
 id = "P3-T4"
 title = "推断声部、谱表与音高拼写"
-status = "pending"
+status = "in_progress"
 plan = "plan-p3.md#p3-t4"
 commit = ""
-note = ""
+note = """
+独立 SDK fb12ad1c 已提交，双配置各 100 通过；四首配对 6,155 个起音的谱表与原谱一致。
+声部分组及辅助读取的实际偏差、规模与取消实证见 research/p3-voices-20261216/resume/verification.md。
+真实手别标注尚缺；不宣称恢复作者声部，不接入产品。\
+"""
 
 [[tasks]]
 id = "P3-T5"
@@ -279,4 +296,7 @@ title = "定位并解决历史标准图渲染差异"
 status = "in_progress"
 plan = "plan-p1.md#p1-t6"
 commit = ""
-note = "macOS 严格基准、Host 共享断言迁移和原平台边界见 plan-p1.md#p1-t6。仍需覆盖长曲、密集组合及同根因入口，复验最新合流并独立审计。"
+note = """
+标准图不重录。1b9b1f4c 两配置各 14 条严格比较及冷纸面通过，13 曲 × 3 视口全小节 sweep、44 张原生滚动图一致。
+见 research/p1-text-font-cascade-20261216/verification.md；实际空间实体归 R1，不把离屏测试当真人专业识谱。最新全集仍待集中回归。\
+"""
