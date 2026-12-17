@@ -147,12 +147,24 @@ link/bookmark/grouping 归来源／分析元数据；不自动生成可见记号
 - 按 P1-T1 核销补齐合法钢琴音符与休止类型、不同符头、cue/grace、附点、特殊临时记号与提示升降号、显式 stem/beam（含跨谱表）、符杠钩/feathered、颤音、回音、倚音、波音、震音、非琶音、琶音、重音、音高滑动记号（scoop/plop/doit/falloff）、指法及替换指法、延长记号样式等。类型化格式声明、附着与源关联由 SDK 提供，中立显示语义和样式按[现行边界](../../../docs/architecture.md#target-package-boundaries)映射，真实演奏解释分离；不把原 attributes 字典改名后继续在 Core/记谱中解析。具体是否已有支持以基线为准，避免重复重写。
 - **验证**：十四种时值、复附点、嵌套连音组、符头/休止/升降号/装饰音组合和跨小节/谱表绑定；source→projection→glyph→像素对应。已有省略策略中的合法钢琴项变为正向断言；非法或明确非目标项给出可追踪原因，不用普通音符掩盖含义。微分音等无法用标准 88 键准确演奏的记谱仍保持源显示，不误称可精确播放。
 
+`1b9b1f4c` 已让局部文字与继承样式共用有序的原生字体回退，正确匹配完整字面字体名，
+并区分省略样式与显式 normal。
+[字体回执](research/p1-text-font-cascade-20261216/verification.md)覆盖 19 种书写角色、两种文档形式及滚动与纸面。
+`684c8f6a` 补齐六种通用文字类别，并沿同一列表处理缺字体和单字回退；
+[后续回执](research/p1-generic-font-families-20261216/verification.md)覆盖方向文字、指法、两种文档及实际汉字轮廓。
+不以文字回退验收纯音乐字形、手写乐谱字体或 AVP 字体安装条件。
+
 <a id="p1-t4"></a>
 ### P1-T4 补齐方向事件、踏板、结构与书写布局语义
 
 - **位置**：`MusicXMLParserDelegate+Directions.swift` / `+Elements.swift`、`ScoreAttributeTimeline`、`MusicXMLPedalTimeline`、`MusicXMLStructureExpander`、`ScoreNotationProjection.marks` / `attributeChanges`、`GrandStaffNotationLayoutService` / renderer。
 - 补齐钢琴适用的力度组合、文字和速度（含节拍单位/附点）、8va/8vb/15ma、踏板线及 Ped/释放/变化/继续（sustain、sostenuto、una corda 的源记号与控制器区分）、D.C./D.S./Fine/Coda、反复与 ending、不同小节线、弱起、复合及变拍子、调谱号变化、书写音高、换行/系统提示等。SDK 解释并保留源 placement、print-object、relative/default-x/y、style、属性恢复与反复结构；中立映射提供明确的可见性、坐标单位、样式和已关联跨度，记谱处理布局及源固定排版与滚动视图的冲突，不读取 XML 字典补语义。
 - **验证**：同 tick 多方向、不同 scope、改变/恢复调拍号、谱表角色、跨段落指示、反复出现与跳转后原谱身份；确认显示与播放独立，尤其隐藏的演奏编辑标记、sound-only 指令不进入可见谱面。完整谱面源记号与用户可见画面逐项对照，不用运行时力度曲线推断不存在的原谱符号。
+
+`0758e8da` 已保留移调的谱表范围、小数半音、原元素地址和八度倍增方向。
+非连续跳转恢复目的小节入口状态；同刻但写在倚音后的声明不影响该倚音。
+[独立 SDK、实际准备和位图回执](research/p1-reference/transpose-red-20261216/verification.md)记录已验证的格式、反复、像素及演奏不变性。
+本项不解释移调发声，T4 其余规则仍须核销。
 
 <a id="p1-t5"></a>
 ### P1-T5 将 SPM 单向依赖与独立性变为自动化回归门禁
@@ -183,6 +195,9 @@ link/bookmark/grouping 归来源／分析元数据；不自动生成可见记号
 - **证据边界**：上述回执只完成历史差异的可证明归属与当前 macOS 标准夹具的严格、可重复基准。夹具原有 G5 的 breve 书写与一拍 duration 各自保留，不能称为通常计量一致的实谱。独立 Verovio 与实际审图只支持该夹具；长曲、密集组合和同根因的适用视觉入口仍待核销，不能用 14 条标准基准或全包通过代替。
 - **共享断言迁移已完成**：`9336d6aa` 将原 Host 60 个记谱定义中的 58 个迁入 `NotationIntegrationTests`，保留原参数、严格断言、夹具和实际像素；2 个 Host 专属定义保留。冻结组合 Debug／Release 各 475 定义／1,366 实例零失败、零跳过，包含迁移的 58 定义／66 实例及 13 源／39 sweep／44 张实际图；环境开关和媒体身份见[迁移验证](research/host-visual-migration-candidate/verification.md)。不重跑未变迁移来重复记功，也不以此证明后续源码组合。
 - **剩余验收（沿用原契约）**：继续核销同根因涉及的滚动谱、纸面及实际演出谱面，覆盖 macOS Debug／Release、离屏实际画面、明暗主题、显示比例与视口、长曲和密集符号组合。当前 14 条 macOS 严格标准与历史 visionOS oracle 均保留；源书写事实、实际演奏事件和高亮关联不得退化。新增缺口先专项 Red→Green，再按共用选择性测试约定复验相关入口，阶段 Gate 集中运行受影响完整套件；visionOS 原平台专属复验归 R1，不能假称旧 golden 已通过。其他适用条件按既有验证约定单列，不将单一夹具或全包 Green 扩大为全部记谱质量通过。
+- **合流专项**：两种配置完成[实际字体与长谱对照](research/p1-text-font-cascade-20261216/verification.md#长曲与标准图边界)，仍保留严格标准图和冷纸面。
+  本次 13 曲覆盖三种视口的全部小节起点；不以受测符头的零交叠判断其他记号无碰撞。
+  实际空间实体归 R1；人工专业识谱和未核销的语义组合不以离屏证据代替。
 
 ## 阶段验收
 
