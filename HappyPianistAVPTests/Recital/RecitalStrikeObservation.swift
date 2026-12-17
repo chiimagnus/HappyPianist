@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import PianoPerformance
+import RealityKit
 import simd
 @testable import HappyPianistAVP
 
