@@ -87,7 +87,11 @@ python3 Tools/Testing/test-notation-shards.py \
 
 全包可使用 `--all --workers 4` 替代 `--group`，自动发现并分组；命名套件保持完整，
 非记谱目标单独执行。阶段验收须开启所有适用专项，跳过不算通过。
+默认使用 Debug；Release 加 `--configuration release`。
+两种配置都由 `swift test list` 一次构建并发现支持 `@testable` 的测试，
+分片复用同一组二进制，不再构建。
 以上路径由调用者指定，输出目录必须不存在；具体参数见脚本 `--help`。
+构建及发现诊断与测试清单分别写入 `build.log` 和 `discovered.log`；回执保留命令退出及两份日志的哈希。
 脚本隔离 `NOTATION_TEST_TEMP_DIRECTORY`、`TMPDIR` 及每组证据路径，核对二进制身份与退出状态，
 并通过 Swift Testing 结构化事件逐一核对测试定义及参数实例起止；
 通过 `--evidence` 启用额外证据，不继承共享可写输出。
