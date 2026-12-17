@@ -20,6 +20,31 @@ The resolution is an explicit caller choice. Parsing provides the supported type
 
 Partwise and timewise XML, UTF-8/UTF-16 input, and MXL containers use the same typed parser. A file is read once under the input limits. For MXL, `source.originalData` is the original container and `source.scoreXMLData` is the selected XML entry, so a consumer can calculate its own file identity without rereading the file. Timewise input is delivered in partwise semantic order without serializing and parsing another XML document.
 
+## Package existing XML as MXL
+
+```swift
+if let source = score.source, source.container == .xml {
+    let mxlBytes = try MXLWriter().encode(source)
+    // The caller chooses the authorized .mxl destination and write policy.
+}
+```
+
+The writer wraps a standalone MusicXML source returned by `MusicXMLParser` in a
+[MusicXML 4.0 container](https://www.w3.org/2021/06/musicxml40/tutorial/compressed-mxl-files/).
+A caller-created `MusicXMLSource` does not establish that the SDK parsed the bytes, even if its content compares equal to a parsed source.
+Pass the bytes through the parser first; this is not XSD validation.
+Packaging retains exactly those XML bytes without requantizing the score or rewriting its encoding or musical content.
+A caller may choose a safe relative ZIP path for the score; the default is `score.musicxml`.
+Only referenced direction images with supplied bytes are included, and relative image URIs must resolve unambiguously from the chosen score entry.
+When combining non-ASCII characters with percent escapes in a URI, percent-encode the non-ASCII characters too, so the effective path is not ambiguous.
+Missing, unsafe, conflicting, or unsupported assets (including credit images and linked part files) are reported instead of being silently dropped.
+No URI or destination file is opened by the writer.
+
+The returned bytes obey the selected reader safety budgets.
+Entries use DEFLATE where possible; an entry whose compression would exceed the reader's accepted ratio is stored instead.
+This API does not serialize edits to a score, package alternate scores or renditions, or handle a destination write or overwrite.
+For lossless sharing, especially for an existing MXL, use `source.originalData` rather than producing a new ZIP archive.
+
 ## Source facts and current values
 
 Source note, notation, direction, measure and occurrence IDs have distinct types. Source references retain original element paths where an element exists; a virtual timewise part has no invented original element. Original bytes, Unicode, raw duration/divisions/offset values, declaration scope and unsupported attributes remain source information.

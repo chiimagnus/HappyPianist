@@ -23,15 +23,28 @@ public struct MusicXMLSource: Equatable, Sendable {
     public let root: Root
     public let rootfilePath: String?
     public let imageResources: [String: MusicXMLImageResource]
+    let wasParsedBySDK: Bool
 
     public init(container: Container, originalData: Data, scoreXMLData: Data,
                 root: Root, rootfilePath: String? = nil,
                 imageResources: [String: MusicXMLImageResource] = [:]) {
+        self.init(container: container, originalData: originalData, scoreXMLData: scoreXMLData, root: root,
+                  rootfilePath: rootfilePath, imageResources: imageResources, wasParsedBySDK: false)
+    }
+
+    init(container: Container, originalData: Data, scoreXMLData: Data, root: Root,
+         rootfilePath: String?, imageResources: [String: MusicXMLImageResource], wasParsedBySDK: Bool) {
         self.container = container
         self.originalData = originalData
         self.scoreXMLData = scoreXMLData
         self.root = root
         self.rootfilePath = rootfilePath
         self.imageResources = imageResources
+        self.wasParsedBySDK = wasParsedBySDK
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.container == rhs.container && lhs.originalData == rhs.originalData && lhs.scoreXMLData == rhs.scoreXMLData
+            && lhs.root == rhs.root && lhs.rootfilePath == rhs.rootfilePath && lhs.imageResources == rhs.imageResources
     }
 }

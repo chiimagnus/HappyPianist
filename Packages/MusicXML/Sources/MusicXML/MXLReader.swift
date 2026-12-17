@@ -112,22 +112,7 @@ public struct MXLReader {
             guard let archive, let rootfilePath else {
                 result[reference] = .unavailable(.notProvided); continue
             }
-            guard components.query == nil, components.fragment == nil,
-                  !components.path.hasPrefix("/"), !components.path.isEmpty else {
-                result[reference] = .unavailable(.invalidReference); continue
-            }
-            var path = rootfilePath.split(separator: "/").dropLast().map(String.init)
-            var safe = true
-            for part in components.path.replacing("\\", with: "/").split(separator: "/", omittingEmptySubsequences: false) {
-                if part == "." { continue }
-                if part == ".." {
-                    if path.isEmpty { safe = false; break }
-                    path.removeLast()
-                } else if part.isEmpty {
-                    safe = false; break
-                } else { path.append(String(part)) }
-            }
-            guard safe, let normalized = try? safetyValidator.normalizedArchivePath(path.joined(separator: "/")) else {
+            guard let normalized = try? safetyValidator.archivePath(forRelativeReference: components, from: rootfilePath) else {
                 result[reference] = .unavailable(.invalidReference); continue
             }
             if let cached = entries[normalized] {
