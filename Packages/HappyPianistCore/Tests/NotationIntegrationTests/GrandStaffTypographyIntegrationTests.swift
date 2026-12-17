@@ -244,6 +244,45 @@ private func writtenRolesUseTheSameCascadeAndNamedFacesOnBothSurfaces(
     }
 }
 
+@MainActor
+@Test(arguments: [WrittenTypographyRole.words, .fingering], [false, true])
+private func genericTextFontTypographyUsesTheSameNativeInkOnBothSurfaces(
+    role: WrittenTypographyRole, timewise: Bool
+) async throws {
+    let cases: [(String, String?)] = [
+        ("text", nil), ("serif", "Times New Roman"), ("sans-serif", "Helvetica"), ("monospace", "Menlo"),
+        ("cursive", "Snell Roundhand"), ("fantasy", "Chalkduster")
+    ]
+    func font(_ families: String) -> String { #" font-family="\#(families)""# }
+    for (generic, face) in cases {
+        let alternate = generic == "monospace" ? "Helvetica" : "Menlo"
+        let families = "MissingFontForNotationTest, \(generic), \(alternate)"
+        let explicit = role.xml(local: font(families), timewise: timewise)
+        let inherited = role.xml(defaults: "<word-font\(font(families))/>", timewise: timewise)
+        let expected = role.xml(local: face.map(font) ?? "", timewise: timewise)
+        let fallback = role.xml(local: font(alternate), timewise: timewise)
+        let reference = try typographyPresentation(expected)
+        for candidate in [explicit, inherited] {
+            let actual = try typographyPresentation(candidate)
+            #expect(actual.0.noteEvents == reference.0.noteEvents)
+            #expect(actual.0.tempoEvents == reference.0.tempoEvents)
+            #expect(actual.0.controllerEvents == reference.0.controllerEvents)
+            #expect(actual.0.physicalKeyPlan == reference.0.physicalKeyPlan)
+            #expect(actual.2.hash == reference.2.hash, "\(generic)")
+        }
+        let otherwise = try typographyPresentation(fallback)
+        #expect(otherwise.2.hash != reference.2.hash, "\(generic)")
+
+        let referencePaper = try await typographyPaper(expected)
+        let localPaper = try await typographyPaper(explicit)
+        let inheritedPaper = try await typographyPaper(inherited)
+        let fallbackPaper = try await typographyPaper(fallback)
+        #expect(!referencePaper.isEmpty)
+        #expect(localPaper == referencePaper && inheritedPaper == referencePaper, "\(generic)")
+        #expect(fallbackPaper != referencePaper, "\(generic)")
+    }
+}
+
 
 @MainActor
 @Test(arguments: [WrittenTypographyRole.fingering, .tuplet], [false, true])
