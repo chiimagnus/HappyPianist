@@ -695,8 +695,24 @@ enum RecitalEventMotion {
         let key: Key
         let weight: Double
         let center, normal: V
-        let phase: Double
-        var active: Bool { phase == 0 }
+        let gapFromEvent: Double
+        let isHeld: Bool
+        var active: Bool { gapFromEvent == 0 }
+
+        init(event: Event, at time: Double, key: Key, weight: Double, center: V, normal: V, gapFromEvent: Double) {
+            self.occurrence = event.id
+            self.key = key
+            self.weight = weight
+            self.center = center
+            self.normal = normal
+            self.gapFromEvent = gapFromEvent
+            // The physical key remains fully depressed at both endpoints.
+            self.isHeld = event.strike <= time && time <= event.release
+        }
+
+        func canRepairHold(with next: Self) -> Bool {
+            occurrence == next.occurrence && isHeld && next.isHeld
+        }
     }
     struct Goal {
         let t: Double
@@ -748,7 +764,8 @@ enum RecitalEventMotion {
                 let center = pt + normal * (0.00018 + 0.018 * smooth(gap / 0.10))
                 let w = 1 - smooth(gap / approachHorizon)
                 if w > 0 {
-                    targets[f] = Target(occurrence: n.id, key: k, weight: w, center: center, normal: normal, phase: gap)
+                    targets[f] = Target(
+                        event: n, at: t, key: k, weight: w, center: center, normal: normal, gapFromEvent: gap)
                 }
                 let weight = 1 - smooth(gap / releaseHorizon)
                 mean += (pt - (h.digits[f].restMark - h.wrist)) * weight
@@ -823,14 +840,14 @@ enum RecitalEventMotion {
                     }
                 }
                 if let t = tar {
-                    let gap = smooth(t.phase / 0.115)
+                    let gap = smooth(t.gapFromEvent / 0.115)
                     let xSigma = (t.key.black ? 0.00080 : 0.0015) + 0.015 * gap
                     let zSigma = (t.key.black ? 0.004 : 0.006) + 0.012 * gap
                     let ySigma = 0.00011 + 0.006 * gap
                     let center = t.center
                     let side = mark
                     update.add(grad(side, keyAxis), center.x - side.x, xSigma / t.weight, f)
-                    if !t.key.black && t.phase < 0.08 {
+                    if !t.key.black && t.gapFromEvent < 0.08 {
                         if t.active {
                             let (lo, hi, z, y) = finger.clearance(d, t, goal)
                             func resolve(_ lim: HitLimit, _ dir: V) {
@@ -862,7 +879,7 @@ enum RecitalEventMotion {
                     update.add(grad(hit, normal, tip), simd_dot(center - hit, normal), ySigma / t.weight, f)
                     update.add(grad(mark, V(0, 0, 1)), center.z - mark.z, zSigma / t.weight, f)
                 }
-                if (tar?.phase ?? .infinity) > 0.080 {
+                if (tar?.gapFromEvent ?? .infinity) > 0.080 {
                     let floor =
                         hit.z < goal.blackFront + 0.014 ? goal.blackTop + 0.006 : goal.whiteTop + 0.008
                     if hit.y < floor { update.add(grad(hit, -down), floor - hit.y, 0.002, f) }
@@ -1183,7 +1200,7 @@ enum RecitalEventMotion {
         for i in 1..<(states.count - 2) {
             for f in 0..<5 {
                 guard let a = goals[i].targets[f], let b = goals[i + 1].targets[f],
-                      a.active, b.active, a.occurrence == b.occurrence else { continue }
+                      a.canRepairHold(with: b) else { continue }
                 let window = Window(
                     left: states[i - 1], right: states[i + 2], dl: (goals[i].t - goals[i - 1].t) / 1.25,
                     dr: (goals[i + 2].t - goals[i + 1].t) / 1.25, lower: h.lower, upper: h.upper)

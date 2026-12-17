@@ -711,6 +711,56 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func holdRepairKeepsMechanicalBoundariesAndDistinctRestrokes() throws {
+        typealias Motion = RecitalEventMotion
+        let geometry = try JSONDecoder().decode(
+            PianoGeometry.self, from: Data(contentsOf: testFixtureURL("R1PianoGeometry.json")))
+        let key = Motion.Key(geometry.keys[69 - 21])
+        // Same-key A4 seams from the Satie and Mozart plan at the exact authored times.
+        let seams: [(finger: Int, first: [Double], next: [Double])] = [
+            (4, [93.9776050420168, 94.0126050420168, 96.65985882989558, 96.70485882989558],
+                [96.70487776928954, 96.73987776928954, 99.64310357574115, 99.68810357574115]),
+            (5, [9.536428571428571, 9.571428571428571, 10.027064732142858, 10.072064732142858],
+                [10.072142857142858, 10.107142857142858, 10.642857142857142, 10.687857142857142])
+        ]
+        for seam in seams {
+            func event(_ id: String, _ times: [Double]) throws -> Generation.Event {
+                try .init(id: id, attackEventIDs: [id], midi: 69, hand: .right, finger: seam.finger,
+                          start: times[0], strike: times[1], release: times[2], end: times[3])
+            }
+            func target(_ note: Generation.Event, _ t: Double) -> Motion.Target {
+                .init(event: note, at: t, key: key, weight: 1, center: .zero, normal: [0, 1, 0], gapFromEvent: 0)
+            }
+            let first = try event("first", seam.first)
+            let next = try event("next", seam.next)
+            let attack = target(first, first.start)
+            let lastAttack = target(first, first.strike.nextDown)
+            let strike = target(first, first.strike)
+            let lastHold = target(first, first.release)
+            let firstRelease = target(first, first.release.nextUp)
+            let lastRelease = target(first, first.end)
+            let nextAttack = target(next, next.start)
+            let nextHold = target(next, next.strike)
+
+            #expect(!attack.isHeld && !lastAttack.isHeld)
+            #expect(strike.isHeld && lastHold.isHeld && strike.canRepairHold(with: lastHold))
+            #expect(!firstRelease.isHeld && !lastRelease.isHeld)
+            #expect(attack.active && firstRelease.active && lastRelease.active && nextAttack.active)
+            #expect(!attack.canRepairHold(with: lastAttack))
+            #expect(!lastHold.canRepairHold(with: firstRelease))
+            #expect(!firstRelease.canRepairHold(with: lastRelease))
+            #expect(!lastHold.canRepairHold(with: nextHold))
+            #expect(first.end < next.start)
+            #expect(!lastRelease.canRepairHold(with: nextAttack))
+
+            let pulse = try event("single held instant", [first.start, first.strike, first.strike, first.end])
+            let peak = target(pulse, pulse.strike)
+            #expect(peak.isHeld)
+            #expect(!target(pulse, pulse.strike.nextDown).canRepairHold(with: peak))
+            #expect(!peak.canRepairHold(with: target(pulse, pulse.strike.nextUp)))
+        }
+    }
+
     @Test func releaseSupportRequiresOneActualReleaseBetweenUnchangedAnchors() throws {
         typealias M = RecitalEventMotion
         for side in [0, 1] {
