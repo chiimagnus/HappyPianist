@@ -281,6 +281,7 @@ status = "pending"
 plan = "plan-p1.md#p1-t23"
 commit = ""
 note = """
+曲库外独立整谱的选曲、封存与验收按 P1-T23 执行，尚无通过记录。
 2026-12-12 独立保留曲仅完成来源准备：Resources/Music/burgmuller-op100-1/ 保存 Noctave CC0 版 La candeur, Op. 100 \
 No. 1 原样 MusicXML及来源说明，上游Mutopia/Bas Wassink标记Public Domain；XML57639bytes、\
 SHA5f3d0da21d7b5ac84f1f4285d0368b9a882fdd77b8b199a8029f35bcaa6c0346。
