@@ -178,7 +178,11 @@ Neither result proves anatomical feasibility or infeasibility.
 The 200 mm span is an engineering constraint on finite key contact intervals;
 actual skin contact, wrist speed and continuous whole-body motion remain later gates.
 The old 20 mm neutral finger-offset proxy is only a ranking preference, not a hard
-wrist-speed measurement. Unresolved source interpretation or occupancy blocks export.
+wrist-speed measurement.
+
+An ordinary rest without a written rhythmic shape advances playback by its
+declared positive duration; no rest glyph is inferred. Unresolved source
+interpretation or failed mechanical checks produce no candidate.
 
 ## Export the same plan for a native recital archive
 
