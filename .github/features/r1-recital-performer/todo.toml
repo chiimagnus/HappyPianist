@@ -365,6 +365,9 @@ status = "pending"
 plan = "plan-p1.md#p1-t3"
 commit = ""
 note = """
+2026-12-17：对照 27.2 原生渲染回执复算四首开发曲：谱、计划、键盘及内置 YDP 身份一致；萨蒂演奏文件逐字一致，其余仅许可证说明有差异，音乐事件未变。
+证据见 research/2026-12-17/r1-whole-song-acceptance/t3-corpus-license-compare.json。本轮未重播；当前整曲音画同步、专业听评和真机仍待验。
+
 当前归属：本任务只负责 R1 真实音乐、声音、时钟一致性及演出质量。通用音乐演奏事实、调度和准备模块拆分已移交 architecture-refactoring P2-T2/T4，不在 R1 \
 重复重构。以下保留历史实测。
 
