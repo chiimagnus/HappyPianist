@@ -153,6 +153,26 @@ struct MusicXMLImportSafetyValidator {
         return components.joined(separator: "/") + (isDirectory ? "/" : "")
     }
 
+    func archivePath(forRelativeReference components: URLComponents, from rootfilePath: String) throws -> String {
+        let referencePath = components.path
+        guard components.scheme == nil, components.host == nil, components.query == nil, components.fragment == nil,
+              !referencePath.hasPrefix("/"), !referencePath.isEmpty else {
+            throw MusicXMLImportSafetyRejection.archiveEntryNameIsUnsafe
+        }
+        var path = rootfilePath.split(separator: "/").dropLast().map(String.init)
+        for part in referencePath.replacing("\\", with: "/").split(separator: "/", omittingEmptySubsequences: false) {
+            if part == "." { continue }
+            if part == ".." {
+                guard !path.isEmpty else { throw MusicXMLImportSafetyRejection.archiveEntryNameIsUnsafe }
+                path.removeLast()
+            } else {
+                guard !part.isEmpty else { throw MusicXMLImportSafetyRejection.archiveEntryNameIsUnsafe }
+                path.append(String(part))
+            }
+        }
+        return try normalizedArchivePath(path.joined(separator: "/"))
+    }
+
     private func boundedInt64(_ value: UInt64) throws -> Int64 {
         guard value <= UInt64(Int64.max) else {
             throw MusicXMLImportSafetyRejection.archiveEntryIsTooLarge

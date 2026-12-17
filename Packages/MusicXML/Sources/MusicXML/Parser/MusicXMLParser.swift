@@ -72,7 +72,7 @@ public struct MusicXMLParser: Sendable {
             ticksPerQuarter: ticksPerQuarter,
             timeDeclarations: delegate.state.timeDeclarations,
             source: .init(container: container, originalData: originalData, scoreXMLData: data, root: root,
-                rootfilePath: rootfilePath, imageResources: resources),
+                rootfilePath: rootfilePath, imageResources: resources, wasParsedBySDK: true),
             scoreVersion: delegate.scoreVersion,
             workTitle: delegate.workTitle,
             movementTitle: delegate.movementTitle,
