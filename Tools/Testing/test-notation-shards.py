@@ -177,18 +177,21 @@ def main():
     common = ["--package-path", str(PACKAGE), "--scratch-path", str(scratch),
               "--cache-path", str(args.cache_path.resolve()), "--configuration", args.configuration,
               "--disable-automatic-resolution", "--jobs", str(args.jobs)]
-    build = ["xcrun", "swift", "build", "--build-tests", *common]
-    with (output / "build.log").open("wb") as log:
-        code = subprocess.run(build, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
+    list_command = ["xcrun", "swift", "test", *common, "--enable-testable-imports", "list"]
+    build_log = output / "build.log"
+    discovered_log = output / "discovered.log"
+    receipt_path = output / "receipt.json"
+    with build_log.open("wb") as diagnostics, discovered_log.open("wb") as specifiers:
+        code = subprocess.run(list_command, cwd=ROOT, stdout=specifiers, stderr=diagnostics).returncode
+    discovery = {"list_command": list_command, "list_exit": code, "configuration": args.configuration,
+                 "build_log_sha256": digest(build_log), "discovered_log_sha256": digest(discovered_log)}
+    save(receipt_path, {**discovery, "passed": False})
     if code:
-        print(f"Build failed ({code}); see {output / 'build.log'}")
+        print(f"Build or test discovery failed ({code}); see {build_log} and {discovered_log}")
         return code
-    list_command = ["xcrun", "swift", "test", "--skip-build", *common, "list"]
-    discovered = subprocess.run(list_command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    (output / "discovered.log").write_bytes(discovered.stdout)
     try:
-        available = discover_tests(discovered.stdout.decode(errors="replace"))
-        if discovered.returncode or not available:
+        available = discover_tests(discovered_log.read_text(errors="replace"))
+        if not available:
             raise ValueError("test discovery failed")
         groups = partition(available, args.workers) if args.all else args.group
         names = [name for group in groups for name in group]
@@ -260,10 +263,9 @@ def main():
     stable = all(digest(Path(path)) == expected for path, expected in binaries.items())
     exact = stable and len(results) == len(groups) and all(r["exact_selection"] for r in results)
     passed = exact and all(r["passed"] for r in results)
-    save(output / "receipt.json", {"build_command": build, "list_command": list_command,
-         "configuration": args.configuration, "binaries": binaries, "binary_stable": stable,
+    save(receipt_path, {**discovery, "binaries": binaries, "binary_stable": stable,
          "exact_selection": exact, "seconds": time.monotonic() - start, "passed": passed, "shards": results})
-    print("Results:", output / "receipt.json")
+    print("Results:", receipt_path)
     return 0 if passed else 1
 
 
