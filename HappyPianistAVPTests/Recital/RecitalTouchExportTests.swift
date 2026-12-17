@@ -119,7 +119,7 @@ struct RecitalTouchExportTests {
     /// or the cadence of score events. A rate bound violation opens a new episode.
     private func observeStrikes(_ clip: RecitalResearchMotion, times: [Double], ranges: [ClosedRange<Double>],
                                 fixture: Fixture, sampler: Sampler) async throws -> [StrikeReport.Window] {
-        let rate = try RecitalStrikeRate(rig: sampler.rig)
+        let rate = try RecitalStrikeRate(rig: sampler.rig, binding: clip.binding)
         var result: [StrikeReport.Window] = []
         for range in ranges {
             let lower = max(range.lowerBound, clip.window.lowerBound)

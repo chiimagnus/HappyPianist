@@ -254,10 +254,10 @@ struct RecitalStrikeRate {
     private let skinJoints: [RecitalSkinSurface.Joint]
     private let jointNames: [String]
     private let wrists: [Int]
-    private let digits: [Int]
+    private let digits: [(joint: Int, parent: Int)]
     private let order: [Int]
 
-    init(rig: RecitalNativeHandRig) throws {
+    init(rig: RecitalNativeHandRig, binding: RecitalCompleteMotionDocument.Binding) throws {
         skinJoints = rig.skin.joints
         jointNames = rig.rest.jointNames
         let native = Dictionary(uniqueKeysWithValues: jointNames.enumerated().map { ($1, $0) })
@@ -271,7 +271,16 @@ struct RecitalStrikeRate {
         }
         order = try indices(skinJoints.map(\.name), in: native)
         wrists = try indices(chains.map { $0.arm[2] }, in: byName)
-        digits = try indices(chains.flatMap { $0.digits.flatMap { $0 } }, in: native)
+        let paths = try binding.jointPaths()
+        let geometricParents = try binding.poseValidation().geometricParents
+        let bindingIndices = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($1, $0) })
+        digits = try chains.flatMap { $0.digits.flatMap { $0 } }.map { name in
+            guard let j = byName[name], let b = bindingIndices[name],
+                  let p = geometricParents[b], let parent = byName[paths[p]] else {
+                throw RecitalNativeHandRig.Failure.invalidPose
+            }
+            return (j, parent)
+        }
     }
 
     func measure(_ pose: RecitalSkinSurface.Pose) throws -> Sample {
@@ -287,10 +296,11 @@ struct RecitalStrikeRate {
             matrices.append((joint.parent.map { matrices[$0] } ?? pose.modelToOutput) * pose.jointTransforms[column])
             rotations.append(joint.parent.map { rotations[$0] * locals[column] } ?? locals[column])
         }
+        // An imported local rotation can include motion from other finger segments.
         return .init(wrists: wrists.map {
             let p = matrices[$0].columns.3
             return (SIMD3(Double(p.x), Double(p.y), Double(p.z)), simd_normalize(rotations[$0]))
-        }, digits: digits.map { locals[$0] })
+        }, digits: digits.map { simd_normalize(rotations[$0.parent].inverse * rotations[$0.joint]) })
     }
 
     func canConnect(_ a: Sample, _ b: Sample, elapsed: Double) -> Bool {
