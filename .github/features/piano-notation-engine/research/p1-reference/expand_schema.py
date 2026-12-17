@@ -1493,6 +1493,8 @@ REVIEWED_VERIFICATION_GROUPS = [
     ('verified subset; #FF0000 on its actual ornament owner, scroll and paper red ink in both staves and document forms with zero-size negative controls, Debug/Release localPointFontSizeReachesNativeInk. Other colors, alpha and inheritance not inferred. Exact evidence: ../p1-independent-review-20261216/coverage-reconciliation.json', [('PW TW', 'note/notations/ornaments/delayed-inverted-turn', '@color'), ('PW TW', 'note/notations/ornaments/haydn', '@color'), ('PW TW', 'note/notations/ornaments/inverted-mordent', '@color'), ('PW TW', 'note/notations/ornaments/inverted-vertical-turn', '@color'), ('PW TW', 'note/notations/ornaments/tremolo', '@color'), ('PW TW', 'note/notations/ornaments/vertical-turn', '@color')]),
     ('verified subset; measured single, unmeasured and same/cross-staff measured pair, native chord/endpoint coordinates in global tenths, absolute and equivalent relative controls, scroll and paper red ink, Debug/Release tremoloWrittenCoordinatesMoveNativeInk. Other positions and playback interpretation not inferred. Exact evidence: ../p1-independent-review-20261216/coverage-reconciliation.json', [('PW TW', 'note/notations/ornaments/tremolo', '@default-x @default-y @relative-x @relative-y')]),
     ('verified subset; timewise single (3 strokes), unmeasured (buzzRoll), start/stop (3 strokes), source identities mapped to native written signs/segments and scroll and paper red ink. No cross-staff playback claim. Exact evidence: ../p1-independent-review-20261216/coverage-reconciliation.json', [('TW', 'note/notations/ornaments/tremolo', '@type')]),
+    ('verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified', [('PW TW', 'attributes/transpose', '. @number chromatic diatonic double double/@above octave-change')]),
+    ('verified subset; source-only transpose id retained with exact element address in partwise/timewise expansion; see transpose-red-20261216/verification.md', [('PW TW', 'attributes/transpose', '@id')]),
 ]
 
 def apply_reviewed_verification(ordered):
@@ -1508,7 +1510,7 @@ def apply_reviewed_verification(ordered):
                     assert path in by_path and path not in applied, path
                     by_path[path]['verification'] = verification
                     applied.add(path)
-    assert len(applied) == 1492, len(applied)
+    assert len(applied) == 1508, len(applied)
 
 apply_reviewed_verification(ordered)
 out = dict(schema_revision="799e2defb2ece0ae7bafe08dcbcac25b2c631d53",

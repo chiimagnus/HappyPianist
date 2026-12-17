@@ -14821,7 +14821,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-partwise/part/measure/attributes/transpose/@id",
@@ -14839,7 +14839,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; source-only transpose id retained with exact element address in partwise/timewise expansion; see transpose-red-20261216/verification.md"
     },
     {
       "path": "/score-partwise/part/measure/attributes/transpose/@number",
@@ -14857,7 +14857,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-partwise/part/measure/attributes/transpose/chromatic",
@@ -14875,7 +14875,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-partwise/part/measure/attributes/transpose/diatonic",
@@ -14894,7 +14894,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-partwise/part/measure/attributes/transpose/double",
@@ -14913,7 +14913,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-partwise/part/measure/attributes/transpose/double/@above",
@@ -14934,7 +14934,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-partwise/part/measure/attributes/transpose/octave-change",
@@ -14953,7 +14953,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-partwise/part/measure/backup",
@@ -76999,7 +76999,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-timewise/measure/part/attributes/transpose/@id",
@@ -77017,7 +77017,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; source-only transpose id retained with exact element address in partwise/timewise expansion; see transpose-red-20261216/verification.md"
     },
     {
       "path": "/score-timewise/measure/part/attributes/transpose/@number",
@@ -77035,7 +77035,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-timewise/measure/part/attributes/transpose/chromatic",
@@ -77053,7 +77053,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-timewise/measure/part/attributes/transpose/diatonic",
@@ -77072,7 +77072,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-timewise/measure/part/attributes/transpose/double",
@@ -77091,7 +77091,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-timewise/measure/part/attributes/transpose/double/@above",
@@ -77112,7 +77112,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-timewise/measure/part/attributes/transpose/octave-change",
@@ -77131,7 +77131,7 @@
       "scope": "conditional",
       "task": "P1-T4",
       "evidence_group": "legal piano context may require source fidelity; not globally excluded",
-      "verification": "family-routed; individual rule not asserted"
+      "verification": "verified subset; signed/fractional transpose, scope, optional octave doubling, implicit staff, same-tick grace and reset on repeat, partwise/timewise. Exact source and native written-pitch invariance evidence: transpose-red-20261216/verification.md. Sounding transpose and octave doubling not verified"
     },
     {
       "path": "/score-timewise/measure/part/backup",
