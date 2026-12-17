@@ -63,6 +63,8 @@ Mac M1 Pro，macOS 27.3，Swift 6.4.2，Release 优化，几何验证 4 个工�
    反馈给现有联合指法搜索，保留明示手别、指法和仍占用的键。只用有证据的必要条件硬排，软代价不能假装物理判定。
 2. T22 在同一生成入口以预攻、落键、松键、离键为锚，每手七臂腕量加五组各四个手指变量。
    以固定指腹顶点、实际键深和预备姿势建立局部约束，按五个指块消去局部未知量，再解共享臂腕。
+   [原生报告](../research/2026-12-17/r1-whole-song-acceptance/follow-evidence-readback-A.tar.gz)同时核对运动中实际键帽的几何与独立的按／持／松；扫掠包络或静态满压端点不能代替下压全程随动。
+   [巴赫上绕对照](../research/2026-12-17/r1-whole-song-acceptance/phase-moving-cap-contract-A.tar.gz)消除了该窗 D5／E5 的侧穿，E5 仍在原落键窗内，但下压中段失去支持，故未采用；这是几何随动退化，不等于漏弹。
    仅在高误差或清障不足区间细分。关节参数插值后生成原生姿态，正式判定必须按发布后的同版解码重测。
 3. [两曲短窗的 676 点分相量测](../research/2026-12-17/r1-whole-song-acceptance/geometry-phase-breakdown-A.tar.gz)中，手面相交约占独立几何复验的 49–52%；既有 BVH 的边界更新实耗很小。最近姿态的精确缓存零命中，[定向轴](../research/2026-12-17/r1-whole-song-acceptance/directional-skin-probe-A.tar.gz)仅能剪去 0.246%／0% 的候选，均未采用。[逐对归因](../research/2026-12-17/r1-whole-song-acceptance/shared-material-cost-A.tar.gz)指向通用精确判定，比缓存材料拓扑更值得优先调查；仅是局部热点，不是整曲提速。
    [自动精查](../research/2026-12-17/r1-whole-song-acceptance/adaptive-auto.tgz)由 361 增至 387 点，找回同口径的两个 C♯4 材料见证，但[区间证据复查](../research/2026-12-17/r1-whole-song-acceptance/interval-feasibility-A.tar.gz)显示：两档都看到同一次 D♯3 浅擦的两个材料点下行，只有 1,441 点密参见到它们上行并确认离键，不代表两个错音。精查只补局部见证，不能替代连续轨迹验收，也不证明整曲加速。
