@@ -971,7 +971,7 @@ enum RecitalEventMotion {
                 let u = x[j] - end.x[j]
                 if count == 1 { return abs(u) <= radius }
                 let v = x[j + 1] - end.x[j + 1]
-                return u * u + v * v <= radius * radius
+                return hypot(u, v) <= radius
             }
             return reaches(left, dl) && reaches(right, dr)
         }
