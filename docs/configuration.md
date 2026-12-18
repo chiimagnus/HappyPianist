@@ -35,21 +35,25 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 <a id="mac-recital"></a>
 ### Mac 欣赏
 
-在 macOS 27.2 及以上直接看内置曲目的演出，不启动模拟器。仓库根目录执行：
+在 macOS 27.2 及以上直接欣赏演出，不启动模拟器。
 
-```sh
-xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -configuration Debug \
-  -destination 'platform=macOS' -derivedDataPath "$PWD/.build/mac-recital-lab" build
-open ".build/mac-recital-lab/Build/Products/Debug/HappyPianistMac.app"
-```
+默认选中萨蒂。空格播放或暂停，拖动进度条定位。
+可切换全景、第一人称和俯视；捏合缩放，双击恢复倍率。
+第一人称从演奏者额头看向琴键，随头部转动；缩放只改变视野，不移动机位。
 
-默认选中萨蒂。空格播放或暂停，拖动进度条定位；切换全景、双手、俯视，捏合缩放，双击恢复倍率。
-Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。「曲目与版本」直接选择曲目；如果有多种动作或同曲演奏方案，在该曲的子菜单选择。勾号标记实际载入的版本。没有动作的演奏档案只回放音乐和琴键。
-本机研究版若另有「仅乐谱」条目，选中后在同一窗口阅读，不播放。Mac 预览不能代替 Vision Pro 空间交互或动作质量验收。
+三个视角均可直接用 W/A/S/D（或方向键）水平移动，Q 下降、E 上升，在舞台上拖动转向。
+移动或转向后由你控制相机，不再跟随角色；按 Esc 回到当前预设，或切换视角从另一机位开始。
+若焦点在其他控件，先点一下舞台。移动不影响演奏者或钢琴，相机可穿过场景物体。
+这些相机操作仅限 Mac，不改变 Vision Pro 的实际观察视角。
+
+「曲目与版本」直接选择曲目。若同曲有多个版本，在子菜单选择，勾号标记实际载入的版本。
+没有动作的演奏档案只回放音乐和琴键。「仅乐谱」在同一窗口阅读，不播放。
+Mac 预览不能代替 Vision Pro 空间交互或动作质量验收。
 
 本机安装用 `HappyPianistMac` 的 Release 产品（显示名 **Happy Pianist**，
 标识 `com.chiimagnus.HappyPianistMac`），放在 `/Applications/HappyPianistMac.app`。
-如需合入已验证的本机 Study 曲库，显式启用原生研究播放能力，再用现有 Study App 作为资源输入：
+构建完整本机欣赏包时，显式启用原生研究播放能力，再以已有签名的完整本机 App 作为资源输入。
+下面只生成候选包，不替换已安装的 App：
 
 ```sh
 build="$PWD/.build/mac-local-release"
@@ -58,11 +62,13 @@ xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -configuratio
   HAPPYPIANIST_MAC_LOCAL_RESEARCH_CONDITION=HAPPYPIANIST_MAC_LOCAL_RESEARCH build
 python3 Tools/Build/prepare-mac-local-recitals.py \
   "$build/Build/Products/Release/HappyPianistMac.app" \
-  ".build/happypianist-mac-library/Happy Pianist - Recital Study.app" \
+  "/Applications/HappyPianistMac.app" \
   "$build/HappyPianistMac-local.app"
+open -n "$build/HappyPianistMac-local.app"
 ```
 
-安装前核对暂存包的签名、目录和默认曲目。这个包供本机使用，不分发；没有显式启用时常规 Release 不包含研究资源。
+启动候选包验收曲库、舞台、Study 乐谱和已有的 Unravel 参考复刻；避免误用不含本机资源的普通构建。
+安装前核对签名、目录和默认曲目。完整本机包不分发；没有显式启用时常规 Release 不包含研究资源。
 选择研究动作不改变 Release 默认播放：打开仍是萨蒂，仅音乐与琴键。K.2 的两份教学 PDF 仅供本机参考，在包内 `Contents/Resources/K.2 Scores/`。
 
 「Unravel｜参考复刻」仅出现在显式开启研究播放的本机包，并由 `Contents/Resources/UnravelReference/replay.json` 指定同版 `unravel-timeline.json` 和 `motion.json` 的 SHA-256。

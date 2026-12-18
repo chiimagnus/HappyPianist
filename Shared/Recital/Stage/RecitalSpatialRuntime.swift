@@ -109,7 +109,7 @@ final class RecitalSpatialRuntime {
     #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     private var touchMarkers: RecitalTouchMarkers?
     #endif
-    private var performer: Entity?
+    private(set) var performer: Entity?
     private var imported: RecitalNativeImportContract.Prepared?
     private var restTransforms: [[Transform]] = []
     private var performerPose: RecitalPerformerPose?

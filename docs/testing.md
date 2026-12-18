@@ -294,10 +294,10 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
   按 [R1 计划](../.github/features/r1-recital-performer/plan-p1.md) 及[上述质量门](#r1-quality)验收。
 
 独立钢琴消费者验证实际模型、几何及机构，不链接 Recital、产品包或 App。
-先按 [Mac 构建入口](configuration.md#mac-recital) 生成实际资源：
+先按 [Mac 欣赏](configuration.md#mac-recital) 组装完整本机包：
 
 ```sh
-stage="$PWD/.build/mac-recital-lab/Build/Products/Debug/HappyPianistMac.app/Contents/Resources/R1Stage.bundle"
+stage="$PWD/.build/mac-local-release/HappyPianistMac-local.app/Contents/Resources/R1Stage.bundle"
 mkdir -p .build/piano-stage
 xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos27.2 \
   -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
@@ -308,6 +308,23 @@ xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos27.2 \
 
 资产装配另由 `Tools/Build/test-install-recital-stage.py` 检查；
 Blender 资产检查使用 `Tools/Performer/tests/test_piano_asset.py` 与 `--python-exit-code 1`。
+
+#### Mac 相机
+
+先按 [Mac 欣赏](configuration.md#mac-recital) 组装完整本机包。
+用包内实际资产验证额头机位、头部与面部动作的区别、变焦不位移和移动复位：
+
+```sh
+stage="$PWD/.build/mac-local-release/HappyPianistMac-local.app/Contents/Resources/R1Stage.bundle"
+mkdir -p .build/mac-camera
+xcrun swiftc -swift-version 6 HappyPianistMac/RecitalHeadCamera.swift HappyPianistMac/RecitalCamera.swift \
+  Tools/Build/test-recital-camera.swift -o .build/mac-camera/consumer
+.build/mac-camera/consumer "$stage/Models/Performer/performer.usdz" "$stage/Models/Piano/piano.usdz"
+```
+
+再在 [Mac 欣赏](configuration.md#mac-recital)实际切换三个视角，确认第一人称可见双手和琴键。
+播放动作版本时复查头部跟随、主动接管及 Esc 恢复；三个视角均应能直接移动和转向，无需开启模式。
+暂停时复查松键、失焦、切换视角及空格播放。
 
 ## 原生性能采样
 
