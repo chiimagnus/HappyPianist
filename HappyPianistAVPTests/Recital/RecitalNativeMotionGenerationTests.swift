@@ -1212,6 +1212,21 @@ struct RecitalNativeMotionGenerationTests {
         #expect(runs.allSatisfy { $0.first!.pose.joints[0].rotation != $0.last!.pose.joints[0].rotation })
     }
 
+    @Test func writtenResearchReportKeepsCanonicalBytesAndDoesNotOverwrite() throws {
+        let source = checkpointFixtureHeader().report
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rain-report-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let expected = try encoder.encode(source)
+        let written = try Generation.WrittenReport(source, to: url)
+        #expect(written.sha256 == RecitalStageResources.digest(expected))
+        #expect(try Data(contentsOf: url) == expected)
+        #expect(throws: CocoaError.self) { _ = try Generation.WrittenReport(source, to: url) }
+        #expect(try Data(contentsOf: url) == expected)
+    }
+
     @Test func cancellationPreservesCompleteSamplesAndAnInterruptedTailCannotInventOne() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("rain-checkpoint-\(UUID().uuidString).jsonl")
         let tornURL = url.deletingPathExtension().appendingPathExtension("torn.jsonl")
@@ -1813,7 +1828,9 @@ struct RecitalNativeMotionGenerationTests {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let explorationBudget = budget
         let checkpointURL = directory.appendingPathComponent("checkpoint.jsonl")
-        let task = Task.detached(priority: .userInitiated) {
+        let reportURL = directory.appendingPathComponent("report.json")
+        typealias Finished = (report: Generation.Report, written: Generation.WrittenReport?)
+        let task: Task<Finished, Error> = Task.detached(priority: .userInitiated) {
             if let sourceExportInput {
                 try Task.checkCancellation()
                 let frozen = try Self.readFrozenCheckpoint(path: sourceExportInput.path, sha256: sourceExportInput.sha256)
@@ -1824,27 +1841,26 @@ struct RecitalNativeMotionGenerationTests {
                           && $0.encodedPoseMeasurement.contacts.isEmpty }) else {
                     throw Generation.Failure.input("Preparation-only source export must precede the first musical attack")
                 }
-                let reportData = try encoder.encode(source)
-                let reportDigest = RecitalStageResources.digest(reportData)
+                let written = try Generation.WrittenReport(source, to: reportURL)
+                let reportDigest = written.sha256
                 let title = "Rain 准备姿态诊断 · 未触键"
                 let manifest = SourceExportManifest(title: title, sourceCheckpointPath: sourceExportInput.path,
                     sourceCheckpointSHA256: sourceExportInput.sha256, recoveredReportSHA256: reportDigest,
                     sourceRecovery: frozen.recovery.summary,
                     sourceGeometricInterpolationSampleCount: source.interpolationSamples.count)
-                try reportData.write(to: directory.appendingPathComponent("report.json"), options: .withoutOverwriting)
                 try encoder.encode(manifest).write(to: directory.appendingPathComponent("source-export-manifest.json"),
                                                    options: .withoutOverwriting)
                 print("RAIN_NATIVE_SOURCE_EXPORT_STARTED", sourceExportInput.path, sourceExportInput.sha256,
                       "samples", source.samples.count, "sourceGeometryAudits", source.interpolationSamples.count)
                 try Task.checkCancellation()
-                let publication = try engine.publication(report: source, stage: stage, title: title)
+                let publication = try engine.publication(source: written, stage: stage, title: title)
                 try Self.writePublication(publication, stage: stage, program: program, directory: directory,
                                           sourceReportSHA256: reportDigest)
                 try Task.checkCancellation()
                 print("RAIN_NATIVE_SOURCE_EXPORT_COMPLETE", directory.path, "reportSHA256", reportDigest,
                       "sourceEnding", frozen.recovery.summary.ending?.rawValue ?? "incomplete",
                       "newSolverSamples", 0, "newGeometryAudits", 0, "gpuObserved", false)
-                return source
+                return (source, written)
             }
             let writer = try Generation.Checkpoint.Writer(url: checkpointURL)
             defer { try? writer.close() }
@@ -1907,16 +1923,16 @@ struct RecitalNativeMotionGenerationTests {
                     }
                 }
                 try writer.append(.end(.returned))
-                return result
+                return (result, nil)
             } catch {
                 try? writer.append(.end(error is CancellationError ? .cancelled : .failed))
                 throw error
             }
         }
-        let report: Generation.Report
+        let finished: Finished
         do {
-            report = try await withTaskCancellationHandler {
-                try await withThrowingTaskGroup(of: Generation.Report.self) { group in
+            finished = try await withTaskCancellationHandler {
+                try await withThrowingTaskGroup(of: Finished.self) { group in
                     group.addTask { try await task.value }
                     group.addTask {
                         try await Task.sleep(for: .seconds(explorationBudget.maximumSeconds))
@@ -1950,12 +1966,20 @@ struct RecitalNativeMotionGenerationTests {
             print("RAIN_NATIVE_GENERATION_FAILED", directory.path, String(describing: error))
             throw error
         }
-        let reportURL = directory.appendingPathComponent("report.json")
+        let report = finished.report
+        let written: Generation.WrittenReport?
         if mode == "source-export" {
+            written = try #require(finished.written)
             #expect(!FileManager.default.fileExists(atPath: checkpointURL.path))
-            #expect(try Data(contentsOf: reportURL) == encoder.encode(report))
+            let bytes = try Data(contentsOf: reportURL, options: .mappedIfSafe)
+            #expect(RecitalStageResources.digest(bytes) == written?.sha256)
         } else {
-            try encoder.encode(report).write(to: reportURL, options: .withoutOverwriting)
+            if mode == "generate" {
+                written = try Generation.WrittenReport(report, to: reportURL)
+            } else {
+                written = nil
+                try encoder.encode(report).write(to: reportURL, options: .withoutOverwriting)
+            }
             let recovered = try Generation.Checkpoint.read(checkpointURL)
             try encoder.encode(recovered.summary).write(
                 to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
@@ -2003,9 +2027,10 @@ struct RecitalNativeMotionGenerationTests {
             #expect(report.kind == "native-event/v2")
             #expect(context.duration == program.duration && context.solveSeconds >= 0)
             #expect(report.events == request.events)
-            let publication = try engine.publication(report: report, stage: stage, title: "Rain 原生连续短段研究")
+            let source = try #require(written)
+            let publication = try engine.publication(source: source, stage: stage, title: "Rain 原生连续短段研究")
             try Self.writePublication(publication, stage: stage, program: program, directory: directory,
-                                      sourceReportSHA256: RecitalStageResources.digest(try Data(contentsOf: reportURL)))
+                                      sourceReportSHA256: source.sha256)
         }
         // Assertions protect truthful evidence, not musical/physical quality.
         #expect(report.samples.allSatisfy { $0.values.allSatisfy(\.isFinite) })

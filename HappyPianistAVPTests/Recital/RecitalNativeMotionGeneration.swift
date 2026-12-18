@@ -825,6 +825,26 @@ enum RecitalNativeMotionGeneration {
         var eventContext: EventContext? = nil
     }
 
+    private static func canonicalReportBytes(_ report: Report) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(report)
+    }
+
+    /// A report and the digest of the exact canonical bytes just persisted for it.
+    /// This value cannot be constructed using the digest of a different trajectory.
+    struct WrittenReport: Sendable {
+        let report: Report
+        let sha256: String
+
+        init(_ report: Report, to url: URL) throws {
+            let data = try canonicalReportBytes(report)
+            try data.write(to: url, options: .withoutOverwriting)
+            self.report = report
+            sha256 = RecitalStageResources.digest(data)
+        }
+    }
+
     /// Samples include quality failures. Missing numerical output stays an explicit gap.
     /// The research loader still enforces native binding and excludes Release publication.
     struct ResearchExport: Encodable, Sendable {
@@ -1899,6 +1919,15 @@ enum RecitalNativeMotionGeneration {
         /// Export only actual timed samples. A failed solve's measured residuals remain
         /// in the source report; a missing/invalid native pose splits the authored range.
         func publication(report: Report, stage: LoadedRecitalStage, title: String) throws -> Publication {
+            try publication(report: report, stage: stage, title: title, writtenDigest: nil)
+        }
+
+        func publication(source: WrittenReport, stage: LoadedRecitalStage, title: String) throws -> Publication {
+            try publication(report: source.report, stage: stage, title: title, writtenDigest: source.sha256)
+        }
+
+        private func publication(report: Report, stage: LoadedRecitalStage, title: String,
+                                 writtenDigest: String?) throws -> Publication {
             guard (report.kind == "native-timed-solve/v1" && report.eventContext == nil) ||
                     (report.kind == "native-event/v2" && report.eventContext != nil),
                   report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
@@ -1908,9 +1937,7 @@ enum RecitalNativeMotionGeneration {
             let validation = try binding.poseValidation()
             let paths = try binding.jointPaths()
             let restMorphs = try capturedMorphs(binding: binding, assets: assets)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            var encodedDigest: String?
+            var encodedDigest = writtenDigest
             guard report.requestedWindow.count == 2,
                   report.requestedWindow[0].isFinite, report.requestedWindow[1].isFinite,
                   report.requestedWindow[0] < report.requestedWindow[1] else { throw Failure.input("Reported sample window") }
@@ -2009,7 +2036,8 @@ enum RecitalNativeMotionGeneration {
                     continue
                 }
                 let maximumGap = zip(run, run.dropFirst()).map { $0.1.time - $0.0.time }.max()!
-                let sourceDigest = try encodedDigest ?? RecitalStageResources.digest(encoder.encode(report))
+                let sourceDigest =
+                    try encodedDigest ?? RecitalStageResources.digest(canonicalReportBytes(report))
                 encodedDigest = sourceDigest
                 clips.append(.init(title: "\(title) · \(clips.count + 1)", identities: report.identities,
                     provenance: .init(sourceMotionSHA256: sourceDigest,
