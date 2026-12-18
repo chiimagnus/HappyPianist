@@ -195,6 +195,10 @@ enum RecitalNativeMotionGeneration {
         let compactTriangleIndex: Int
         let depthLowerBoundMeters: Double
         let depthUpperBoundMeters: Double
+        // Native research diagnostics only. Missing fields in old reports are unknown.
+        let barycentric: SIMD3<Double>?
+        let pointInKey: SIMD3<Double>?
+        let exitTriangleIndex: Int?
     }
 
     struct SurfaceIssue: Codable, Sendable {
@@ -223,7 +227,8 @@ enum RecitalNativeMotionGeneration {
             keyWitnesses = trace.keyWitnesses.map {
                 .init(midi: $0.surfaceIndex + 21, part: $0.part, compactTriangleIndex: $0.triangle,
                       depthLowerBoundMeters: $0.depthLowerBoundMeters,
-                      depthUpperBoundMeters: $0.depthUpperBoundMeters)
+                      depthUpperBoundMeters: $0.depthUpperBoundMeters,
+                      barycentric: $0.barycentric, pointInKey: $0.pointInKey, exitTriangleIndex: $0.exitTriangleIndex)
             }
             issues = trace.issues.map {
                 .init(midi: $0.surfaceIndex.map { $0 + 21 }, part: $0.part, triangle: $0.triangle,

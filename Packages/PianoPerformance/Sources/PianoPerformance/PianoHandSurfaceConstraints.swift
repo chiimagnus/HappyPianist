@@ -57,7 +57,11 @@ public struct PianoHandSurfaceConstraints: Sendable {
         public let part: Int
         public let triangle: Int
         public let support: Support
+        /// Weights in the original skin triangle's a/b/c order, not the folded solver support.
+        public let barycentric: SIMD3<Double>
         public let pointInKey: SIMD3<Double>
+        /// Authored key-local exit triangle, or nil if the geometric order is ambiguous.
+        public let exitTriangleIndex: Int?
         public let depthLowerBoundMeters: Double
         public let depthUpperBoundMeters: Double
     }
@@ -347,7 +351,8 @@ public struct PianoHandSurfaceConstraints: Sendable {
                     witnesses += result.witnesses.map {
                         let global = part.triangles.lowerBound + $0.skinTriangleIndex
                         return .init(surfaceIndex: key.surfaceIndex, part: partIndex, triangle: global,
-                            support: support(triangles[global], $0.barycentric), pointInKey: $0.pointInKey,
+                            support: support(triangles[global], $0.barycentric), barycentric: $0.barycentric,
+                            pointInKey: $0.pointInKey, exitTriangleIndex: $0.exitTriangleIndex,
                             depthLowerBoundMeters: $0.depthLowerBoundMeters, depthUpperBoundMeters: $0.depthUpperBoundMeters)
                     }
                     issues += result.issues.map {
