@@ -71,7 +71,6 @@ enum SourceCandidate {
             throw PerformancePreparation.failure("Use a new private candidate path outside the repository or within its .build directory; no source or production file may be replaced")
         }
         let keyboardBytes = try Data(contentsOf: keyboardURL)
-        let layout = try exportKeyboardLayout(from: keyboardBytes)
         let configurationURL = pairs.first(where: { $0.0 == "--planning-configuration" }).map {
             URL(fileURLWithPath: $0.1).standardizedFileURL
         }
@@ -84,7 +83,7 @@ enum SourceCandidate {
             throw PerformancePreparation.failure("Planning configuration does not identify the supplied keyboard and current mechanical constraints")
         }
         let leadIn = configuration.leadInSeconds
-        let planning = PianoPerformancePlanningRequest(configuration: configuration, keyboardLayout: layout)
+        let planning = try PianoPerformancePlanningRequest(configuration: configuration, keyboardGeometryBytes: keyboardBytes)
         let prepared = try await prepareExportSource(at: input, pianoPerformancePlanning: planning)
         let plan = prepared.performancePlan
         guard let physical = plan.physicalKeyPlan, let selected = physical.planning else {

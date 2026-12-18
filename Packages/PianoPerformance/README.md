@@ -35,6 +35,12 @@ ScorePerformance 不复制或重新导出这些通用音乐事实。
 `sourceHandAssignment` 保留生成时解析出的来源偏好，最终规划手别可以独立调整 heuristic 结果。
 原始逻辑音符、明确手别和指法不因保存规划结果而被改写。
 
+`r1-retained-hand-fingering-v1` 仅用于本地 DEBUG 研究归档。
+`retainedHandPlans` 只对指定的推断手别与手指生成候选，整条快速复奏链共同保留或变更。
+回读通过同一 `prepare` 从原谱、实琴几何字节与摘要锁定的基线重演；
+不复用准备结果或已经换版的舞台。默认 v2、所有域外击键和音序不变。
+这是离散规划，不代表触键或动作通过。
+
 `PianoMechanicalTiming`、`PianoMechanicalGate`、`PianoFingeringMotionLimits`
 和 `PianoFingeringSearchOptions` 是独立值；
 通用参数构造能力与 planning v2 归档配置的接受域分别保留。

@@ -69,11 +69,16 @@ public extension PianoFingeringPlanner {
     internal func jointPlans(contacts timeline: PianoKeyContactTimeline,
                              keyboardLayout: PianoFingeringKeyboardLayout,
                              hardOwnerHands: [String: [ScoreHand]], options: PianoFingeringSearchOptions,
-                             retaining: ScorePhysicalKeyPlan?) throws -> JointSearchResult {
+                             retaining: ScorePhysicalKeyPlan?,
+                             retainedHandScope: Set<String> = []) throws -> JointSearchResult {
         try Task.checkCancellation()
         guard options.isValid else {
             return .init(status: .invalidInput, candidates: [], issues: [],
                          examinedTransitions: 0, prunedStates: 0, failedOccurrenceIDs: [])
+        }
+        guard retainedHandScope.isEmpty || (retaining != nil &&
+            retainedHandScope == Set(options.explorationOccurrenceIDs)) else {
+            throw PianoPerformancePlanningFailure.invalidInput
         }
         var retainedDigits: [String: Int] = [:]
         var fastRepeat: [String: String] = [:]
@@ -83,7 +88,15 @@ public extension PianoFingeringPlanner {
             var priorKey: [Int: ScorePhysicalKeyStroke] = [:]
             for stroke in retaining.strokes {
                 let key = stroke.id.description
-                hardOwnerHands[key, default: []].append(stroke.handAssignment.hand)
+                if retainedHandScope.contains(key) {
+                    guard hardOwnerHands[key, default: []].isEmpty, stroke.fingerings.isEmpty,
+                          stroke.performance?.fingeringSource == .planned,
+                          ![.score, .user, .teacher].contains(stroke.sourceHandAssignment.provenance),
+                          ![.score, .user, .teacher].contains(stroke.handAssignment.provenance)
+                    else { throw PianoPerformancePlanningFailure.invalidInput }
+                } else {
+                    hardOwnerHands[key, default: []].append(stroke.handAssignment.hand)
+                }
                 if !editable.contains(key) { retainedDigits[key] = stroke.performance?.finger }
                 // A short same-digit reattack is indivisible, even with other attacks in between.
                 // An explicit member is never editable, so a chain containing one stays fixed.
@@ -190,6 +203,7 @@ public extension PianoFingeringPlanner {
             var rightGroups: [[String]: [JointCandidateShape]] = [:]
             stateLoop: for state in states {
                 var required = retainedDigits
+                var requiredHands = [String: ScoreHand]()
                 if !fastRepeat.isEmpty && exploresGroup {
                     for input in group {
                         let id = input.contact.occurrenceID
@@ -199,8 +213,9 @@ public extension PianoFingeringPlanner {
                         var cursor = state.path
                         while let index = cursor {
                             if let old = paths[index].results.first(where: { $0.occurrenceID == prior }),
-                               case let .planned(_, finger, _) = old.resolution {
+                               case let .planned(hand, finger, _) = old.resolution {
                                 required[id] = finger
+                                if retainedHandScope.contains(id) { requiredHands[id] = hand }
                                 break
                             }
                             cursor = paths[index].parent
@@ -212,9 +227,10 @@ public extension PianoFingeringPlanner {
                 let heldRight = state.right?.assignments.filter { $0.contact.releaseSeconds > onset }.map(\.contact) ?? []
                 var allocations: [JointAllocation] = [.init(left: heldLeft, right: heldRight, newLeft: 0, newRight: 0, handCost: 0)]
                 for input in group {
+                    let requiredHand = requiredHands[input.contact.occurrenceID]
                     var next: [JointAllocation] = []
                     for allocation in allocations {
-                        for resolved in input.alternatives {
+                        for resolved in input.alternatives where requiredHand == nil || resolved.hand == requiredHand {
                             var value = allocation
                             if resolved.hand == .left {
                                 value.left.append(resolved)

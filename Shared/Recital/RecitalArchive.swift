@@ -226,7 +226,6 @@ actor RecitalArchiveLoader {
         guard keyboardHash == manifest.keyboard.sha256 else {
             throw RecitalArchiveError.hashMismatch(keyboardURL.lastPathComponent)
         }
-        let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
         let decoder = JSONDecoder()
         let performance = try decoder.decode(RecitalPerformance.self, from: limitedData(performanceURL, limit: 64 * 1_048_576))
         let plan = try decoder.decode(ScorePerformancePlan.self, from: limitedData(planURL, limit: 64 * 1_048_576))
@@ -246,7 +245,18 @@ actor RecitalArchiveLoader {
               performance.duration.isFinite, performance.duration > 0 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
-        let stage = try stageConfigurationURL.map { _ in try loadStage() }
+        let handTicket = performance.source.jointPlanning.revisitsInferredHands
+        let stage = try stageConfigurationURL.map { url in
+            if handTicket {
+                let fresh = try RecitalStageResources.resolve(configurationURL: url,
+                                                              allowResearch: RecitalStageResources.allowsResearch)
+                guard loadedStage.map({ $0.configurationSHA256 == fresh.configurationSHA256 }) ?? true else {
+                    throw RecitalArchiveError.inconsistentSpatialAssets
+                }
+                return fresh
+            }
+            return try loadStage()
+        }
         if performance.source.jointPlanning.retaining != nil {
             #if DEBUG
             guard stage?.configuration.scope == .localResearch else { throw RecitalArchiveError.inconsistentPerformance }
@@ -255,11 +265,11 @@ actor RecitalArchiveLoader {
             #endif
         }
         let options = ScorePreparationOptions.r1ReferencePlayback
-        let planningRequest = PianoPerformancePlanningRequest(
-            configuration: performance.source.jointPlanning, keyboardLayout: keyboardLayout)
+        let planningRequest = try PianoPerformancePlanningRequest(
+            configuration: performance.source.jointPlanning, keyboardGeometryBytes: keyboardBytes)
         let prepared: PreparedScorePerformance
         // ponytail: 仅复用当前演出已验证的纯值；来源、完整准备与物理参数或计划变化必须重新准备。
-        if let previous, previous.options == options,
+        if !handTicket, let previous, previous.options == options,
            previous.prepared.identity.songID == plan.sourceScoreIdentity.songID,
            previous.prepared.identity.scoreRevision == manifest.score.sha256,
            previous.prepared.performancePlan == plan {

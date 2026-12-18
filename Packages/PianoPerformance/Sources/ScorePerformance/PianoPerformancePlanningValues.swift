@@ -2,6 +2,8 @@ import Foundation
 
 public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendable {
     public static let currentAlgorithmID = "r1-bimanual-fingering-v2"
+    public static let retainedHandAlgorithmID = "r1-retained-hand-fingering-v1"
+    public var revisitsInferredHands: Bool { algorithmID == Self.retainedHandAlgorithmID }
     public let algorithmID: String
     public let keyboardSHA256: String
     public let leadInSeconds: Double
@@ -29,7 +31,16 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
                 motionLimits: PianoFingeringMotionLimits = .init(),
                 search: PianoFingeringSearchOptions = .init(), candidateIndex: Int = 0,
                 retaining: RetainedCandidate? = nil) {
-        algorithmID = Self.currentAlgorithmID
+        self.init(keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
+                  mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
+                  candidateIndex: candidateIndex, retaining: retaining, revisitsInferredHands: false)
+    }
+
+    public init(keyboardSHA256: String, leadInSeconds: Double,
+                mechanicalTiming: PianoMechanicalTiming, motionLimits: PianoFingeringMotionLimits,
+                search: PianoFingeringSearchOptions, candidateIndex: Int,
+                retaining: RetainedCandidate?, revisitsInferredHands: Bool) {
+        algorithmID = revisitsInferredHands ? Self.retainedHandAlgorithmID : Self.currentAlgorithmID
         self.keyboardSHA256 = keyboardSHA256
         self.leadInSeconds = leadInSeconds
         self.mechanicalTiming = mechanicalTiming
@@ -43,7 +54,7 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
         func digest(_ value: String) -> Bool {
             value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
         }
-        return algorithmID == Self.currentAlgorithmID
+        return (algorithmID == Self.currentAlgorithmID || (revisitsInferredHands && retaining != nil))
             && digest(keyboardSHA256)
             && leadInSeconds.isFinite && leadInSeconds >= mechanicalTiming.attackSeconds
             && mechanicalTiming == .r1 && motionLimits == .init()
