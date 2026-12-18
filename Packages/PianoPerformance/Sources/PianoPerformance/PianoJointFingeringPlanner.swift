@@ -41,6 +41,7 @@ public extension PianoFingeringPlanner {
         public let prunedStates: Int
         public let failedOccurrenceIDs: [String]
         public let constraintWitness: JointConstraintWitness?
+        internal var voicePredecessors: [String: String] = [:]
 
         public init(status: JointSearchStatus, candidates: [Plan], issues: [Result],
                     examinedTransitions: Int, prunedStates: Int, failedOccurrenceIDs: [String],
@@ -66,11 +67,19 @@ public extension PianoFingeringPlanner {
                        options: options, retaining: nil)
     }
 
+    struct JointVoiceAttack {
+        let part: String
+        let voice: String
+        let noteOn: Double
+        var allowsContinuity: Bool = true
+    }
+
     internal func jointPlans(contacts timeline: PianoKeyContactTimeline,
                              keyboardLayout: PianoFingeringKeyboardLayout,
                              hardOwnerHands: [String: [ScoreHand]], options: PianoFingeringSearchOptions,
-                             retaining: ScorePhysicalKeyPlan?,
-                             retainedHandScope: Set<String> = []) throws -> JointSearchResult {
+                             retaining: ScorePhysicalKeyPlan?, retainedHandScope: Set<String> = [],
+                             voiceByOccurrence: [String: [JointVoiceAttack]] = [:],
+                             usesTransitionContext: Bool = true) throws -> JointSearchResult {
         try Task.checkCancellation()
         guard options.isValid else {
             return .init(status: .invalidInput, candidates: [], issues: [],
@@ -110,7 +119,7 @@ public extension PianoFingeringPlanner {
                     guard editable.contains(key) == editable.contains(old.id.description) else {
                         throw PianoPerformancePlanningFailure.invalidInput
                     }
-                    if editable.contains(key) { fastRepeat[key] = old.id.description }
+                    if !usesTransitionContext && editable.contains(key) { fastRepeat[key] = old.id.description }
                 }
             }
         }
@@ -187,14 +196,17 @@ public extension PianoFingeringPlanner {
                 examinedTransitions: 0, prunedStates: 0,
                 failedOccurrenceIDs: witness.contacts.map(\.occurrenceID), constraintWitness: witness)
         }
+        let context = usesTransitionContext ? try jointContext(groups, voices: voiceByOccurrence) : []
         var states = [JointState(left: nil, right: nil, cost: 0, path: nil, added: nil, key: "", handKey: "",
-                                 explorationKey: "", explorationHandKey: "")]
+                                 explorationKey: "", explorationHandKey: "", remembered: [:])]
         var paths: [JointPath] = []
         let explorationIDs = Set(options.explorationOccurrenceIDs)
         var examined = retaining?.planning?.examinedTransitions ?? 0
         var pruned = retaining?.planning?.prunedStates ?? 0
-        for (onset, rawGroup) in groups {
+        for (index, entry) in groups.enumerated() {
             try Task.checkCancellation()
+            let (onset, rawGroup) = entry
+            let links = context.isEmpty ? JointContext() : context[index]
             let group = rawGroup.sorted { $0.contact.occurrenceID < $1.contact.occurrenceID }
             let exploresGroup = group.contains { explorationIDs.contains($0.contact.occurrenceID) }
             var nextByKey: [String: JointState] = [:]
@@ -239,7 +251,10 @@ public extension PianoFingeringPlanner {
                                 value.right.append(resolved)
                                 value.newRight += 1
                             }
-                            if input.preferredHand != .unknown, resolved.hand != input.preferredHand {
+                            let preferred = links.connectedVoice[id(of: input)].flatMap {
+                                state.remembered[$0]?.hand
+                            } ?? input.preferredHand
+                            if preferred != .unknown, resolved.hand != preferred {
                                 value.handCost += options.changedHeuristicHandCost
                             }
                             guard value.left.count <= 5, value.right.count <= 5 else { continue }
@@ -251,11 +266,15 @@ public extension PianoFingeringPlanner {
                 for allocation in allocations {
                     let left = try jointShapes(contacts: allocation.left, newCount: allocation.newLeft,
                         previous: state.left, onset: onset, hand: .left,
-                        retainedDigits: required, limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &leftGroups)
+                        retainedDigits: required, context: links, remembered: state.remembered,
+                        handSwitchCost: options.changedHeuristicHandCost,
+                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &leftGroups)
                     guard !left.isEmpty else { continue }
                     let right = try jointShapes(contacts: allocation.right, newCount: allocation.newRight,
                         previous: state.right, onset: onset, hand: .right,
-                        retainedDigits: required, limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &rightGroups)
+                        retainedDigits: required, context: links, remembered: state.remembered,
+                        handSwitchCost: options.changedHeuristicHandCost,
+                        limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &rightGroups)
                     for l in left {
                         for r in right {
                             examined += 1
@@ -290,14 +309,29 @@ public extension PianoFingeringPlanner {
                                 explorationKey = state.explorationKey
                                 explorationHandKey = state.explorationHandKey
                             }
+                            var remembered = state.remembered
+                            for occurrence in links.forget { remembered.removeValue(forKey: occurrence) }
+                            for occurrence in links.forgetFinger { remembered[occurrence]?.finger = nil }
+                            if !links.remember.isEmpty {
+                                for shape in [l.shape, r.shape].compactMap({ $0 }) {
+                                    for a in shape.assignments where a.contact.onsetSeconds == onset {
+                                        let occurrence = a.contact.contact.occurrenceID
+                                        if let needsFinger = links.remember[occurrence] {
+                                            remembered[occurrence] = .init(hand: a.contact.hand,
+                                                                          finger: needsFinger ? a.finger : nil)
+                                        }
+                                    }
+                                }
+                            }
                             let key = "L:" + l.tieBreak + "|R:" + r.tieBreak + "|E:" + explorationKey
+                                + jointMemoryKey(remembered)
                             let cost = state.cost + l.cost + r.cost + allocation.handCost
                             if let previous = nextByKey[key], previous.cost <= cost { continue }
                             let handKey = "L:" + l.activeKey + "|R:" + r.activeKey + "|E:" + explorationHandKey
                             nextByKey[key] = JointState(left: l.shape, right: r.shape, cost: cost,
                                 path: state.path, added: added,
                                 key: key, handKey: handKey, explorationKey: explorationKey,
-                                explorationHandKey: explorationHandKey)
+                                explorationHandKey: explorationHandKey, remembered: remembered)
                         }
                     }
                 }
@@ -332,7 +366,7 @@ public extension PianoFingeringPlanner {
                 return JointState(left: candidate.left, right: candidate.right, cost: candidate.cost,
                                   path: paths.count - 1, added: nil, key: candidate.key, handKey: candidate.handKey,
                                   explorationKey: candidate.explorationKey,
-                                  explorationHandKey: candidate.explorationHandKey)
+                                  explorationHandKey: candidate.explorationHandKey, remembered: candidate.remembered)
             }
         }
         var seenExplorations = Set<String>()
@@ -357,8 +391,10 @@ public extension PianoFingeringPlanner {
             }
             return Plan(results: results)
         }
-        return .init(status: .complete, candidates: candidates, issues: [],
-                     examinedTransitions: examined, prunedStates: pruned, failedOccurrenceIDs: [])
+        var result = JointSearchResult(status: .complete, candidates: candidates, issues: [],
+                                       examinedTransitions: examined, prunedStates: pruned, failedOccurrenceIDs: [])
+        result.voicePredecessors = Dictionary(uniqueKeysWithValues: context.flatMap(\.connectedVoice))
+        return result
     }
 }
 
@@ -387,7 +423,114 @@ private extension PianoFingeringPlanner {
         let handKey: String
         let explorationKey: String
         let explorationHandKey: String
+        let remembered: [String: JointChoice]
     }
+    struct JointChoice {
+        let hand: ScoreHand
+        var finger: Int?
+    }
+    struct JointReattack {
+        let previousID: String
+        let pressure: Double
+    }
+    struct JointContext {
+        var reattacks: [String: JointReattack] = [:]
+        var repeatedIDs: Set<String> = []
+        var connectedVoice: [String: String] = [:]
+        var remember: [String: Bool] = [:]
+        var forget: Set<String> = []
+        var forgetFinger: Set<String> = []
+    }
+
+    func id(of input: JointInput) -> String { input.contact.occurrenceID }
+
+    /// 只记仍有后继会读取的击键；被夹音替换的手型不等于上一次没有弹过。
+    func jointContext(_ groups: [(key: Double, value: [JointInput])],
+                      voices: [String: [JointVoiceAttack]]) throws -> [JointContext] {
+        var output = Array(repeating: JointContext(), count: groups.count)
+        var previousKey: [Int: (index: Int, input: JointInput)] = [:]
+        struct Voice: Hashable { let part: String; let token: String }
+        typealias VoiceEntry = (index: Int, input: JointInput, allowsContinuity: Bool)
+        var voiceAttacks: [Voice: [Double: [VoiceEntry]]] = [:]
+        var lastRead: [String: Int] = [:]
+        var lastFingerRead: [String: Int] = [:]
+        let timing = PianoMechanicalTiming.r1
+        let strokeSeconds = timing.attackSeconds + timing.releaseSeconds
+
+        func remember(_ before: (index: Int, input: JointInput), through index: Int, finger: Bool = false) {
+            let occurrence = id(of: before.input)
+            output[before.index].remember[occurrence] = finger || output[before.index].remember[occurrence] == true
+            lastRead[occurrence] = max(lastRead[occurrence] ?? index, index)
+            if finger { lastFingerRead[occurrence] = index }
+        }
+
+        for (index, group) in groups.enumerated() {
+            try Task.checkCancellation()
+            for input in group.value {
+                if let before = previousKey.updateValue((index, input), forKey: input.contact.midiNote) {
+                    let period = input.onset - before.input.onset
+                    let slack = input.onset - before.input.release
+                    if period > 0, slack >= 0, slack < timing.attackSeconds {
+                        // 长持音也可能恰在回弹边界接上，不能只凭零余量就偏好轮指。
+                        let turnover = min(1, max(0, 4 * strokeSeconds / period - 1))
+                        let pressure = turnover * (1 - slack / timing.attackSeconds)
+                        if pressure > 0 {
+                            let occurrence = id(of: input)
+                            output[index].reattacks[occurrence] = JointReattack(
+                                previousID: id(of: before.input), pressure: pressure)
+                            output[index].repeatedIDs.insert(occurrence)
+                            remember(before, through: index, finger: true)
+                        }
+                    }
+                }
+            }
+
+            for input in group.value {
+                for facts in voices[id(of: input)] ?? [] where facts.noteOn.isFinite && !facts.voice.isEmpty {
+                    let key = Voice(part: facts.part, token: facts.voice)
+                    voiceAttacks[key, default: [:]][facts.noteOn, default: []]
+                        .append((index, input, facts.allowsContinuity))
+                }
+            }
+        }
+        // 声部和弦按实际发声分组，不用可能因单键复奏而缩短的触键起点；
+        // 未声明的书写声部不能从谱表或整数编号猜成相同声部。
+        for groupsByOnset in voiceAttacks.values {
+            var previous: (index: Int, input: JointInput)?
+            for (_, group) in groupsByOnset.sorted(by: { $0.key < $1.key }) {
+                guard group.count == 1, let next = group.first, next.allowsContinuity else {
+                    previous = nil
+                    continue
+                }
+                defer { previous = (next.index, next.input) }
+                let (index, input) = (next.index, next.input)
+                guard let before = previous, before.index < index,
+                      before.input.contact.staff != input.contact.staff,
+                      output[index].reattacks[id(of: input)] == nil,
+                      abs(input.onset - before.input.release) <= strokeSeconds + 1e-9,
+                      abs(input.alternatives[0].key.localX - before.input.alternatives[0].key.localX) <= 0.045,
+                      input.contact.handAssignment.confidence == nil
+                else { continue }
+                output[index].connectedVoice[id(of: input)] = id(of: before.input)
+                remember(before, through: index)
+            }
+        }
+        for (occurrence, index) in lastRead {
+            output[index].forget.insert(occurrence)
+            if let digitEnd = lastFingerRead[occurrence], digitEnd < index {
+                output[digitEnd].forgetFinger.insert(occurrence)
+            }
+        }
+        return output
+    }
+
+    func jointMemoryKey(_ choices: [String: JointChoice]) -> String {
+        guard !choices.isEmpty else { return "" }
+        return "|C:" + choices.sorted { $0.key < $1.key }.map { occurrence, choice in
+            "\(occurrence.utf8.count):\(occurrence)\(choice.hand.rawValue)\(choice.finger ?? 0)"
+        }.joined()
+    }
+
     struct JointPath {
         let parent: Int?
         let results: [Result]
@@ -466,7 +609,9 @@ private extension PianoFingeringPlanner {
     }
 
     func jointShapes(contacts: [ResolvedContact], newCount: Int, previous: Shape?, onset: Double,
-                     hand: ScoreHand, retainedDigits: [String: Int], limit: Int, pruned: inout Int,
+                     hand: ScoreHand, retainedDigits: [String: Int], context: JointContext,
+                     remembered: [String: JointChoice], handSwitchCost: Double,
+                     limit: Int, pruned: inout Int,
                      groups: inout [[String]: [JointCandidateShape]]) throws -> [JointShape] {
         guard newCount > 0 else {
             return [.init(shape: previous, cost: 0, tieBreak: jointShapeKey(previous),
@@ -498,7 +643,8 @@ private extension PianoFingeringPlanner {
             }) else { continue }
             let transition: Double
             if let previous {
-                guard let value = transitionCost(from: previous, to: shape, hand: hand) else { continue }
+                guard let value = transitionCost(from: previous, to: shape, hand: hand,
+                                                 contextualReattacks: context.repeatedIDs) else { continue }
                 // A resource is free at release-end, but a different key still needs positive relocation time.
                 guard !previous.assignments.contains(where: { before in
                     before.contact.releaseSeconds == onset && shape.assignments.contains { after in
@@ -510,7 +656,19 @@ private extension PianoFingeringPlanner {
             } else {
                 transition = 0
             }
-            candidates.append(.init(shape: shape, cost: shape.staticCost + transition,
+            // 在每手截断前计入下一击自己的复奏代价；合成双手时不重复计入。
+            var reattackCost = 0.0
+            if !context.reattacks.isEmpty {
+                for a in shape.assignments where a.contact.onsetSeconds == onset {
+                    guard let link = context.reattacks[a.contact.contact.occurrenceID],
+                          let prior = remembered[link.previousID] else { continue }
+                    let sameHand = prior.hand == hand
+                    reattackCost += Self.repeatPreference(sameFinger: sameHand && prior.finger == a.finger,
+                                                         recoveryPressure: link.pressure)
+                    if !sameHand { reattackCost += handSwitchCost }
+                }
+            }
+            candidates.append(.init(shape: shape, cost: shape.staticCost + transition + reattackCost,
                                     tieBreak: candidate.tieBreak, activeKey: candidate.activeKey))
         }
         candidates.sort { $0.cost == $1.cost ? $0.tieBreak < $1.tieBreak : $0.cost < $1.cost }

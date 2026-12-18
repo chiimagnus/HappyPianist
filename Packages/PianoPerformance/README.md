@@ -29,22 +29,14 @@ ScorePerformance 不复制或重新导出这些通用音乐事实。
 来源格式的结构遍历仍由对应 SDK 完成，上层显式映射结果；
 这里没有 MusicXML 类型、XML 解析、产品选谱或 profile 选择。
 
-物理 schema 3、`ScorePhysicalKeyPlan.r1PhysicalOwnershipID` 所标识的 v6，
-以及 `PianoPerformancePlanningConfiguration.currentAlgorithmID` 所标识的 planning v2
-保留原有编码、数值、接受域和错误顺序。
-`sourceHandAssignment` 保留生成时解析出的来源偏好，最终规划手别可以独立调整 heuristic 结果。
-原始逻辑音符、明确手别和指法不因保存规划结果而被改写。
+物理 schema 3 和所有权 v6 不变。默认指法规划 `r1-bimanual-fingering-v3` 只调整候选排序：
+- 快速同键复奏参考前一次实际放键结束到下一次触键准备的余量，轮指是偏好，不是硬约束。慢速复奏、仍持键、其他手指被占用不因此强制换指。
+- 原 MusicXML 声部中，没有其他键同刻起音的近邻单音，跨谱表时可参考前音实际用手。和弦、共用键和身份不明的声部不据此推断。影响选择的声部连接计入计划身份；明确手别、明示指法、音符和机械时钟均不改写。
 
-`r1-retained-hand-fingering-v1` 仅用于本地 DEBUG 研究归档。
-`retainedHandPlans` 只对指定的推断手别与手指生成候选，整条快速复奏链共同保留或变更。
-回读通过同一 `prepare` 从原谱、实琴几何字节与摘要锁定的基线重演；
-不复用准备结果或已经换版的舞台。默认 v2、所有域外击键和音序不变。
-这是离散规划，不代表触键或动作通过。
+本地 DEBUG 的 `retainedHandPlans` 只探索指定的推断手别与指法，快速复奏链必须完整纳入范围，域外不变。旧 `r1-bimanual-fingering-v2` / `r1-retained-hand-fingering-v1` 归档仍用同一搜索入口按存档规则重算验证；新研究归档用 `r1-retained-hand-fingering-v2`。各归档仍绑定原谱、键盘与基线摘要。这是离散规划，不代表动作或真实触键通过。
 
 `PianoMechanicalTiming`、`PianoMechanicalGate`、`PianoFingeringMotionLimits`
-和 `PianoFingeringSearchOptions` 是独立值；
-通用参数构造能力与 planning v2 归档配置的接受域分别保留。
-解码不会重新调用初始化器来整理探索顺序、截断跨度或修补输入。
+和 `PianoFingeringSearchOptions` 是独立值；归档解码不会整理探索顺序、截断跨度或修补输入。
 
 `physicalKeyValidationIssues` 检查已存值之间的既有一致性。
 来源文件、实际键盘、配置 SHA、重新准备结果及 gate 与真实调度的整链认证仍归归档消费者。
@@ -68,6 +60,8 @@ python3 Tools/Build/test-check-spm-dependencies.py
 
 独立测试验证归档值、无效物理计划、来源手别、机械参数和规划合同，以及指法、运动学、接触与数值求解。
 ScorePreparation 只消费 ScorePerformance 的中立事实；原生归档与离线工具在实际装配点显式接续 PianoPerformance。业务和真实资产夹具的集成测试留在消费者端。
+
+指法 v3 验收：同键 83 毫秒复奏可轮指，70 毫秒且其余手指仍持键时保留同指；实际 MusicXML 验证了原声部 `01` 与 `1` 分开、缩短重击准备不拆和弦。离线导出中 K.2（176）、BWV 846（549）、布格缪勒 Op.100 No.2（480）和《第一号吉姆诺佩迪》（455）的指号、手别、键号、力度与时钟逐值不变；这四首没有符合本轮窄定义的快复奏。K.2 的 MusicXML/MXL 事实一致，现有 11 份研究归档及 12 条动作经原生加载器冷读通过。未验证新指法的人体可演奏性或动作。
 
 离线工具直接投影专业引擎的选定手别、指法、机械 gate 与物理 release；不再维护旧改写入口。Library/静态准备和求解器的依赖分离由 P2-T4 负责。
 长期职责与完整独立能力判据见[架构](../../docs/architecture.md#target-package-boundaries)

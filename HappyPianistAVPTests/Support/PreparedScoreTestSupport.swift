@@ -21,7 +21,7 @@ func prepareTestScorePerformance(
         guard options.interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID else {
             throw PianoPerformancePlanningFailure.invalidInput
         }
-        plan = try PianoPerformancePlanPreparation.prepare(plan, request: planning)
+        plan = try PianoPerformancePlanPreparation.prepare(plan, request: planning, writtenVoices: facts.writtenPlanningVoices)
     }
     return try facts.project(performancePlan: plan)
 }

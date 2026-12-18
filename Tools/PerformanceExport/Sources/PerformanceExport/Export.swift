@@ -27,7 +27,7 @@ func prepareExportSource(at input: URL,
     let hands = PianoHandRouter().assignments(for: source.handRoutingInput)
     let facts = try source.preparePerformance(handAssignments: hands)
     let plan = try PianoPerformancePlanPreparation.prepare(
-        facts.performancePlan, request: pianoPerformancePlanning)
+        facts.performancePlan, request: pianoPerformancePlanning, writtenVoices: facts.writtenPlanningVoices)
     return try facts.project(performancePlan: plan)
 }
 

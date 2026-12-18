@@ -51,15 +51,31 @@ func focusedPlanReplaysWithExactlyItsEligibleDigitUnlocked() throws {
     }
 }
 
+/// Read the version supplied by older recital files, not the evolving default.
+private func archiveRequest(keyboard: PianoFingeringKeyboardLayout, sha: String,
+                            search: PianoFingeringSearchOptions = .init(), index: Int = 0,
+                            retaining: PianoPerformancePlanningConfiguration.RetainedCandidate? = nil,
+                            handTicket: Data? = nil) throws -> PianoPerformancePlanningRequest {
+    let editable = PianoPerformancePlanningConfiguration(keyboardSHA256: sha, search: search,
+                                                          candidateIndex: index, retaining: retaining)
+    let original = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(editable)) as? [String: Any])
+    var saved = original
+    saved["algorithmID"] = handTicket == nil ? "r1-bimanual-fingering-v2" : "r1-retained-hand-fingering-v1"
+    let configuration = try JSONDecoder().decode(PianoPerformancePlanningConfiguration.self,
+                                                 from: JSONSerialization.data(withJSONObject: saved))
+    if let handTicket { return try .init(configuration: configuration, keyboardGeometryBytes: handTicket) }
+    return .init(configuration: configuration, keyboardLayout: keyboard)
+}
+
 @Test
-func focusedRepeatUsesActualPathAfterAnInterveningOnset() throws {
+func archivedFocusedRepeatUsesActualPathAfterAnInterveningOnset() throws {
     typealias Owner = PianoPerformancePlanPreparation
     let layout = PianoFingeringKeyboardLayout(keys: (21...108).map { midi in
         .init(midiNote: midi, kind: [1, 3, 6, 8, 10].contains(midi % 12) ? .black : .white,
               localX: Double(midi - 60) * 0.014, contactHalfWidth: 0.005)
     })
     let source = focusedSource(interleaved: true)
-    let value = try Owner.prepare(source, request: .init(keyboardLayout: layout, keyboardSHA256: String(repeating: "c", count: 64)))
+    let value = try Owner.prepare(source, request: archiveRequest(keyboard: layout, sha: String(repeating: "c", count: 64)))
     let old = try #require(value.physicalKeyPlan?.strokes)
     let gates = old.compactMap { $0.performance?.mechanicalGate }
     try #require(gates.count == 3)
@@ -86,14 +102,14 @@ func focusedRepeatUsesActualPathAfterAnInterveningOnset() throws {
 }
 
 @Test
-func focusedFastRepeatsRequireWholeChainsOnSearchAndReplay() throws {
+func archivedFocusedFastRepeatsRequireWholeChainsOnSearchAndReplay() throws {
     typealias Owner = PianoPerformancePlanPreparation
     let layout = PianoFingeringKeyboardLayout(keys: (21...108).map { midi in
         .init(midiNote: midi, kind: [1, 3, 6, 8, 10].contains(midi % 12) ? .black : .white,
               localX: Double(midi - 60) * 0.014, contactHalfWidth: 0.005)
     })
     let hash = String(repeating: "c", count: 64)
-    let request = PianoPerformancePlanningRequest(keyboardLayout: layout, keyboardSHA256: hash)
+    let request = try archiveRequest(keyboard: layout, sha: hash)
     let source = focusedSource(repeatGapMS: 100)
     let base = try Owner.prepare(source, request: request)
     let old = try #require(base.physicalKeyPlan?.strokes)
@@ -107,10 +123,10 @@ func focusedFastRepeatsRequireWholeChainsOnSearchAndReplay() throws {
             _ = try Owner.retainedPlans(source: source, keyboard: layout, basis: base, focus: focus)
             Issue.record("A proper subset of a fast-repeat chain was accepted")
         } catch PianoPerformancePlanningFailure.invalidInput {}
-        let partial = PianoPerformancePlanningConfiguration(keyboardSHA256: hash,
+        let partial = try archiveRequest(keyboard: layout, sha: hash,
             search: .init(explorationOccurrenceIDs: focus), retaining: cfg.retaining)
         do {
-            _ = try Owner.prepare(source, request: .init(configuration: partial, keyboardLayout: layout))
+            _ = try Owner.prepare(source, request: partial)
             Issue.record("Cold replay accepted a split chain")
         } catch PianoPerformancePlanningFailure.invalidInput {}
     }
@@ -133,8 +149,8 @@ func focusedFastRepeatsRequireWholeChainsOnSearchAndReplay() throws {
     for index in 0..<search.maximumCandidates {
         let alternate: ScorePerformancePlan
         do {
-            alternate = try Owner.prepare(source, request: .init(keyboardLayout: layout, keyboardSHA256: hash,
-                search: search, candidateIndex: index))
+            alternate = try Owner.prepare(source, request: archiveRequest(keyboard: layout, sha: hash,
+                search: search, index: index))
         } catch PianoPerformancePlanningFailure.unavailableCandidate { break }
         let strokes = try #require(alternate.physicalKeyPlan?.strokes)
         guard strokes[0].performance?.finger != strokes[1].performance?.finger else { continue }
@@ -147,12 +163,12 @@ func focusedFastRepeatsRequireWholeChainsOnSearchAndReplay() throws {
 }
 
 @Test
-func retainedHandTicketReplaysCompleteSameKeyChainAndRejectsPartialScope() throws {
+func archivedRetainedHandTicketReplaysCompleteSameKeyChainAndRejectsPartialScope() throws {
     typealias Owner = PianoPerformancePlanPreparation
     let (bytes, hash) = try handTicketGeometry()
     let layout = try PianoFingeringKeyboardLayout.fromPianoGeometry(bytes)
     let source = focusedSource(repeatGapMS:100,inferredHands:true)
-    let stock = PianoPerformancePlanningRequest(keyboardLayout:layout,keyboardSHA256:hash)
+    let stock = try archiveRequest(keyboard: layout, sha: hash)
     let basis = try Owner.prepare(source,request:stock)
     let old = try #require(basis.physicalKeyPlan?.strokes)
     let scope = old.map { $0.id.description }
@@ -189,11 +205,10 @@ func retainedHandTicketReplaysCompleteSameKeyChainAndRejectsPartialScope() throw
             _ = try Owner.retainedHandPlans(source:source,keyboardGeometryBytes:bytes,basis:basis,focus:subset)
         }
         let cfg = try #require(trial.first?.physicalKeyPlan?.planning?.configuration)
-        let withheld = PianoPerformancePlanningConfiguration(keyboardSHA256:cfg.keyboardSHA256,leadInSeconds:cfg.leadInSeconds,
-            mechanicalTiming:cfg.mechanicalTiming,motionLimits:cfg.motionLimits,
-            search:.init(explorationOccurrenceIDs:subset),candidateIndex:0,retaining:cfg.retaining,revisitsInferredHands:true)
+        let withheld = try archiveRequest(keyboard: layout, sha: hash,
+            search: .init(explorationOccurrenceIDs: subset), retaining: cfg.retaining, handTicket: bytes)
         #expect(throws:PianoPerformancePlanningFailure.self) {
-            _ = try Owner.prepare(source,request:.init(configuration:withheld,keyboardGeometryBytes:bytes))
+            _ = try Owner.prepare(source,request:withheld)
         }
     }
     let explicit = focusedSource(repeatGapMS:100,middleDigit:oldFinger,inferredHands:true)
@@ -245,4 +260,33 @@ private func focusedSource(revision: String = "original", firstHand: ScoreHand =
         resolution: .init(ticksPerQuarter: 480), noteEvents: notes, tempoEvents: [], controllerEvents: [],
         annotations: [], approximations: [], physicalKeyPlan: .init(interpretationProfileID: profile,
             strokes: strokes, issues: []))
+}
+
+@Test
+func currentRetainedWindowCanAlternateAfterRearmWithoutChangingAnyHandOrGate() throws {
+    typealias Owner = PianoPerformancePlanPreparation
+    let layout = PianoFingeringKeyboardLayout(keys: (21...108).map { midi in
+        .init(midiNote: midi, kind: [1, 3, 6, 8, 10].contains(midi % 12) ? .black : .white,
+              localX: Double(midi - 60) * 0.014, contactHalfWidth: 0.005)
+    })
+    let source = focusedSource(repeatGapMS: 100)
+    let basis = try Owner.prepare(source, request: .init(keyboardLayout: layout, keyboardSHA256: String(repeating:"c",count:64)))
+    let before = try #require(basis.physicalKeyPlan?.strokes)
+    let ids = before.map { $0.id.description }
+    // The original selected path is a same-digit chain; revisit the whole chain, not its individual notes.
+    try #require(Set(before.compactMap { $0.performance?.finger }).count == 1)
+    #expect(throws: PianoPerformancePlanningFailure.self) {
+        _ = try Owner.retainedPlans(source: source, keyboard: layout, basis: basis, focus: Array(ids.prefix(2)))
+    }
+    let choices = try Owner.retainedPlans(source: source, keyboard: layout, basis: basis, focus: ids)
+    let changed = try #require(choices.first { next in
+        Set(next.physicalKeyPlan?.strokes.compactMap { $0.performance?.finger } ?? []).count > 1
+    })
+    #expect(changed.noteEvents == basis.noteEvents)
+    let new = try #require(changed.physicalKeyPlan?.strokes)
+    #expect(new.map(\.handAssignment) == before.map(\.handAssignment))
+    #expect(new.map { $0.performance?.mechanicalGate } == before.map { $0.performance?.mechanicalGate })
+    let cfg = try #require(changed.physicalKeyPlan?.planning?.configuration)
+    #expect(cfg.algorithmID == PianoPerformancePlanningConfiguration.currentAlgorithmID)
+    #expect(try Owner.prepare(source, request: .init(configuration: cfg, keyboardLayout: layout)) == changed)
 }
