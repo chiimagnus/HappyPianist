@@ -12,8 +12,9 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-root = Path.cwd()
-sys.path.insert(0, str(root / "Tools/Performer/native"))
+native_scripts = Path(__file__).resolve().parent
+root = native_scripts.parents[2]
+sys.path.insert(0, str(native_scripts))
 from piano_asset import bench_surface, open_stage
 from rain_stage_fit import clearance, evaluated_surface, fit_rain, hand_vertices, piano_surface
 
@@ -207,7 +208,7 @@ def export_static_candidate(output_path, measurements):
         return shift, candidate
 
     rain_stage_fit.fit_rain = measured_candidate
-    runpy.run_path(str(root / "Tools/Performer/native/export_rain_preview.py"), run_name="__main__")
+    runpy.run_path(str(native_scripts / "export_rain_preview.py"), run_name="__main__")
     profile = json.loads((root / "Tools/Build/stage-rain-v4.json").read_bytes())
     profile.update(id="rain-upright-preview", scope="localResearch")
     profile["performer"].update(rig=None, seating={
