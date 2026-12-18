@@ -1,5 +1,7 @@
+import PianoNotation
 import RecitalAssets
 import RealityKit
+import ScorePreparation
 import SwiftUI
 
 struct MacRecitalView: View {
@@ -12,6 +14,9 @@ struct MacRecitalView: View {
     @State private var retry = 0
     @State private var showsScore = false
     @State private var angle = RecitalCamera.Angle.stage
+    @State private var studyIndex: MacStudyIndex?
+    @State private var selectedStudyScore: MacStudyIndex.Score?
+    @State private var songOptions: [String: [RecitalStageConfiguration.ResearchMotion]] = [:]
 
     var body: some View {
         let programID = session.program == nil ? nil : session.spatialProgramID
@@ -19,23 +24,12 @@ struct MacRecitalView: View {
             RadialGradient(colors: [Color(white: 0.29), Color(white: 0.07)],
                            center: .center, startRadius: 0, endRadius: 760)
                 .ignoresSafeArea()
-            if let stage {
-                RecitalCamera(root: stage.root, angle: angle, noteBeamsEnabled: session.noteBeamsEnabled)
-                    .ignoresSafeArea()
-            }
-            if let error = session.spatialError ?? session.errorMessage {
-                VStack(spacing: 12) {
-                    Text(error).multilineTextAlignment(.center)
-                    if session.requiresReloadAfterError {
-                        Button("重试") { retry += 1 }
-                    }
-                }
-                .padding(24)
-                .background(.regularMaterial, in: .rect(cornerRadius: 18))
-            } else if stage == nil || session.isLoading {
-                ProgressView(stage == nil ? "准备舞台" : "准备演奏")
-                    .padding(20)
-                    .background(.regularMaterial, in: .rect(cornerRadius: 18))
+            if let item = selectedStudyScore {
+                MacStudyScoreView(item: item) { selectedStudyScore = nil }
+                    .id(item.id)
+                    .padding(.bottom, 96)
+            } else {
+                recitalStageContent
             }
         }
         .overlay(alignment: .bottom) {
@@ -68,6 +62,40 @@ struct MacRecitalView: View {
         }
     }
 
+    @ViewBuilder
+    private var recitalStageContent: some View {
+        if let stage {
+            RecitalCamera(root: stage.root, angle: angle, noteBeamsEnabled: session.noteBeamsEnabled)
+                .ignoresSafeArea()
+        }
+        if let error = session.spatialError ?? session.errorMessage {
+            VStack(spacing: 12) {
+                Text(error).multilineTextAlignment(.center)
+                if session.requiresReloadAfterError {
+                    Button("重试") { retry += 1 }
+                }
+            }
+            .padding(24)
+            .background(.regularMaterial, in: .rect(cornerRadius: 18))
+        } else if stage == nil || session.isLoading {
+            ProgressView(stage == nil ? "准备舞台" : "准备演奏")
+                .padding(20)
+                .background(.regularMaterial, in: .rect(cornerRadius: 18))
+        }
+    }
+
+    private func selectProgram(_ entry: RecitalCatalog.Entry, motionID: String?) {
+        selectedStudyScore = nil
+        showsScore = false
+        #if DEBUG
+        if session.program?.entry.id == entry.id, session.canPlay {
+            session.selectResearchMotion(motionID)
+            return
+        }
+        #endif
+        session.select(entry, initialMotion: .specified(motionID))
+    }
+
     private func load() async {
         session.present(owner)
         session.spatialError = nil
@@ -79,6 +107,11 @@ struct MacRecitalView: View {
             try Task.checkCancellation()
             stage = loaded
             catalog = entries
+            studyIndex = try await MacStudyIndex.bundled()
+            #if DEBUG
+            songOptions = try await loader.researchOptions(for: entries)
+            #endif
+            try Task.checkCancellation()
             session.select(entries.first { $0.id == session.selectedID } ?? first)
         } catch is CancellationError {
             return
@@ -106,23 +139,49 @@ struct MacRecitalView: View {
     }
 
     private var controls: some View {
-        let ready = session.spatialState == .open && session.canPlay
+        let ready = selectedStudyScore == nil && session.spatialState == .open && session.canPlay
         return VStack(spacing: 6) {
             HStack(spacing: 16) {
                 Menu {
-                    ForEach(catalog) { entry in
-                        Button("\(entry.title) · \(entry.composer)") { session.select(entry) }
+                    ForEach(catalog.filter { studyIndex?.variants[$0.id] == nil }) { entry in
+                        let options = versions(for: entry)
+                        if options.count == 1, let only = options.first {
+                            versionButton(only, title: entry.title)
+                        } else {
+                            Menu {
+                                ForEach(options) { option in
+                                    versionButton(option, title: option.title)
+                                }
+                            } label: {
+                                choiceLabel(entry.title, selected: options.contains(where: isSelected))
+                            }
+                        }
+                    }
+                    if let scores = studyIndex?.scores, !scores.isEmpty {
+                        Section("仅乐谱，不播放") {
+                            ForEach(scores) { score in
+                                Button {
+                                    showsScore = false
+                                    session.suspend()
+                                    selectedStudyScore = score
+                                } label: {
+                                    choiceLabel(score.title, selected: selectedStudyScore?.id == score.id)
+                                }
+                            }
+                        }
                     }
                 } label: {
-                    Text(catalog.first { $0.id == session.selectedID }?.title ?? "曲目")
+                    Text(selectedStudyScore?.title ?? catalog.first { $0.id == session.selectedID }?.title ?? "曲目")
                         .font(.headline).lineLimit(1)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("曲目")
+                .accessibilityLabel("曲目与版本")
                 Spacer(minLength: 0)
-                if let program = session.program {
-                    motionSelector(program)
+                if selectedStudyScore == nil, let program = session.program {
+                    if !program.hasPerformerMotion {
+                        Text("仅音乐与琴键").foregroundStyle(.secondary)
+                    }
                     Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
                         get: { session.noteBeamsEnabled }, set: { session.setNoteBeamsEnabled($0) }
                     ))
@@ -161,39 +220,111 @@ struct MacRecitalView: View {
             .labelStyle(.iconOnly)
             .disabled(!ready)
             #if DEBUG
-            RecitalTouchStatus(session: session)
+            if selectedStudyScore == nil { RecitalTouchStatus(session: session) }
             #endif
         }
         .buttonStyle(.borderless)
         .controlSize(.large)
     }
 
-    @ViewBuilder
-    private func motionSelector(_ program: LoadedRecital) -> some View {
-        #if DEBUG
-            if !program.availableResearchMotions.isEmpty {
-                Menu {
-                    Picker("演奏动作版本", selection: Binding(
-                        get: { program.researchMotionID }, set: { session.selectResearchMotion($0) }
-                    )) {
-                        Text("仅音乐与琴键").tag(nil as String?)
-                        ForEach(program.availableResearchMotions) { candidate in
-                            Text(candidate.title).tag(Optional(candidate.id))
-                        }
-                    }
-                } label: {
-                    Text(program.researchMotionID == nil ? "仅音乐与琴键" : "实验动作")
+    private struct VersionChoice: Identifiable {
+        let archive: RecitalCatalog.Entry
+        let motionID: String?
+        let title: String
+        var id: String { archive.id + "/" + (motionID ?? "") }
+    }
+
+    private func versions(for original: RecitalCatalog.Entry) -> [VersionChoice] {
+        let alternatives = catalog.filter { studyIndex?.variants[$0.id] == original.id }
+        return [VersionChoice(archive: original, motionID: nil, title: "仅音乐与琴键")]
+            + (songOptions[original.id] ?? []).map { VersionChoice(archive: original, motionID: $0.id, title: $0.title) }
+            + alternatives.flatMap { entry in
+                let motions = songOptions[entry.id] ?? []
+                if motions.isEmpty { return [VersionChoice(archive: entry, motionID: nil, title: entry.title)] }
+                return motions.map {
+                    VersionChoice(archive: entry, motionID: $0.id, title: motions.count == 1 ? entry.title : $0.title)
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .disabled(!session.canPlay)
-            } else if !program.hasPerformerMotion {
-                Text("仅音乐与琴键").foregroundStyle(.secondary)
             }
+    }
+
+    private func isSelected(_ option: VersionChoice) -> Bool {
+        guard selectedStudyScore == nil, session.selectedID == option.archive.id else { return false }
+        #if DEBUG
+        return session.program?.researchMotionID == option.motionID
         #else
-            if !program.hasPerformerMotion {
-                Text("仅音乐与琴键").foregroundStyle(.secondary)
-            }
+        return option.motionID == nil
         #endif
+    }
+
+    private func versionButton(_ option: VersionChoice, title: String) -> some View {
+        Button { selectProgram(option.archive, motionID: option.motionID) } label: {
+            choiceLabel(title, selected: isSelected(option))
+        }
+    }
+
+    @ViewBuilder
+    private func choiceLabel(_ title: String, selected: Bool) -> some View {
+        if selected { Label(title, systemImage: "checkmark") }
+        else { Text(title) }
+    }
+}
+
+struct MacStudyIndex: Decodable, Sendable {
+    struct Score: Decodable, Identifiable, Sendable {
+        let id: String
+        let title: String
+        let file: String
+    }
+
+    let scores: [Score]
+    let variants: [String: String]
+
+    @concurrent
+    static func bundled() async throws -> Self? {
+        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json",
+                                        subdirectory: "MacStudyScores") else { return nil }
+        return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+    }
+}
+
+private struct MacStudyScoreView: View {
+    let item: MacStudyIndex.Score
+    let close: () -> Void
+    @State private var prepared: PreparedWrittenScore?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Text(item.title).font(.headline)
+                Text("仅乐谱").foregroundStyle(.secondary)
+                Spacer()
+                Button("返回演奏", action: close).keyboardShortcut(.cancelAction)
+            }
+            if let prepared {
+                GrandStaffNotationView(projection: prepared.notationProjection,
+                    measureSpans: prepared.measureSpans,
+                    context: prepared.attributeTimeline.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: 0) })
+            } else if let errorMessage {
+                Text(errorMessage)
+            } else {
+                ProgressView("正在准备乐谱")
+            }
+        }
+        .padding()
+        .frame(minWidth: 680, minHeight: 440)
+        .task(id: item.id) {
+            do {
+                guard let root = Bundle.main.resourceURL?.appending(path: "MacStudyScores") else {
+                    throw RecitalArchiveError.invalidCatalog
+                }
+                let url = try RecitalArchiveLoader.containedURL(item.file, relativeTo: root, root: root)
+                prepared = try await ScorePreparationService().prepareWritten(songID: UUID(), from: url)
+            } catch is CancellationError {
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }

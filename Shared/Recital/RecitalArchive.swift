@@ -191,6 +191,24 @@ actor RecitalArchiveLoader {
         return catalog.pieces
     }
 
+    #if DEBUG
+    func researchOptions(for entries: [RecitalCatalog.Entry]) throws -> [String: [RecitalStageConfiguration.ResearchMotion]] {
+        guard let rootURL, stageConfigurationURL != nil,
+              let registry = try loadStage().configuration.researchMotions, !registry.isEmpty else { return [:] }
+        let decoder = JSONDecoder()
+        return try Dictionary(uniqueKeysWithValues: entries.map { entry in
+            try Task.checkCancellation()
+            let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
+            let manifest = try decoder.decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
+            guard manifest.version == 3, manifest.id == entry.id else { throw RecitalArchiveError.inconsistentPerformance }
+            return (entry.id, registry.filter {
+                $0.matches(score: manifest.score.sha256, plan: manifest.plan.sha256,
+                           performance: manifest.performance.sha256)
+            })
+        })
+    }
+    #endif
+
     /// Match the actual selected score, not a display title, filename or a different catalog entry.
     func catalog(matching scoreURL: URL) throws -> [RecitalCatalog.Entry] {
         let entries = try catalog()
