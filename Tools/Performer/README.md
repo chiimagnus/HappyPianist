@@ -57,6 +57,38 @@ cmp "$trial/candidate/performer.usdz" "$bundled_model" && open "$app"
 舞台配置绑定该次生成物的 SHA-256，不复用旧动作。
 要替换默认人物，仍须对同版资产重算并验证连续触键、踏板和完整表演。
 
+### 从无骨架的 T-pose 制作静态坐姿
+
+对扁平、米制、+Y 向上且面朝 +Z 的原模型，先在制作工具里量出骨盆、肩肘腕和髋膝踝，
+再用 `bake_seated_tpose.py` 将测量配方烘焙成独立 USDZ。不覆盖源文件或已有产物。
+有作者骨架时优先使用该骨架；这个工具不推断骨架，也不支持把任意造型自动坐好。
+
+```sh
+blender_python=/Applications/Blender.app/Contents/Resources/5.1/python/bin/python3.13
+"$blender_python" Tools/Performer/native/bake_seated_tpose.py \
+  "$source_usd" "$pose_recipe" "$performer_directory/performer.usdz"
+```
+
+配方以 `version: 1`、`sourceSHA256` 固定输入。`sourcePelvis`、`targetPelvis` 使用米制世界坐标；
+`arm` 的 `shoulder`、`elbow`、`wrist` 与 `leg` 的 `hip`、`knee`、`ankle`，
+横向分量写相对于源角色中线的正偏移。目标腕、踝及肘膝偏向使用琴前坐标，另一侧镜像。
+`blend` 记录平滑混合区间 `[起点, 宽度]`；`support` 在明确的横向、高度、深度范围内限制下沉的座面表皮。
+输出保留原模型纹理和三角拓扑，但不含可用于演奏的骨骼。制作后必须执行下方的实际几何检查。
+
+### 检查导入人物的静态坐姿
+
+对已烘焙成最终三角表面的坐姿，在 Blender 中检查[人物导入配置目录](../../docs/configuration.md#performer-import)。
+先从实际模型标定左右后坐测点，再把本次模型及钢琴的文件身份写入坐姿配置；不要从人物外接盒推算测点。
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
+  --python-exit-code 1 --python Tools/Performer/native/check_seated_asset.py -- "$performer_directory"
+```
+
+该命令只读，核对同版文件、落座点到真实坐垫的间隙和前后位置，
+并检查人物与琴凳、钢琴实际三角面的静态交叠。重导模型或更改凳位、座高后须重新核对。
+通过不证明承重、封闭体包含、手键连续接触或演出质量；还需在实际舞台检查坐姿、手脚和观感。
+
 ### 资产制作与原生运动
 
 原始 Blender 文件及 Python 转换、静态坐姿标定仅负责资产制作和可重复导出；常规演奏求解不执行 Blender，不要求逐曲修改模型。
