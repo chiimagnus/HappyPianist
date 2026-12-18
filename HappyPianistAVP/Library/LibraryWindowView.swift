@@ -14,7 +14,7 @@ struct LibraryWindowRootView: View {
         SongLibraryView(
             graph: graph,
             onStartRecital: {
-                guard songLibraryViewModel.canModifyLibrary,
+                guard graph.performers.isReady, songLibraryViewModel.canModifyLibrary,
                       let entry = songLibraryViewModel.entries.first(where: {
                     $0.id == songLibraryViewModel.selectedEntryID
                 }) else { return }
@@ -23,6 +23,9 @@ struct LibraryWindowRootView: View {
                 }
             }
         )
+        .recitalPerformerImporter(graph.performers)
+        .task { await graph.performers.restore() }
+        .onDisappear { graph.performers.cancelChange() }
         .onChange(of: scenePhase == .active ? graph.pendingLibraryActivationID : nil, initial: true) { _, returnID in
             graph.libraryWindowBecameActive(returnID: returnID) { presentationID in
                 dismissWindow(id: WindowID.recital, value: presentationID)

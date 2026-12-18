@@ -3,6 +3,8 @@ import Foundation
 /// Authored asset selection shared by the native host and offline performance export.
 /// All paths are relative to an explicitly supplied resource root, not to the score archive.
 public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
+    public static let staticPerformerModelExtensions = ["usd", "usda", "usdc", "usdz"]
+
     public enum Scope: String, Codable, Sendable { case distribution, localResearch }
     public enum Binding: String, Codable, Sendable { case staticPreview, verifiedNativeBinding }
 
@@ -35,6 +37,12 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         public struct Seating: Codable, Equatable, Sendable {
             public let depthOffsetMM: Int
             public let seatHeightMM: Int
+
+            public func validate() throws {
+                guard (-250...250).contains(depthOffsetMM), (350...600).contains(seatHeightMM) else {
+                    throw Failure.bench
+                }
+            }
         }
 
         public let id: String
@@ -128,15 +136,23 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
          }
     }
 
+    public func replacingWithStaticPerformer(id: String, title: String, model: File,
+        jointCount: Int, license: String, seating: Performer.Seating?) throws -> Self {
+        let performer = Performer(id: id, title: title, model: model, sourceSHA256: model.sha256,
+            rig: nil, calibration: nil, nativeImportContract: nil, binding: .staticPreview,
+            jointCount: jointCount, license: license, seating: seating)
+        let stage = Self(version: version, id: id, scope: scope, performer: performer,
+            piano: piano, presentation: presentation, researchMotions: nil)
+        try stage.validate(allowResearch: true)
+        return stage
+    }
+
     public func validate(allowResearch: Bool) throws {
         guard version == 1, !id.isEmpty, !performer.id.isEmpty, !performer.title.isEmpty,
               !piano.id.isEmpty, !performer.license.isEmpty, !piano.license.isEmpty,
-              performer.jointCount > 0 else { throw Failure.format }
+              performer.jointCount >= 0 else { throw Failure.format }
         guard allowResearch || scope == .distribution else { throw Failure.researchAsset }
-        if let bench = performer.seating {
-            guard (-250...250).contains(bench.depthOffsetMM),
-                  (350...600).contains(bench.seatHeightMM) else { throw Failure.bench }
-        }
+        try performer.seating?.validate()
         let motions = researchMotions ?? []
         guard motions.isEmpty || (allowResearch && scope == .localResearch && performer.binding == .verifiedNativeBinding) else {
             throw Failure.researchAsset
@@ -150,12 +166,18 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
               }) else { throw Failure.identity }
         guard Self.isDigest(performer.sourceSHA256), Self.isDigest(piano.sourceSHA256) else { throw Failure.identity }
         for file in files { try file.validate() }
-        guard performer.model.file.hasSuffix(".usdz"), piano.model.file.hasSuffix(".usdz") else { throw Failure.format }
+        let modelExtension = (performer.model.file as NSString).pathExtension.lowercased()
+        let supportedModel = performer.binding == .staticPreview
+            ? Self.staticPerformerModelExtensions.contains(modelExtension)
+            : modelExtension == "usdz"
+        guard supportedModel, piano.model.file.hasSuffix(".usdz") else { throw Failure.format }
         guard presentation.scale.isFinite, presentation.scale > 0, presentation.scale <= 1,
               presentation.yawRadians.isFinite, abs(presentation.yawRadians) <= .pi else { throw Failure.presentation }
         switch performer.binding {
         case .verifiedNativeBinding:
-            guard performer.rig != nil, performer.nativeImportContract != nil else { throw Failure.binding }
+            guard performer.jointCount > 0, performer.rig != nil, performer.nativeImportContract != nil else {
+                throw Failure.binding
+            }
         case .staticPreview:
             guard performer.nativeImportContract == nil else { throw Failure.binding }
         }

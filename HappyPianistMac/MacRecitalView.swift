@@ -5,8 +5,10 @@ import SwiftUI
 struct MacRecitalView: View {
     let loader: RecitalArchiveLoader
     let session: RecitalSession
+    let owner: UUID
+    let initialSongID: String?
+    let usesBundledPerformer: Bool
 
-    @State private var owner = UUID()
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
     @State private var catalog: [RecitalCatalog.Entry] = []
@@ -64,7 +66,7 @@ struct MacRecitalView: View {
 
     @ViewBuilder
     private var recitalStageContent: some View {
-        if let stage, let headCamera, let content = stage.performer?.parent {
+        if let stage, let content = stage.performer?.parent {
             RecitalCamera(root: stage.root, stage: content, head: headCamera, viewpoint: viewpoint,
                           togglePlayback: togglePlayback)
                 .ignoresSafeArea()
@@ -109,19 +111,18 @@ struct MacRecitalView: View {
             let options = try await loader.researchOptions(for: entries)
             #endif
             try Task.checkCancellation()
-            guard let camera = loaded.performer.flatMap(RecitalHeadCamera.init(performer:)) else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-            headCamera = camera
+            guard let performer = loaded.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
+            headCamera = usesBundledPerformer ? RecitalHeadCamera(performer: performer) : nil
+            if headCamera == nil { viewpoint = .audience }
             stage = loaded
             variants = bundledVariants
             #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             songOptions = options
             #endif
             catalog = entries
-            let initial = entries.first { $0.id == session.selectedID } ?? first
+            let initial = entries.first { $0.id == (session.selectedID ?? initialSongID) } ?? first
             #if DEBUG
-            session.select(initial)
+            session.select(initial, initialMotion: usesBundledPerformer ? .firstAvailable : .specified(nil))
             #else
             session.select(initial, initialMotion: .specified(nil))
             #endif
@@ -181,7 +182,7 @@ struct MacRecitalView: View {
                         }
                     }
                     #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
-                    if let reference = MacUnravelReplay.bundled {
+                    if usesBundledPerformer, let reference = MacUnravelReplay.bundled {
                         Toggle(MacUnravelReplay.title, isOn: Binding(
                             get: { session.referenceReplay != nil },
                             set: { selected in
@@ -223,15 +224,16 @@ struct MacRecitalView: View {
                                 .frame(width: 600, height: 300).padding()
                         }
                 }
-                Picker("视角", selection: $viewpoint) {
-                    ForEach(RecitalCamera.Viewpoint.allCases, id: \.self) { option in
-                        Text(option.rawValue).tag(option)
+                if headCamera != nil {
+                    Picker("视角", selection: $viewpoint) {
+                        ForEach(RecitalCamera.Viewpoint.allCases, id: \.self) { option in
+                            Text(option.rawValue).tag(option)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
-                .disabled(headCamera == nil)
             }
             HStack(spacing: 16) {
                 Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill",

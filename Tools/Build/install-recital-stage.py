@@ -74,9 +74,9 @@ def read_configuration(config_path, allow_research):
                 or not lower <= bench[key] <= upper or int(bench[key]) != bench[key]
                 for key, lower, upper in (("depthOffsetMM", -250, 250), ("seatHeightMM", 350, 600))):
             raise ValueError("invalid piano bench depth or seat height")
-    if performer["binding"] not in ("staticPreview", "verifiedNativeBinding") or type(performer["jointCount"]) is not int or performer["jointCount"] < 1:
+    if performer["binding"] not in ("staticPreview", "verifiedNativeBinding") or type(performer["jointCount"]) is not int or performer["jointCount"] < 0:
         raise ValueError("invalid performer binding")
-    if performer["binding"] == "verifiedNativeBinding" and (not performer.get("rig") or not performer.get("nativeImportContract")):
+    if performer["binding"] == "verifiedNativeBinding" and (performer["jointCount"] == 0 or not performer.get("rig") or not performer.get("nativeImportContract")):
         raise ValueError("verified binding needs independent rig and native contract")
     if performer["binding"] == "staticPreview" and performer.get("nativeImportContract"):
         raise ValueError("static preview cannot declare a verified native contract")

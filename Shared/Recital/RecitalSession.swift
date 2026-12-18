@@ -38,7 +38,7 @@ final class RecitalSession {
 
     enum SpatialState { case closed, opening, open }
 
-    @ObservationIgnored private let loader: RecitalArchiveLoader
+    @ObservationIgnored let loader: RecitalArchiveLoader
     @ObservationIgnored private let initiallyMuted: Bool
     @ObservationIgnored private var audio: RecitalAudioPlayer?
     @ObservationIgnored private var operationTask: Task<Void, Never>?
@@ -379,6 +379,15 @@ final class RecitalSession {
     func close() async {
         resetPlayback()
         await operationTask?.value
+    }
+
+    func retire() async {
+        if let stageOwner { releaseStage(owner: stageOwner, transferring: false) }
+        if let presentationID {
+            await close(presentation: presentationID)
+        } else {
+            await close()
+        }
     }
 
     private func resetPlayback() {

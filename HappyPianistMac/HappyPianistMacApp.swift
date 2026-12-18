@@ -1,30 +1,34 @@
-import ScorePreparation
 import RealityKit
 import SwiftUI
 
 @main
 struct HappyPianistMacApp: App {
-    private let loader: RecitalArchiveLoader
-    private let session: RecitalSession
+    @State private var performers = RecitalPerformerSelection()
 
     init() {
         RecitalFrameComponent.registerComponent()
         RecitalFrameSystem.registerSystem()
-        let preparation = ScorePreparationService()
-        loader = RecitalArchiveLoader(
-            rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
-            preparation: preparation, stageConfigurationURL: RecitalStageResources.bundledConfigurationURL
-        )
-        session = RecitalSession(loader: loader)
     }
 
     var body: some SwiftUI.Scene {
         Window("Happy Pianist", id: "recital") {
-            MacRecitalView(loader: loader, session: session)
+            let presentation = performers.presentation
+            MacRecitalView(loader: presentation.loader, session: presentation.session,
+                owner: presentation.id, initialSongID: presentation.initialSongID,
+                usesBundledPerformer: presentation.roleID == nil)
+                .id(presentation.id)
                 .frame(minWidth: 720, minHeight: 480)
                 .preferredColorScheme(.dark)
+                .recitalPerformerImporter(performers)
+                .task { await performers.restore() }
+                .onDisappear { performers.cancelChange() }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1160, height: 760)
+        .commands {
+            CommandMenu("人物") {
+                RecitalPerformerMenuItems(selection: performers)
+            }
+        }
     }
 }

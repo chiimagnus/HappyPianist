@@ -26,21 +26,26 @@ enum RecitalStaticStage {
         if let contract = stage.nativeImportContract, let assets = stage.assets {
             _ = try contract.prepare(performer, assets: assets)
         } else {
-            var jointNames = Set<String>()
-            var modelCount = 0
-            func inspect(_ entity: Entity) {
-                if entity.components[ModelComponent.self] != nil { modelCount += 1 }
-                if let pose = entity.components[SkeletalPosesComponent.self]?.poses.default {
-                    jointNames.formUnion(pose.jointNames)
-                }
-                for child in entity.children { inspect(child) }
-            }
-            inspect(performer)
-            guard modelCount > 0, jointNames.count == stage.configuration.performer.jointCount else {
+            let content = inspectPerformer(performer)
+            guard content.modelCount > 0, content.jointCount == stage.configuration.performer.jointCount else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
         }
         performer.stopAllAnimations(recursive: true)
+    }
+
+    static func inspectPerformer(_ performer: Entity) -> (modelCount: Int, jointCount: Int) {
+        var jointNames = Set<String>()
+        var modelCount = 0
+        func inspect(_ entity: Entity) {
+            if entity.components[ModelComponent.self] != nil { modelCount += 1 }
+            if let pose = entity.components[SkeletalPosesComponent.self]?.poses.default {
+                jointNames.formUnion(pose.jointNames)
+            }
+            for child in entity.children { inspect(child) }
+        }
+        inspect(performer)
+        return (modelCount, jointNames.count)
     }
 
     static func install(piano: Entity, performer: Entity, stage: LoadedRecitalStage, on root: Entity) async throws {

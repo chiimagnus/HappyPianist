@@ -10,7 +10,7 @@ struct RecitalCamera: View {
 
     let root: Entity
     let stage: Entity
-    let head: RecitalHeadCamera
+    let head: RecitalHeadCamera?
     let viewpoint: Viewpoint
     let togglePlayback: () -> Void
     @State private var rig = RecitalCameraRig()
@@ -20,7 +20,7 @@ struct RecitalCamera: View {
             content.camera = .virtual
             content.add(root)
             content.add(rig.camera)
-            rig.connect(head: head, stage: stage)
+            rig.connect(head: head, stage: stage, viewpoint: viewpoint)
             rig.subscription = content.subscribe(to: SceneEvents.Update.self) { [weak cameraRig = rig] event in
                 cameraRig?.advance(seconds: Float(event.deltaTime))
             }
@@ -52,8 +52,9 @@ final class RecitalCameraRig {
         freeNear = camera.camera.near
     }
 
-    func connect(head: RecitalHeadCamera, stage: Entity) {
+    func connect(head: RecitalHeadCamera?, stage: Entity, viewpoint: RecitalCamera.Viewpoint = .firstPerson) {
         self.head = head
+        self.viewpoint = head == nil ? .audience : viewpoint
         let keyboard = stage.findEntity(named: "key_60")?.visualBounds(relativeTo: stage).center
             ?? stage.visualBounds(relativeTo: stage).center
         let target = keyboard + [0, 0.23, 0.10]
@@ -80,8 +81,7 @@ final class RecitalCameraRig {
     }
 
     func advance(seconds: Float) {
-        guard let head else { return }
-        if followsHead { camera.transform = head.worldTransform }
+        if followsHead, let head { camera.transform = head.worldTransform }
         guard !flight.held.isEmpty else { return }
         let offset = flight.displacement(relativeTo: camera.orientation, seconds: seconds)
         guard offset != .zero else { return }
@@ -90,15 +90,14 @@ final class RecitalCameraRig {
     }
 
     func turn(horizontal: Float, vertical: Float) {
-        guard let head else { return }
-        if followsHead { camera.transform = head.worldTransform }
+        if followsHead, let head { camera.transform = head.worldTransform }
         takeControl()
         camera.orientation = flight.turned(camera.orientation, horizontal: horizontal, vertical: vertical)
     }
 
     @discardableResult
     func select(_ viewpoint: RecitalCamera.Viewpoint) -> Bool {
-        guard self.viewpoint != viewpoint else { return false }
+        guard self.viewpoint != viewpoint, viewpoint != .firstPerson || head != nil else { return false }
         self.viewpoint = viewpoint
         frameViewpoint()
         return true

@@ -56,6 +56,41 @@ struct RecitalStageConfigurationTests {
         #expect(throws: RecitalStageConfiguration.Failure.identity) { try oldMotion.validate(allowResearch: true) }
     }
 
+    @Test(arguments: [0, 393])
+    func importedStaticPerformerKeepsPianoAndDropsBundledMotion(jointCount: Int) throws {
+        let hash = String(repeating: "a", count: 64)
+        let physical = try configuration().physicalIdentity
+        let bundled = try configuration { value in
+            value["scope"] = "localResearch"
+            value["researchMotions"] = [["id": "old", "title": "Old motion", "identities": [
+                "score": hash, "plan": hash, "performance": hash, "physicalConfiguration": physical
+            ], "motion": ["file": "Motion/old.json", "sha256": hash]]]
+        }
+        try bundled.validate(allowResearch: true)
+        let seating = try #require(withBench(depth: -170, height: 440).performer.seating)
+        let model = RecitalStageConfiguration.File(file: "performer.usdz", sha256: String(repeating: "b", count: 64))
+        let preview = try bundled.replacingWithStaticPerformer(id: "custom", title: "Custom", model: model,
+            jointCount: jointCount, license: "CC0", seating: seating)
+        #expect(preview.piano == bundled.piano)
+        #expect(preview.presentation == bundled.presentation)
+        #expect(preview.performer.seating == seating)
+        #expect(preview.performer.jointCount == jointCount)
+        #expect(preview.performer.binding == .staticPreview)
+        #expect(preview.performer.rig == nil)
+        #expect(preview.performer.nativeImportContract == nil)
+        #expect(preview.researchMotions == nil)
+        #expect(preview.physicalIdentity != bundled.physicalIdentity)
+    }
+
+    @Test func zeroJointsCannotClaimVerifiedBinding() throws {
+        let value = try configuration { configuration in
+            var performer = configuration["performer"] as! [String: Any]
+            performer["jointCount"] = 0
+            configuration["performer"] = performer
+        }
+        #expect(throws: RecitalStageConfiguration.Failure.binding) { try value.validate(allowResearch: true) }
+    }
+
     @Test(arguments: [(-250, 350), (250, 600), (-251, 350), (251, 600), (0, 349), (0, 601)])
     func benchPlacementUsesBoundedPhysicalDimensions(depth: Int, height: Int) throws {
         let value = try withBench(depth: depth, height: height)
