@@ -4,7 +4,11 @@ import PianoPerformance
 import RecitalAssets
 import ScorePerformance
 import simd
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 /// Builds candidate joint angles, never accepted poses. Only the production rigid
 /// chain, native skin and posed-key measurements may certify or publish a frame.
@@ -279,7 +283,7 @@ enum RecitalEventMotion {
         let j = 7 + 4 * finger
         for _ in 0..<10 {
             let pose = state.forward(hand, finger)
-            let (point, mark, tip) = pose.samples(hand.digits[finger], normal)
+            let (point, mark, tip, pip) = pose.samples(hand.digits[finger], normal)
             let gap = simd_dot(normal, point - top)
             let residual = V(key.x - mark.x, 0.00018 - gap, depth - mark.z)
             if simd_length(residual) < 0.000006 { return }
@@ -290,7 +294,7 @@ enum RecitalEventMotion {
             }
             let columns = [
                 column(pose.flex0, pose.a), column(pose.spread, pose.a),
-                column(pose.flex1, pose.b), column(pose.flex2, pose.c, tip),
+                column(pose.flex1, pose.b, pip), column(pose.flex2, pose.c, tip),
             ]
             var system = simd_double3x3(diagonal: V(1e-6, 1e-8, 1e-6))
             for c in columns {
@@ -349,10 +353,10 @@ enum RecitalEventMotion {
                 if let note = detour?.approaching, (note.hand == .left) == h.left {
                     let f = note.finger - 1, j = 7 + 4 * f
                     let pose = states[i].forward(h, f)
-                    let (hit, _, tip) = pose.samples(h.digits[f], -down)
+                    let (hit, _, tip, pip) = pose.samples(h.digits[f], -down)
                     var g = Vars.zero
                     g[j] = simd_cross(pose.flex0, hit - pose.a).y
-                    g[j + 2] = simd_cross(pose.flex1, hit - pose.b).y
+                    g[j + 2] = simd_cross(pose.flex1, pip).y
                     g[j + 3] = simd_cross(pose.flex2, tip).y
                     // Provide clearance for the approaching pad while the held one recenters.
                     window.apply(&states[i], g * (0.002 / ((g * g).sum() + 1e-8)), j)
@@ -375,7 +379,7 @@ enum RecitalEventMotion {
                     }
                     for step in 0...4 {
                         let pose = states[i].forward(h, f)
-                        let (point, _, tip) = pose.samples(h.digits[f], normal)
+                        let (point, _, tip, pip) = pose.samples(h.digits[f], normal)
                         let gap = simd_dot(normal, point - top)
                         let residual = 0.00018 - gap
                         if abs(residual) < 0.000008 { break }
@@ -385,7 +389,7 @@ enum RecitalEventMotion {
                         }
                         var g = Vars.zero
                         g[j] = simd_dot(simd_cross(pose.flex0, point - pose.a), normal)
-                        g[j + 2] = simd_dot(simd_cross(pose.flex1, point - pose.b), normal)
+                        g[j + 2] = simd_dot(simd_cross(pose.flex1, pip), normal)
                         g[j + 3] = simd_dot(simd_cross(pose.flex2, tip), normal)
                         let delta = g * (residual / ((g * g).sum() + 1e-8))
                         window.apply(&states[i], delta, j)
@@ -406,10 +410,18 @@ enum RecitalEventMotion {
     struct PadVertex {
         var a, b: V
         var wa, wb: Double
-        @inline(__always) func point(_ mid: V, _ tip: V, _ rm: simd_double3x3, _ rt: simd_double3x3)
-            -> V
-        {
-            (mid * wa + rm * a) + (tip * wb + rt * b)
+        var proximal = V.zero
+        var proximalWeight = 0.0
+
+        @inline(__always) func point(_ root: V, _ mid: V, _ tip: V,
+                                     _ baseRotation: simd_double3x3, _ rm: simd_double3x3, _ rt: simd_double3x3) -> V {
+            let distal = (mid * wa + rm * a) + (tip * wb + rt * b)
+            return proximalWeight == 0 ? distal : distal + root * proximalWeight + baseRotation * proximal
+        }
+
+        @inline(__always) func middleLever(at point: V, root: V, mid: V, baseRotation: simd_double3x3) -> V {
+            let lever = point - mid
+            return proximalWeight == 0 ? lever : lever - ((root - mid) * proximalWeight + baseRotation * proximal)
         }
     }
     struct Ray {
@@ -531,51 +543,61 @@ enum RecitalEventMotion {
             return (low, high, front, height)
         }
         func bounds(_ d: Digit, front: Double, white: Double) -> (
-            back: V, left: V, right: V, backB: V, leftB: V, rightB: V
+            back: V, left: V, right: V, backB: V, leftB: V, rightB: V, backM: V, leftM: V, rightM: V
         ) {
+            let baseRotation = simd_double3x3(q0)
             let r1 = simd_double3x3(q1)
             let r2 = simd_double3x3(q2)
             var backB = zero
             var leftB = zero
             var rightB = zero
+            var backM = zero
+            var leftM = zero
+            var rightM = zero
             var back = V(repeating: .infinity)
             var left = back
             var right = V(repeating: -.infinity)
             for v in d.vertices {
-                let p = v.point(b, c, r1, r2)
+                let p = v.point(a, b, c, baseRotation, r1, r2)
                 if p.y < front && p.z < back.z {
                     back = p
                     backB = r2 * v.b
+                    backM = v.middleLever(at: p, root: a, mid: b, baseRotation: baseRotation)
                 }
                 if p.y < white {
                     if p.x < left.x {
                         left = p
                         leftB = r2 * v.b
+                        leftM = v.middleLever(at: p, root: a, mid: b, baseRotation: baseRotation)
                     }
                     if p.x > right.x {
                         right = p
                         rightB = r2 * v.b
+                        rightM = v.middleLever(at: p, root: a, mid: b, baseRotation: baseRotation)
                     }
                 }
             }
-            return (back, left, right, backB, leftB, rightB)
+            return (back, left, right, backB, leftB, rightB, backM, leftM, rightM)
         }
-        func samples(_ d: Digit, _ normal: V) -> (V, V, V) {
+        func samples(_ d: Digit, _ normal: V) -> (hit: V, mark: V, tip: V, pip: V) {
+            let baseRotation = simd_double3x3(q0)
             let r1 = simd_double3x3(q1)
             let r2 = simd_double3x3(q2)
             var low = Double.infinity
             var hit = zero
             var tip = zero
+            var pip = zero
             for v in d.vertices {
-                let p = v.point(b, c, r1, r2)
+                let p = v.point(a, b, c, baseRotation, r1, r2)
                 let y = simd_dot(p, normal)
                 if y < low {
                     hit = p
                     low = y
                     tip = r2 * v.b
+                    pip = v.middleLever(at: p, root: a, mid: b, baseRotation: baseRotation)
                 }
             }
-            return (hit, c + r2 * (d.restMark - d.pivots[2]), tip)
+            return (hit, c + r2 * (d.restMark - d.pivots[2]), tip, pip)
         }
     }
     struct State {
@@ -803,14 +825,14 @@ enum RecitalEventMotion {
                 let finger = s.forward(h, f)
                 let tar = goal.targets[f]
                 let normal = tar?.normal ?? -down
-                let (hit, mark, tip) = finger.samples(d, normal)
-                func grad(_ p: V, _ dir: V, _ tip: V? = nil) -> Vars {
+                let (hit, mark, tip, pip) = finger.samples(d, normal)
+                func grad(_ p: V, _ dir: V, _ tip: V? = nil, _ pip: V? = nil) -> Vars {
                     var g = arm.jacobian(h, p, dir)
                     let j = 7 + 4 * f
                     let a = simd_cross(p - finger.a, dir)
                     g[j] = simd_dot(finger.flex0, a)
                     g[j + 1] = simd_dot(finger.spread, a)
-                    g[j + 2] = simd_dot(finger.flex1, simd_cross(p - finger.b, dir))
+                    g[j + 2] = simd_dot(finger.flex1, simd_cross(pip ?? p - finger.b, dir))
                     g[j + 3] = simd_dot(finger.flex2, simd_cross(tip ?? p - finger.c, dir))
                     return g
                 }
@@ -859,24 +881,26 @@ enum RecitalEventMotion {
                         let edge = goal.blackFront + 0.0015
                         if b.back.z < edge {
                             update.add(
-                                grad(b.back, V(0, 0, 1), b.backB), edge - b.back.z, 0.00100 + 0.008 * gap, f)
+                                grad(b.back, V(0, 0, 1), b.backB, b.backM), edge - b.back.z,
+                                0.00100 + 0.008 * gap, f)
                         }
                         if b.left.x.isFinite {
                             let mid = (b.left + b.right) * 0.5
                             let inset = max(0, (t.key.width - b.right.x + b.left.x) * 0.5 - 0.00045)
                             let err = t.key.x - mid.x
                             update.add(
-                                grad(mid, keyAxis, (b.leftB + b.rightB) * 0.5), err - clamp(err, -inset, inset),
+                                grad(mid, keyAxis, (b.leftB + b.rightB) * 0.5, (b.leftM + b.rightM) * 0.5),
+                                err - clamp(err, -inset, inset),
                                 0.00077 + 0.008 * gap, f)
                         }
                     }
-                    update.add(grad(hit, normal, tip), simd_dot(center - hit, normal), ySigma / t.weight, f)
+                    update.add(grad(hit, normal, tip, pip), simd_dot(center - hit, normal), ySigma / t.weight, f)
                     update.add(grad(mark, V(0, 0, 1)), center.z - mark.z, zSigma / t.weight, f)
                 }
                 if (tar?.phase ?? .infinity) > 0.080 {
                     let floor =
                         hit.z < goal.blackFront + 0.014 ? goal.blackTop + 0.006 : goal.whiteTop + 0.008
-                    if hit.y < floor { update.add(grad(hit, -down), floor - hit.y, 0.002, f) }
+                    if hit.y < floor { update.add(grad(hit, -down, tip, pip), floor - hit.y, 0.002, f) }
                 }
             }
             let step = update.step(h, s)
@@ -1075,7 +1099,7 @@ enum RecitalEventMotion {
                     let d = h.digits[f]
                     let j = 7 + 4 * f
                     let finger = s.forward(h, f)
-                    let (hit, mark, tip) = finger.samples(d, t.normal)
+                    let (hit, mark, tip, pip) = finger.samples(d, t.normal)
                     let v = t.center - hit
                     let along = simd_dot(v, t.normal)
                     var dz = clamp(hit.z, 0.006, t.key.front - 0.003) - hit.z
@@ -1097,7 +1121,7 @@ enum RecitalEventMotion {
                     if abs(along) < 0.000045 && dx == 0 && dz == 0 { continue }
                     let m = simd_cross(finger.flex0, hit - finger.a)
                     let r = simd_cross(finger.spread, hit - finger.a)
-                    let c = simd_cross(finger.flex1, hit - finger.b)
+                    let c = simd_cross(finger.flex1, pip)
                     let e = simd_cross(finger.flex2, tip)
                     var dX = Vars.zero
                     func add(_ dir: V, _ value: Double, _ weight: Double) {
@@ -1204,11 +1228,11 @@ enum RecitalEventMotion {
                 ) { s, second in
                     let t = second ? b : a
                     let p = s.forward(h, f)
-                    let (hit, _, tip) = p.samples(h.digits[f], t.normal)
+                    let (hit, _, tip, pip) = p.samples(h.digits[f], t.normal)
                     return (simd_dot(t.center - hit, t.normal), SIMD4(
                         simd_dot(t.normal, simd_cross(p.flex0, hit - p.a)),
                         simd_dot(t.normal, simd_cross(p.spread, hit - p.a)),
-                        simd_dot(t.normal, simd_cross(p.flex1, hit - p.b)),
+                        simd_dot(t.normal, simd_cross(p.flex1, pip)),
                         simd_dot(t.normal, simd_cross(p.flex2, tip))))
                 }
                 if let (first, second) = adjusted {
@@ -1348,7 +1372,7 @@ extension RecitalNativeMotionGeneration.Engine {
     nonisolated func eventHands() throws -> [RecitalEventMotion.Hand] {
         typealias V = SIMD3<Double>
         typealias E = RecitalEventMotion
-        let invalid = RecitalNativeMotionGeneration.Failure.input("Event hand calibration does not match native Rain")
+        let invalid = RecitalNativeMotionGeneration.Failure.input("Event hand calibration does not match the native rig")
         let neutral = try kinematics.pose(values: Array(repeating: 0, count: parameters.count), points: [])
             .worldMatrices
         let stage = rig.modelToContact
@@ -1430,10 +1454,14 @@ extension RecitalNativeMotionGeneration.Engine {
                 else { throw invalid }
                 var mark = V(repeating: .infinity)
                 let vertices = try pad.material.map { point -> E.PadVertex in
-                    guard let r = try ray(point, joints, pivots), r.weights.x == 0 else { throw invalid }
+                    guard let r = try ray(point, joints, pivots) else {
+                        throw RecitalNativeMotionGeneration.Failure.input("Pad uses a joint outside its digit: \(side) \(finger + 1)")
+                    }
                     let p = (pivots[1] * r.weights.y + r.middle) + (pivots[2] * r.weights.z + r.tip)
+                        + (pivots[0] * r.weights.x + r.proximal)
                     if p.y < mark.y { mark = p }
-                    return E.PadVertex(a: r.middle, b: r.tip, wa: r.weights.y, wb: r.weights.z)
+                    return E.PadVertex(a: r.middle, b: r.tip, wa: r.weights.y, wb: r.weights.z,
+                                       proximal: r.proximal, proximalWeight: r.weights.x)
                 }
                 var edges = [E.Ray]()
                 for p in sideParts {
@@ -1801,7 +1829,7 @@ extension RecitalEventMotion {
                     let j = 7 + 4 * f
                     row[j] = simd_dot(simd_cross(p.flex0, current.0 - p.a), axis)
                     row[j + 1] = simd_dot(simd_cross(p.spread, current.0 - p.a), axis)
-                    row[j + 2] = simd_dot(simd_cross(p.flex1, current.0 - p.b), axis)
+                    row[j + 2] = simd_dot(simd_cross(p.flex1, current.pip), axis)
                     row[j + 3] = simd_dot(simd_cross(p.flex2, current.2), axis)
                     let tolerance = isHeld ? 0.00009 : coming == nil ? 0.009 : 0.0010
                     update.add(row, simd_dot(target - current.0, axis), tolerance, f)

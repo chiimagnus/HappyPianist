@@ -2,7 +2,11 @@ import Foundation
 import PianoPerformance
 import RealityKit
 import simd
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 /// An anatomical interpretation of the imported skeleton, not a second character mesh.
 /// Reparenting in the solver preserves every rest-world matrix and inverse bind.

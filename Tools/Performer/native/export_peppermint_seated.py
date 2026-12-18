@@ -12,6 +12,7 @@ from pxr import Usd, UsdGeom, UsdSkel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_seated_asset import check, digest
+from peppermint_playing_surface import rebuild_hands
 
 
 UP = Vector((0, 0, 1))
@@ -207,6 +208,7 @@ def export(destination, blend):
     body.select_set(True)
     bpy.context.view_layer.objects.active = body
     remove_render_layers(body)
+    rebuild_hands(body, rig)
     textures = destination / "textures"
     textures.mkdir()
     packaged = {}

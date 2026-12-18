@@ -2,7 +2,11 @@
 import Foundation
 import RecitalAssets
 import simd
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 /// Co-moving white keys rotate about the same hinge. Solve one material
 /// support, then move the wrist with the keys instead of solving each finger
@@ -68,22 +72,22 @@ extension RecitalEventMotion {
             let g = s.forward(h, f), d = h.digits[f], j = 7 + f * 4
             let target = goal.targets[f].flatMap { $0.active ? SupportPoint($0) : nil }
             let n = target?.normal ?? up
-            let (p, _, tip) = g.samples(d, n)
+            let (p, _, tip, pip) = g.samples(d, n)
             func row(_ v: V, _ r: V, _ dip: V, _ pip: V? = nil) -> Vars {
                 supportRow(arm, h, g, j, v, r, dip, pip)
             }
             guard let t = target else {
-                step.add(row(p, up, tip), max(0, goal.whiteTop + 0.016 - p.y), 0.35, f)
+                step.add(row(p, up, tip, pip), max(0, goal.whiteTop + 0.016 - p.y), 0.35, f)
                 continue
             }
             // One actual low point controls all three coordinates. Keep the short thumb
             // on the leading edge, slightly outward. The long digits have a free band.
             let width = t.key.width, half = width * 0.5 - sideInset
             let off = t.front - p, along = cross(keyAxis, n), behind = dot(off, along)
-            step.add(row(p, n, tip), dot(off, n) + 0.00018, 1.5, f)
-            step.add(row(p, keyAxis, tip),
+            step.add(row(p, n, tip, pip), dot(off, n) + 0.00018, 1.5, f)
+            step.add(row(p, keyAxis, tip, pip),
                      f == 0 ? off.x + (h.left ? width : -width) * thumbFraction : off.x - clamp(off.x, -half, half), 1, f)
-            step.add(row(p, along, tip),
+            step.add(row(p, along, tip, pip),
                      f == 0 ? behind - width / 10 : behind - clamp(behind, frontInset, 0.057), 1, f)
 
             // Proposal penalties only. Skin triangles and exact key solids are checked separately.
@@ -191,12 +195,12 @@ extension RecitalEventMotion {
         var s = pose
         for _ in 0 ..< 7 {
             let g = s.forward(h, f), d = h.digits[f]
-            let (v, _, tip) = g.samples(d, n)
+            let (v, _, tip, pip) = g.samples(d, n)
             let residual = 0.00018 + lift - dot(v - t.front, n)
             if abs(residual) < 1e-7 { return s }
             var r = Vars.zero
             r[j] = dot(cross(g.flex0, v - g.a), n)
-            r[j + 2] = dot(cross(g.flex1, v - g.b), n)
+            r[j + 2] = dot(cross(g.flex1, pip), n)
             r[j + 3] = dot(cross(g.flex2, tip), n)
             s.x += r * (residual / ((r * r).sum() + 1e-9))
             s.limit(h)
@@ -228,6 +232,22 @@ extension RecitalEventMotion {
             guard max(hypot(d[j], d[j + 1]), abs(d[j + 2]), abs(d[j + 3])) <= correctionSpeed * dt else { return false }
         }
         return true
+    }
+
+    static func heldSupport(_ frames: ArraySlice<Sample>, events: [Event]) -> [Sample]? {
+        guard frames.count >= 3, let first = frames.first, let last = frames.last,
+              first.values.count == 54, last.values.count == 54,
+              zip(frames, frames.dropFirst()).allSatisfy({ $0.time < $1.time }) else { return nil }
+        let active = events.filter { $0.start < last.time && first.time < $0.end }
+        guard !active.isEmpty, active.allSatisfy({ $0.strike <= first.time && last.time <= $0.release }) else {
+            return nil
+        }
+        return frames.dropFirst().dropLast().map { frame in
+            let progress = (frame.time - first.time) / (last.time - first.time)
+            return Sample(time: frame.time, values: zip(first.values, last.values).map {
+                $0 + ($1 - $0) * progress
+            })
+        }
     }
 
     /// A release bridge must start during exactly one upstroke. No other key may
@@ -324,10 +344,10 @@ extension RecitalEventMotion {
                 let arm = ArmFrame(h, s.x)
                 for (f, t) in support {
                     let p = s.forward(h, f)
-                    let (low, _, tip) = p.samples(h.digits[f], t.normal)
+                    let (low, _, tip, pip) = p.samples(h.digits[f], t.normal)
                     let offset = t.front - low
                     func add(_ v: V, _ e: Double, _ tolerance: Double) {
-                        update.add(supportRow(arm, h, p, 7 + 4 * f, low, v, tip), e, tolerance, f)
+                        update.add(supportRow(arm, h, p, 7 + 4 * f, low, v, tip, pip), e, tolerance, f)
                     }
                     add(t.normal, dot(offset, t.normal) + 0.00018, 0.00001)
                     // Center sustained contacts. Give the short thumb room behind the front bevel.
