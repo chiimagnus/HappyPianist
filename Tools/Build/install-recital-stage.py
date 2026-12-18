@@ -44,11 +44,15 @@ def source_file(reference, root, limit):
 
 def physical_identity(value):
     performer, piano = value["performer"], value["piano"]
-    return ":".join((performer["model"]["sha256"], performer["sourceSHA256"],
+    assets = ":".join((performer["model"]["sha256"], performer["sourceSHA256"],
         (performer.get("rig") or {}).get("sha256", ""),
         (performer.get("calibration") or {}).get("sha256", ""),
         (performer.get("nativeImportContract") or {}).get("sha256", ""),
         piano["model"]["sha256"], piano["sourceSHA256"], piano["geometry"]["sha256"]))
+    bench = performer.get("seating")
+    if bench is None:
+        return assets
+    return f'{assets}:bench-v1:{int(bench["depthOffsetMM"])}:{int(bench["seatHeightMM"])}'
 
 
 def read_configuration(config_path, allow_research):
@@ -64,6 +68,12 @@ def read_configuration(config_path, allow_research):
     if any(type(presentation[key]) not in (int, float) for key in ("scale", "yawRadians")) or not math.isfinite(presentation["scale"]) or not 0 < presentation["scale"] <= 1 or not math.isfinite(presentation["yawRadians"]) or abs(presentation["yawRadians"]) > math.pi:
         raise ValueError("invalid presentation scale or orientation")
     performer, piano = value["performer"], value["piano"]
+    bench = performer.get("seating")
+    if bench is not None:
+        if not isinstance(bench, dict) or any(type(bench.get(key)) not in (int, float)
+                or not lower <= bench[key] <= upper or int(bench[key]) != bench[key]
+                for key, lower, upper in (("depthOffsetMM", -250, 250), ("seatHeightMM", 350, 600))):
+            raise ValueError("invalid piano bench depth or seat height")
     if performer["binding"] not in ("staticPreview", "verifiedNativeBinding") or type(performer["jointCount"]) is not int or performer["jointCount"] < 1:
         raise ValueError("invalid performer binding")
     if performer["binding"] == "verifiedNativeBinding" and (not performer.get("rig") or not performer.get("nativeImportContract")):

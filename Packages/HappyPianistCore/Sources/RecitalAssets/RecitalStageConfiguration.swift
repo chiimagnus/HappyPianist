@@ -32,6 +32,11 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     }
 
     public struct Performer: Codable, Equatable, Sendable {
+        public struct Seating: Codable, Equatable, Sendable {
+            public let depthOffsetMM: Int
+            public let seatHeightMM: Int
+        }
+
         public let id: String
         public let title: String
         public let model: File
@@ -42,6 +47,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         public let binding: Binding
         public let jointCount: Int
         public let license: String
+        public let seating: Seating?
     }
 
     public struct Piano: Codable, Equatable, Sendable {
@@ -63,7 +69,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     }
 
     public enum Failure: LocalizedError, Equatable {
-        case format, path, identity, presentation, binding, researchAsset
+        case format, path, identity, presentation, bench, binding, researchAsset
 
         public var errorDescription: String? {
             switch self {
@@ -71,6 +77,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
             case .path: "演出配置的资源路径无效。"
             case .identity: "演出配置的模型或标定身份无效。"
             case .presentation: "演出舞台比例或朝向无效。"
+            case .bench: "琴凳的前后位置或座高无效。"
             case .binding: "演奏者的标定或原生绑定合同不完整。"
             case .researchAsset: "正式构建不能加载本地研究资产。"
             }
@@ -104,13 +111,14 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
 
     public let researchMotions: [ResearchMotion]?
 
-    /// Geometry changes are represented by new calibrated file identities. Display
-    /// scale and yaw move the complete stage together and never alter motion input.
+    /// Asset and bench changes invalidate motion; display scale and yaw do not.
     public var physicalIdentity: String {
-        ([performer.model.sha256, performer.sourceSHA256,
-          performer.rig?.sha256 ?? "", performer.calibration?.sha256 ?? "",
-          performer.nativeImportContract?.sha256 ?? "", piano.model.sha256,
-          piano.sourceSHA256, piano.geometry.sha256]).joined(separator: ":")
+        let assets = [performer.model.sha256, performer.sourceSHA256,
+                      performer.rig?.sha256 ?? "", performer.calibration?.sha256 ?? "",
+                      performer.nativeImportContract?.sha256 ?? "", piano.model.sha256,
+                      piano.sourceSHA256, piano.geometry.sha256].joined(separator: ":")
+        guard let bench = performer.seating else { return assets }
+        return assets + ":bench-v1:\(bench.depthOffsetMM):\(bench.seatHeightMM)"
     }
 
     public var files: [File] {
@@ -125,6 +133,10 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
               !piano.id.isEmpty, !performer.license.isEmpty, !piano.license.isEmpty,
               performer.jointCount > 0 else { throw Failure.format }
         guard allowResearch || scope == .distribution else { throw Failure.researchAsset }
+        if let bench = performer.seating {
+            guard (-250...250).contains(bench.depthOffsetMM),
+                  (350...600).contains(bench.seatHeightMM) else { throw Failure.bench }
+        }
         let motions = researchMotions ?? []
         guard motions.isEmpty || (allowResearch && scope == .localResearch && performer.binding == .verifiedNativeBinding) else {
             throw Failure.researchAsset

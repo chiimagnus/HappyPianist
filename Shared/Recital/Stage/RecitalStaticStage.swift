@@ -46,6 +46,15 @@ enum RecitalStaticStage {
     static func install(piano: Entity, performer: Entity, stage: LoadedRecitalStage, on root: Entity) async throws {
         let lighting = try await RecitalStageLighting()
         try Task.checkCancellation()
+        if let bench = stage.configuration.performer.seating {
+            do {
+                try GrandPiano.placeBench(in: piano, using: stage.geometry,
+                    depthOffsetM: Float(bench.depthOffsetMM) / 1000,
+                    seatHeightM: Float(bench.seatHeightMM) / 1000)
+            } catch GrandPiano.Failure.binding {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+        }
         performer.stopAllAnimations(recursive: true)
         let content = Entity()
         content.name = "RecitalStageContent"
