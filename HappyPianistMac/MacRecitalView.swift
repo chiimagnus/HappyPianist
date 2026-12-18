@@ -146,27 +146,35 @@ struct MacRecitalView: View {
                     ForEach(catalog.filter { studyIndex?.variants[$0.id] == nil }) { entry in
                         let options = versions(for: entry)
                         if options.count == 1, let only = options.first {
-                            versionButton(only, title: entry.title)
+                            versionToggle(only, title: entry.title)
                         } else {
                             Menu {
                                 ForEach(options) { option in
-                                    versionButton(option, title: option.title)
+                                    versionToggle(option, title: option.title)
                                 }
                             } label: {
-                                choiceLabel(entry.title, selected: options.contains(where: isSelected))
+                                if options.contains(where: isSelected) {
+                                    Label(entry.title, systemImage: "checkmark")
+                                        .accessibilityAddTraits(.isSelected)
+                                } else {
+                                    Text(entry.title)
+                                }
                             }
+                            .labelStyle(.titleAndIcon)
                         }
                     }
                     if let scores = studyIndex?.scores, !scores.isEmpty {
                         Section("仅乐谱，不播放") {
                             ForEach(scores) { score in
-                                Button {
-                                    showsScore = false
-                                    session.suspend()
-                                    selectedStudyScore = score
-                                } label: {
-                                    choiceLabel(score.title, selected: selectedStudyScore?.id == score.id)
-                                }
+                                Toggle(score.title, isOn: Binding(
+                                    get: { selectedStudyScore?.id == score.id },
+                                    set: { selected in
+                                        guard selected else { return }
+                                        showsScore = false
+                                        session.suspend()
+                                        selectedStudyScore = score
+                                    }
+                                ))
                             }
                         }
                     }
@@ -248,24 +256,20 @@ struct MacRecitalView: View {
     }
 
     private func isSelected(_ option: VersionChoice) -> Bool {
-        guard selectedStudyScore == nil, session.selectedID == option.archive.id else { return false }
+        guard selectedStudyScore == nil, let program = session.program,
+              program.entry.id == option.archive.id else { return false }
         #if DEBUG
-        return session.program?.researchMotionID == option.motionID
+        return program.researchMotionID == option.motionID
         #else
         return option.motionID == nil
         #endif
     }
 
-    private func versionButton(_ option: VersionChoice, title: String) -> some View {
-        Button { selectProgram(option.archive, motionID: option.motionID) } label: {
-            choiceLabel(title, selected: isSelected(option))
-        }
-    }
-
-    @ViewBuilder
-    private func choiceLabel(_ title: String, selected: Bool) -> some View {
-        if selected { Label(title, systemImage: "checkmark") }
-        else { Text(title) }
+    private func versionToggle(_ option: VersionChoice, title: String) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { isSelected(option) },
+            set: { if $0 { selectProgram(option.archive, motionID: option.motionID) } }
+        ))
     }
 }
 
