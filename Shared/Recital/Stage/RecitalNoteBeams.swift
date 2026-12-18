@@ -11,8 +11,6 @@ final class RecitalNoteBeams {
     let root = Entity()
     private let keys: [(Entity, PianoGeometry.Key)]
     private let mesh = MeshResource.generateBox(size: SIMD3<Float>(0.016, 0.065, 0.007), cornerRadius: 0.003)
-    private let left = UnlitMaterial(color: .init(red: 0.24, green: 0.64, blue: 1, alpha: 1))
-    private let right = UnlitMaterial(color: .init(red: 0.47, green: 0.89, blue: 0.28, alpha: 1))
     private var slots: [ModelEntity] = []
     private var lastSeconds: Double?
 
@@ -69,7 +67,7 @@ final class RecitalNoteBeams {
         let beam = slots[index]
         let side = leftHand ? "left" : "right"
         if beam.name != side {
-            var shell = leftHand ? left : right
+            var shell = RecitalKeyCue(leftHand: leftHand).material
             shell.blending = .transparent(opacity: .init(floatLiteral: 0.65))
             beam.model = ModelComponent(mesh: mesh, materials: [shell])
             beam.name = side
