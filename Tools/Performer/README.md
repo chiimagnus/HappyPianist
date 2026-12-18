@@ -38,9 +38,23 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
   "$trial/candidate" --export-static "$trial/measures.json"
 ```
 
-以生成的 `candidate/stage.json` 作为 Debug 的 `R1_STAGE_CONFIGURATION`，
-先按[舞台配置](../../docs/configuration.md#选择研发舞台)生成 Xcode 输入清单。
-配置绑定该次生成物的 SHA-256，不复用旧动作。
+要在 Mac 查看新坐姿，显式用该舞台构建 Debug 预览。普通 Release 仍会打包默认坐姿。
+
+```sh
+stage="$trial/candidate/stage.json"
+python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --configuration Debug \
+  --stage-configuration "$stage" --write-xcode-inputs
+xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath "$trial/MacBuild" \
+  R1_STAGE_CONFIGURATION="$stage" \
+  PRODUCT_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistMac.UprightPreview build
+app="$trial/MacBuild/Build/Products/Debug/HappyPianistMac.app"
+bundled_model="$app/Contents/Resources/R1Stage.bundle/Models/Performer/performer.usdz"
+cmp "$trial/candidate/performer.usdz" "$bundled_model" && open "$app"
+```
+
+从观众视角看背部与琴凳；人物保持静止，音乐和琴键可正常播放。
+舞台配置绑定该次生成物的 SHA-256，不复用旧动作。
 要替换默认人物，仍须对同版资产重算并验证连续触键、踏板和完整表演。
 
 ### 资产制作与原生运动

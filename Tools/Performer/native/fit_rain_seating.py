@@ -1,4 +1,4 @@
-"""Compare the shipped neutral pose with an upright seated fit on the source rig."""
+"""Fit and export an upright seated pose on the Rain source rig."""
 import hashlib
 import itertools
 import json
@@ -62,7 +62,7 @@ def torso():
     shoulder = (point("DEF-Upperarm1.L") + point("DEF-Upperarm1.R")) / 2
     return math.degrees(math.atan2(hips[2] - shoulder[2], shoulder[1] - hips[1]))
 
-def pose(depth, height, pitch, recenter):
+def pose(depth, height, pitch):
     for bone in (pelvis, chest):
         bone.matrix_basis = base[bone.name]
     update()
@@ -70,20 +70,19 @@ def pose(depth, height, pitch, recenter):
     matrix.translation = pelvis_matrix.translation + Vector((0, depth, height))
     pelvis.matrix = matrix
     update()
-    if recenter:
-        for _ in range(5):
-            shoulder_depth = (point("DEF-Upperarm1.L")[2] + point("DEF-Upperarm1.R")[2]) / 2
-            correction = point("DEF-Pelvis")[2] - shoulder_depth
-            if abs(correction) < 0.001:
-                break
-            matrix = chest.matrix.copy()
-            matrix.translation.y += correction
-            chest.matrix = matrix
-            update()
+    for _ in range(5):
+        shoulder_depth = (point("DEF-Upperarm1.L")[2] + point("DEF-Upperarm1.R")[2]) / 2
+        correction = point("DEF-Pelvis")[2] - shoulder_depth
+        if abs(correction) < 0.001:
+            break
+        matrix = chest.matrix.copy()
+        matrix.translation.y += correction
+        chest.matrix = matrix
+        update()
 
 @lru_cache(maxsize=1)
-def read_pose(depth, height, pitch, baseline):
-    pose(depth, height, pitch, not baseline)
+def read_pose(depth, height, pitch):
+    pose(depth, height, pitch)
     jeans = to_stage(evaluated_surface("jeans")[0])
     hips = [point("DEF-Thigh1." + side) for side in "LR"]
     angles = {}
@@ -96,9 +95,8 @@ def read_pose(depth, height, pitch, baseline):
             np.dot(upper, forearm) / (np.linalg.norm(upper) * np.linalg.norm(forearm)), -1, 1)))
     return jeans, hips, angles, torso()
 
-def evaluate(specification, baseline=False, full=False):
-    depth, height, pitch, bench, *height_override = specification
-    bench_height = height_override[0] if height_override else authored_height
+def evaluate(specification, full=False):
+    depth, height, pitch, bench, bench_height = specification
     height_ratio = bench_height / authored_height
 
     def seat_coordinates(points):
@@ -110,7 +108,7 @@ def evaluate(specification, baseline=False, full=False):
                               & (projected[:, 0] >= seat_left) & (projected[:, 0] <= seat_right)]
         return clearance(projected, seat)
 
-    jeans, hips, angles, torso_degrees = read_pose(depth, height, pitch, baseline)
+    jeans, hips, angles, torso_degrees = read_pose(depth, height, pitch)
     rear = {}
     support_margin = {}
     for side, hip in zip("LR", hips):
@@ -165,7 +163,7 @@ def evaluate(specification, baseline=False, full=False):
                 evaluated.to_mesh_clear()
     return result
 
-def score(result, minimum_margin=0, maximum_margin=1):
+def score(result, minimum_margin, maximum_margin):
     rear = result["posteriorVertexGapsM"]
     if None in rear.values():
         return float("inf")
@@ -176,7 +174,7 @@ def score(result, minimum_margin=0, maximum_margin=1):
             + .003 * abs(result["torsoDegrees"])
             + .004 * sum(max(0, 95 - angle, angle - 140) for angle in result["elbowDegrees"].values()))
 
-def sweep(specifications, minimum_margin=0, maximum_margin=1):
+def sweep(specifications, minimum_margin, maximum_margin):
     observations = []
     invalid_probes = 0
     for specification in specifications:
@@ -227,8 +225,6 @@ output_path = Path(arguments[0]).resolve()
 if len(arguments) == 3 and arguments[1] == "--export-static":
     export_static_candidate(output_path, Path(arguments[2]))
 elif arguments[1:] == ["--forward-bench"]:
-    control = (-.184, -.030, -12, -.080, .480)
-    print("REFERENCE", json.dumps(evaluate(control, full=True)), flush=True)
     candidates = ((depth, round(height + bench_height - authored_height, 6), pitch, bench_depth, bench_height)
                   for depth, height, pitch, bench_height, bench_depth in itertools.product(
                       (-.180, -.165, -.150, -.135, -.120, -.105), (-.064, -.054, -.044, -.034, -.024),
