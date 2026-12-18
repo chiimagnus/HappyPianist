@@ -6,7 +6,11 @@ import ScorePreparation
 import RecitalAssets
 import RealityKit
 import simd
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 /// Generates research motion in the joint domain, auditing posed material separately.
 /// The previous per-pose solver remains available for frozen diagnostic replay only.
@@ -1512,8 +1516,10 @@ enum RecitalNativeMotionGeneration {
                 let rejected = [source] + tail.compactMap { $0 }
                 let previous = try await source.attemptingCorrection {
                     guard withinBudget else { return nil }
-                    let support = count > 2 ? try RecitalEventMotion.supportBridge(
-                        path[(i - 1)...(i + count)], hands: hands, request: request, geometry: stage.geometry) : nil
+                    let frames = path[(i - 1)...(i + count)]
+                    let support = try RecitalEventMotion.heldSupport(frames, events: request.events) ??
+                        (count > 2 ? RecitalEventMotion.supportBridge(
+                            frames, hands: hands, request: request, geometry: stage.geometry) : nil)
                     let proposal: [RecitalEventMotion.Sample]?
                     if let support {
                         proposal = support
@@ -2068,8 +2074,8 @@ enum RecitalNativeMotionGeneration {
                 clips.append(.init(title: "\(title) · \(clips.count + 1)", identities: report.identities,
                     provenance: .init(sourceMotionSHA256: sourceDigest,
                         method: report.eventContext == nil
-                            ? "PianoHandContactSolver with actual native Rain material and complete key surfaces"
-                            : "Rain joint event fit; sampled posed-key, pad and self-intersection checks",
+                            ? "PianoHandContactSolver with native skinned material and complete key surfaces"
+                            : "Native joint event fit; sampled posed-key, pad and self-intersection checks",
                         morphs: "Unchanged captured named native weights",
                         limitations: report.remainingRequirements + [
                             "Per-time solver termination, contact residuals, original-face witnesses and failed windows are in source report \(sourceDigest).",

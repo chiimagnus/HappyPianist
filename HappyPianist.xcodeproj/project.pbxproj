@@ -87,6 +87,11 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		FC4E0000000000000000000B /* SharedRecitalTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SharedRecitalTests;
+			sourceTree = "<group>";
+		};
 		FC4E00000000000000000003 /* HappyPianistMacTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = HappyPianistMacTests;
@@ -199,19 +204,20 @@
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
 				FC4D00000000000000000003 /* HappyPianistMac */,
 				FC4E00000000000000000003 /* HappyPianistMacTests */,
+				FC4E0000000000000000000B /* SharedRecitalTests */,
 				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
 				B20500000000000000000004 /* piano.usdz */,
 				B20500000000000000000005 /* performer.usdz */,
+				B20500000000000000000006 /* native-import-contract.json */,
 				A10800000000000000000002 /* Audio */,
 				D85596AB2F83FF72005BE7FE /* Packages */,
 			);
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
-				B20500000000000000000006 /* native-import-contract.json */,
 
 /* Begin PBXNativeTarget section */
 		FC4E00000000000000000001 /* HappyPianistMacTests */ = {
@@ -226,6 +232,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				FC4E00000000000000000003 /* HappyPianistMacTests */,
+				FC4E0000000000000000000B /* SharedRecitalTests */,
 			);
 			name = HappyPianistMacTests;
 			productName = HappyPianistMacTests;
@@ -282,6 +289,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
+				FC4E0000000000000000000B /* SharedRecitalTests */,
 			);
 			name = HappyPianistAVPTests;
 			packageProductDependencies = (
@@ -504,6 +512,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B20500000000000000000007 /* native-import-contract.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -512,7 +521,6 @@
 			buildActionMask = 2147483647;
 			files = (
 			);
-				B20500000000000000000007 /* native-import-contract.json in Resources */,
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		FC4D00000000000000000016 /* Resources */ = {

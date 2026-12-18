@@ -54,8 +54,9 @@ blender_python=/Applications/Blender.app/Contents/Resources/5.1/python/bin/pytho
 原预览 USDZ 没有骨架，原始 `Peppermint.blend` 有作者的全身及十指骨骼和蒙皮。
 用原骨架制作坐姿并在该姿态重绑，不从预览形状猜权重。
 生成时略去武器、垂带及原渲染器专用轮廓；保留原始比例和有效蒙皮。
-位置和非零蒙皮权重完全相同的重复面只保留一片，优先保留底材而非描线；
-不对近邻顶点做容差焊接，也不放宽动作求解器的表面拓扑校验。
+删除完全重合的渲染面，优先保留底材而非描线。
+露指手套、指端皮肤和前臂接缝合并为连续外表面，再按原表面映射材质、UV 和蒙皮并平滑指根权重。
+保持原关节及指链，不放宽动作求解器的表面拓扑与触键校验。
 素材许可未核实可再分发，只使用本机已有原件，模型、贴图和完整捕获不进 Git 或发行包。
 
 ```sh
@@ -72,7 +73,7 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
 用同版导出模型、`rig.json`、坐姿配置和当前钢琴建立本机 Debug 舞台，
 把待验证配置通过 `export_rain_binding.py --source-profile` 显式传入。
 生成的合同只核实原生关节、网格、蒙皮和位姿身份；
-随后才用[原生动作测试](../Testing/rain-research.md)生成并检查真实音乐窗口。
+随后用[Mac 宿主动作测试](../../docs/testing.md#运行入口)生成并检查真实音乐窗口。
 未经同角色的触键及连续性检查，不发布动作、不复用 Rain 的候选。
 
 ### 检查导入人物的静态坐姿

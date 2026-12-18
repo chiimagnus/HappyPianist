@@ -29,6 +29,18 @@ visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与�
 有同版坐姿配置时，另以 `TEST_RUNNER_HAPPYPIANIST_SEATED_PERFORMER_DIRECTORY` 传入配置目录。
 不把外部资产提交为夹具。该专项验证导入与静态呈现，不证明已有合适的坐姿或动作。
 
+Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解器。
+以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入宿主沙盒中已装配的
+`R1Stage.bundle/configuration.json`，以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_OUTPUT`
+指定沙盒中的空输出目录。默认验证内置萨蒂的第一个完整机械音；可用
+`TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
+也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
+报告和拒绝原因会保留；只有覆盖所请求的完整演奏区间，才导出动作并回放首音的按、持、松。
+将动作按[研究动作版本](../Resources/Music/README.md#研究动作版本)注册并重新装配舞台后，
+以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_PLAYBACK_CONFIGURATION` 传入其包内配置，
+并以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_PLAYBACK_CANDIDATE` 指定注册版本 ID。
+同一套件会从真实曲库冷载，在静音的 App 音频时钟上检查角色与键程并等待自然结束。
+
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
 核对真实测试定义、参数实例、跳过、失败、退出状态及 xcresult；零执行不算通过。
 复用已构建二进制前核对源码、配置、实际产物身份。各并行任务独占可写构建、结果与夹具目录。
