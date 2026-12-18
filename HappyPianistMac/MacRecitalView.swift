@@ -13,7 +13,6 @@ struct MacRecitalView: View {
     @State private var retry = 0
     @State private var showsScore = false
     @State private var viewpoint = RecitalCamera.Viewpoint.firstPerson
-    @State private var cameraResetID = 0
     @State private var variants: [String: String] = [:]
     @State private var songOptions: [String: [RecitalStageConfiguration.ResearchMotion]] = [:]
 
@@ -66,7 +65,7 @@ struct MacRecitalView: View {
     @ViewBuilder
     private var recitalStageContent: some View {
         if let stage, let headCamera, let content = stage.performer?.parent {
-            RecitalCamera(root: stage.root, stage: content, head: headCamera, viewpoint: viewpoint, resetID: cameraResetID,
+            RecitalCamera(root: stage.root, stage: content, head: headCamera, viewpoint: viewpoint,
                           togglePlayback: togglePlayback)
                 .ignoresSafeArea()
         }
@@ -224,27 +223,14 @@ struct MacRecitalView: View {
                                 .frame(width: 600, height: 300).padding()
                         }
                 }
-                Menu {
+                Picker("视角", selection: $viewpoint) {
                     ForEach(RecitalCamera.Viewpoint.allCases, id: \.self) { option in
-                        Button {
-                            viewpoint = option
-                            resetCamera()
-                        } label: {
-                            if viewpoint == option {
-                                Label(option.rawValue, systemImage: "checkmark")
-                            } else {
-                                Text(option.rawValue)
-                            }
-                        }
+                        Text(option.rawValue).tag(option)
                     }
-                } label: {
-                    Text(viewpoint.rawValue)
-                } primaryAction: {
-                    resetCamera()
                 }
-                .menuStyle(.borderlessButton)
+                .pickerStyle(.menu)
+                .labelsHidden()
                 .fixedSize()
-                .help("回到当前视角的初始机位")
                 .disabled(headCamera == nil)
             }
             HStack(spacing: 16) {
@@ -262,10 +248,6 @@ struct MacRecitalView: View {
         }
         .buttonStyle(.borderless)
         .controlSize(.large)
-    }
-
-    private func resetCamera() {
-        cameraResetID += 1
     }
 
     private var playbackReady: Bool { session.spatialState == .open && session.canPlay }

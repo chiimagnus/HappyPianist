@@ -12,7 +12,6 @@ struct RecitalCamera: View {
     let stage: Entity
     let head: RecitalHeadCamera
     let viewpoint: Viewpoint
-    let resetID: Int
     let togglePlayback: () -> Void
     @State private var rig = RecitalCameraRig()
 
@@ -27,7 +26,7 @@ struct RecitalCamera: View {
             }
         }
         .overlay {
-            RecitalCameraInput(rig: rig, viewpoint: viewpoint, resetID: resetID, togglePlayback: togglePlayback)
+            RecitalCameraInput(rig: rig, viewpoint: viewpoint, togglePlayback: togglePlayback)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onDisappear { rig.disconnect() }
@@ -55,10 +54,12 @@ final class RecitalCameraRig {
 
     func connect(head: RecitalHeadCamera, stage: Entity) {
         self.head = head
-        let target = stage.visualBounds(relativeTo: stage).center - [0, 0.11, 0]
-        camera.look(at: target, from: target + [3.4, 0.52, 1.35], relativeTo: stage)
+        let keyboard = stage.findEntity(named: "key_60")?.visualBounds(relativeTo: stage).center
+            ?? stage.visualBounds(relativeTo: stage).center
+        let target = keyboard + [0, 0.16, 0.16]
+        camera.look(at: target, from: target + [2.12, 0.38, 0.83], relativeTo: stage)
         audience = camera.transform
-        restore()
+        frameViewpoint()
     }
 
     func disconnect() {
@@ -95,12 +96,15 @@ final class RecitalCameraRig {
         camera.orientation = flight.turned(camera.orientation, horizontal: horizontal, vertical: vertical)
     }
 
-    func select(_ viewpoint: RecitalCamera.Viewpoint) {
+    @discardableResult
+    func select(_ viewpoint: RecitalCamera.Viewpoint) -> Bool {
+        guard self.viewpoint != viewpoint else { return false }
         self.viewpoint = viewpoint
-        restore()
+        frameViewpoint()
+        return true
     }
 
-    func restore() {
+    private func frameViewpoint() {
         flight.held.removeAll()
         followsHead = viewpoint == .firstPerson
         camera.camera.near = followsHead ? 0.055 : freeNear

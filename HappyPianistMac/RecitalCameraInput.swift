@@ -4,29 +4,26 @@ import SwiftUI
 struct RecitalCameraInput: NSViewRepresentable {
     let rig: RecitalCameraRig
     let viewpoint: RecitalCamera.Viewpoint
-    let resetID: Int
     let togglePlayback: () -> Void
 
     func makeNSView(context _: Context) -> RecitalCameraInputView {
-        RecitalCameraInputView(rig: rig, viewpoint: viewpoint, resetID: resetID, togglePlayback: togglePlayback)
+        RecitalCameraInputView(rig: rig, viewpoint: viewpoint, togglePlayback: togglePlayback)
     }
 
     func updateNSView(_ view: RecitalCameraInputView, context _: Context) {
         view.togglePlayback = togglePlayback
-        view.reset(to: viewpoint, id: resetID)
+        view.select(viewpoint)
     }
 }
 
 final class RecitalCameraInputView: NSView {
     var togglePlayback: () -> Void
     private let rig: RecitalCameraRig
-    private var resetID: Int
     private var dragPoint: NSPoint?
     private var keyboardMonitor: Any?
 
-    init(rig: RecitalCameraRig, viewpoint: RecitalCamera.Viewpoint, resetID: Int, togglePlayback: @escaping () -> Void) {
+    init(rig: RecitalCameraRig, viewpoint: RecitalCamera.Viewpoint, togglePlayback: @escaping () -> Void) {
         self.rig = rig
-        self.resetID = resetID
         self.togglePlayback = togglePlayback
         super.init(frame: .zero)
         rig.select(viewpoint)
@@ -72,11 +69,9 @@ final class RecitalCameraInputView: NSView {
         return super.resignFirstResponder()
     }
 
-    func reset(to viewpoint: RecitalCamera.Viewpoint, id: Int) {
-        guard id != resetID else { return }
-        resetID = id
+    func select(_ viewpoint: RecitalCamera.Viewpoint) {
+        guard rig.select(viewpoint) else { return }
         dragPoint = nil
-        rig.select(viewpoint)
         focus()
     }
 
@@ -109,8 +104,6 @@ final class RecitalCameraInputView: NSView {
         }
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
         switch event.charactersIgnoringModifiers {
-        case "\u{1b}":
-            if !event.isARepeat { restore() }
         case " ":
             if !event.isARepeat { togglePlayback() }
         default:
@@ -127,11 +120,6 @@ final class RecitalCameraInputView: NSView {
     private func focus() {
         guard let window, window.firstResponder !== self else { return }
         window.makeFirstResponder(self)
-    }
-
-    private func restore() {
-        dragPoint = nil
-        rig.restore()
     }
 
     private func stopInput() {
