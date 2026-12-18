@@ -9,7 +9,7 @@ final class RecitalSession {
     private static let noteBeamsKey = "recital.noteBeamsEnabled"
     @ObservationIgnored private let defaults: UserDefaults
     private(set) var noteBeamsEnabled: Bool
-    #if DEBUG
+    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     private static let touchesKey = "recital.touchesEnabled"
     private(set) var touchesEnabled: Bool
 
@@ -49,7 +49,7 @@ final class RecitalSession {
          defaults: UserDefaults = .standard) {
         self.defaults = defaults
         noteBeamsEnabled = defaults.bool(forKey: Self.noteBeamsKey)
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         touchesEnabled = defaults.bool(forKey: Self.touchesKey)
         #endif
         self.loader = loader
@@ -206,7 +206,7 @@ final class RecitalSession {
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             var loaded = try await loader.load(entry, reusing: previousPreparation)
-            #if DEBUG
+            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             let candidateID = switch initialMotion {
             case .firstAvailable: loaded.availableResearchMotions.first?.id
             case let .specified(id): id
@@ -246,7 +246,7 @@ final class RecitalSession {
         }
     }
 
-    #if DEBUG
+    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     /// Versions share the prepared score, audio render, key motion and stage.
     /// Pause and retain the same musical position when it belongs to the new clip.
     func selectResearchMotion(_ candidateID: String?) {

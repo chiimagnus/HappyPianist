@@ -3,7 +3,7 @@ import PianoNotation
 import ScorePreparation
 import SwiftUI
 
-#if DEBUG
+#if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
 struct RecitalTouchToggle: View {
     let session: RecitalSession
 

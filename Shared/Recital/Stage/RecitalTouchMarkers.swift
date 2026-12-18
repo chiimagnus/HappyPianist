@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
 import RealityKit
 #if os(macOS)
 import AppKit

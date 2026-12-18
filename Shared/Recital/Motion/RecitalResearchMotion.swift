@@ -33,14 +33,14 @@ enum RecitalPoseSampling {
 extension LoadedRecital {
     var hasPerformerMotion: Bool {
         if spatial != nil { return true }
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         return researchMotion != nil
         #else
         return false
         #endif
     }
 
-    #if DEBUG
+    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     var availableResearchMotions: [RecitalStageConfiguration.ResearchMotion] {
         guard spatial == nil, let stage else { return [] }
         return (stage.configuration.researchMotions ?? []).filter {
@@ -51,7 +51,7 @@ extension LoadedRecital {
     #endif
 
     var researchMotionUnavailableForScore: Bool {
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         return stage?.configuration.researchMotions?.isEmpty == false
             && availableResearchMotions.isEmpty && spatial == nil
         #else
@@ -60,7 +60,7 @@ extension LoadedRecital {
     }
 
     var researchPlaybackRange: ClosedRange<Double>? {
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         return researchMotion?.window
         #else
         return nil
@@ -68,7 +68,7 @@ extension LoadedRecital {
     }
 }
 
-#if DEBUG
+#if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
 /// Research data keeps its real coverage and missing evidence. It cannot be
 /// constructed as RecitalCompleteMotion or supplied to a distribution profile.
 struct RecitalResearchMotion: Sendable {

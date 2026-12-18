@@ -96,7 +96,7 @@ final class RecitalSpatialRuntime {
     private var motion: RecitalPianoMotion?
     private var piano: GrandPiano?
     private var noteBeams: RecitalNoteBeams?
-    #if DEBUG
+    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     private var touchMarkers: RecitalTouchMarkers?
     #endif
     private var performer: Entity?
@@ -188,7 +188,7 @@ final class RecitalSpatialRuntime {
             guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
             nextPose = try RecitalPerformerPose(imported: imported, assets: assets, track: track)
         } else {
-            #if DEBUG
+            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             if let clip = next.researchMotion {
                 guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
                 nextPose = try RecitalPerformerPose(imported: imported, assets: assets, binding: clip.binding)
@@ -231,7 +231,7 @@ final class RecitalSpatialRuntime {
         motion = nil
         noteBeams?.root.removeFromParent()
         noteBeams = nil
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         touchMarkers?.root.removeFromParent()
         touchMarkers = nil
         #endif
@@ -289,7 +289,7 @@ final class RecitalSpatialRuntime {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose)
         }
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         if let clip = program.researchMotion {
             guard let performerPose, let pose = try clip.pose(at: seconds) else {
                 throw RecitalCompleteMotionError.coverage
@@ -299,12 +299,12 @@ final class RecitalSpatialRuntime {
         #endif
         piano?.applyMechanics(depths: motion.keyDepths(at: seconds), sustain: motion.pedalDepth(at: seconds))
         updateNoteBeams(at: seconds)
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         updateTouches(at: seconds)
         #endif
     }
 
-    #if DEBUG
+    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     func updateTouches(at seconds: Double) {
         guard session?.touchesEnabled == true, let program,
               let track = program.researchMotion?.touches, let piano else {
