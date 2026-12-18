@@ -31,6 +31,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		FC4E0000000000000000000A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D8D428052F4DFD3800EC9C9B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FC4D00000000000000000001;
+			remoteInfo = HappyPianistMac;
+		};
 		D85596BD2F83FF74005BE7FE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = D8D428052F4DFD3800EC9C9B /* Project object */;
@@ -57,6 +64,7 @@
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F70100000000000000000002 /* HappyPianistAVPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC4D00000000000000000002 /* HappyPianistMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FC4E00000000000000000002 /* HappyPianistMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -77,6 +85,11 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		FC4E00000000000000000003 /* HappyPianistMacTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HappyPianistMacTests;
+			sourceTree = "<group>";
+		};
 		FC4D00000000000000000005 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Shared;
@@ -178,10 +191,12 @@
 			children = (
 				D8C8848D2FC3623C00F1D94F /* HappyPianistAVP.app */,
 				FC4D00000000000000000002 /* HappyPianistMac.app */,
+				FC4E00000000000000000002 /* HappyPianistMacTests.xctest */,
 				D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */,
 				F70100000000000000000002 /* HappyPianistAVPUITests.xctest */,
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
 				FC4D00000000000000000003 /* HappyPianistMac */,
+				FC4E00000000000000000003 /* HappyPianistMacTests */,
 				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
@@ -196,6 +211,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		FC4E00000000000000000001 /* HappyPianistMacTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FC4E00000000000000000005 /* Build configuration list for PBXNativeTarget "HappyPianistMacTests" */;
+			buildPhases = (
+				FC4E00000000000000000004 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = (
+				FC4E00000000000000000009 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FC4E00000000000000000003 /* HappyPianistMacTests */,
+			);
+			name = HappyPianistMacTests;
+			productName = HappyPianistMacTests;
+			productReference = FC4E00000000000000000002 /* HappyPianistMacTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		D85596A82F83FF72005BE7FE /* HappyPianistAVP */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = D85596C72F83FF74005BE7FE /* Build configuration list for PBXNativeTarget "HappyPianistAVP" */;
@@ -320,6 +353,10 @@
 				LastSwiftUpdateCheck = 2640;
 				LastUpgradeCheck = 2640;
 				TargetAttributes = {
+					FC4E00000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = FC4D00000000000000000001;
+					};
 					D85596A82F83FF72005BE7FE = {
 						CreatedOnToolsVersion = 26.4;
 					};
@@ -357,6 +394,7 @@
 			targets = (
 				D85596A82F83FF72005BE7FE /* HappyPianistAVP */,
 				FC4D00000000000000000001 /* HappyPianistMac */,
+				FC4E00000000000000000001 /* HappyPianistMacTests */,
 				D85596BB2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000001 /* HappyPianistAVPUITests */,
 			);
@@ -484,6 +522,12 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		FC4E00000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		D85596A52F83FF72005BE7FE /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -515,6 +559,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		FC4E00000000000000000009 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FC4D00000000000000000001 /* HappyPianistMac */;
+			targetProxy = FC4E0000000000000000000A /* PBXContainerItemProxy */;
+		};
 		D85596BE2F83FF74005BE7FE /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
@@ -528,6 +577,38 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		FC4E00000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMacTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HappyPianistMac.app/Contents/MacOS/HappyPianistMac";
+			};
+			name = Debug;
+		};
+		FC4E00000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMacTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HappyPianistMac.app/Contents/MacOS/HappyPianistMac";
+			};
+			name = Release;
+		};
 		D85596C22F83FF74005BE7FE /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = B21000000000000000000001 /* MotionRegistry.xcconfig */;
@@ -833,12 +914,14 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "-";
 				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Happy Pianist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 27.2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-rain-research.json";
 				SDKROOT = macosx;
@@ -855,12 +938,14 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "-";
 				ENABLE_APP_SANDBOX = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Happy Pianist";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 27.2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				R1_RESEARCH_MOTION_INPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
 				R1_RESEARCH_MOTION_OUTPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
@@ -877,6 +962,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		FC4E00000000000000000005 /* Build configuration list for PBXNativeTarget "HappyPianistMacTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FC4E00000000000000000006 /* Debug */,
+				FC4E00000000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		D85596C72F83FF74005BE7FE /* Build configuration list for PBXNativeTarget "HappyPianistAVP" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

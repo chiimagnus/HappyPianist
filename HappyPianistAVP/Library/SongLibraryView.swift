@@ -21,6 +21,13 @@ struct SongLibraryView: View {
             HStack(spacing: 12) {
                 Spacer()
 
+                Menu("人物", systemImage: "person.crop.circle") {
+                    RecitalPerformerMenuItems(selection: graph.performers)
+                }
+                .disabled(!graph.performers.isReady || graph.libraryRequest != nil || graph.pendingLibraryActivationID != nil
+                          || graph.performers.isChanging || !viewModel.canModifyLibrary)
+                .accessibilityIdentifier("library.performer")
+
                 Button("曲谱", systemImage: "music.note.list") {
                     isSongPickerPresented = true
                 }
@@ -101,7 +108,8 @@ struct SongLibraryView: View {
                     .accessibilityIdentifier("library.previousSong")
                 }
 
-                LibraryStagePreview(isVisible: !hasModalPresentation, graph: graph)
+                LibraryStagePreview(isVisible: !hasModalPresentation, graph: graph, session: graph.recitalSession)
+                    .id(graph.performers.presentation.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let selectedIndex {
@@ -161,7 +169,8 @@ struct SongLibraryView: View {
                             .labelStyle(.titleAndIcon)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!viewModel.canModifyLibrary)
+                    .disabled(!viewModel.canModifyLibrary || !graph.performers.isReady
+                              || graph.performers.isChanging || graph.performers.presentsImporter)
                     .accessibilityHint("欣赏当前选中的曲目")
                     .accessibilityIdentifier("library.recital")
 
@@ -266,6 +275,8 @@ struct SongLibraryView: View {
     private var hasModalPresentation: Bool {
         isSongPickerPresented ||
         viewModel.isMusicXMLImporterPresented ||
+        graph.performers.presentsImporter ||
+        graph.performers.errorMessage != nil ||
         pendingDeletion != nil ||
         pendingImport != nil ||
         viewModel.errorMessage != nil

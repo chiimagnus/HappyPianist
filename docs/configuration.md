@@ -104,7 +104,7 @@ python3 Tools/Build/prepare-mac-local-recitals.py \
 
 ### 选择研发舞台
 
-当前唯一人物为 Rain。Vision Pro 默认构建与 Mac Release 使用 `Tools/Build/stage-rain-v4.json`，
+内置人物为 Rain。Vision Pro 默认构建与 Mac Release 使用 `Tools/Build/stage-rain-v4.json`，
 曲库预览、欣赏及离线导出共用该配置与归档加载者。
 Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。
 正式舞台仍为静态人物；有同版音乐时可回放琴键与踏板。
@@ -141,6 +141,34 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 无动作的完整音乐仍可使用静态人物和真实琴键／踏板回放。
 完整空间动作必须重新建立同版角色的独立可信绑定；不得仅修改动作哈希。静态配置直接由构建安装器装配。
 音乐导出使用同样的配置选择入口，见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
+
+<a id="performer-import"></a>
+### 人物选择与导入
+
+Mac 从系统菜单栏的「人物」切换；Vision Pro 在曲库的「人物」菜单切换，再进入欣赏。
+选「导入人物…」，直接选 USD、USDA、USDC 或 USDZ 文件即可预览；直接导入沿用琴凳的原始位置和座高。
+要为人物指定琴凳位置、座高与署名，选择包含以下文件的配置目录。
+两种方式均在验证成功后才切换，重开 App 保留上次选择。
+Mac 切换人物时保留所选曲目并从头准备播放。导入人物只有观众视角，不复用任何现有人物动作；
+在菜单选回内置 Rain，可继续使用该配置支持的视角和动作。
+
+- `performer.usdz`、`performer.usd`、`performer.usda` 或 `performer.usdc`，四选一。
+  模型需要自包含；使用外部纹理或子层时先打包成 USDZ。
+  舞台使用米、+Y 朝上、+Z 朝演奏者；需要坐姿时，模型须已相对于钢琴坐好。
+  App 不自动缩放、摆坐姿或生成演奏动作。
+- `performer.json`：名称、许可与琴凳标定。可省略 `jointCount`，由 RealityKit 读取；不填 `seating` 则维持琴凳原位。
+
+```json
+{
+  "version": 1,
+  "title": "我的演奏者",
+  "license": "模型的许可或署名",
+  "seating": { "depthOffsetMM": -170, "seatHeightMM": 440 }
+}
+```
+
+琴凳范围与单位沿用[舞台配置](#选择研发舞台)，琴键和踏板保持原位。
+模型最多 256 MiB；导入失败会提示原因，并保留正在使用的人物。
 
 ### 研究动作版本
 

@@ -1,7 +1,6 @@
 import Foundation
 import Library
 import Observation
-import ScorePreparation
 
 @MainActor
 @Observable
@@ -13,20 +12,23 @@ final class LiveAppGraph {
     }
 
     let songLibraryViewModel: SongLibraryViewModel
-    let recitalSession: RecitalSession
+    let performers: RecitalPerformerSelection
+    var recitalSession: RecitalSession { performers.presentation.session }
     private let songLibraryEntryResolver: any SongLibraryEntryResolving
     private(set) var libraryRequest: LibraryRequest?
     private var pendingRecitalActivationID: UUID?
     private(set) var pendingLibraryActivationID: UUID?
 
-    init(songLibraryViewModel: SongLibraryViewModel, recitalSession: RecitalSession,
+    init(songLibraryViewModel: SongLibraryViewModel,
+         recitalSession: RecitalSession = RecitalPerformerSelection.Presentation().session,
          songLibraryEntryResolver: any SongLibraryEntryResolving) {
         self.songLibraryViewModel = songLibraryViewModel
-        self.recitalSession = recitalSession
+        performers = RecitalPerformerSelection(presentation: .init(session: recitalSession))
         self.songLibraryEntryResolver = songLibraryEntryResolver
     }
 
     func requestLibrarySong(songID: UUID, title: String, openRecital: (UUID) -> Void = { _ in }) {
+        guard !performers.isChanging, !performers.presentsImporter else { return }
         let request = LibraryRequest(songID: songID, title: title)
         pendingLibraryActivationID = nil
         pendingRecitalActivationID = request.id
@@ -87,15 +89,7 @@ final class LiveAppGraph {
     }
 
     static func make() -> LiveAppGraph {
-        let preparation = ScorePreparationService()
         let recitalRoot = Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle")
-        let recitalSession = RecitalSession(
-            loader: RecitalArchiveLoader(
-                rootURL: recitalRoot,
-                preparation: preparation,
-                stageConfigurationURL: RecitalStageResources.bundledConfigurationURL
-            )
-        )
         let songLibraryIndexStore = SongLibraryIndexStore()
         let songFileStore: SongFileStoreProtocol = SongFileStore()
         let seedRoots = [
@@ -126,7 +120,6 @@ final class LiveAppGraph {
 
         return LiveAppGraph(
             songLibraryViewModel: songLibraryViewModel,
-            recitalSession: recitalSession,
             songLibraryEntryResolver: songLibraryEntryResolver
         )
     }

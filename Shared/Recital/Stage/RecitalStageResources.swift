@@ -16,6 +16,28 @@ struct LoadedRecitalStage: Sendable {
     var rigURL: URL? = nil
 }
 
+struct StaticRecitalPerformer: Sendable {
+    let id: String
+    let title: String
+    let model: RecitalStageConfiguration.File
+    let rootURL: URL
+    let jointCount: Int
+    let license: String
+    let seating: RecitalStageConfiguration.Performer.Seating?
+
+    func installed(on stage: LoadedRecitalStage) throws -> LoadedRecitalStage {
+        let performerURL = try RecitalStageResources.validated(model, root: rootURL, limit: 256 * 1_048_576)
+        let configuration = try stage.configuration.replacingWithStaticPerformer(
+            id: id, title: title, model: model, jointCount: jointCount, license: license, seating: seating)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return LoadedRecitalStage(configuration: configuration,
+            configurationSHA256: RecitalStageResources.digest(try encoder.encode(configuration)),
+            performerURL: performerURL, pianoURL: stage.pianoURL, geometryURL: stage.geometryURL,
+            geometry: stage.geometry, assets: nil, nativeImportContract: nil, researchMotionURLs: [:])
+    }
+}
+
 enum RecitalStageResources {
     static var bundledConfigurationURL: URL? {
         Bundle.main.resourceURL?.appending(path: "R1Stage.bundle/configuration.json")
@@ -112,17 +134,24 @@ enum RecitalStageResources {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
         guard size <= limit else { throw RecitalArchiveError.fileTooLarge }
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hash = SHA256()
-        while let bytes = try handle.read(upToCount: 1_048_576), !bytes.isEmpty {
-            try Task.checkCancellation()
-            hash.update(data: bytes)
-        }
-        guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == file.sha256 else {
+        guard try fileDigest(url, limit: limit) == file.sha256 else {
             throw RecitalArchiveError.hashMismatch(url.lastPathComponent)
         }
         return url
+    }
+
+    static func fileDigest(_ url: URL, limit: Int) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        var size = 0
+        while let bytes = try handle.read(upToCount: 1_048_576), !bytes.isEmpty {
+            try Task.checkCancellation()
+            size += bytes.count
+            guard size <= limit else { throw RecitalArchiveError.fileTooLarge }
+            hash.update(data: bytes)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     static func digest(_ data: Data) -> String {
@@ -131,11 +160,18 @@ enum RecitalStageResources {
 }
 
 extension RecitalArchiveLoader {
-    func loadStage() throws -> LoadedRecitalStage {
+    func loadStage(revalidating: Bool = false) throws -> LoadedRecitalStage {
         guard let stageConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        if let loadedStage { return loadedStage }
-        let stage = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
+        if let loadedStage, !revalidating { return loadedStage }
+        let bundled = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
                                                      allowResearch: RecitalStageResources.allowsResearch)
+        let stage = try performerOverride?.installed(on: bundled) ?? bundled
+        if revalidating {
+            guard loadedStage.map({ $0.configurationSHA256 == stage.configurationSHA256 }) ?? true else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+            return stage
+        }
         loadedStage = stage
         return stage
     }

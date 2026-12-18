@@ -10,6 +10,7 @@
 | --- | --- |
 | 独立音乐包 | `swift test --package-path Packages/<包名>`，各包 README 说明公开能力 |
 | 共享核心 | `swift test --package-path Packages/HappyPianistCore` |
+| Mac App Host（人物导入与舞台切换） | `xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -destination 'platform=macOS' HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistMac.HostAcceptance -only-testing:HappyPianistMacTests test` |
 | 依赖边界 | `make check:dependencies`；检查器正反例：`python3 Tools/Build/test-check-spm-dependencies.py` |
 | Simulator / Host | `make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 UI | [独立原生 UI 测试](#独立原生-ui-测试) |
@@ -21,6 +22,11 @@ SwiftPM 与 App Host 使用 Swift Testing；独立 UI target 使用 XCTest/XCUIA
 共享核心不自动执行其依赖包的独立测试。
 visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与已核对的 27.2 Simulator。
 按实际改动选最低可证明最终结果的层级，权限、窗口、设备及真实空间行为才使用原生 UI 或真机。
+
+人物宿主测试会在隔离目录中导入真实模型、切换舞台，检查琴凳、琴键、失败回退和重新打开。
+验证自有资产时，可把测试副本放在 `HostAcceptance` 宿主的沙盒中，
+以 `TEST_RUNNER_HAPPYPIANIST_EXTERNAL_PERFORMER_USDZ` 传入文件路径；
+不把外部资产提交为夹具。该专项验证导入与静态呈现，不证明已有合适的坐姿或动作。
 
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
 核对真实测试定义、参数实例、跳过、失败、退出状态及 xcresult；零执行不算通过。

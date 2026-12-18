@@ -5,8 +5,7 @@ import SwiftUI
 struct LibraryStagePreview: View {
     let isVisible: Bool
     let graph: LiveAppGraph
-
-    private var session: RecitalSession { graph.recitalSession }
+    let session: RecitalSession
     @Environment(\.scenePhase) private var scenePhase
     @State private var bounds: RecitalVolumeLayout.Bounds?
     @State private var loadError: String?

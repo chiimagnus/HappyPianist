@@ -168,13 +168,15 @@ actor RecitalArchiveLoader {
     private let rootURL: URL?
     private let preparation: any ScorePreparationServiceProtocol
     let stageConfigurationURL: URL?
+    let performerOverride: StaticRecitalPerformer?
     var loadedStage: LoadedRecitalStage?
 
     init(rootURL: URL?, preparation: any ScorePreparationServiceProtocol,
-         stageConfigurationURL: URL? = nil) {
+         stageConfigurationURL: URL? = nil, performerOverride: StaticRecitalPerformer? = nil) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
         self.preparation = preparation
         self.stageConfigurationURL = stageConfigurationURL
+        self.performerOverride = performerOverride
     }
 
     func catalog() throws -> [RecitalCatalog.Entry] {
@@ -264,17 +266,7 @@ actor RecitalArchiveLoader {
             throw RecitalArchiveError.inconsistentPerformance
         }
         let handTicket = performance.source.jointPlanning.revisitsInferredHands
-        let stage = try stageConfigurationURL.map { url in
-            if handTicket {
-                let fresh = try RecitalStageResources.resolve(configurationURL: url,
-                                                              allowResearch: RecitalStageResources.allowsResearch)
-                guard loadedStage.map({ $0.configurationSHA256 == fresh.configurationSHA256 }) ?? true else {
-                    throw RecitalArchiveError.inconsistentSpatialAssets
-                }
-                return fresh
-            }
-            return try loadStage()
-        }
+        let stage = try stageConfigurationURL.map { _ in try loadStage(revalidating: handTicket) }
         if performance.source.jointPlanning.retaining != nil {
             #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             guard stage?.configuration.scope == .localResearch else { throw RecitalArchiveError.inconsistentPerformance }
@@ -345,7 +337,7 @@ actor RecitalArchiveLoader {
         } else {
             scorePaper = nil
         }
-        let spatial = try manifest.spatial.map {
+        let spatial = try (performerOverride == nil ? manifest.spatial : nil).map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
                             performance: performance, performanceHash: manifest.performance.sha256,
                             keyboardHash: keyboardHash, stage: stage)

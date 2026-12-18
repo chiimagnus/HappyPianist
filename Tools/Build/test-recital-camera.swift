@@ -14,6 +14,16 @@ enum RecitalCameraConsumer {
         stage.addChild(performer)
         stage.addChild(piano)
         precondition(RecitalHeadCamera(performer: Entity()) == nil)
+        let staticRig = RecitalCameraRig()
+        staticRig.connect(head: nil, stage: stage)
+        precondition(!staticRig.select(.firstPerson))
+        let fixedView = staticRig.camera.transform
+        staticRig.turn(horizontal: 36, vertical: 12)
+        staticRig.flight.held = [13: .forward]
+        staticRig.advance(seconds: 1 / 60)
+        precondition(staticRig.camera.position != fixedView.translation)
+        precondition(staticRig.camera.orientation != fixedView.rotation)
+
         let head = RecitalHeadCamera(performer: performer)!
         let rig = RecitalCameraRig()
         rig.connect(head: head, stage: stage)
