@@ -111,5 +111,16 @@ struct RecitalReferenceTests {
                 #expect(key.transform.matrix == transforms[index].matrix)
             }
         }
+        for (low, high): (RecitalKeyCue, RecitalKeyCue) in [(.left, .right), (.right, .left)] {
+            presentation.apply(cues: [21: low, 108: high])
+            #expect(presentation.activeKeys == [21, 108])
+            for (key, cue) in [(keys[0], low), (keys[87], high)] {
+                let materials = models(in: key).flatMap { $0.components[ModelComponent.self]?.materials ?? [] }
+                #expect(!materials.isEmpty)
+                #expect(materials.allSatisfy { ($0 as? UnlitMaterial)?.color.tint == cue.material.color.tint })
+            }
+        }
+        presentation.apply(activeKeys: [])
+        #expect(presentation.activeKeys.isEmpty)
     }
 }

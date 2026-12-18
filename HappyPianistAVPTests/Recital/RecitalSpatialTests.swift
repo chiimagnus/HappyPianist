@@ -31,7 +31,7 @@ struct RecitalSpatialTests {
             (1.8, []), (1.2, [60, 64]), (0, []), (.nan, []), (.infinity, [])
         ] {
             var pressed = Set<Int>()
-            _ = motion.keyDepths(at: time) { pressed.insert($0) }
+            _ = motion.keyDepths(at: time) { pressed.insert($0.midi) }
             #expect(pressed == expected)
         }
         #expect(motion.pedalDepth(at: 1.8) == 1)
