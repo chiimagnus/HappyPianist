@@ -3,8 +3,15 @@ import simd
 import SwiftUI
 
 struct RecitalCamera: View {
+    enum Viewpoint: String, CaseIterable {
+        case firstPerson = "第一人称"
+        case audience = "观众视角"
+    }
+
     let root: Entity
+    let stage: Entity
     let head: RecitalHeadCamera
+    let viewpoint: Viewpoint
     let resetID: Int
     let togglePlayback: () -> Void
     @State private var rig = RecitalCameraRig()
@@ -14,13 +21,13 @@ struct RecitalCamera: View {
             content.camera = .virtual
             content.add(root)
             content.add(rig.camera)
-            rig.connect(head: head)
+            rig.connect(head: head, stage: stage)
             rig.subscription = content.subscribe(to: SceneEvents.Update.self) { [weak cameraRig = rig] event in
                 cameraRig?.advance(seconds: Float(event.deltaTime))
             }
         }
         .overlay {
-            RecitalCameraInput(rig: rig, resetID: resetID, togglePlayback: togglePlayback)
+            RecitalCameraInput(rig: rig, viewpoint: viewpoint, resetID: resetID, togglePlayback: togglePlayback)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onDisappear { rig.disconnect() }
@@ -35,6 +42,8 @@ final class RecitalCameraRig {
 
     private let freeNear: Float
     private var head: RecitalHeadCamera?
+    private var audience = Transform.identity
+    private var viewpoint = RecitalCamera.Viewpoint.firstPerson
     private var followsHead = true
     private var zoom: Float = 1
 
@@ -44,8 +53,11 @@ final class RecitalCameraRig {
         freeNear = camera.camera.near
     }
 
-    func connect(head: RecitalHeadCamera) {
+    func connect(head: RecitalHeadCamera, stage: Entity) {
         self.head = head
+        let target = stage.visualBounds(relativeTo: stage).center - [0, 0.11, 0]
+        camera.look(at: target, from: target + [3.4, 0.52, 1.35], relativeTo: stage)
+        audience = camera.transform
         restore()
     }
 
@@ -58,7 +70,8 @@ final class RecitalCameraRig {
 
     func setZoom(_ zoom: Float) {
         self.zoom = min(3.5, max(0.75, zoom))
-        camera.camera.fieldOfViewInDegrees = 2 * atan(tan(36 * .pi / 180) / self.zoom) * 180 / .pi
+        let halfFieldOfView: Float = viewpoint == .firstPerson ? 36 : 21
+        camera.camera.fieldOfViewInDegrees = 2 * atan(tan(halfFieldOfView * .pi / 180) / self.zoom) * 180 / .pi
     }
 
     func magnify(by amount: Float) {
@@ -82,12 +95,21 @@ final class RecitalCameraRig {
         camera.orientation = flight.turned(camera.orientation, horizontal: horizontal, vertical: vertical)
     }
 
+    func select(_ viewpoint: RecitalCamera.Viewpoint) {
+        self.viewpoint = viewpoint
+        restore()
+    }
+
     func restore() {
         flight.held.removeAll()
-        followsHead = true
-        camera.camera.near = 0.055
+        followsHead = viewpoint == .firstPerson
+        camera.camera.near = followsHead ? 0.055 : freeNear
         setZoom(1)
-        if let head { camera.transform = head.worldTransform }
+        if followsHead {
+            if let head { camera.transform = head.worldTransform }
+        } else {
+            camera.transform = audience
+        }
     }
 
     private func takeControl() {

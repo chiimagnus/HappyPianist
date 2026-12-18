@@ -12,6 +12,7 @@ struct MacRecitalView: View {
     @State private var catalog: [RecitalCatalog.Entry] = []
     @State private var retry = 0
     @State private var showsScore = false
+    @State private var viewpoint = RecitalCamera.Viewpoint.firstPerson
     @State private var cameraResetID = 0
     @State private var variants: [String: String] = [:]
     @State private var songOptions: [String: [RecitalStageConfiguration.ResearchMotion]] = [:]
@@ -64,8 +65,8 @@ struct MacRecitalView: View {
 
     @ViewBuilder
     private var recitalStageContent: some View {
-        if let stage, let headCamera {
-            RecitalCamera(root: stage.root, head: headCamera, resetID: cameraResetID,
+        if let stage, let headCamera, let content = stage.performer?.parent {
+            RecitalCamera(root: stage.root, stage: content, head: headCamera, viewpoint: viewpoint, resetID: cameraResetID,
                           togglePlayback: togglePlayback)
                 .ignoresSafeArea()
         }
@@ -224,15 +225,26 @@ struct MacRecitalView: View {
                         }
                 }
                 Menu {
-                    Button("第一人称", systemImage: "arrow.counterclockwise", action: resetCamera)
+                    ForEach(RecitalCamera.Viewpoint.allCases, id: \.self) { option in
+                        Button {
+                            viewpoint = option
+                            resetCamera()
+                        } label: {
+                            if viewpoint == option {
+                                Label(option.rawValue, systemImage: "checkmark")
+                            } else {
+                                Text(option.rawValue)
+                            }
+                        }
+                    }
                 } label: {
-                    Text("第一人称")
+                    Text(viewpoint.rawValue)
                 } primaryAction: {
                     resetCamera()
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help("回到第一人称初始视角")
+                .help("回到当前视角的初始机位")
                 .disabled(headCamera == nil)
             }
             HStack(spacing: 16) {

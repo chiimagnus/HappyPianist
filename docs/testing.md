@@ -312,7 +312,7 @@ Blender 资产检查使用 `Tools/Performer/tests/test_piano_asset.py` 与 `--py
 #### Mac 相机
 
 先按 [Mac 欣赏](configuration.md#mac-recital) 组装完整本机包。
-用包内人物验证额头机位、变焦和复位，并向舞台响应者交错投递拖动与键盘事件：
+用包内人物和钢琴验证两个机位、变焦和复位，并向舞台响应者交错投递拖动与键盘事件：
 
 ```sh
 stage="$PWD/.build/mac-local-release/HappyPianistMac-local.app/Contents/Resources/R1Stage.bundle"
@@ -320,10 +320,10 @@ mkdir -p .build/mac-camera
 xcrun swiftc -swift-version 6 HappyPianistMac/RecitalHeadCamera.swift HappyPianistMac/RecitalCamera.swift \
   HappyPianistMac/RecitalCameraInput.swift \
   Tools/Build/test-recital-camera.swift -o .build/mac-camera/consumer
-.build/mac-camera/consumer "$stage/Models/Performer/performer.usdz"
+.build/mac-camera/consumer "$stage/Models/Performer/performer.usdz" "$stage/Models/Piano/piano.usdz"
 ```
 
-再在 [Mac 欣赏](configuration.md#mac-recital)确认默认第一人称可见双手和琴键。
+再在 [Mac 欣赏](configuration.md#mac-recital)确认默认第一人称可见双手和琴键，观众视角可见演奏者和钢琴。
 保持拖拽并按移动键，确认转向和移动可以同时进行；分别确认松键、失焦后停止移动。
 手动移动后分别用菜单按钮、下拉项和 Esc 复位，复查头部跟随、默认倍率及空格播放。
 
