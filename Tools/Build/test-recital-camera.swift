@@ -145,7 +145,8 @@ enum RecitalCameraConsumer {
         input.select(.audience)
         let audience = rig.camera.transform
         let audienceFieldOfView = rig.camera.camera.fieldOfViewInDegrees
-        precondition((1.9 ... 2.4).contains(audience.translation.x) && (0.9 ... 1.6).contains(audience.translation.y))
+        precondition((1.3 ... 1.7).contains(audience.translation.x) && (0.9 ... 1.35).contains(audience.translation.y))
+        precondition(abs(audience.rotation.act([0, 0, -1]).y) < 0.1)
         precondition(audience.rotation.act([0, 0, -1]).x < -0.8)
         precondition(audienceFieldOfView < fieldOfView)
         model.jointTransforms = pose
