@@ -12,7 +12,7 @@ struct MacRecitalView: View {
     @State private var catalog: [RecitalCatalog.Entry] = []
     @State private var retry = 0
     @State private var showsScore = false
-    @State private var angle = RecitalCamera.Angle.stage
+    @State private var cameraResetID = 0
     @State private var variants: [String: String] = [:]
     @State private var songOptions: [String: [RecitalStageConfiguration.ResearchMotion]] = [:]
 
@@ -64,9 +64,9 @@ struct MacRecitalView: View {
 
     @ViewBuilder
     private var recitalStageContent: some View {
-        if let stage {
-            RecitalCamera(root: stage.root, head: headCamera, angle: angle,
-                          noteBeamsEnabled: session.noteBeamsEnabled)
+        if let stage, let headCamera {
+            RecitalCamera(root: stage.root, head: headCamera, resetID: cameraResetID,
+                          togglePlayback: togglePlayback)
                 .ignoresSafeArea()
         }
         if let error = session.spatialError ?? session.errorMessage {
@@ -109,8 +109,10 @@ struct MacRecitalView: View {
             let options = try await loader.researchOptions(for: entries)
             #endif
             try Task.checkCancellation()
-            headCamera = loaded.performer.flatMap(RecitalHeadCamera.init(performer:))
-            if headCamera == nil, angle == .firstPerson { angle = .stage }
+            guard let camera = loaded.performer.flatMap(RecitalHeadCamera.init(performer:)) else {
+                throw RecitalArchiveError.inconsistentSpatialAssets
+            }
+            headCamera = camera
             stage = loaded
             variants = bundledVariants
             #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
@@ -155,8 +157,7 @@ struct MacRecitalView: View {
     }
 
     private var controls: some View {
-        let ready = session.spatialState == .open && session.canPlay
-        return VStack(spacing: 6) {
+        VStack(spacing: 6) {
             HStack(spacing: 16) {
                 Menu {
                     ForEach(catalog.filter { variants[$0.id] == nil }) { entry in
@@ -205,14 +206,6 @@ struct MacRecitalView: View {
                 }
                 #endif
                 if let program = session.program {
-                    if !program.hasPerformerMotion {
-                        Text("仅音乐与琴键").foregroundStyle(.secondary)
-                    }
-                    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-                    if program.researchMotionID != nil {
-                        Text("研究动作").foregroundStyle(.secondary)
-                    }
-                    #endif
                     Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
                         get: { session.noteBeamsEnabled }, set: { session.setNoteBeamsEnabled($0) }
                     ))
@@ -230,34 +223,43 @@ struct MacRecitalView: View {
                                 .frame(width: 600, height: 300).padding()
                         }
                 }
-                Picker("视角", selection: $angle) {
-                    ForEach(RecitalCamera.Angle.allCases.filter { $0 != .firstPerson || headCamera != nil }, id: \.self) { angle in
-                        Text(angle.rawValue).tag(angle)
-                    }
+                Menu {
+                    Button("第一人称", systemImage: "arrow.counterclockwise", action: resetCamera)
+                } label: {
+                    Text("第一人称")
+                } primaryAction: {
+                    resetCamera()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help("WASD 或方向键移动，Q/E 升降，拖动转向，Esc 恢复视角")
-                .disabled(stage == nil)
+                .help("回到第一人称初始视角")
+                .disabled(headCamera == nil)
             }
             HStack(spacing: 16) {
-                Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
-                    session.togglePlayback()
-                }
+                Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill",
+                       action: togglePlayback)
                 .font(.title2)
-                .keyboardShortcut(.space, modifiers: [])
                 Button("重播", systemImage: "arrow.counterclockwise") { session.replay() }
                 RecitalPlaybackProgress(session: session)
             }
             .labelStyle(.iconOnly)
-            .disabled(!ready)
+            .disabled(!playbackReady)
             #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             RecitalTouchStatus(session: session)
             #endif
         }
         .buttonStyle(.borderless)
         .controlSize(.large)
+    }
+
+    private func resetCamera() {
+        cameraResetID += 1
+    }
+
+    private var playbackReady: Bool { session.spatialState == .open && session.canPlay }
+
+    private func togglePlayback() {
+        if playbackReady { session.togglePlayback() }
     }
 
     private var selectionTitle: String {

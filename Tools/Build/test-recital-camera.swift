@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import RealityKit
 import simd
@@ -6,35 +7,25 @@ import simd
 enum RecitalCameraConsumer {
     @MainActor
     static func main() async throws {
-        precondition(CommandLine.arguments.count == 3, "Expected performer.usdz and piano.usdz paths")
+        precondition(CommandLine.arguments.count == 2, "Expected performer.usdz path")
         let performer = try await Entity(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
-        let piano = try await Entity(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
-        let root = Entity()
-        root.addChild(performer)
-        root.addChild(piano)
         precondition(RecitalHeadCamera(performer: Entity()) == nil)
         let head = RecitalHeadCamera(performer: performer)!
         let rig = RecitalCameraRig()
-        rig.connect(root: root)
-        func frame(_ angle: RecitalCamera.Angle, beams: Bool = false,
-                   aspect: Float = 1.5, zoom: Float = 1)
-        {
-            rig.frame(angle: angle, head: head, beams: beams, aspect: aspect, zoom: zoom)
-        }
+        rig.connect(head: head)
+        var playbackToggles = 0
+        let input = RecitalCameraInputView(rig: rig, resetID: 0) { playbackToggles += 1 }
 
-        frame(.firstPerson)
         let seat = rig.camera.transform
         let fieldOfView = rig.camera.camera.fieldOfViewInDegrees
         let forward = seat.rotation.act([0, 0, -1])
         precondition(seat.translation.y > 1.2 && seat.translation.y < 1.3 && seat.translation.z > 0.23)
         precondition(forward.y < -0.7 && forward.z < -0.4)
-        for aspect: Float in [0.4, 1.5, 3] {
-            for zoom: Float in [0.75, 1, 3.5] {
-                frame(.firstPerson, aspect: aspect, zoom: zoom)
-                precondition(rig.camera.transform == seat)
-                precondition(abs(rig.camera.camera.fieldOfViewInDegrees - fieldOfView) < 0.001 || zoom != 1)
-                precondition((rig.camera.camera.fieldOfViewInDegrees < fieldOfView) == (zoom > 1))
-            }
+        for zoom: Float in [0.75, 1, 3.5] {
+            rig.setZoom(zoom)
+            precondition(rig.camera.transform == seat)
+            precondition(abs(rig.camera.camera.fieldOfViewInDegrees - fieldOfView) < 0.001 || zoom != 1)
+            precondition((rig.camera.camera.fieldOfViewInDegrees < fieldOfView) == (zoom > 1))
         }
 
         let model = performer.findEntity(named: "RainPreviewSkeleton") as! ModelEntity
@@ -60,56 +51,85 @@ enum RecitalCameraConsumer {
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.transform == seat)
 
-        rig.flight.held = ["w": .forward, "s": .backward]
+        rig.flight.held = [13: .forward, 1: .backward]
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.transform == seat)
         pose[headIndex].translation += [0.1, 0, 0]
         model.jointTransforms = pose
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.transform == head.worldTransform)
-        rig.flight.held = ["d": .right]
+        rig.flight.held = [2: .right]
         rig.advance(seconds: 1 / 60)
         let manual = rig.camera.transform
         model.jointTransforms = restingPose
-        rig.clearInput()
+        rig.flight.held.removeAll()
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.transform == manual)
-        frame(.firstPerson, zoom: 2)
+        rig.setZoom(2)
         precondition(rig.camera.transform == manual)
-        rig.restore()
+        input.reset(to: 1)
         precondition(rig.camera.transform == seat)
+        precondition(rig.camera.camera.fieldOfViewInDegrees == fieldOfView)
 
-        for angle in RecitalCamera.Angle.allCases {
-            frame(angle)
-            let preset = rig.camera.position
-            rig.flight.held = ["w": .forward, "d": .right, "e": .up]
-            for _ in 0 ..< 60 {
-                rig.advance(seconds: 1 / 60)
-            }
-            precondition(abs(simd_distance(rig.camera.position, preset) - 1.4) < 0.0001)
-            let released = rig.camera.position
-            rig.clearInput()
-            rig.advance(seconds: 8)
-            precondition(rig.camera.position == released)
-            let orientation = rig.camera.orientation
-            rig.turn(translation: CGSize(width: 100, height: -30))
-            precondition(rig.camera.position == released && rig.camera.orientation != orientation)
-            frame(angle, aspect: 2)
-            precondition(rig.camera.position == released)
-            rig.restore()
-            precondition(rig.camera.position == preset)
+        func pointer(_ type: NSEvent.EventType, _ location: NSPoint, clicks: Int = 1) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0,
+                               windowNumber: 0, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+        }
+        func key(_ type: NSEvent.EventType, _ characters: String, code: UInt16,
+                 modifiers: NSEvent.ModifierFlags = []) -> NSEvent
+        {
+            NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                             windowNumber: 0, context: nil, characters: characters,
+                             charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
         }
 
-        frame(.keys)
-        let overhead = rig.camera.position
-        rig.flight.held = ["q": .down]
+        input.handleKey(key(.keyDown, "w", code: 13))
+        input.mouseDown(with: pointer(.leftMouseDown, .zero))
+        input.mouseDragged(with: pointer(.leftMouseDragged, NSPoint(x: 100, y: 30)))
+        input.handleKey(key(.keyDown, "d", code: 2))
+        let turned = rig.camera.orientation
+        precondition(rig.camera.position == seat.translation && turned != seat.rotation)
+        rig.advance(seconds: 1 / 60)
+        let firstStep = rig.camera.position
+        precondition(abs(simd_distance(firstStep, seat.translation) - 1.4 / 60) < 0.0001)
+        precondition(rig.camera.orientation == turned)
+        input.mouseDragged(with: pointer(.leftMouseDragged, NSPoint(x: 120, y: 45)))
+        input.handleKey(key(.keyUp, "d", code: 2))
+        rig.advance(seconds: 1 / 60)
+        precondition(simd_distance(rig.camera.position, firstStep) > 0 && rig.camera.orientation != turned)
+        input.handleKey(key(.keyUp, "w", code: 13))
+        let released = rig.camera.position
+        let lastPoint = NSPoint(x: 150, y: 60)
+        input.mouseDragged(with: pointer(.leftMouseDragged, lastPoint))
+        rig.advance(seconds: 1 / 60)
+        precondition(rig.camera.position == released)
+        input.mouseUp(with: pointer(.leftMouseUp, lastPoint))
+
+        rig.magnify(by: 0.5)
+        input.mouseDown(with: pointer(.leftMouseDown, .zero, clicks: 2))
+        precondition(rig.camera.camera.fieldOfViewInDegrees == fieldOfView && rig.camera.position == released)
+        input.handleKey(key(.keyDown, "q", code: 12))
         rig.advance(seconds: 0.05)
-        precondition(abs(rig.camera.position.y - overhead.y + 0.07) < 0.0001)
-        frame(.stage)
+        precondition(abs(rig.camera.position.y - released.y + 0.07) < 0.0001)
+        input.handleKey(key(.keyDown, "\u{1b}", code: 53))
+        precondition(rig.camera.transform == seat)
+        input.handleKey(key(.keyDown, "w", code: 13))
+        rig.advance(seconds: 1 / 60)
+        precondition(rig.camera.position != seat.translation)
+        input.reset(to: 2)
         precondition(rig.flight.held.isEmpty)
-        frame(.keys, beams: true)
-        precondition(simd_distance(rig.camera.position - overhead, [0, -0.12, 0.225]) < 0.0001)
+        precondition(rig.camera.transform == seat)
+        rig.advance(seconds: 1 / 60)
+        precondition(rig.camera.transform == seat)
+        input.handleKey(key(.keyDown, "w", code: 13))
+        input.mouseDown(with: pointer(.leftMouseDown, .zero))
+        _ = input.resignFirstResponder()
+        input.mouseDragged(with: pointer(.leftMouseDragged, lastPoint))
+        rig.advance(seconds: 1 / 60)
+        precondition(rig.flight.held.isEmpty && rig.camera.transform == seat)
+        precondition(input.handleKey(key(.keyDown, " ", code: 49)) && playbackToggles == 1)
+        precondition(!input.handleKey(key(.keyDown, "w", code: 13, modifiers: .command)))
         precondition(performer.isEnabled && model.isEnabled && model.jointTransforms == restingPose)
-        print("Recital camera consumer passed: actual skeletal mount, optical zoom, frame input, and preset restore")
+        print("Recital camera consumer passed: skeletal mount, optical zoom, simultaneous AppKit mouse and keys, and restore")
     }
 }
