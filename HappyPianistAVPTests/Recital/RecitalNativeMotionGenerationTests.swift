@@ -14,6 +14,37 @@ import simd
 struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
+    @Test(arguments: [RecitalSkinSurface.Hand.left, .right])
+    func closedRearmKeepsSameKeyFingerButNotAnOccupiedOrRelocatingFinger(hand: RecitalSkinSurface.Hand) throws {
+        func stroke(_ id: String, key: Int = 70, handOverride: RecitalSkinSurface.Hand? = nil,
+                    finger: Int = 2, start: Double, end: Double) throws -> Generation.Event {
+            try .init(id: id, attackEventIDs: [id], midi: key, hand: handOverride ?? hand, finger: finger,
+                      start: start, strike: start + 0.035, release: end - 0.045, end: end)
+        }
+        let old = try stroke("old", start: 1, end: 1.25)
+        let second = try stroke("again", start: old.end, end: 1.5)
+        try RecitalEventMotion.validateFingerTransfers([old, second])
+        let handOther: RecitalSkinSurface.Hand = hand == .left ? .right : .left
+        let otherHand = try stroke("other-hand", key: 63, handOverride: handOther, start: 1.11, end: 1.31)
+        let otherFinger = try stroke("other-finger", key: 72, finger: 4, start: 1.13, end: 1.4)
+        try RecitalEventMotion.validateFingerTransfers([old, otherHand, otherFinger, second])
+
+        let notReleased = try stroke("overlap", start: old.end.nextDown, end: 1.5)
+        #expect(throws: Generation.Failure.input("Overlapping mechanical gates at overlap")) {
+            try RecitalEventMotion.validateFingerTransfers([old, notReleased])
+        }
+        let anotherKey = try stroke("different-key", key: 71, start: old.end, end: 1.5)
+        #expect(throws: Generation.Failure.input("No time for a different-key finger transfer at different-key")) {
+            try RecitalEventMotion.validateFingerTransfers([old, anotherKey])
+        }
+        let positiveTime = try stroke("positive-time", key: 71, start: old.end.nextUp, end: 1.5)
+        try RecitalEventMotion.validateFingerTransfers([old, positiveTime])
+        let occupied = try stroke("busy-finger", key: 69, finger: 4, start: old.end, end: 1.5)
+        #expect(throws: Generation.Failure.input("Overlapping mechanical gates at busy-finger")) {
+            try RecitalEventMotion.validateFingerTransfers([old, otherFinger, occupied])
+        }
+    }
+
     @Test
     func focusedSuccessorPreservesTheRequestedWindowAndHand() throws {
         func event(_ id: String, _ key: Int, _ hand: RecitalSkinSurface.Hand, _ finger: Int,
