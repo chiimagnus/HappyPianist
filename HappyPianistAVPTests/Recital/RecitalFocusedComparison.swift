@@ -35,6 +35,13 @@ extension RecitalNativeMotionGeneration.Report {
                 index - $0.globalTriangleOffset < $0.sourceTriangleIndices.count }?.hand
         })
     }
+    static func focusedSuccessor(in events: [G.Event], after tail: Double,
+                                 hand: RecitalSkinSurface.Hand, through requiredEnd: Double) -> G.Event? {
+        events.filter {
+            $0.hand == hand && $0.end > tail + RecitalEventMotion.releaseHorizon && $0.end >= requiredEnd
+        }.min { $0.end < $1.end }
+    }
+
     func trigger(editable: Set<String>) -> G.Event? {
         guard let rejection = firstRejectedGeometry, rejection.measurement.passesContacts else { return nil }
         let m = rejection.measurement
@@ -266,9 +273,8 @@ extension RecitalNativeMotionGeneration.Engine {
         let spread = needsHelp
             ? test.pressedKeyCollision(in: Set(ids)) : []
         guard let tail = opening.events.filter({ ids.contains($0.id) }).map(\.end).max(),
-              let after = opening.events.filter({ $0.hand == first.hand &&
-                  $0.end > tail + RecitalEventMotion.releaseHorizon }).min(by: { $0.end < $1.end }) else { return nil }
-        guard after.end >= reference.window.upperBound else { return nil }
+              let after = G.Report.focusedSuccessor(in: opening.events, after: tail, hand: first.hand,
+                                                    through: reference.window.upperBound) else { return nil }
         let referenceLong = try await checked(original, through: after.id)
         guard try publication(report: referenceLong, stage: stage, title: original.entry.title).clips.isEmpty
         else { return nil }
