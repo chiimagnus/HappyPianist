@@ -14,7 +14,7 @@
 
 实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，烘焙原基础色；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。贴图烘焙后只保留实际非零的变形骨骼权重与最终 UV；不导出制作阶段的遮罩、重复顶点组及无用属性。重新转换的不同字节必须重新核验，不能冒用已有标定身份。
 
-Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。`rain_stage_fit.py` 以正式钢琴的实际琴凳、琴键及延音踏板三角面标定坐姿。当前 0.74 m 白键与 0.48 m 琴凳已能满足静态摆位，不改琴体；双手距键面最小约 4 mm，右鞋距踏板约 1 mm。实测数据、物理资产身份与适用边界见同目录角色 `calibration.json` 的 `staticFit`。
+Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。`rain_stage_fit.py` 用正式琴凳、琴键和踏板三角面做静态摆位；双手距 0.74 m 高白键约 4 mm，右鞋距踏板约 1 mm，具体见 `calibration.json` 的 `staticFit`。当前座面目标取整条裤子的最小间隙，可被前大腿近点主导，不证明双侧后坐区接触。实测后坐区在坐垫投影内仍留有间隙；只前后移动琴凳不能补上这一高度差，详见 [P1-T2 几何验收](../../.github/features/r1-recital-performer/plan-p1.md#p1-t2)。
 
 `Tools/Build/stage-rain-v4.json` 是 Debug 与 Release 的唯一默认舞台配置；App 曲库显示 CC BY 署名。静态测量仅检查有限表面的顶点垂直间隙与关节摆位，不证明全表面碰撞、88 键可达性、连续触键或踏板运动。动态绑定与实际动作仍须按同版人物、钢琴重新验证。
 
@@ -42,7 +42,8 @@ UV／法线缝的相同源材料顶点可组成等价类，原生索引不合并
 这里只读取 USD，不运行 Blender 控制器或修改模型：
 
 ```sh
-HP_BINDING_CAPTURE="$(mktemp -d /Volumes/CRH/HappyPianist-RainBinding.XXXXXX)"
+mkdir -p "$PWD/.build"
+HP_BINDING_CAPTURE="$(mktemp -d "$PWD/.build/rain-binding-capture.XXXXXX")"
 HP_BINDING_REVIEW="$(mktemp -d "$PWD/.build/rain-binding.XXXXXX")"
 xcrun --sdk macosx swiftc -parse-as-library \
   -module-cache-path "$HP_BINDING_CAPTURE/ModuleCache" \
