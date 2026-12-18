@@ -15,6 +15,32 @@ struct RecitalNativeMotionGenerationTests {
     private typealias Generation = RecitalNativeMotionGeneration
 
     @Test
+    func focusedSuccessorPreservesTheRequestedWindowAndHand() throws {
+        func event(_ id: String, _ key: Int, _ hand: RecitalSkinSurface.Hand, _ finger: Int,
+                   _ start: Double, _ strike: Double, _ release: Double, _ end: Double) throws -> Generation.Event {
+            try .init(id: id, attackEventIDs: [id], midi: key, hand: hand, finger: finger,
+                      start: start, strike: strike, release: release, end: end)
+        }
+        // 原生同钟回执：太早的同手、合时的另一手、接在窗口之后的同手。
+        let early = try event("early", 72, .right, 4, 2.036428571428571, 2.071428571428571,
+                              2.3392857142857144, 2.3842857142857143)
+        let other = try event("other", 65, .left, 3, 2.3042857142857143, 2.3392857142857144,
+                              2.607142857142857, 2.652142857142857)
+        let right = try event("right", 77, .right, 5, 2.572142857142857, 2.607142857142857,
+                              2.875, 2.92)
+        let tail = 1.8485714285714285
+        let events = [early, other, right]
+        #expect(Generation.Report.focusedSuccessor(in: events, after: tail, hand: .right, through: other.end) == right)
+        #expect(Generation.Report.focusedSuccessor(in: events, after: tail, hand: .right, through: early.end) == early)
+        #expect(Generation.Report.focusedSuccessor(in: [early, other], after: tail, hand: .right, through: other.end) == nil)
+
+        let previous = try event("previous", 67, .left, 1, 8.692272727272726, 8.727272727272727,
+                                 8.954545454545453, 8.999545454545453)
+        #expect(Generation.Report.focusedSuccessor(in: [previous], after: 8.317727272727273,
+                                                   hand: .left, through: 4.601344696969697) == previous)
+    }
+
+    @Test
     func focusedDiscreteBudgetDoesNotInvalidateTheOpening() async throws {
         typealias Owner = PianoPerformancePlanPreparation
         let bytes = try Data(contentsOf: testFixtureURL("R1PianoGeometry.json"))
