@@ -72,7 +72,9 @@ python3 Tools/Build/prepare-mac-local-recitals.py \
 
 启动候选包前按进程和路径确认目标，正常退出本次涉及的旧实例，
 再运行 `open "$build/HappyPianistMac-local.app"`。
-核对默认曲目并验收曲库、舞台、可播放的 Study 版本和已有的 Unravel 参考复刻。
+核对默认曲目并验收曲库、舞台和可播放的 Study 版本。只有同版动作存在时，才验收其回放。
+更换人物物理标定后，先在独立的 Study 输入副本用[同版研究舞台](#选择研发舞台)重建资源，再签名装配；
+保留不依赖人物动作的谱面版本，不复制旧身份的研究轨或 Unravel 复刻。没有同版动作也可组装本机包。
 
 需要安装时，先核对候选包的签名、标识和完整资源，再退出相关实例并直接替换
 `/Applications/HappyPianistMac.app`。整个 App 包替换，不把新旧资源混拷；保留上一个可用包以便回退。
@@ -110,6 +112,7 @@ Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[�
 正式舞台仍为静态人物；有同版音乐时可回放琴键与踏板。
 
 Rain 的 Debug 研究配置为 `Tools/Build/stage-rain-research.json`，引用同版实际原生捕获与独立源对照产生的绑定；
+它与发行配置使用同一人物模型、标定和琴凳。
 制作及复现见[研究绑定](../Tools/Performer/README.md#rain-研究绑定)。该配置不包含已验收的完整动作。
 调整物理标定或可信合同继续复用现有构建配置与安装工具。
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录；每个 `file` 相对此根解析，禁止绝对路径、越级与符号链接逃逸，并核对 SHA-256。

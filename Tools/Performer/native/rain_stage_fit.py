@@ -9,12 +9,14 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
-from pxr import UsdGeom
+from pxr import Usd, UsdGeom, UsdSkel
 
-from piano_asset import digest, mesh_arrays, open_stage, validate_geometry
+from check_seated_asset import check_support, overlaps, parts, place_bench
+from piano_asset import digest, open_stage, validate_geometry
 
 FINGERS = ("Thumb", "Index", "Middle", "Ring", "Pinky")
 HAND_BONES = ("DEF-Hand", *("DEF-" + name for name in FINGERS))
+SEATING = {"depthOffsetMM": -170, "seatHeightMM": 440}
 
 
 def evaluated_surface(name, weights=False):
@@ -22,7 +24,10 @@ def evaluated_surface(name, weights=False):
     evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
     mesh = evaluated.to_mesh()
     try:
-        points = np.array([tuple(evaluated.matrix_world @ v.co) for v in mesh.vertices])
+        local = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+        mesh.vertices.foreach_get("co", local)
+        world = np.asarray(evaluated.matrix_world, dtype=np.float64)
+        points = local.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3]
         if not weights:
             return points, None
         names = {group.index: group.name for group in obj.vertex_groups}
@@ -31,23 +36,6 @@ def evaluated_surface(name, weights=False):
         return points, groups
     finally:
         evaluated.to_mesh_clear()
-
-
-def piano_surface(stage, names):
-    """Use the real USD triangle surfaces in world metres, not guessed boxes."""
-    points, faces = [], []
-    cache = UsdGeom.XformCache()
-    for prim in stage.Traverse():
-        if not prim.IsA(UsdGeom.Mesh) or not names.intersection(str(prim.GetPath()).split("/")):
-            continue
-        _, vertices, indices, _ = mesh_arrays(prim)
-        world = np.asarray(cache.GetLocalToWorldTransform(prim))
-        offset = len(points)
-        points.extend((vertices @ world[:3, :3] + world[3, :3]).tolist())
-        faces.extend((indices.reshape(-1, 3) + offset).tolist())
-    if not faces:
-        raise ValueError("Missing piano surface: " + ", ".join(sorted(names)))
-    return BVHTree.FromPolygons(points, faces, all_triangles=True)
 
 
 def clearance(points, surface):
@@ -70,11 +58,93 @@ def hand_vertices(points, groups, side, prefix=HAND_BONES, threshold=.15):
                             for group in groups])]
 
 
-def fit_rain(rig, piano_path):
-    geometry_path = piano_path.with_name("piano-geometry.json")
+def torso_angle(pelvis, shoulders):
+    rise = shoulders[1] - pelvis[1]
+    if rise <= 0:
+        raise ValueError("Shoulders must be above the pelvis")
+    return math.degrees(math.atan2(pelvis[2] - shoulders[2], rise))
+
+
+def posterior_vertices(jeans, hip):
+    return jeans[(abs(jeans[:, 0] - hip[0]) <= .040) & (jeans[:, 2] >= hip[2]) & (jeans[:, 1] < hip[1])]
+
+
+def piano_surface(instrument, names):
+    selected = [part for part in instrument if names.intersection(str(part.path).split("/")[:-1])]
+    if not selected:
+        raise ValueError("Missing piano surface: " + ", ".join(sorted(names)))
+    points, faces = [], []
+    for part in selected:
+        faces.extend((part.triangles + len(points)).tolist())
+        points.extend(part.points.tolist())
+    return BVHTree.FromPolygons(points, faces, all_triangles=True)
+
+
+def fitted_piano(piano_path, geometry_path, seating):
     geometry = json.loads(geometry_path.read_text())
     validate_geometry(geometry)
-    piano = open_stage(piano_path)
+    return place_bench(parts(piano_path), geometry, seating), geometry
+
+
+def verify_exported_seating(model, piano_path, geometry_path, fit):
+    instrument, geometry = fitted_piano(piano_path, geometry_path, fit["seating"])
+    body = parts(model)
+    collisions = overlaps(body, instrument)
+    if collisions:
+        raise ValueError(f"Rain intersects the piano or bench: {collisions}")
+
+    stage = open_stage(model)
+    skeleton, = (UsdSkel.Skeleton(prim) for prim in stage.Traverse() if prim.IsA(UsdSkel.Skeleton))
+    root, = (UsdSkel.Root(prim) for prim in stage.Traverse() if prim.IsA(UsdSkel.Root))
+    for attribute in (skeleton.GetRestTransformsAttr(), skeleton.GetBindTransformsAttr()):
+        linear = np.asarray(attribute.Get())[:, :3, :3]
+        error = np.max(abs(linear @ linear.transpose(0, 2, 1) - np.eye(3)))
+        if error > 1e-10 or np.any(np.linalg.det(linear) <= 0):
+            raise ValueError(f"Non-rigid Rain skeleton transforms in {attribute.GetName()}: {error:.3g}")
+    cache = UsdSkel.Cache()
+    cache.Populate(root, Usd.PrimDefaultPredicate)
+    world = UsdGeom.XformCache().GetLocalToWorldTransform(skeleton.GetPrim())
+    joints = {str(path).rsplit("/", 1)[-1]: np.asarray((matrix * world).ExtractTranslation())
+              for path, matrix in zip(skeleton.GetJointsAttr().Get(),
+                                      cache.GetSkelQuery(skeleton).ComputeJointSkelTransforms())}
+    shoulders = (joints["DEF_Upperarm1_L"] + joints["DEF_Upperarm1_R"]) / 2
+    angle = torso_angle(joints["DEF_Pelvis"], shoulders)
+    if abs(angle) >= 1 or abs(angle - fit["torsoDegrees"]) > .01:
+        raise ValueError(f"Unexpected Rain bind-pose torso pitch: {angle:.2f}°")
+
+    jeans, = (part for part in body if part.path.name == "GEO_rain_jeans_001")
+    cushions = [part for part in instrument if "bench_Leather" in str(part.path).split("/")[:-1]]
+    supports = {}
+    for side in ("L", "R"):
+        contact = np.asarray(fit["posteriorSupport"][side]["pointM"])
+        rear = posterior_vertices(jeans.points, joints["DEF_Thigh1_" + side])
+        if not len(rear) or np.min(np.linalg.norm(rear - contact, axis=1)) > 1e-5:
+            raise ValueError(f"{side} support does not belong to the exported posterior surface")
+        supports[side] = check_support(contact, [jeans], cushions)
+
+    shoes, = (part for part in body if part.path.name == "GEO_rain_shoes_001")
+    soles = [shoes.points[shoes.points[:, 0] * sign > 0] for sign in (-1, 1)]
+    floor = [float(points[:, 1].min()) for points in soles]
+    pedal = clearance(soles[1], piano_surface(instrument, {geometry["sustain"]["node"]}))["clearanceM"]
+    if not all(0 < gap < .003 for gap in (*floor, pedal)):
+        raise ValueError(f"Export changed the floor or pedal clearance: {floor}, {pedal}")
+    keys = piano_surface(instrument, {key["node"] for key in geometry["keys"]})
+    skin, = (part for part in body if part.path.name == "GEO_rain_body_001")
+    hands = {}
+    for side in ("L", "R"):
+        contact = np.asarray(fit["hands"][side]["pointM"])
+        if np.min(np.linalg.norm(skin.points - contact, axis=1)) > 1e-5:
+            raise ValueError(f"{side} nearest hand vertex is absent from the exported surface")
+        hands[side] = clearance([contact], keys)["clearanceM"]
+        if not .002 < hands[side] < .006:
+            raise ValueError(f"Unexpected {side} hand clearance: {hands[side]}")
+    return {"torsoDegrees": angle, "supports": supports, "floorClearanceM": floor,
+            "pedalClearanceM": pedal, "handClearanceM": hands}
+
+
+def fit_rain(rig, piano_path):
+    geometry_path = piano_path.with_name("piano-geometry.json")
+    piano, geometry = fitted_piano(piano_path, geometry_path, SEATING)
     seat = piano_surface(piano, {"bench_Leather"})
     pedal = piano_surface(piano, {geometry["sustain"]["node"]})
     keys = piano_surface(piano, {key["node"] for key in geometry["keys"]})
@@ -85,6 +155,10 @@ def fit_rain(rig, piano_path):
     shoes, _ = evaluated_surface("shoes")
     source_height = float(head[:, 2].max() - shoes[:, 2].min())
     shift = .66
+    for name in ("jeans", "body", "shoes"):
+        for modifier in bpy.data.objects["GEO-rain-" + name].modifiers:
+            if modifier.type == "SUBSURF":
+                modifier.levels = min(modifier.render_levels, 1)
 
     def to_stage(points):
         return np.stack((-points[:, 0], points[:, 2],
@@ -130,12 +204,13 @@ def fit_rain(rig, piano_path):
         chain = [joint(name + "." + side) for name in ("DEF-Upperarm1", "DEF-Forearm1", "DEF-Hand")]
         standing_arm_lengths[side] = [float(np.linalg.norm(b-a)) for a, b in zip(chain, chain[1:])]
 
-    pelvis = point("MSTR-Pelvis")
-    pelvis.z -= .28
-    move("MSTR-Pelvis", pelvis)
-    chest = point("MSTR-Chest")
-    chest.y -= .16
-    move("MSTR-Chest", chest)
+    move("MSTR-Pelvis", target(0, .563128, .510555), Matrix.Rotation(math.radians(-18), 3, "X"))
+    for _ in range(5):
+        shoulders = (joint("DEF-Upperarm1.L") + joint("DEF-Upperarm1.R")) / 2
+        correction = joint("DEF-Pelvis")[2] - shoulders[2]
+        if abs(correction) < .001:
+            break
+        move("MSTR-Chest", point("MSTR-Chest") + Vector((0, correction, 0)))
     for side, sign in (("L", -1), ("R", 1)):
         move("MSTR-Foot."+side, target(-.13, .0833, .20) if side == "L" else target(.10, .0959, .09),
              None if side == "L" else Matrix.Rotation(-math.radians(25.8), 3, "X"))
@@ -146,28 +221,20 @@ def fit_rain(rig, piano_path):
 
     # Fit the actual clothed body, shoes and hand surfaces with small positive
     # clearances. The feet remain on the ground and the right toe on the pedal.
-    for _ in range(3):
-        for _ in range(8):
-            gap = clearance(surface("jeans")[0], seat)["clearanceM"]
-            if abs(gap-.001) < .0005:
-                break
-            adjust_height("MSTR-Pelvis", float(np.clip(.001-gap, -.025, .025)))
-        for _ in range(4):
-            left_floor = float(shoe("L")[:, 1].min())
-            if abs(left_floor-.001) < .0005:
-                break
-            adjust_height("MSTR-Foot.L", .001-left_floor)
-        for _ in range(10):
-            right = shoe("R")
-            floor = float(right[:, 1].min())
-            gap = clearance(right, pedal)["clearanceM"]
-            if abs(floor-.001) < .0005 and abs(gap-.001) < .0005:
-                break
-            adjust_height("MSTR-Foot.R", .001-floor)
-            pitch = float(np.clip((gap-floor)/.15, -.13, .13))
-            move("MSTR-Foot.R", point("MSTR-Foot.R"), Matrix.Rotation(pitch, 3, "X"))
-        if abs(clearance(surface("jeans")[0], seat)["clearanceM"]-.001) < .001:
+    for _ in range(4):
+        left_floor = float(shoe("L")[:, 1].min())
+        if abs(left_floor-.001) < .0005:
             break
+        adjust_height("MSTR-Foot.L", .001-left_floor)
+    for _ in range(10):
+        right = shoe("R")
+        floor = float(right[:, 1].min())
+        gap = clearance(right, pedal)["clearanceM"]
+        if abs(floor-.001) < .0005 and abs(gap-.001) < .0005:
+            break
+        adjust_height("MSTR-Foot.R", .001-floor)
+        pitch = float(np.clip((gap-floor)/.15, -.13, .13))
+        move("MSTR-Foot.R", point("MSTR-Foot.R"), Matrix.Rotation(pitch, 3, "X"))
     for side in ("L", "R"):
         for _ in range(7):
             points, groups = surface("body", True)
@@ -179,6 +246,8 @@ def fit_rain(rig, piano_path):
     move("FK-Hair_Ponytail2", point("FK-Hair_Ponytail2"), Matrix.Rotation(-math.radians(58), 3, "X"))
     move("FK-Hair_Ponytail3", point("FK-Hair_Ponytail3"), Matrix.Rotation(-math.radians(17), 3, "X"))
     points, groups = surface("body", True)
+    jeans, _ = surface("jeans")
+    shoulders = (joint("DEF-Upperarm1.L") + joint("DEF-Upperarm1.R")) / 2
     report = {
         "sourceStandingHeightM": source_height,
         "standingHeightM": source_height,
@@ -186,7 +255,10 @@ def fit_rain(rig, piano_path):
         "uniformScale": 1.0,
         "pianoSHA256": digest(piano_path),
         "pianoGeometrySHA256": digest(geometry_path),
-        "seat": clearance(surface("jeans")[0], seat),
+        "seating": SEATING,
+        "torsoDegrees": torso_angle(joint("DEF-Pelvis"), shoulders),
+        "posteriorSupport": {side: clearance(posterior_vertices(jeans, joint("DEF-Thigh1." + side)), seat)
+                             for side in ("L", "R")},
         "floorClearanceM": {side: float(shoe(side)[:, 1].min()) for side in ("L", "R")},
         "sustainPedal": clearance(shoe("R"), pedal),
         "hands": {},
@@ -211,7 +283,6 @@ def fit_rain(rig, piano_path):
         assert max(abs(a-b) for a,b in zip(lengths, standing_arm_lengths[side])) < .002
         assert .002 < report["hands"][side]["clearanceM"] < .006
         assert all(.001 < digit["clearanceM"] < .035 for digit in report["hands"][side]["digits"].values())
-    assert -.0001 < report["seat"]["clearanceM"] < .003, report["seat"]
     assert all(0 <= gap < .003 for gap in report["floorClearanceM"].values())
     assert 0 <= report["sustainPedal"]["clearanceM"] < .003
     print("RAIN_STATIC_FIT", json.dumps(report), flush=True)

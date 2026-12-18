@@ -39,6 +39,7 @@ class StageInstallationTests(unittest.TestCase):
         self.assertEqual(value["performer"]["jointCount"], 393)
         self.assertIsNotNone(value["performer"]["rig"])
         self.assertIsNone(value["performer"]["nativeImportContract"])
+        self.assertEqual(value["performer"]["seating"], {"depthOffsetMM": -170, "seatHeightMM": 440})
         references = [value["performer"][key] for key in ("model", "rig", "calibration")]
         references += [value["piano"][key] for key in ("model", "geometry")]
         root = self.output / "R1Stage.bundle"
@@ -46,6 +47,16 @@ class StageInstallationTests(unittest.TestCase):
                          {r["file"] for r in references} | {"configuration.json"})
         for reference in references:
             self.assertEqual(installer.digest(root / reference["file"]), reference["sha256"])
+        fit = json.loads((root / value["performer"]["calibration"]["file"]).read_text())
+        rig = json.loads((root / value["performer"]["rig"]["file"]).read_text())
+        self.assertEqual(fit["modelSHA256"], value["performer"]["model"]["sha256"])
+        self.assertEqual(rig["modelSHA256"], fit["modelSHA256"])
+        self.assertEqual(fit["staticFit"]["seating"], value["performer"]["seating"])
+        research = installer.read_configuration(ROOT / "Tools/Build/stage-rain-research.json", True)
+        self.assertEqual({key: research["performer"][key]["sha256"] for key in ("model", "rig", "calibration")},
+                         {key: value["performer"][key]["sha256"] for key in ("model", "rig", "calibration")})
+        self.assertEqual(research["performer"]["seating"], value["performer"]["seating"])
+        self.assertEqual(research["piano"], self.value["piano"])
         self.assertEqual(installer.physical_identity(value), installer.physical_identity(self.value))
         prefix = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/"
         declared = {line.removeprefix(prefix) for line in (ROOT / "Tools/Build/recital-stage.outputs.xcfilelist").read_text().splitlines()
@@ -257,6 +268,7 @@ class StageInstallationTests(unittest.TestCase):
                 self.assertNotEqual(installer.physical_identity(changed), before)
 
     def test_performer_seating_is_preserved_and_changes_physical_identity(self):
+        self.value["performer"].pop("seating", None)
         original = installer.physical_identity(self.value)
         self.value["performer"]["seating"] = {"depthOffsetMM": -80, "seatHeightMM": 500}
         installer.install(ROOT, self.output, "Debug", self.write_profile(self.value))

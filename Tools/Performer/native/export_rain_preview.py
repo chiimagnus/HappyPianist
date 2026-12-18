@@ -9,13 +9,14 @@ import bpy
 import hashlib
 import json
 import math
+import numpy as np
 import sys
 from pathlib import Path
 from mathutils import Matrix, Vector
-from pxr import Usd, UsdGeom, UsdSkel
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdSkel, UsdUtils
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rain_stage_fit import fit_rain
+from rain_stage_fit import fit_rain, verify_exported_seating
 
 SOURCE_SHA = "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d"
 SOURCE_URL = "https://studio.blender.org/characters/rain/v4/"
@@ -23,6 +24,7 @@ CREDIT = "Rain Rig (CC) Blender Foundation | studio.blender.org"
 source = Path(bpy.data.filepath)
 out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
 assert hashlib.sha256(source.read_bytes()).hexdigest() == SOURCE_SHA
+assert bpy.app.version == (5, 1, 1), bpy.app.version
 assert not out.exists(), out
 out.mkdir(parents=True)
 rig = bpy.data.objects["RIG-rain"]
@@ -213,17 +215,35 @@ for obj in meshes:
     obj.select_set(True)
 bpy.context.view_layer.objects.active = new_rig
 model = out / "performer.usdz"
-bpy.ops.wm.usd_export(filepath=str(model), selected_objects_only=True,
+layer = model.with_suffix(".usdc")
+bpy.ops.wm.usd_export(filepath=str(layer), selected_objects_only=True,
     export_animation=False, export_armatures=True, only_deform_bones=True,
     export_shapekeys=False, export_materials=True, export_mesh_colors=False, generate_preview_surface=True,
     export_lights=False, export_cameras=False, export_custom_properties=False,
     export_subdivision="IGNORE", triangulate_meshes=True, convert_orientation=True,
     export_global_forward_selection="NEGATIVE_Z", export_global_up_selection="Y")
-usd = Usd.Stage.Open(str(model))
+usd = Usd.Stage.Open(str(layer))
 skeletons = [UsdSkel.Skeleton(p) for p in usd.Traverse() if p.IsA(UsdSkel.Skeleton)]
 assert len(skeletons)==1
-joints=list(skeletons[0].GetJointsAttr().Get())
+skeleton = skeletons[0]
+joints = skeleton.GetJointsAttr().Get()
 assert len(joints)==len(deforms)+1, len(joints)
+bind = np.asarray(skeleton.GetBindTransformsAttr().Get()).copy()
+linear = bind[:, :3, :3]
+left, _, right = np.linalg.svd(linear)
+rotations = left @ right
+if np.any(np.linalg.det(rotations) <= 0) or np.max(abs(rotations - linear)) > 1e-4:
+    raise ValueError("Rain rigid bind contains unexpected scale, reflection or shear")
+bind[:, :3, :3] = rotations
+matrices = [Gf.Matrix4d(matrix.tolist()) for matrix in bind]
+topology = UsdSkel.Topology(joints)
+skeleton.GetBindTransformsAttr().Set(matrices)
+skeleton.GetRestTransformsAttr().Set(UsdSkel.ComputeJointLocalTransforms(topology, matrices))
+usd.GetRootLayer().Save()
+if not UsdUtils.CreateNewUsdzPackage(Sdf.AssetPath(str(layer)), str(model)):
+    raise ValueError("Failed to package the seated Rain asset")
+layer.unlink()
+usd = Usd.Stage.Open(str(model))
 readback=[p for p in usd.Traverse() if p.IsA(UsdGeom.Mesh)]
 assert len(readback)==len(meshes), (len(readback),len(meshes))
 # Assert the runtime asset contains no padded authoring group slots beyond
@@ -239,6 +259,9 @@ for prim in readback:
              if v.HasValue() and not str(v.GetPrimvarName()).startswith("skel:")
              and str(v.GetPrimvarName()) != "st"]
     assert not extra, (prim.GetPath(), extra)
+print("RAIN_EXPORTED_SEATING",
+      json.dumps(verify_exported_seating(model, piano, piano.with_name("piano-geometry.json"), static_fit)),
+      flush=True)
 def stage_point(v):
     return [-float(v.x),float(v.z),float(v.y)+shift]
 report = {

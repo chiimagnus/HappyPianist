@@ -14,48 +14,22 @@
 
 实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，烘焙原基础色；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。贴图烘焙后只保留实际非零的变形骨骼权重与最终 UV；不导出制作阶段的遮罩、重复顶点组及无用属性。重新转换的不同字节必须重新核验，不能冒用已有标定身份。
 
-Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。`rain_stage_fit.py` 用正式琴凳、琴键和踏板三角面做静态摆位；双手距 0.74 m 高白键约 4 mm，右鞋距踏板约 1 mm，具体见 `calibration.json` 的 `staticFit`。当前座面目标取整条裤子的最小间隙，可被前大腿近点主导，不证明双侧后坐区接触。实测后坐区在坐垫投影内仍留有间隙；只前后移动琴凳不能补上这一高度差，详见 [P1-T2 几何验收](../../.github/features/r1-recital-performer/plan-p1.md#p1-t2)。
+Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。
+[坐姿标定](native/rain_stage_fit.py) 直接应用已选的米制骨盆、躯干与琴凳标定；常规重导不重新搜索候选。
+在最终 USDZ 读回骨骼和实际三角面，核对直立躯干、左右后坐裤面位于坐垫深度 1/3–1/2、
+落座垂直间隙、整琴及琴凳交叠、鞋底、踏板与双手间隙。
+Rain 绑定姿态应为刚体变换；导出时把 Blender 的微量数值误差投影回旋转，按同一套绑定矩阵生成局部静止矩阵。
+如果偏离已不能视作数值误差，导出失败，不靠放宽原生动作校验接受缩放或剪切。
+外裤面只是可量测代理，不证明臀部承重、动态稳定、88 键可达性或连续触键。
 
-`Tools/Build/stage-rain-v4.json` 是 Debug 与 Release 的唯一默认舞台配置；App 曲库显示 CC BY 署名。静态测量仅检查有限表面的顶点垂直间隙与关节摆位，不证明全表面碰撞、88 键可达性、连续触键或踏板运动。动态绑定与实际动作仍须按同版人物、钢琴重新验证。
-
-### Rain 直立坐姿候选
-
-使用 [坐姿标定工具](native/fit_rain_seating.py)，先在同版作者骨架和真实钢琴上搜索，
-再导出通过静态筛选的角色模型与独立舞台配置。它检查后坐外裤面落在坐垫前缘起的 1/3–1/2、
-坐垫交叠以及鞋底、踏板和双手间隙，不用总身高推算凳位，也不缩放骨架。
-双侧外裤面是可量测代理，不证明臀部承重或演奏中的坐姿稳定。
-
-从仓库根目录用 Blender 5.1.1 和原始 Rain 源运行：
-
-```sh
-mkdir -p "$PWD/.build"
-trial="$(mktemp -d "$PWD/.build/rain-seat.XXXXXX")"
-blender=/Applications/Blender.app/Contents/MacOS/Blender
-"$blender" -b --threads 5 --disable-autoexec Resources/Performer/Rain/rain-v3.4.blend \
-  --python-exit-code 1 --python Tools/Performer/native/fit_rain_seating.py -- "$trial/measures.json" --forward-bench
-"$blender" -b --threads 5 --disable-autoexec Resources/Performer/Rain/rain-v3.4.blend \
-  --python-exit-code 1 --python Tools/Performer/native/fit_rain_seating.py -- \
-  "$trial/candidate" --export-static "$trial/measures.json"
-```
-
-要在 Mac 查看新坐姿，显式用该舞台构建 Debug 预览。普通 Release 仍会打包默认坐姿。
+更新生成物时，同步 `rig.json` 的模型身份及两份舞台配置中的模型、标定、rig 和琴凳，
+用[研究绑定](#rain-研究绑定)重新捕获、比对并固定合同，再按[舞台配置](../../docs/configuration.md#选择研发舞台)核对实际打包。
+旧动作绑定原物理身份，不沿用。只回归当前发行资产时，不打开作者 Blend、不重导贴图：
 
 ```sh
-stage="$trial/candidate/stage.json"
-python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --configuration Debug \
-  --stage-configuration "$stage" --write-xcode-inputs
-xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -configuration Debug \
-  -destination 'platform=macOS' -derivedDataPath "$trial/MacBuild" \
-  R1_STAGE_CONFIGURATION="$stage" \
-  PRODUCT_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistMac.UprightPreview build
-app="$trial/MacBuild/Build/Products/Debug/HappyPianistMac.app"
-bundled_model="$app/Contents/Resources/R1Stage.bundle/Models/Performer/performer.usdz"
-cmp "$trial/candidate/performer.usdz" "$bundled_model" && open "$app"
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
+  --python-exit-code 1 --python Tools/Performer/tests/test_rain_seating.py
 ```
-
-从观众视角看背部与琴凳；人物保持静止，音乐和琴键可正常播放。
-舞台配置绑定该次生成物的 SHA-256，不复用旧动作。
-要替换默认人物，仍须对同版资产重算并验证连续触键、踏板和完整表演。
 
 ### 从无骨架的 T-pose 制作静态坐姿
 
@@ -157,14 +131,8 @@ xcrun --sdk macosx swiftc -parse-as-library \
   --receipt "$HP_BINDING_REVIEW/receipt.json"
 ```
 
-本次独立比较和环境／工具身份保存在
-[本地研究证据](../../.github/features/r1-recital-performer/research/2026-12-12/rain-research-binding/receipt.json)及
-[本地执行记录](../../.github/features/r1-recital-performer/research/2026-12-12/rain-research-binding/execution.json)。
-`HappyPianistAVPTests/Recital/Fixtures/RainNativeBinding.json` 原样来自本次产物。
-同版 visionOS Simulator 已验证实际导入、全部蒙皮槽与 inverse bind、静止姿态发布，
-以及保留捕获 TRS 固定通道的零参数、非零扰动和共享采样中点。
-原生原始静止 TRS 与合同源值逐 Float32 位一致；序列化往返没有固定通道或所测原始手部材料顶点的位置差异。
-这些检查只验绑定与写出，不证明触键、解剖关节域或完整演奏；命令、回执与限制见[运行与验收](../../docs/testing.md)。
+visionOS 测试直接装配上述同一份合同，不维护第二份夹具。
+绑定复验覆盖真实导入、蒙皮槽、逆绑定和原生静止／采样写出，不证明触键、解剖关节域或完整演奏。
 模型、rig 或验证 SDK 改变后须重新捕获与复验。
 补偿平移与共享采样语义见[演奏质量](../../docs/testing.md#原生绑定与入场)；
 曲目动作的生成与注册见 [PerformanceExport](../PerformanceExport/README.md#register-a-research-motion-candidate)。
