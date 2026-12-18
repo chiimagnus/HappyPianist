@@ -43,11 +43,12 @@ enum RecitalScorePaper {
         let capacity = layout.paperCentersLocal.count
         try layout.validate(pageCount: capacity)
         let width: CGFloat = 1000
+        let staffSpaceMetres: CGFloat = 0.00175
         let pages = try await GrandStaffScorePaperRenderer.openingPages(
             projection: content.projection, measureSpans: content.measureSpans,
             attributeTimeline: content.attributeTimeline, title: content.title, composer: content.composer,
             size: CGSize(width: width, height: width * CGFloat(layout.paperHeight / layout.paperWidth)),
-            maximumPages: capacity)
+            maximumPages: capacity, fallbackStaffSpace: width * staffSpaceMetres / CGFloat(layout.paperWidth))
         try layout.validate(pageCount: pages.count)
         let mesh = MeshResource.generateBox(width: layout.paperWidth, height: layout.paperHeight,
                                             depth: thickness, splitFaces: true)
