@@ -45,6 +45,30 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test(arguments: [RecitalSkinSurface.Hand.left, .right])
+    func preparationUsesOnlyTheTimeAfterTheSameDigitFinishesReleasing(hand: RecitalSkinSurface.Hand) throws {
+        func stroke(_ id: String, _ midi: Int, _ side: RecitalSkinSurface.Hand,
+                    _ finger: Int, _ start: Double, _ end: Double) throws -> Generation.Event {
+            try .init(id: id, attackEventIDs: [id], midi: midi, hand: side, finger: finger,
+                      start: start, strike: start + 0.035, release: end - 0.045, end: end)
+        }
+        let opposite: RecitalSkinSurface.Hand = hand == .left ? .right : .left
+        let held = try stroke("still-held", 68, hand, 2, 0.9, 1.7)
+        let prior = try stroke("releasing", 70, hand, 1, 1, 1.24)
+        let other = try stroke("opposite-thumb", 56, opposite, 1, 1.1, 1.7)
+        let same = try stroke("same-key", 70, hand, 1, 1.25, 1.6)
+        let closed = try stroke("closed-rearm", 70, hand, 1, prior.end, 1.6)
+        let different = try stroke("different-key", 72, hand, 1, 1.25, 1.6)
+        let free = try stroke("free-digit", 72, hand, 3, 1.25, 1.6)
+        let events = [held, prior, other]
+        #expect(RecitalEventMotion.preparationStart(same, events: events) == prior.end)
+        #expect(RecitalEventMotion.preparationStart(closed, events: events) == nil)
+        #expect(RecitalEventMotion.preparationStart(different, events: events) == prior.end)
+        #expect(RecitalEventMotion.preparationStart(free, events: events) == free.start - RecitalEventMotion.approachHorizon)
+        #expect(RecitalEventMotion.preparationStart(free, events: Array(events.reversed())) ==
+                RecitalEventMotion.preparationStart(free, events: events))
+    }
+
     @Test
     func focusedSuccessorPreservesTheRequestedWindowAndHand() throws {
         func event(_ id: String, _ key: Int, _ hand: RecitalSkinSurface.Hand, _ finger: Int,
@@ -1834,6 +1858,13 @@ struct RecitalNativeMotionGenerationTests {
         let mode = try #require(environment["HAPPYPIANIST_RAIN_MOTION_MODE"])
         try #require(mode == "probe" || mode == "generate" || mode == "replay" || mode == "source-export")
         let outputRoot = try #require(environment["HAPPYPIANIST_RAIN_MOTION_OUTPUT"])
+        let preparing: Set<String>
+        if let text = environment["HAPPYPIANIST_RAIN_MOTION_PREPARE_OCCURRENCES"] {
+            let ids = text.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            try #require(mode == "generate" && environment["HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT"] == nil)
+            try #require(!ids.isEmpty && !ids.contains("") && Set(ids).count == ids.count)
+            preparing = Set(ids)
+        } else { preparing = [] }
         let iterationText = environment["HAPPYPIANIST_RAIN_MOTION_ITERATIONS"] ?? "0"
         let iterations = try #require(Int(iterationText))
         var budget = Generation.Budget()
@@ -1876,7 +1907,18 @@ struct RecitalNativeMotionGenerationTests {
         let stage = try #require(program.stage)
         let through = try environment["HAPPYPIANIST_RAIN_MOTION_THROUGH"]
             ?? Generation.Request.openingEndOccurrence(in: program)
-        let request = try Generation.Request(program: program, throughOccurrenceID: through)
+        let full = try Generation.Request(program: program, throughOccurrenceID: through)
+        let request: Generation.Request
+        if preparing.isEmpty { request = full }
+        else {
+            let targets = full.events.filter { preparing.contains($0.id) }
+            try #require(targets.count == preparing.count)
+            let earliest = try #require(targets.map(\.start).min())
+            let latest = try #require(targets.map(\.end).max())
+            let clock = try RecitalEventMotion.times(full.events, within: 0...full.duration)
+            let start = try #require(clock.last(where: { $0 <= max(0, earliest - RecitalEventMotion.approachHorizon) }))
+            request = try Generation.Request(restricting: full, to: start...latest)
+        }
         let engine = try await Generation.Engine.capture(stage: stage)
         let directory = URL(fileURLWithPath: outputRoot, isDirectory: true)
             .appendingPathComponent("rain-\(mode)-\(UUID().uuidString)", isDirectory: true)
@@ -1918,6 +1960,11 @@ struct RecitalNativeMotionGenerationTests {
                       "sourceEnding", frozen.recovery.summary.ending?.rawValue ?? "incomplete",
                       "newSolverSamples", 0, "newGeometryAudits", 0, "gpuObserved", false)
                 return (source, written)
+            }
+            if !preparing.isEmpty {
+                let report = try await engine.generate(request: request, stage: stage, budget: explorationBudget,
+                    preparing: preparing)
+                return (report, nil)
             }
             let writer = try Generation.Checkpoint.Writer(url: checkpointURL)
             defer { try? writer.close() }
@@ -2037,11 +2084,15 @@ struct RecitalNativeMotionGenerationTests {
                 written = nil
                 try encoder.encode(report).write(to: reportURL, options: .withoutOverwriting)
             }
-            let recovered = try Generation.Checkpoint.read(checkpointURL)
-            try encoder.encode(recovered.summary).write(
-                to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
-            #expect(recovered.summary.rejection == nil && recovered.summary.incompleteTrailingBytes == 0)
-            #expect(recovered.summary.completeSampleCount == report.samples.count)
+            if preparing.isEmpty {
+                let recovered = try Generation.Checkpoint.read(checkpointURL)
+                try encoder.encode(recovered.summary).write(
+                    to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
+                #expect(recovered.summary.rejection == nil && recovered.summary.incompleteTrailingBytes == 0)
+                #expect(recovered.summary.completeSampleCount == report.samples.count)
+            } else {
+                #expect(!FileManager.default.fileExists(atPath: checkpointURL.path))
+            }
         }
         print("RAIN_NATIVE_GENERATION_REPORT", reportURL.path,
               "window", report.requestedWindow, "samples", report.samples.count,
