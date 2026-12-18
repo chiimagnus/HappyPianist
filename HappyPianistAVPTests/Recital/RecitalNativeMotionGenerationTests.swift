@@ -514,6 +514,23 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
+    @Test func keySurfaceWitnessPreservesNativeDetailsAndReadsEarlierReports() throws {
+        typealias Witness = Generation.SurfaceWitness
+        let prior = Data(#"{"midi":60,"part":0,"compactTriangleIndex":1,"depthLowerBoundMeters":0.0001,"depthUpperBoundMeters":0.0003}"#.utf8)
+        let earlier = try JSONDecoder().decode(Witness.self, from: prior)
+        #expect(earlier.midi == 60 && earlier.compactTriangleIndex == 1)
+        #expect(earlier.barycentric == nil && earlier.pointInKey == nil && earlier.exitTriangleIndex == nil)
+
+        let native = Witness(midi: earlier.midi, part: earlier.part,
+            compactTriangleIndex: earlier.compactTriangleIndex,
+            depthLowerBoundMeters: earlier.depthLowerBoundMeters, depthUpperBoundMeters: earlier.depthUpperBoundMeters,
+            barycentric: SIMD3(0.25, 0.25, 0.5), pointInKey: SIMD3(0.01, -0.0002, 0.03), exitTriangleIndex: 7)
+        let roundTrip = try JSONDecoder().decode(Witness.self, from: JSONEncoder().encode(native))
+        #expect(roundTrip.barycentric == native.barycentric)
+        #expect(roundTrip.pointInKey == native.pointInKey)
+        #expect(roundTrip.exitTriangleIndex == native.exitTriangleIndex)
+    }
+
     @Test func aTransferRequiresOwnedEvidenceAndAnUnoccupiedIncomingFinger() throws {
         typealias M = RecitalEventMotion
         typealias Witness = Generation.SurfaceWitness
@@ -528,7 +545,8 @@ struct RecitalNativeMotionGenerationTests {
             }
             func cut(_ key: Int, triangle: Int = 1, lower: Double = 0.0001) -> Witness {
                 .init(midi: key, part: 0, compactTriangleIndex: triangle,
-                      depthLowerBoundMeters: lower, depthUpperBoundMeters: 0.0003)
+                      depthLowerBoundMeters: lower, depthUpperBoundMeters: 0.0003,
+                      barycentric: nil, pointInKey: nil, exitTriangleIndex: nil)
             }
             let held = try note("held", side, 1, 60, 0)
             let next = try note("next", side, 2, target, end)
