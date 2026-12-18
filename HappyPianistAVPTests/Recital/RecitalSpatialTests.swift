@@ -20,6 +20,23 @@ struct RecitalSpatialTests {
         #expect(motion.keyDepths(at: .infinity).allSatisfy { $0 == 0 })
     }
 
+    @Test func pressedKeysFollowPhysicalHoldRatherThanTravelOrPedal() throws {
+        let motion = try RecitalPianoMotion(performance: performance([
+            note(),
+            note(midi: 64, time: 1.2, release: 1.6, attack: 1.17, end: 1.65),
+            note(time: 1.55, release: 1.8, attack: 1.5, end: 1.85)
+        ], pedals: [.init(time: 0.8, value: 1), .init(time: 2.2, value: 0)]))
+        for (time, expected): (Double, Set<Int>) in [
+            (0.98, []), (1, [60]), (1.2, [60, 64]), (1.4, [64]), (1.55, [60, 64]),
+            (1.8, []), (1.2, [60, 64]), (0, []), (.nan, []), (.infinity, [])
+        ] {
+            var pressed = Set<Int>()
+            _ = motion.keyDepths(at: time) { pressed.insert($0) }
+            #expect(pressed == expected)
+        }
+        #expect(motion.pedalDepth(at: 1.8) == 1)
+    }
+
 
     @Test func compressedRepeatedKeyWindowsReturnFullyBeforeNextAttack() throws {
         let contacts = PianoKeyContactTimeline(contacts: [

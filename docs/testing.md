@@ -326,6 +326,7 @@ xcrun swiftc -swift-version 6 HappyPianistMac/RecitalHeadCamera.swift HappyPiani
 再在 [Mac 欣赏](configuration.md#mac-recital)确认默认第一人称可见双手和琴键，观众视角可见演奏者和钢琴。
 保持拖拽并按移动键，确认转向和移动可以同时进行；分别确认松键、失焦后停止移动。
 手动移动后分别用菜单按钮、下拉项和 Esc 复位，复查头部跟随、默认倍率及空格播放。
+开启及关闭光柱各检查一次：按住的琴键应亮起并在松键后熄灭，跳转及重播不能留下旧亮键。
 
 ## 原生性能采样
 

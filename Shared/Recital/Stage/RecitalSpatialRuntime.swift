@@ -46,7 +46,7 @@ struct RecitalPianoMotion: Sendable {
     }
     #endif
 
-    func keyDepths(at seconds: Double) -> [Float] {
+    func keyDepths(at seconds: Double, pressedKey: (Int) -> Void = { _ in }) -> [Float] {
         var depths = [Float](repeating: 0, count: 88)
         guard seconds.isFinite else { return depths }
         for stroke in strokes where stroke.start <= seconds && seconds <= stroke.end {
@@ -55,6 +55,7 @@ struct RecitalPianoMotion: Sendable {
                 depth = Self.smooth((seconds - stroke.start) / (stroke.strike - stroke.start))
             } else if seconds <= stroke.release {
                 depth = 1
+                if seconds < stroke.release { pressedKey(stroke.midi) }
             } else {
                 depth = 1 - Self.smooth((seconds - stroke.release) / (stroke.end - stroke.release))
             }
@@ -321,7 +322,7 @@ final class RecitalSpatialRuntime {
         #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
         if let replay = referenceReplay, let performerPose {
             try performerPose.apply(replay.pose(at: seconds))
-            piano?.applyMechanics(depths: motion.keyDepths(at: seconds), sustain: 0)
+            applyMechanics(motion, at: seconds)
             return
         }
         #endif
@@ -338,10 +339,24 @@ final class RecitalSpatialRuntime {
             try performerPose.apply(pose)
         }
         #endif
-        piano?.applyMechanics(depths: motion.keyDepths(at: seconds), sustain: motion.pedalDepth(at: seconds))
+        applyMechanics(motion, at: seconds)
         updateNoteBeams(at: seconds)
         #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         updateTouches(at: seconds)
+        #endif
+    }
+
+    private func applyMechanics(_ motion: RecitalPianoMotion, at seconds: Double) {
+        guard let piano else { return }
+        #if os(macOS)
+        var pressed = Set<Int>()
+        let depths = motion.keyDepths(at: seconds) { pressed.insert($0) }
+        #else
+        let depths = motion.keyDepths(at: seconds)
+        #endif
+        piano.applyMechanics(depths: depths, sustain: motion.pedalDepth(at: seconds))
+        #if os(macOS)
+        keyHighlights?.apply(activeKeys: pressed)
         #endif
     }
 
