@@ -66,7 +66,26 @@ struct RecitalPerformerHostTests {
         #expect(runtime.seatWarning == nil)
         #expect(performer.parent?.name == "RecitalStageContent")
         #expect(stage.seatFit != nil)
-        #expect(RecitalStaticStage.inspectPerformer(performer) == contents)
+        let preparedRole = try #require(selection.roles.first(where: { $0.id == selected.roleID }))
+        let preparedContents = RecitalStaticStage.inspectPerformer(performer)
+        #expect(preparedContents.modelCount > 0)
+        #expect(preparedContents.jointCount == preparedRole.jointCount)
+        #expect(preparedContents.jointCount == (preparedRole.profile.jointCount ?? preparedRole.jointCount))
+        if preparedContents.jointCount > 0 {
+            func hasNativeSkin(_ entity: Entity) -> Bool {
+                if let mesh = entity.components[ModelComponent.self]?.mesh {
+                    let contents = mesh.contents
+                    if !contents.skeletons.isEmpty,
+                       contents.models.contains(where: { model in
+                           model.parts.contains(where: { $0.jointInfluences != nil })
+                       }) {
+                        return true
+                    }
+                }
+                return entity.children.contains(where: { hasNativeSkin($0) })
+            }
+            #expect(hasNativeSkin(performer))
+        }
         #expect(stage.configuration.piano == bundled.configuration.piano)
         #expect(stage.configuration.performer.seating != nil)
         #expect(stage.configuration.researchMotions == nil)

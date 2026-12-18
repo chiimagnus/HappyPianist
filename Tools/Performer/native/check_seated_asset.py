@@ -7,7 +7,7 @@ import sys
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 import numpy as np
-from pxr import Usd, UsdGeom, UsdSkel
+from pxr import Usd, UsdGeom, UsdSkel, Vt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from piano_asset import digest, finite_vector, mesh_arrays, open_stage
@@ -29,14 +29,16 @@ class Part:
 def parts(path):
     stage = open_stage(path)
     transforms = UsdGeom.XformCache()
+    skeletons = UsdSkel.Cache()
+    for prim in stage.Traverse():
+        if prim.IsA(UsdSkel.Root):
+            skeletons.Populate(UsdSkel.Root(prim), Usd.PrimDefaultPredicate)
     result = []
     for prim in Usd.PrimRange.Stage(stage, Usd.TraverseInstanceProxies()):
         if prim.IsA(UsdGeom.PointInstancer):
             raise ValueError(f"Bake point instances before checking: {prim.GetPath()}")
         if not prim.IsA(UsdGeom.Mesh):
             continue
-        if UsdSkel.BindingAPI(prim).GetInheritedSkeleton():
-            raise ValueError(f"Bake the seated surface before checking: {prim.GetPath()}")
         mesh, points, triangles, _ = mesh_arrays(prim)
         if mesh.GetSubdivisionSchemeAttr().Get() != UsdGeom.Tokens.none:
             raise ValueError(f"Expected a final triangle surface: {prim.GetPath()}")
@@ -44,10 +46,28 @@ def parts(path):
         world = points @ matrix[:3, :3] + matrix[3, :3]
         if not np.isfinite(world).all():
             raise ValueError(f"Invalid mesh transform: {prim.GetPath()}")
+        if skeleton := UsdSkel.BindingAPI(prim).GetInheritedSkeleton():
+            verify_seated_bind(skeletons, skeleton, prim, points, world, transforms)
         result.append(Part(prim.GetPath(), world, triangles.reshape(-1, 3)))
     if not result:
         raise ValueError(f"No triangle meshes in {path}")
     return result
+
+
+def verify_seated_bind(cache, skeleton, prim, points, world, transforms):
+    query = cache.GetSkelQuery(skeleton)
+    skin = cache.GetSkinningQuery(prim)
+    if (not query or not query.HasBindPose() or not query.HasRestPose() or query.GetAnimQuery()
+            or not skin or not skin.HasJointInfluences() or skin.HasBlendShapes()):
+        raise ValueError(f"Expected an unanimated seated bind pose: {prim.GetPath()}")
+    time = Usd.TimeCode.Default()
+    skinned = Vt.Vec3fArray.FromNumpy(points)
+    if not skin.ComputeSkinnedPoints(query.ComputeSkinningTransforms(time), skinned, time):
+        raise ValueError(f"Invalid seated skin: {prim.GetPath()}")
+    matrix = np.asarray(transforms.GetLocalToWorldTransform(skeleton.GetPrim()))
+    evaluated = np.asarray(skinned) @ matrix[:3, :3] + matrix[3, :3]
+    if not np.allclose(world, evaluated, atol=1e-5, rtol=0):
+        raise ValueError(f"Skin changes the seated bind surface: {prim.GetPath()}")
 
 
 def place_bench(instrument, geometry, seating):

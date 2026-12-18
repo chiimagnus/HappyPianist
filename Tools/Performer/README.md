@@ -75,9 +75,36 @@ blender_python=/Applications/Blender.app/Contents/Resources/5.1/python/bin/pytho
 `blend` 记录平滑混合区间 `[起点, 宽度]`；`support` 在明确的横向、高度、深度范围内限制下沉的座面表皮。
 输出保留原模型纹理和三角拓扑，但不含可用于演奏的骨骼。制作后必须执行下方的实际几何检查。
 
+### Peppermint 本机坐姿与演奏研究
+
+原预览 USDZ 没有骨架，原始 `Peppermint.blend` 有作者的全身及十指骨骼和蒙皮。
+用原骨架制作坐姿并在该姿态重绑，不从预览形状猜权重。
+生成时略去武器、垂带及原渲染器专用轮廓；保留原始比例和有效蒙皮。
+位置和非零蒙皮权重完全相同的重复面只保留一片，优先保留底材而非描线；
+不对近邻顶点做容差焊接，也不放宽动作求解器的表面拓扑校验。
+素材许可未核实可再分发，只使用本机已有原件，模型、贴图和完整捕获不进 Git 或发行包。
+
+```sh
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+"$blender" --factory-startup -b --disable-autoexec "$source_blend" --python-exit-code 1 \
+  --python Tools/Performer/native/export_peppermint_seated.py -- "$new_performer_directory"
+```
+
+选择生成目录[导入人物](../../docs/configuration.md#performer-import)，不要只选 USDZ 文件，
+否则不会带入同版琴凳标定。目录旁的 Blender 文件可编辑骨架，原件不改。
+普通人物导入仍是静态预览；仅数出骨骼或观察手靠近键盘不算演奏。
+
+动态研究沿用下方的 RealityKit 捕获和独立 USD 对照。
+用同版导出模型、`rig.json`、坐姿配置和当前钢琴建立本机 Debug 舞台，
+把待验证配置通过 `export_rain_binding.py --source-profile` 显式传入。
+生成的合同只核实原生关节、网格、蒙皮和位姿身份；
+随后才用[原生动作测试](../Testing/rain-research.md)生成并检查真实音乐窗口。
+未经同角色的触键及连续性检查，不发布动作、不复用 Rain 的候选。
+
 ### 检查导入人物的静态坐姿
 
 对已烘焙成最终三角表面的坐姿，在 Blender 中检查[人物导入配置目录](../../docs/configuration.md#performer-import)。
+允许同一坐姿作为静止绑定姿态；检查器会核对原生蒙皮定义在静止态不会改变待测表面。
 先从实际模型标定左右后坐测点，再把本次模型及钢琴的文件身份写入坐姿配置；不要从人物外接盒推算测点。
 
 ```sh
