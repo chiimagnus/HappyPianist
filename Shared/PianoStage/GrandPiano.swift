@@ -46,6 +46,22 @@ struct GrandPiano {
         }
     }
 
+    static func placeBench(in piano: Entity, using geometry: PianoGeometry,
+                           depthOffsetM: Float, seatHeightM: Float) throws {
+        guard let reference = geometry.bench else { throw Failure.binding }
+        let bench = try required(reference.node, in: piano)
+        let bounds = bench.visualBounds(relativeTo: piano)
+        let floor = bounds.min.y
+        guard abs(bounds.max.y - reference.seatHeight) < 0.001,
+              reference.seatHeight > floor, seatHeightM > floor else { throw Failure.binding }
+        let heightRatio = (seatHeightM - floor) / (reference.seatHeight - floor)
+        let adjustment = Transform(scale: [1, heightRatio, 1],
+            translation: [0, floor * (1 - heightRatio), depthOffsetM])
+        let target = adjustment.matrix * bench.transformMatrix(relativeTo: piano)
+        bench.setTransformMatrix(target, relativeTo: piano)
+        try checkMatrix(bench.transformMatrix(relativeTo: piano), expected: target)
+    }
+
     private static func required(_ name: String, in root: Entity) throws -> Entity {
         guard let entity = root.findEntity(named: name) else { throw Failure.binding }
         return entity

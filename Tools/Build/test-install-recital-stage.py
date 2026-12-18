@@ -256,6 +256,25 @@ class StageInstallationTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertNotEqual(installer.physical_identity(changed), before)
 
+    def test_performer_seating_is_preserved_and_changes_physical_identity(self):
+        original = installer.physical_identity(self.value)
+        self.value["performer"]["seating"] = {"depthOffsetMM": -80, "seatHeightMM": 500}
+        installer.install(ROOT, self.output, "Debug", self.write_profile(self.value))
+        bundled = self.installed_configuration()
+        self.assertEqual(bundled["performer"]["seating"], self.value["performer"]["seating"])
+        self.assertEqual(installer.physical_identity(bundled), original + ":bench-v1:-80:500")
+        self.assertEqual(bundled["piano"]["geometry"]["sha256"], self.value["piano"]["geometry"]["sha256"])
+
+    def test_invalid_seating_does_not_replace_installed_stage(self):
+        installer.install(ROOT, self.output, "Debug")
+        original = self.installed_configuration()
+        for depth, height in ((-251, 480), (251, 480), (0, 349), (0, 601), (False, 480),
+                              ("-80", 480), (0, 480.5), (0, float("inf"))):
+            with self.subTest(depth=depth, height=height), self.assertRaisesRegex(ValueError, "piano bench"):
+                self.value["performer"]["seating"] = {"depthOffsetMM": depth, "seatHeightMM": height}
+                installer.install(ROOT, self.output, "Debug", self.write_profile(self.value))
+            self.assertEqual(self.installed_configuration(), original)
+
 
 if __name__ == "__main__":
     unittest.main()

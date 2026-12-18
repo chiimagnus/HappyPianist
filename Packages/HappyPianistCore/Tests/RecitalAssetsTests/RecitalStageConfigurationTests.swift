@@ -36,6 +36,46 @@ struct RecitalStageConfigurationTests {
         #expect(recalibrated.physicalIdentity != original.physicalIdentity)
     }
 
+    @Test func benchDepthAndSeatHeightIndependentlyInvalidateOldMotion() throws {
+        let original = try configuration()
+        let depth = try withBench(depth: -80, height: 480)
+        let height = try withBench(depth: 0, height: 500)
+        let both = try withBench(depth: -80, height: 500)
+        for value in [depth, height, both] { try value.validate(allowResearch: true) }
+        #expect(depth.physicalIdentity == original.physicalIdentity + ":bench-v1:-80:480")
+        #expect(height.physicalIdentity == original.physicalIdentity + ":bench-v1:0:500")
+        #expect(both.physicalIdentity == original.physicalIdentity + ":bench-v1:-80:500")
+        #expect(both.piano.geometry == original.piano.geometry)
+        let hash = String(repeating: "a", count: 64)
+        let oldMotion = try withBench(depth: -80, height: 500) { value in
+            value["scope"] = "localResearch"
+            value["researchMotions"] = [["id": "old", "title": "Old seat", "identities": [
+                "score": hash, "plan": hash, "performance": hash, "physicalConfiguration": original.physicalIdentity,
+            ], "motion": ["file": "Motion/old.json", "sha256": hash]]]
+        }
+        #expect(throws: RecitalStageConfiguration.Failure.identity) { try oldMotion.validate(allowResearch: true) }
+    }
+
+    @Test(arguments: [(-250, 350), (250, 600), (-251, 350), (251, 600), (0, 349), (0, 601)])
+    func benchPlacementUsesBoundedPhysicalDimensions(depth: Int, height: Int) throws {
+        let value = try withBench(depth: depth, height: height)
+        if (-250...250).contains(depth) && (350...600).contains(height) {
+            try value.validate(allowResearch: false)
+        } else {
+            #expect(throws: (any Error).self) { try value.validate(allowResearch: false) }
+        }
+    }
+
+    private func withBench(depth: Int, height: Int,
+                           change: (inout [String: Any]) -> Void = { _ in }) throws -> RecitalStageConfiguration {
+        try configuration { value in
+            var performer = value["performer"] as! [String: Any]
+            performer["seating"] = ["depthOffsetMM": depth, "seatHeightMM": height]
+            value["performer"] = performer
+            change(&value)
+        }
+    }
+
     @Test(arguments: ["", "/absolute.usdz", "../outside.usdz", "a/../b.usdz", "a//b.usdz", "./model.usdz", "a\\b.usdz", "https:model.usdz"])
     func unsafeAssetPathsAreRejected(_ path: String) throws {
         let file = RecitalStageConfiguration.File(file: path, sha256: String(repeating: "a", count: 64))

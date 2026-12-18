@@ -21,6 +21,10 @@ struct PianoGeometry: Codable, Sendable {
         let maxAngle: Float
         let pivot: [Float]
     }
+    struct Bench: Codable, Sendable {
+        let node: String
+        let seatHeight: Float
+    }
     struct Dampers: Codable, Sendable {
         struct Action: Codable, Sendable {
             let midi: Int
@@ -42,6 +46,7 @@ struct PianoGeometry: Codable, Sendable {
     let keys: [Key]
     let sustain: Pedal
     let dampers: Dampers
+    let bench: Bench?
 
     func validate() throws {
         func vector(_ value: [Float]) -> Bool { value.count == 3 && value.allSatisfy(\.isFinite) }
@@ -63,5 +68,8 @@ struct PianoGeometry: Codable, Sendable {
               Set(dampers.action.map(\.node)).count == 69,
               dampers.action.allSatisfy({ !$0.node.isEmpty && vector($0.restPosition) && $0.rotationY.isFinite })
         else { throw Failure.invalid }
+        if let bench {
+            guard !bench.node.isEmpty, bench.seatHeight.isFinite, bench.seatHeight > 0 else { throw Failure.invalid }
+        }
     }
 }
