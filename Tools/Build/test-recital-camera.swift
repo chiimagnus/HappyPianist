@@ -18,7 +18,7 @@ enum RecitalCameraConsumer {
         let rig = RecitalCameraRig()
         rig.connect(head: head, stage: stage)
         var playbackToggles = 0
-        let input = RecitalCameraInputView(rig: rig, viewpoint: .firstPerson, resetID: 0) { playbackToggles += 1 }
+        let input = RecitalCameraInputView(rig: rig, viewpoint: .firstPerson) { playbackToggles += 1 }
 
         let seat = rig.camera.transform
         let fieldOfView = rig.camera.camera.fieldOfViewInDegrees
@@ -71,7 +71,10 @@ enum RecitalCameraConsumer {
         precondition(rig.camera.transform == manual)
         rig.setZoom(2)
         precondition(rig.camera.transform == manual)
-        input.reset(to: .firstPerson, id: 1)
+        input.select(.firstPerson)
+        precondition(rig.camera.transform == manual && rig.camera.camera.fieldOfViewInDegrees < fieldOfView)
+        input.select(.audience)
+        input.select(.firstPerson)
         precondition(rig.camera.transform == seat)
         precondition(rig.camera.camera.fieldOfViewInDegrees == fieldOfView)
 
@@ -115,12 +118,17 @@ enum RecitalCameraConsumer {
         input.handleKey(key(.keyDown, "q", code: 12))
         rig.advance(seconds: 0.05)
         precondition(abs(rig.camera.position.y - released.y + 0.07) < 0.0001)
-        input.handleKey(key(.keyDown, "\u{1b}", code: 53))
+        let lowered = rig.camera.transform
+        precondition(!input.handleKey(key(.keyDown, "\u{1b}", code: 53)))
+        precondition(rig.camera.transform == lowered)
+        input.select(.audience)
+        input.select(.firstPerson)
         precondition(rig.camera.transform == seat)
         input.handleKey(key(.keyDown, "w", code: 13))
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.position != seat.translation)
-        input.reset(to: .firstPerson, id: 2)
+        input.select(.audience)
+        input.select(.firstPerson)
         precondition(rig.flight.held.isEmpty)
         precondition(rig.camera.transform == seat)
         rig.advance(seconds: 1 / 60)
@@ -134,10 +142,10 @@ enum RecitalCameraConsumer {
         precondition(input.handleKey(key(.keyDown, " ", code: 49)) && playbackToggles == 1)
         precondition(!input.handleKey(key(.keyDown, "w", code: 13, modifiers: .command)))
 
-        input.reset(to: .audience, id: 3)
+        input.select(.audience)
         let audience = rig.camera.transform
         let audienceFieldOfView = rig.camera.camera.fieldOfViewInDegrees
-        precondition(audience.translation.x > 3 && (0.9 ... 1.6).contains(audience.translation.y))
+        precondition((1.9 ... 2.4).contains(audience.translation.x) && (0.9 ... 1.6).contains(audience.translation.y))
         precondition(audience.rotation.act([0, 0, -1]).x < -0.8)
         precondition(audienceFieldOfView < fieldOfView)
         model.jointTransforms = pose
@@ -147,15 +155,19 @@ enum RecitalCameraConsumer {
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.transform != audience)
         rig.setZoom(2)
-        input.reset(to: .audience, id: 4)
+        let movedAudience = rig.camera.transform
+        input.select(.audience)
+        precondition(rig.camera.transform == movedAudience && rig.camera.camera.fieldOfViewInDegrees < audienceFieldOfView)
+        input.select(.firstPerson)
+        input.select(.audience)
         precondition(rig.camera.transform == audience && rig.camera.camera.fieldOfViewInDegrees == audienceFieldOfView)
         precondition(rig.flight.held.isEmpty)
-        input.reset(to: .firstPerson, id: 5)
+        input.select(.firstPerson)
         precondition(rig.camera.transform == head.worldTransform && rig.camera.camera.fieldOfViewInDegrees == fieldOfView)
         model.jointTransforms = restingPose
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.transform == seat)
         precondition(performer.isEnabled && model.isEnabled && model.jointTransforms == restingPose)
-        print("Recital camera consumer passed: skeletal and audience framing, optical zoom, simultaneous mouse and keys, restore")
+        print("Recital camera consumer passed: close audience and skeletal framing, native view switching, zoom, mouse and keys")
     }
 }
