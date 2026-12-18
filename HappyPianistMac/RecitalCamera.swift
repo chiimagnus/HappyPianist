@@ -56,8 +56,8 @@ final class RecitalCameraRig {
         self.head = head
         let keyboard = stage.findEntity(named: "key_60")?.visualBounds(relativeTo: stage).center
             ?? stage.visualBounds(relativeTo: stage).center
-        let target = keyboard + [0, 0.16, 0.16]
-        camera.look(at: target, from: target + [2.12, 0.38, 0.83], relativeTo: stage)
+        let target = keyboard + [0, 0.23, 0.10]
+        camera.look(at: target, from: target + [1.48, 0.12, 0.32], relativeTo: stage)
         audience = camera.transform
         frameViewpoint()
     }
