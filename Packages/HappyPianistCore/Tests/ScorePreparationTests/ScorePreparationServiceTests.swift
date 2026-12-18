@@ -16,6 +16,42 @@ private let preparationFixture = """
 </score-partwise>
 """
 
+@Test(arguments: [true, false])
+func hairpinReachesTheWrittenDynamicBeforeTheClosingMark(isCrescendo: Bool) async throws {
+    let kind = isCrescendo ? "crescendo" : "diminuendo"
+    let opening = isCrescendo ? "pp" : "mf"
+    let noteNames = ["C", "D", "E", "F", "G", "A", "B"]
+    let notes = noteNames.map {
+        "<note><pitch><step>\($0)</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type><staff>1</staff></note>"
+    }
+    func dynamic(_ token: String, staff: Int = 1) -> String {
+        "<direction><direction-type><dynamics><\(token)/></dynamics></direction-type><staff>\(staff)</staff></direction>"
+    }
+    func wedge(_ token: String) -> String {
+        "<direction><direction-type><wedge type=\"\(token)\"/></direction-type><staff>1</staff></direction>"
+    }
+    let openingMeasure = dynamic(opening) + wedge(kind) + notes[0] + dynamic("fff", staff: 2) + notes[1] + notes[2]
+    let endingMeasure = dynamic("p") + notes[3] + notes[4] + wedge("stop") + notes[5] + dynamic(opening) + notes[6]
+    let fixture = preparationMeasuresFixture([openingMeasure, endingMeasure])
+        .replacing("<divisions>8</divisions>", with: "<divisions>8</divisions><staves>2</staves>")
+    let url = try writePreparationFixture(named: "hairpin-with-interior-dynamic", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    let prepared = try await preparePerformanceForTest(songID: UUID(), from: url, options: .r1ReferencePlayback)
+    let plan = prepared.performancePlan
+    let expected: [UInt8] = isCrescendo ? [40, 43, 47, 50, 50, 50, 40] : [75, 67, 58, 50, 50, 50, 75]
+    #expect(plan.noteEvents.map(\.velocityResolution.velocity) == expected)
+    #expect(plan.noteEvents.map(\.performedOnTick) == noteNames.indices.map { $0 * ScoreTimebase.ticksPerQuarter })
+    let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+    let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
+    let schedule = ScorePerformanceTimeSchedule(timeline: timeline, tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
+    let channelEvents = schedule.channelEvents(tickToSeconds: tempo.timeSeconds(atTick:))
+    #expect(channelEvents.compactMap { event -> UInt8? in
+        guard case let .noteOn(_, velocity) = event.kind else { return nil }
+        return velocity
+    } == expected)
+}
+
 @Test
 func preparationKeepsSongIdentityAndChangesRevisionWithScoreBytes() async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

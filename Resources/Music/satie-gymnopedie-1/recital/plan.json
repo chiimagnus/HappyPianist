@@ -4087,10 +4087,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 36.666666666666664,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 38.8,
+        "unclampedVelocity" : 39,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 39
       },
       "voice" : 1,
       "writtenOffTick" : 57600,
@@ -4274,10 +4274,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 37.333333333333336,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 41.6,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 61440,
@@ -4645,10 +4645,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38,
-        "unclampedVelocity" : 38,
+        "curveVelocity" : 44.4,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 38
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 65280,
@@ -4740,10 +4740,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38.666666666666664,
-        "unclampedVelocity" : 39,
+        "curveVelocity" : 47.2,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 69120,
@@ -4927,10 +4927,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 39.333333333333336,
-        "unclampedVelocity" : 39,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 72960,
@@ -5298,10 +5297,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 76800,
@@ -6095,7 +6093,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -8033,10 +8030,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 149760,
@@ -8220,10 +8217,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 44,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 153600,
@@ -8591,10 +8588,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46,
+        "unclampedVelocity" : 46,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 46
       },
       "voice" : 1,
       "writtenOffTick" : 157440,
@@ -8686,10 +8683,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 161280,
@@ -8873,10 +8870,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 165120,
@@ -9244,10 +9240,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 168960,
@@ -9339,10 +9334,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 172800,
@@ -10948,7 +10942,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -12428,10 +12421,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 41.666666666666664,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 249600,
@@ -12523,10 +12516,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 43.333333333333336,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 253440,
@@ -12711,10 +12704,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 257280,
@@ -13082,10 +13075,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46.666666666666664,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 261120,
@@ -13177,10 +13170,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48.333333333333336,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 264960,
@@ -13364,10 +13357,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 268800,
@@ -13827,10 +13819,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 272640,
@@ -13923,10 +13914,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 276480,
@@ -15250,10 +15240,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42.5,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 303360,
@@ -15623,10 +15613,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 307200,
@@ -15719,10 +15709,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 47.5,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 311040,
@@ -15906,10 +15896,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 314880,
@@ -16278,10 +16267,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 318720,
@@ -16374,10 +16362,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 322560,
@@ -17334,7 +17321,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -18903,7 +18889,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 50,
         "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 50
@@ -22331,7 +22316,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -22425,7 +22409,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -22520,7 +22503,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -22613,7 +22595,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -25276,10 +25257,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 36.666666666666664,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 38.8,
+        "unclampedVelocity" : 39,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 39
       },
       "voice" : 1,
       "writtenOffTick" : 506880,
@@ -25463,10 +25444,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 37.333333333333336,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 41.6,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 510720,
@@ -25834,10 +25815,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38,
-        "unclampedVelocity" : 38,
+        "curveVelocity" : 44.4,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 38
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 514560,
@@ -25929,10 +25910,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38.666666666666664,
-        "unclampedVelocity" : 39,
+        "curveVelocity" : 47.2,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 518400,
@@ -26116,10 +26097,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 39.333333333333336,
-        "unclampedVelocity" : 39,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 522240,
@@ -26487,10 +26467,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 526080,
@@ -27284,7 +27263,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -29222,10 +29200,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 599040,
@@ -29409,10 +29387,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 44,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 602880,
@@ -29780,10 +29758,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46,
+        "unclampedVelocity" : 46,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 46
       },
       "voice" : 1,
       "writtenOffTick" : 606720,
@@ -29875,10 +29853,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 610560,
@@ -30062,10 +30040,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 614400,
@@ -30433,10 +30410,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 618240,
@@ -30528,10 +30504,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 622080,
@@ -32137,7 +32112,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -33617,10 +33591,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 41.666666666666664,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 698880,
@@ -33712,10 +33686,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 43.333333333333336,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 702720,
@@ -33900,10 +33874,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 706560,
@@ -34271,10 +34245,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46.666666666666664,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 710400,
@@ -34366,10 +34340,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48.333333333333336,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 714240,
@@ -34553,10 +34527,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 718080,
@@ -35016,10 +34989,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 721920,
@@ -35112,10 +35084,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 725760,
@@ -36439,10 +36410,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42.5,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 752640,
@@ -36812,10 +36783,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 756480,
@@ -36908,10 +36879,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 47.5,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 760320,
@@ -37095,10 +37066,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 764160,
@@ -37467,10 +37437,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 768000,
@@ -37563,10 +37532,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 771840,
@@ -38523,7 +38491,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -40092,7 +40059,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 50,
         "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 50
@@ -44292,7 +44258,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -44382,7 +44347,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -44473,7 +44437,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -44563,7 +44526,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -46953,7 +46915,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 37
+        "velocity" : 39
       },
       {
         "attackEventIDs" : [
@@ -47167,7 +47129,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 37
+        "velocity" : 42
       },
       {
         "attackEventIDs" : [
@@ -47593,7 +47555,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 38
+        "velocity" : 44
       },
       {
         "attackEventIDs" : [
@@ -47701,7 +47663,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 39
+        "velocity" : 47
       },
       {
         "attackEventIDs" : [
@@ -47915,7 +47877,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 39
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -48341,7 +48303,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -51560,7 +51522,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 42
       },
       {
         "attackEventIDs" : [
@@ -51774,7 +51736,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 44
       },
       {
         "attackEventIDs" : [
@@ -52200,7 +52162,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 46
       },
       {
         "attackEventIDs" : [
@@ -52308,7 +52270,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 48
       },
       {
         "attackEventIDs" : [
@@ -52522,7 +52484,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -52948,7 +52910,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -53056,7 +53018,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -56561,7 +56523,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 42
       },
       {
         "attackEventIDs" : [
@@ -56669,7 +56631,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 43
       },
       {
         "attackEventIDs" : [
@@ -56883,7 +56845,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 45
       },
       {
         "attackEventIDs" : [
@@ -57309,7 +57271,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 47
       },
       {
         "attackEventIDs" : [
@@ -57417,7 +57379,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 48
       },
       {
         "attackEventIDs" : [
@@ -57631,7 +57593,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -58163,7 +58125,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -58271,7 +58233,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -59770,7 +59732,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 43
       },
       {
         "attackEventIDs" : [
@@ -60196,7 +60158,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 45
       },
       {
         "attackEventIDs" : [
@@ -60304,7 +60266,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 48
       },
       {
         "attackEventIDs" : [
@@ -60518,7 +60480,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -60944,7 +60906,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -61052,7 +61014,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -71260,7 +71222,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 37
+        "velocity" : 39
       },
       {
         "attackEventIDs" : [
@@ -71474,7 +71436,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 37
+        "velocity" : 42
       },
       {
         "attackEventIDs" : [
@@ -71900,7 +71862,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 38
+        "velocity" : 44
       },
       {
         "attackEventIDs" : [
@@ -72008,7 +71970,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 39
+        "velocity" : 47
       },
       {
         "attackEventIDs" : [
@@ -72222,7 +72184,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 39
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -72648,7 +72610,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -75867,7 +75829,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 42
       },
       {
         "attackEventIDs" : [
@@ -76081,7 +76043,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 44
       },
       {
         "attackEventIDs" : [
@@ -76507,7 +76469,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 46
       },
       {
         "attackEventIDs" : [
@@ -76615,7 +76577,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 48
       },
       {
         "attackEventIDs" : [
@@ -76829,7 +76791,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -77255,7 +77217,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -77363,7 +77325,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -80868,7 +80830,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 42
       },
       {
         "attackEventIDs" : [
@@ -80976,7 +80938,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 43
       },
       {
         "attackEventIDs" : [
@@ -81190,7 +81152,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 45
       },
       {
         "attackEventIDs" : [
@@ -81616,7 +81578,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 47
       },
       {
         "attackEventIDs" : [
@@ -81724,7 +81686,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 48
       },
       {
         "attackEventIDs" : [
@@ -81938,7 +81900,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -82470,7 +82432,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -82578,7 +82540,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -84077,7 +84039,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 43
       },
       {
         "attackEventIDs" : [
@@ -84503,7 +84465,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 45
       },
       {
         "attackEventIDs" : [
@@ -84611,7 +84573,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 48
       },
       {
         "attackEventIDs" : [
@@ -84825,7 +84787,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -85251,7 +85213,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [
@@ -85359,7 +85321,7 @@
           "hand" : "right",
           "provenance" : "heuristic"
         },
-        "velocity" : 40
+        "velocity" : 50
       },
       {
         "attackEventIDs" : [

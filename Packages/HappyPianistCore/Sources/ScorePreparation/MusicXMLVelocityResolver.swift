@@ -58,12 +58,16 @@ public struct MusicXMLVelocityResolver {
                 voice: note.voice
             )
             baseVelocity = Int(dynamicEvent?.pianoVelocity ?? defaultVelocity)
-            selectedCurve = wedgeEnabled ? curve(
+            let candidate = wedgeEnabled ? curve(
                 partID: note.partID,
                 tick: note.tick,
                 staff: note.staff,
                 voice: note.voice
             ) : nil
+            selectedCurve = candidate.flatMap { curve in
+                if let dynamicEvent, dynamicEvent.tick > curve.startTick { return nil }
+                return curve
+            }
             curveVelocity = selectedCurve?.interpolatedVelocity(at: note.tick)
             usesGenericDynamicBaseline = dynamicEvent == nil
         }
@@ -162,7 +166,7 @@ public struct MusicXMLVelocityResolver {
             guard let targetEvent = firstDynamicEvent(
                 in: dynamicEvents,
                 partID: start.scope.partID,
-                atOrAfterTick: stop.tick,
+                atOrAfterTick: start.tick + 1,
                 staff: start.scope.staff,
                 voice: start.scope.voice
             ) else {
@@ -192,7 +196,7 @@ public struct MusicXMLVelocityResolver {
 
             curves.append(ScoreDynamicCurve(
                 startTick: start.tick,
-                endTick: stop.tick,
+                endTick: min(stop.tick, targetEvent.tick),
                 startVelocity: startVelocity,
                 endVelocity: endVelocity,
                 scope: MusicXMLCoreMapping.scope(start.scope),

@@ -1010,10 +1010,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 36.666666666666664,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 38.8,
+        "unclampedVelocity" : 39,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 39
       },
       "voice" : 1,
       "writtenOffTick" : 57600,
@@ -1105,10 +1105,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 37.333333333333336,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 41.6,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 61440,
@@ -1292,10 +1292,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38,
-        "unclampedVelocity" : 38,
+        "curveVelocity" : 44.4,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 38
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 65280,
@@ -1341,10 +1341,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38.666666666666664,
-        "unclampedVelocity" : 39,
+        "curveVelocity" : 47.2,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 69120,
@@ -1436,10 +1436,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 39.333333333333336,
-        "unclampedVelocity" : 39,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 72960,
@@ -1623,10 +1622,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 76800,
@@ -2001,7 +1999,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -2973,10 +2970,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 149760,
@@ -3068,10 +3065,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 44,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 153600,
@@ -3255,10 +3252,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46,
+        "unclampedVelocity" : 46,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 46
       },
       "voice" : 1,
       "writtenOffTick" : 157440,
@@ -3304,10 +3301,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 161280,
@@ -3399,10 +3396,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 165120,
@@ -3586,10 +3582,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 168960,
@@ -3635,10 +3630,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 172800,
@@ -4428,7 +4422,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -5172,10 +5165,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 41.666666666666664,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 249600,
@@ -5221,10 +5214,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 43.333333333333336,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 253440,
@@ -5317,10 +5310,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 257280,
@@ -5504,10 +5497,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46.666666666666664,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 261120,
@@ -5553,10 +5546,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48.333333333333336,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 264960,
@@ -5648,10 +5641,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 268800,
@@ -5881,10 +5873,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 272640,
@@ -5931,10 +5922,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 276480,
@@ -6597,10 +6587,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42.5,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 303360,
@@ -6786,10 +6776,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 307200,
@@ -6836,10 +6826,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 47.5,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 311040,
@@ -6931,10 +6921,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 314880,
@@ -7119,10 +7108,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 318720,
@@ -7169,10 +7157,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 322560,
@@ -7652,7 +7639,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -8439,7 +8425,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 50,
         "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 50
@@ -10165,7 +10150,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -10213,7 +10197,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -10262,7 +10245,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -10309,7 +10291,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -11638,10 +11619,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 36.666666666666664,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 38.8,
+        "unclampedVelocity" : 39,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 39
       },
       "voice" : 1,
       "writtenOffTick" : 506880,
@@ -11733,10 +11714,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 37.333333333333336,
-        "unclampedVelocity" : 37,
+        "curveVelocity" : 41.6,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 37
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 510720,
@@ -11920,10 +11901,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38,
-        "unclampedVelocity" : 38,
+        "curveVelocity" : 44.4,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 38
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 514560,
@@ -11969,10 +11950,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 36,
-        "curveVelocity" : 38.666666666666664,
-        "unclampedVelocity" : 39,
+        "curveVelocity" : 47.2,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 518400,
@@ -12064,10 +12045,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 39.333333333333336,
-        "unclampedVelocity" : 39,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 39
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 522240,
@@ -12251,10 +12231,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 526080,
@@ -12629,7 +12608,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -13601,10 +13579,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 599040,
@@ -13696,10 +13674,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 44,
+        "unclampedVelocity" : 44,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 44
       },
       "voice" : 1,
       "writtenOffTick" : 602880,
@@ -13883,10 +13861,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46,
+        "unclampedVelocity" : 46,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 46
       },
       "voice" : 1,
       "writtenOffTick" : 606720,
@@ -13932,10 +13910,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 610560,
@@ -14027,10 +14005,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 614400,
@@ -14214,10 +14191,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 618240,
@@ -14263,10 +14239,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 622080,
@@ -15056,7 +15031,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -15800,10 +15774,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 41.666666666666664,
+        "unclampedVelocity" : 42,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 42
       },
       "voice" : 1,
       "writtenOffTick" : 698880,
@@ -15849,10 +15823,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 43.333333333333336,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 702720,
@@ -15945,10 +15919,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 706560,
@@ -16132,10 +16106,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 46.666666666666664,
+        "unclampedVelocity" : 47,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 47
       },
       "voice" : 1,
       "writtenOffTick" : 710400,
@@ -16181,10 +16155,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 48.333333333333336,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 714240,
@@ -16276,10 +16250,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 718080,
@@ -16509,10 +16482,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 721920,
@@ -16559,10 +16531,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 725760,
@@ -17225,10 +17196,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 42.5,
+        "unclampedVelocity" : 43,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 43
       },
       "voice" : 1,
       "writtenOffTick" : 752640,
@@ -17414,10 +17385,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 45,
+        "unclampedVelocity" : 45,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 45
       },
       "voice" : 1,
       "writtenOffTick" : 756480,
@@ -17464,10 +17435,10 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "curveVelocity" : 47.5,
+        "unclampedVelocity" : 48,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 48
       },
       "voice" : 1,
       "writtenOffTick" : 760320,
@@ -17559,10 +17530,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 764160,
@@ -17747,10 +17717,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 768000,
@@ -17797,10 +17766,9 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 40,
-        "unclampedVelocity" : 40,
+        "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
-        "velocity" : 40
+        "velocity" : 50
       },
       "voice" : 1,
       "writtenOffTick" : 771840,
@@ -18280,7 +18248,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -19067,7 +19034,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 50,
-        "curveVelocity" : 50,
         "unclampedVelocity" : 50,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 50
@@ -21197,7 +21163,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -21241,7 +21206,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -21286,7 +21250,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -21330,7 +21293,6 @@
       "velocityResolution" : {
         "articulationDelta" : 0,
         "baseVelocity" : 40,
-        "curveVelocity" : 40,
         "unclampedVelocity" : 40,
         "usesGenericDynamicBaseline" : false,
         "velocity" : 40
@@ -23459,7 +23421,7 @@
       "staff" : 1,
       "tick" : 53760,
       "time" : 12.666666666666666,
-      "velocity" : 0.29133858267716534,
+      "velocity" : 0.30708661417322836,
       "voice" : 1
     },
     {
@@ -23525,7 +23487,7 @@
       "staff" : 1,
       "tick" : 57600,
       "time" : 13.5,
-      "velocity" : 0.29133858267716534,
+      "velocity" : 0.33070866141732286,
       "voice" : 1
     },
     {
@@ -23655,7 +23617,7 @@
       "staff" : 1,
       "tick" : 61440,
       "time" : 14.333333333333334,
-      "velocity" : 0.2992125984251969,
+      "velocity" : 0.3464566929133858,
       "voice" : 1
     },
     {
@@ -23913,7 +23875,7 @@
       "staff" : 1,
       "tick" : 65280,
       "time" : 15.166666666666666,
-      "velocity" : 0.30708661417322836,
+      "velocity" : 0.3700787401574803,
       "voice" : 1
     },
     {
@@ -23979,7 +23941,7 @@
       "staff" : 1,
       "tick" : 69120,
       "time" : 16,
-      "velocity" : 0.30708661417322836,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -24109,7 +24071,7 @@
       "staff" : 1,
       "tick" : 72960,
       "time" : 16.833333333333336,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -26206,7 +26168,7 @@
       "staff" : 1,
       "tick" : 145920,
       "time" : 32.885154061624654,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33070866141732286,
       "voice" : 1
     },
     {
@@ -26272,7 +26234,7 @@
       "staff" : 1,
       "tick" : 149760,
       "time" : 33.71848739495799,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3464566929133858,
       "voice" : 1
     },
     {
@@ -26402,7 +26364,7 @@
       "staff" : 1,
       "tick" : 153600,
       "time" : 34.55182072829132,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.36220472440944884,
       "voice" : 1
     },
     {
@@ -26660,7 +26622,7 @@
       "staff" : 1,
       "tick" : 157440,
       "time" : 35.385154061624654,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3779527559055118,
       "voice" : 1
     },
     {
@@ -26726,7 +26688,7 @@
       "staff" : 1,
       "tick" : 161280,
       "time" : 36.21848739495799,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -26856,7 +26818,7 @@
       "staff" : 1,
       "tick" : 165120,
       "time" : 37.05182072829132,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -27114,7 +27076,7 @@
       "staff" : 1,
       "tick" : 168960,
       "time" : 37.885154061624654,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -29041,7 +29003,7 @@
       "staff" : 1,
       "tick" : 245760,
       "time" : 54.69887955182074,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33070866141732286,
       "voice" : 1
     },
     {
@@ -29299,7 +29261,7 @@
       "staff" : 1,
       "tick" : 249600,
       "time" : 55.53221288515407,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33858267716535434,
       "voice" : 1
     },
     {
@@ -29365,7 +29327,7 @@
       "staff" : 1,
       "tick" : 253440,
       "time" : 56.3655462184874,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3543307086614173,
       "voice" : 1
     },
     {
@@ -29495,7 +29457,7 @@
       "staff" : 1,
       "tick" : 257280,
       "time" : 57.19887955182074,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3700787401574803,
       "voice" : 1
     },
     {
@@ -29753,7 +29715,7 @@
       "staff" : 1,
       "tick" : 261120,
       "time" : 58.03221288515407,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3779527559055118,
       "voice" : 1
     },
     {
@@ -29819,7 +29781,7 @@
       "staff" : 1,
       "tick" : 264960,
       "time" : 58.8655462184874,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -29949,7 +29911,7 @@
       "staff" : 1,
       "tick" : 268800,
       "time" : 59.69887955182074,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -30271,7 +30233,7 @@
       "staff" : 1,
       "tick" : 272640,
       "time" : 60.53221288515407,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -31118,7 +31080,7 @@
       "staff" : 1,
       "tick" : 299520,
       "time" : 66.3655462184874,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33858267716535434,
       "voice" : 1
     },
     {
@@ -31248,7 +31210,7 @@
       "staff" : 1,
       "tick" : 303360,
       "time" : 67.19887955182074,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3543307086614173,
       "voice" : 1
     },
     {
@@ -31506,7 +31468,7 @@
       "staff" : 1,
       "tick" : 307200,
       "time" : 68.03221288515407,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3779527559055118,
       "voice" : 1
     },
     {
@@ -31572,7 +31534,7 @@
       "staff" : 1,
       "tick" : 311040,
       "time" : 68.8655462184874,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -31702,7 +31664,7 @@
       "staff" : 1,
       "tick" : 314880,
       "time" : 69.69887955182074,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -31960,7 +31922,7 @@
       "staff" : 1,
       "tick" : 318720,
       "time" : 70.53221288515407,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -38136,7 +38098,7 @@
       "staff" : 1,
       "tick" : 503040,
       "time" : 111.30977024240782,
-      "velocity" : 0.29133858267716534,
+      "velocity" : 0.30708661417322836,
       "voice" : 1
     },
     {
@@ -38202,7 +38164,7 @@
       "staff" : 1,
       "tick" : 506880,
       "time" : 112.14310357574115,
-      "velocity" : 0.29133858267716534,
+      "velocity" : 0.33070866141732286,
       "voice" : 1
     },
     {
@@ -38332,7 +38294,7 @@
       "staff" : 1,
       "tick" : 510720,
       "time" : 112.97643690907448,
-      "velocity" : 0.2992125984251969,
+      "velocity" : 0.3464566929133858,
       "voice" : 1
     },
     {
@@ -38590,7 +38552,7 @@
       "staff" : 1,
       "tick" : 514560,
       "time" : 113.80977024240782,
-      "velocity" : 0.30708661417322836,
+      "velocity" : 0.3700787401574803,
       "voice" : 1
     },
     {
@@ -38656,7 +38618,7 @@
       "staff" : 1,
       "tick" : 518400,
       "time" : 114.64310357574115,
-      "velocity" : 0.30708661417322836,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -38786,7 +38748,7 @@
       "staff" : 1,
       "tick" : 522240,
       "time" : 115.47643690907448,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -40883,7 +40845,7 @@
       "staff" : 1,
       "tick" : 595200,
       "time" : 131.52825763736578,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33070866141732286,
       "voice" : 1
     },
     {
@@ -40949,7 +40911,7 @@
       "staff" : 1,
       "tick" : 599040,
       "time" : 132.36159097069913,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3464566929133858,
       "voice" : 1
     },
     {
@@ -41079,7 +41041,7 @@
       "staff" : 1,
       "tick" : 602880,
       "time" : 133.19492430403247,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.36220472440944884,
       "voice" : 1
     },
     {
@@ -41337,7 +41299,7 @@
       "staff" : 1,
       "tick" : 606720,
       "time" : 134.02825763736578,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3779527559055118,
       "voice" : 1
     },
     {
@@ -41403,7 +41365,7 @@
       "staff" : 1,
       "tick" : 610560,
       "time" : 134.86159097069913,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -41533,7 +41495,7 @@
       "staff" : 1,
       "tick" : 614400,
       "time" : 135.69492430403247,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -41791,7 +41753,7 @@
       "staff" : 1,
       "tick" : 618240,
       "time" : 136.52825763736578,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -43718,7 +43680,7 @@
       "staff" : 1,
       "tick" : 695040,
       "time" : 153.3419831275619,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33070866141732286,
       "voice" : 1
     },
     {
@@ -43976,7 +43938,7 @@
       "staff" : 1,
       "tick" : 698880,
       "time" : 154.1753164608952,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33858267716535434,
       "voice" : 1
     },
     {
@@ -44042,7 +44004,7 @@
       "staff" : 1,
       "tick" : 702720,
       "time" : 155.00864979422855,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3543307086614173,
       "voice" : 1
     },
     {
@@ -44172,7 +44134,7 @@
       "staff" : 1,
       "tick" : 706560,
       "time" : 155.8419831275619,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3700787401574803,
       "voice" : 1
     },
     {
@@ -44430,7 +44392,7 @@
       "staff" : 1,
       "tick" : 710400,
       "time" : 156.6753164608952,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3779527559055118,
       "voice" : 1
     },
     {
@@ -44496,7 +44458,7 @@
       "staff" : 1,
       "tick" : 714240,
       "time" : 157.50864979422855,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -44626,7 +44588,7 @@
       "staff" : 1,
       "tick" : 718080,
       "time" : 158.3419831275619,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -44948,7 +44910,7 @@
       "staff" : 1,
       "tick" : 721920,
       "time" : 159.1753164608952,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -45795,7 +45757,7 @@
       "staff" : 1,
       "tick" : 748800,
       "time" : 165.00864979422855,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.33858267716535434,
       "voice" : 1
     },
     {
@@ -45925,7 +45887,7 @@
       "staff" : 1,
       "tick" : 752640,
       "time" : 165.8419831275619,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3543307086614173,
       "voice" : 1
     },
     {
@@ -46183,7 +46145,7 @@
       "staff" : 1,
       "tick" : 756480,
       "time" : 166.6753164608952,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3779527559055118,
       "voice" : 1
     },
     {
@@ -46249,7 +46211,7 @@
       "staff" : 1,
       "tick" : 760320,
       "time" : 167.50864979422855,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -46379,7 +46341,7 @@
       "staff" : 1,
       "tick" : 764160,
       "time" : 168.3419831275619,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -46637,7 +46599,7 @@
       "staff" : 1,
       "tick" : 768000,
       "time" : 169.1753164608952,
-      "velocity" : 0.31496062992125984,
+      "velocity" : 0.3937007874015748,
       "voice" : 1
     },
     {
@@ -52287,10 +52249,10 @@
     "changes" : "Native profile r1-piano-physical-ownership-v6; written facts retained. Mechanical preferences 35 ms attack / 45 ms release share a positive same-key rearm window when needed; actual motion remains unvalidated.",
     "edition" : "Local source",
     "handAllocation" : {
-      "inputPerformanceSHA256" : "26ca067bd26766514c55eae83a9a42be7aea598ec0a516188620318443e9b7b8",
+      "inputPerformanceSHA256" : "99df5f9a8d571e2a2bd50cbcd86b204a3d31c12caa675b74dee312f5f25d3e6e",
       "keyboardSHA256" : "0b5ba9383490c5744f547bcb27b5718e248c798d459b2f041839a984cd6d40de",
       "musicXMLSHA256" : "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
-      "plannerSourceSHA256" : "71b4bdf477d80f716f44131ec40f6c0a2428e42576b60115168156400abaaf12",
+      "plannerSourceSHA256" : "f0f74d3df2bf9a385a971b7367503a7c68f6871d7a6da5e3966e47b17e987c98",
       "policy" : "native-source/v1",
       "status" : "discrete-validated-motion-unvalidated",
       "transferredOccurrenceIDs" : [
@@ -52337,12 +52299,12 @@
     "releaseIssues" : {
 
     },
-    "scoreURL" : "file:///Users/chii_magnus/Github/HappyPianist/.build/r1-solver-audit/joint-planning-20261208/inputs/score.musicxml",
+    "scoreURL" : "file:///Users/chii_magnus/Github/HappyPianist/Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml",
     "sha256" : "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
     "unplannedFingerings" : {
 
     },
-    "url" : "file:///Users/chii_magnus/Github/HappyPianist/.build/r1-solver-audit/joint-planning-20261208/inputs/score.musicxml"
+    "url" : "file:///Users/chii_magnus/Github/HappyPianist/Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml"
   },
   "subtitle" : "Local R1 candidate · performance acceptance pending",
   "tempos" : [
