@@ -36,7 +36,7 @@ private typealias F = SIMD3<Float>
         return cached
     }
 
-    private func cube() throws -> H.Key {
+    private func cubeMesh() -> [PianoContactGeometry.Triangle] {
         let x = 0.02
         let y = -0.02
         let z = 0.02
@@ -47,9 +47,12 @@ private typealias F = SIMD3<Float>
             [0, 1, 2], [0, 2, 3], [4, 7, 6], [4, 6, 5], [0, 4, 5], [0, 5, 1],
             [3, 2, 6], [3, 6, 7], [0, 3, 7], [0, 7, 4], [1, 5, 6], [1, 6, 2],
         ]
-        return try .init(
-            surfaceIndex: 0, contactToKey: matrix_identity_double4x4,
-            originalLocalTriangles: f.map { .init(p[$0[0]], p[$0[1]], p[$0[2]]) })
+        return f.map { .init(p[$0[0]], p[$0[1]], p[$0[2]]) }
+    }
+
+    private func cube() throws -> H.Key {
+        try .init(surfaceIndex: 0, contactToKey: matrix_identity_double4x4,
+                  originalLocalTriangles: cubeMesh())
     }
 
     @Test func separatedAndKeyBody() throws {
@@ -174,5 +177,67 @@ private typealias F = SIMD3<Float>
         #expect(
             unresolved.trace.issues.first?.triangle == 0 && unresolved.trace.issues.first?.secondTriangle == 1,
             "legacy issue identity and order")
+    }
+}
+
+// The existing geometric witness already identifies its original exit facet
+// and material. The trace carries both without changing its verdict.
+extension PianoHandSurfaceReviewLaneTests {
+    @Test func keyWitnessPreservesOriginalCapExitAndBarycentric() throws {
+        let wide: [F] = [[-0.06,-0.01,0.004], [0.05,-0.01,0.004], [0.04,-0.01,0.018]]
+        let posed = wide + shifted
+        let topology = try preparation(pair, reference: posed, split: 1)
+        var lane = H.ReviewLane()
+        let result = try compare(topology, posed, lane: &lane, keys: [try cube()])
+        #expect(!result.trace.clear)
+        #expect(result.trace.pairs.isEmpty)
+        let witness = try #require(result.trace.keyWitnesses.first)
+        #expect(witness.triangle == 0 && witness.part == 0 && witness.surfaceIndex == 0)
+        #expect(witness.exitTriangleIndex == 2 || witness.exitTriangleIndex == 3)
+        let bary = witness.barycentric
+        #expect(bary.x > 0 && bary.y > 0 && bary.z == 0 && bary.x + bary.y == 1)
+        let interp = SIMD3<Double>(wide[0])*bary.x + SIMD3<Double>(wide[1])*bary.y + SIMD3<Double>(wide[2])*bary.z
+        #expect(interp == witness.pointInKey)
+        #expect(!witness.support.vertices.isEmpty && witness.support.vertices.count == witness.support.weights.count)
+    }
+
+    @Test func typedWitnessDistinguishesSideBottomAndUnknownFacet() throws {
+        typealias T = PianoContactGeometry.Triangle
+        let cube = cubeMesh()
+        let lower = cube.map { face in
+            // Rotate the same authored body; its source bottom (facets 0–1) is now highest.
+            func flip(_ p: SIMD3<Double>) -> SIMD3<Double> { [p.x, -p.y - 0.01, -p.z] }
+            return T(flip(face.a), flip(face.b), flip(face.c))
+        }
+        let side = cube.map { face in
+            // Rotate the same authored body; its source side (facets 4–5) is now highest.
+            func turn(_ p: SIMD3<Double>) -> SIMD3<Double> { [p.x, -p.z, p.y + 0.01] }
+            return T(turn(face.a), turn(face.b), turn(face.c))
+        }
+        // Two distinct closed outward components whose exits have exactly equal heights.
+        let tied = cube + cube.map { face in
+            func wider(_ p: SIMD3<Double>) -> SIMD3<Double> { [1.2*p.x, 1.3*p.y, 1.4*p.z] }
+            return T(wider(face.a), wider(face.b), wider(face.c))
+        }
+        let x: [F] = [[0.001,-0.005,0.002],[0.004,-0.004,0.002],[0.001,-0.004,0.004]]
+        let posed = x + shifted
+        let topology = try preparation(pair, reference: posed, split: 1)
+        var lane = H.ReviewLane()
+        for (mesh,expected) in [(lower, Set([0,1])),(side, Set([4,5])),(tied, Set<Int>())] {
+            let key = try H.Key(surfaceIndex: 0, contactToKey: matrix_identity_double4x4, originalLocalTriangles: mesh)
+            let result = try compare(topology, posed, lane: &lane, keys: [key])
+            let actual = try #require(result.trace.keyWitnesses.first)
+            let direct = try #require(try PianoSurfaceContactReview(keyTriangles: mesh).review(
+                skinTriangles: [T(SIMD3<Double>(x[0]), SIMD3<Double>(x[1]), SIMD3<Double>(x[2]))]).witnesses.first)
+            #expect(!result.trace.clear)
+            #expect(actual.barycentric == direct.barycentric)
+            #expect(actual.pointInKey == direct.pointInKey)
+            #expect(actual.exitTriangleIndex == direct.exitTriangleIndex)
+            if expected.isEmpty {
+                #expect(actual.exitTriangleIndex == nil)
+            } else {
+                #expect(actual.exitTriangleIndex.map(expected.contains) == true)
+            }
+        }
     }
 }
