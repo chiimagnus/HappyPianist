@@ -2,6 +2,7 @@
 import Foundation
 import PianoPerformance
 import RecitalAssets
+import ScorePerformance
 import simd
 @testable import HappyPianistAVP
 
@@ -117,6 +118,23 @@ enum RecitalEventMotion {
         return try Generation.Engine.subdivide(marks, maximumInterval: 0.10)
     }
 
+    // A schedule with an exact same-key rearm still has two mechanical strokes.
+    // The usual native interpolation, cap and surface reviews certify them separately.
+    static func validateFingerTransfers(_ events: [Event]) throws {
+        var previous = [(midi: Int, end: Double)?](repeating: nil, count: 10)
+        for event in events {
+            let slot = (event.hand == .left ? 0 : 5) + event.finger - 1
+            if let old = previous[slot], !PianoMechanicalGate.permitsFingerTransfer(
+                from: old.midi, at: old.end, to: event.midi, at: event.start
+            ) {
+                let reason = old.end > event.start ? "Overlapping mechanical gates" :
+                    "No time for a different-key finger transfer"
+                throw Generation.Failure.input("\(reason) at \(event.id)")
+            }
+            previous[slot] = (event.midi, event.end)
+        }
+    }
+
     static func candidate(
         _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry, duration: Double,
         spreadIDs: Set<String> = [], spread: Double = 0.05
@@ -136,14 +154,7 @@ enum RecitalEventMotion {
         }
         // Use the full music as context: the next attack controls where an idle
         // finger waits. Do not turn the review window into a fictitious final rest.
-        var occupied = Array(repeating: -Double.infinity, count: 10)
-        for event in request.events {
-            let i = (event.hand == .left ? 0 : 5) + event.finger - 1
-            guard occupied[i] < event.start else {
-                throw Generation.Failure.input("Overlapping mechanical gates at \(event.id)")
-            }
-            occupied[i] = event.end
-        }
+        try validateFingerTransfers(request.events)
         let clock = try times(request.events, within: 0...duration)
         let depths = clock.map { request.pianoMotion.keyDepths(at: $0) }
         let paths = try hands.map { h in

@@ -645,11 +645,12 @@ private extension PianoFingeringPlanner {
             if let previous {
                 guard let value = transitionCost(from: previous, to: shape, hand: hand,
                                                  contextualReattacks: context.repeatedIDs) else { continue }
-                // A resource is free at release-end, but a different key still needs positive relocation time.
                 guard !previous.assignments.contains(where: { before in
                     before.contact.releaseSeconds == onset && shape.assignments.contains { after in
                         after.contact.onsetSeconds == onset && before.finger == after.finger
-                            && before.contact.contact.midiNote != after.contact.contact.midiNote
+                            && !PianoMechanicalGate.permitsFingerTransfer(
+                                from: before.contact.contact.midiNote, at: before.contact.releaseSeconds,
+                                to: after.contact.contact.midiNote, at: onset)
                     }
                 }) else { continue }
                 transition = value

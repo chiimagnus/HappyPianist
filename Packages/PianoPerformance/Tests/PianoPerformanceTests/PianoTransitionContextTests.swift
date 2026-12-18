@@ -60,6 +60,23 @@ func fastReattackPrefersAnAvailableAlternateButSlowAndExplicitReuseRemainLegal(h
     }
 }
 
+@Test(arguments: [ScoreHand.left, .right])
+func zeroTimeRearmPermitsSameKeyButCannotTeleportAFixedFinger(hand: ScoreHand) throws {
+    let planner = PianoFingeringPlanner()
+    let keyboard = transitionKeyboard([(61, 0), (62, 0.0235)])
+    let first = transitionNote("first", 61, hand: hand, start: 0, end: 0.15, digit: 3)
+    let one = PianoFingeringSearchOptions(maximumStatesPerHandConfiguration: 1)
+    let rearm = transitionNote("second", 61, hand: hand, start: 0.15, end: 0.3, digit: 3)
+    let same = try planner.jointPlans(contacts: .init(contacts: [first, rearm]), keyboardLayout: keyboard, options: one)
+    #expect(try selected(same, "second").1 == 3)
+    let fixed = transitionNote("second", 62, hand: hand, start: 0.15, end: 0.3, digit: 3)
+    let cannotMove = try planner.jointPlans(contacts: .init(contacts: [first, fixed]), keyboardLayout: keyboard, options: one)
+    #expect(cannotMove.candidates.isEmpty)
+    let free = transitionNote("second", 62, hand: hand, start: 0.15, end: 0.3)
+    let prepared = try planner.jointPlans(contacts: .init(contacts: [first, free]), keyboardLayout: keyboard, options: one)
+    #expect(try selected(prepared, "second").1 != 3)
+}
+
 @Test(arguments: [ScoreHand.left, .right], [0.070, 0.125])
 func fastReattackDoesNotStealAnOccupiedDigitOrRequireAHandChange(hand: ScoreHand, onset: Double) throws {
     let keys = [55, 57, 60, 64, 67]
