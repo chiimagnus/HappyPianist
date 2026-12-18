@@ -7,21 +7,36 @@ import ScorePerformance
 public struct PianoPerformancePlanningRequest: Equatable, Sendable {
     public let configuration: PianoPerformancePlanningConfiguration
     public let keyboardLayout: PianoFingeringKeyboardLayout
+    private let verifiedHandModeKeyboard: Bool
 
     public init(configuration: PianoPerformancePlanningConfiguration, keyboardLayout: PianoFingeringKeyboardLayout) {
         self.configuration = configuration
         self.keyboardLayout = keyboardLayout
+        verifiedHandModeKeyboard = false
+    }
+
+    /// The retained-hand mode must use the actual canonical keyboard bytes.
+    public init(configuration: PianoPerformancePlanningConfiguration, keyboardGeometryBytes: Data) throws {
+        let actual = SHA256.hash(data: keyboardGeometryBytes).map { String(format: "%02x", $0) }.joined()
+        guard actual == configuration.keyboardSHA256 else { throw PianoPerformancePlanningFailure.invalidInput }
+        self.configuration = configuration
+        keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardGeometryBytes)
+        verifiedHandModeKeyboard = configuration.revisitsInferredHands
     }
 
     public init(keyboardLayout: PianoFingeringKeyboardLayout, keyboardSHA256: String,
                 leadInSeconds: Double = 1, search: PianoFingeringSearchOptions = .init(),
                 candidateIndex: Int = 0) {
         self.keyboardLayout = keyboardLayout
+        verifiedHandModeKeyboard = false
         configuration = .init(keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
             search: search, candidateIndex: candidateIndex)
     }
 
-    public var isValid: Bool { configuration.isValid && keyboardLayout.isCanonicalPiano }
+    public var isValid: Bool {
+        configuration.isValid && keyboardLayout.isCanonicalPiano &&
+            (!configuration.revisitsInferredHands || verifiedHandModeKeyboard)
+    }
 }
 
 public struct PianoPerformancePlanningDiagnostic: Codable, Sendable {
@@ -78,6 +93,22 @@ public enum PianoPerformancePlanPreparation {
     /// Revisit inferred digits only. Rebuild the same basis on replay; no per-note overrides.
     public static func retainedPlans(source: ScorePerformancePlan, keyboard: PianoFingeringKeyboardLayout,
                                      basis: ScorePerformancePlan, focus: [String]) throws -> [ScorePerformancePlan] {
+        let configuration = try retainedConfiguration(basis: basis, focus: focus, revisitsInferredHands: false)
+        return try selected(source, request: .init(configuration: configuration, keyboardLayout: keyboard), all: true)
+    }
+
+    /// Reconsider hand and digit only for the declared inferred scope. The returned
+    /// plan replays via prepare from its own configuration and original score.
+    public static func retainedHandPlans(source: ScorePerformancePlan, keyboardGeometryBytes: Data,
+                                         basis: ScorePerformancePlan, focus: [String]) throws -> [ScorePerformancePlan] {
+        let configuration = try retainedConfiguration(basis: basis, focus: focus, revisitsInferredHands: true)
+        let request = try PianoPerformancePlanningRequest(configuration: configuration,
+                                                           keyboardGeometryBytes: keyboardGeometryBytes)
+        return try selected(source, request: request, all: true)
+    }
+
+    private static func retainedConfiguration(basis: ScorePerformancePlan, focus: [String],
+                                              revisitsInferredHands: Bool) throws -> PianoPerformancePlanningConfiguration {
         guard let old = basis.physicalKeyPlan, let prior = old.planning?.configuration,
               eligible(focus, in: old) else {
             throw PianoPerformancePlanningFailure.invalidInput
@@ -87,10 +118,10 @@ public enum PianoPerformancePlanPreparation {
             maximumStatesPerHandConfiguration: s.maximumStatesPerHandConfiguration,
             maximumCandidates: s.maximumCandidates, maximumTransitions: s.maximumTransitions,
             changedHeuristicHandCost: s.changedHeuristicHandCost, explorationOccurrenceIDs: focus)
-        let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: prior.keyboardSHA256,
+        return .init(keyboardSHA256: prior.keyboardSHA256,
             leadInSeconds: prior.leadInSeconds, mechanicalTiming: prior.mechanicalTiming, motionLimits: prior.motionLimits,
-            search: search, candidateIndex: 0, retaining: try retention(for: basis))
-        return try selected(source, request: .init(configuration: configuration, keyboardLayout: keyboard), all: true)
+            search: search, candidateIndex: 0, retaining: try retention(for: basis),
+            revisitsInferredHands: revisitsInferredHands)
     }
 
     private static func eligible(_ focus: [String], in physical: ScorePhysicalKeyPlan) -> Bool {
@@ -141,9 +172,18 @@ public enum PianoPerformancePlanPreparation {
             }
             return (stroke.id.description, hands)
         })
+        let retainedHandScope = configuration.revisitsInferredHands
+            ? Set(configuration.search.explorationOccurrenceIDs) : []
+        for stroke in physical.strokes where retainedHandScope.contains(stroke.id.description) {
+            guard stroke.fingerings.isEmpty, stroke.owners.allSatisfy({ owner in
+                guard let note = notes[owner.noteEventID] else { return false }
+                return note.fingerings.isEmpty && ![.score, .user, .teacher].contains(note.handAssignment.provenance)
+            }) else { throw PianoPerformancePlanningFailure.invalidInput }
+        }
         let result = try PianoFingeringPlanner(motionLimits: configuration.motionLimits).jointPlans(
             contacts: mechanical.contacts, keyboardLayout: request.keyboardLayout,
-            hardOwnerHands: hardOwners, options: configuration.search, retaining: retained)
+            hardOwnerHands: hardOwners, options: configuration.search, retaining: retained,
+            retainedHandScope: retainedHandScope)
         guard result.status == .complete else {
             let failed = Set(result.failedOccurrenceIDs)
             let witnessStrokes = physical.strokes.filter { failed.contains($0.id.description) }
@@ -165,7 +205,8 @@ public enum PianoPerformancePlanPreparation {
             try Task.checkCancellation()
             let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: basis.keyboardSHA256,
                 leadInSeconds: basis.leadInSeconds, mechanicalTiming: basis.mechanicalTiming,
-                motionLimits: basis.motionLimits, search: basis.search, candidateIndex: index, retaining: basis.retaining)
+                motionLimits: basis.motionLimits, search: basis.search, candidateIndex: index, retaining: basis.retaining,
+                revisitsInferredHands: basis.revisitsInferredHands)
             let chosen = Dictionary(uniqueKeysWithValues: result.candidates[configuration.candidateIndex].results.map {
                 ($0.occurrenceID, $0.resolution)
             })
@@ -182,9 +223,15 @@ public enum PianoPerformancePlanPreparation {
                     fingerings: stroke.fingerings, rearmForEventID: stroke.rearmForEventID,
                     provenance: stroke.provenance + [.init(kind: .interpretationProfile,
                         sourceIdentity: stroke.id.description,
-                        detail: "joint-hand-fingering:" + configuration.algorithmID)],
+                        detail: "joint-hand-fingering:" + PianoPerformancePlanningConfiguration.currentAlgorithmID)],
                     sourceHandAssignment: stroke.sourceHandAssignment,
                     performance: .init(finger: finger, fingeringSource: fingeringSource, mechanicalGate: gate))
+            }
+            if configuration.revisitsInferredHands {
+                guard let retained, retained.strokes.count == strokes.count,
+                      zip(retained.strokes, strokes).allSatisfy({ old, new in
+                          old.id == new.id && (retainedHandScope.contains(old.id.description) || old == new)
+                      }) else { throw PianoPerformancePlanningFailure.invalidInput }
             }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

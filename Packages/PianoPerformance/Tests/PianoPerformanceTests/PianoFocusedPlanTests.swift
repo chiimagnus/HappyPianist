@@ -146,8 +146,66 @@ func focusedFastRepeatsRequireWholeChainsOnSearchAndReplay() throws {
     #expect(tested)
 }
 
+@Test
+func retainedHandTicketReplaysCompleteSameKeyChainAndRejectsPartialScope() throws {
+    typealias Owner = PianoPerformancePlanPreparation
+    let (bytes, hash) = try handTicketGeometry()
+    let layout = try PianoFingeringKeyboardLayout.fromPianoGeometry(bytes)
+    let source = focusedSource(repeatGapMS:100,inferredHands:true)
+    let stock = PianoPerformancePlanningRequest(keyboardLayout:layout,keyboardSHA256:hash)
+    let basis = try Owner.prepare(source,request:stock)
+    let old = try #require(basis.physicalKeyPlan?.strokes)
+    let scope = old.map { $0.id.description }
+    let oldHand = try #require(old.first?.handAssignment.hand)
+    let oldFinger = try #require(old.first?.performance?.finger)
+    try #require(old.allSatisfy{$0.handAssignment.hand == oldHand && $0.performance?.finger == oldFinger})
+    #expect(try Owner.retainedPlans(source:source,keyboard:layout,basis:basis,focus:scope)
+        .allSatisfy{$0.physicalKeyPlan?.strokes.allSatisfy{$0.handAssignment.hand == oldHand} == true})
+    let trial = try Owner.retainedHandPlans(source:source,keyboardGeometryBytes:bytes,basis:basis,focus:scope)
+    try #require(!trial.isEmpty)
+    #expect(trial.contains{$0.physicalKeyPlan?.strokes.first?.handAssignment.hand != oldHand})
+    for candidate in trial {
+        let physical = try #require(candidate.physicalKeyPlan)
+        let hand = try #require(physical.strokes.first?.handAssignment.hand)
+        let digit = try #require(physical.strokes.first?.performance?.finger)
+        #expect(physical.strokes.allSatisfy{$0.handAssignment.hand == hand && $0.performance?.finger == digit})
+        #expect(physical.strokes.map{$0.performance?.mechanicalGate} == old.map{$0.performance?.mechanicalGate})
+        #expect(candidate.noteEvents == basis.noteEvents)
+        #expect(candidate.id != basis.id)
+        let cfg = try #require(physical.planning?.configuration)
+        let decoded = try JSONDecoder().decode(PianoPerformancePlanningConfiguration.self,from:JSONEncoder().encode(cfg))
+        #expect(decoded.revisitsInferredHands)
+        #expect(try Owner.prepare(source,request:.init(configuration:decoded,keyboardGeometryBytes:bytes)) == candidate)
+        #expect(throws:PianoPerformancePlanningFailure.self) {
+            _ = try Owner.prepare(source,request:.init(configuration:decoded,keyboardLayout:layout))
+        }
+        #expect(throws:PianoPerformancePlanningFailure.self) {
+            _ = try PianoPerformancePlanningRequest(configuration:decoded,keyboardGeometryBytes:bytes+Data([10]))
+        }
+    }
+    for incomplete in 1..<7 {
+        let subset = scope.indices.filter{incomplete & (1 << $0) != 0}.map{scope[$0]}
+        #expect(throws:PianoPerformancePlanningFailure.self) {
+            _ = try Owner.retainedHandPlans(source:source,keyboardGeometryBytes:bytes,basis:basis,focus:subset)
+        }
+        let cfg = try #require(trial.first?.physicalKeyPlan?.planning?.configuration)
+        let withheld = PianoPerformancePlanningConfiguration(keyboardSHA256:cfg.keyboardSHA256,leadInSeconds:cfg.leadInSeconds,
+            mechanicalTiming:cfg.mechanicalTiming,motionLimits:cfg.motionLimits,
+            search:.init(explorationOccurrenceIDs:subset),candidateIndex:0,retaining:cfg.retaining,revisitsInferredHands:true)
+        #expect(throws:PianoPerformancePlanningFailure.self) {
+            _ = try Owner.prepare(source,request:.init(configuration:withheld,keyboardGeometryBytes:bytes))
+        }
+    }
+    let explicit = focusedSource(repeatGapMS:100,middleDigit:oldFinger,inferredHands:true)
+    let named = try Owner.prepare(explicit,request:stock)
+    #expect(throws:PianoPerformancePlanningFailure.self) {
+        _ = try Owner.retainedHandPlans(source:explicit,keyboardGeometryBytes:bytes,basis:named,focus:scope)
+    }
+}
+
 private func focusedSource(revision: String = "original", firstHand: ScoreHand = .left, interleaved: Bool = false,
-                           repeatGapMS: Int? = nil, middleDigit: Int? = nil) -> ScorePerformancePlan {
+                           repeatGapMS: Int? = nil, middleDigit: Int? = nil,
+                           inferredHands: Bool = false) -> ScorePerformancePlan {
     let profile = ScorePhysicalKeyPlan.r1PhysicalOwnershipID
     let keys = repeatGapMS != nil ? [60, 60, 60] : (interleaved ? [60, 62, 60] : [48, 60, 67])
     let notes: [ScorePerformanceNoteEvent] = keys.enumerated().map { ordinal, midi in
@@ -167,7 +225,7 @@ private func focusedSource(revision: String = "original", firstHand: ScoreHand =
             writtenPitch: nil, midiNote: midi, velocityResolution: .init(baseVelocity: 80, curveVelocity: nil,
                 articulationDelta: 0, unclampedVelocity: 80, velocity: 80, usesGenericDynamicBaseline: false),
             staff: staff, voice: 1, handAssignment: .init(hand: staff == 2 ? firstHand : .right,
-                provenance: [ScoreHandAssignmentProvenance.teacher, .score, .user][ordinal]),
+                provenance: inferredHands ? .heuristic : [ScoreHandAssignmentProvenance.teacher, .score, .user][ordinal]),
             fingerings: ordinal == 1 ? digit.map {
                 [.init(text: String($0), hand: .right, provenance: .score)]
             } ?? [] : [],

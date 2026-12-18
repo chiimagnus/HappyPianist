@@ -42,7 +42,6 @@ enum PerformancePreparation {
     static func prepare(sourceURL: URL, inputBytes: Data,
                         keyboardBytes: Data,
                         preparedSource: PreparedScorePerformance? = nil) async throws -> Result {
-        let layout = try exportKeyboardLayout(from: keyboardBytes)
         let original = try JSONDecoder().decode(ExportPiece.self, from: inputBytes)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -58,7 +57,8 @@ enum PerformancePreparation {
               configuration.leadInSeconds == original.leadInSeconds else {
             throw failure("Canonical performance requires schema 2, current R1 profile and exact native planning inputs")
         }
-        let planning = PianoPerformancePlanningRequest(configuration: configuration, keyboardLayout: layout)
+        let planning = try PianoPerformancePlanningRequest(configuration: configuration, keyboardGeometryBytes: keyboardBytes)
+        let layout = planning.keyboardLayout
         try Task.checkCancellation()
         let prepared: PreparedScorePerformance
         if let preparedSource {
