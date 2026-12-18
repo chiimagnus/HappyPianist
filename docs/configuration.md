@@ -65,6 +65,10 @@ python3 Tools/Build/prepare-mac-local-recitals.py \
 安装前核对暂存包的签名、目录和默认曲目。这个包供本机使用，不分发；没有显式启用时常规 Release 不包含研究资源。
 选择研究动作不改变 Release 默认播放：打开仍是萨蒂，仅音乐与琴键。K.2 的两份教学 PDF 仅供本机参考，在包内 `Contents/Resources/K.2 Scores/`。
 
+「Unravel｜参考复刻」仅出现在显式开启研究播放的本机包，并由 `Contents/Resources/UnravelReference/replay.json` 指定同版 `unravel-timeline.json` 和 `motion.json` 的 SHA-256。
+该入口使用视频对齐的参考演奏事实来合成钢琴声音、回放琴键和驱动人物。它不是 MusicXML 曲库档案，不使用原视频音轨，不代表原演奏指法或触键验收。
+只有真实完成 0–248 秒并通过舞台绑定的动作可随该曲播放；本地参考素材不加入仓库或发布包。
+
 ## 资源与权限
 
 - `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，

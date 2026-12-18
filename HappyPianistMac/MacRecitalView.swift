@@ -19,7 +19,7 @@ struct MacRecitalView: View {
     @State private var songOptions: [String: [RecitalStageConfiguration.ResearchMotion]] = [:]
 
     var body: some View {
-        let programID = session.program == nil ? nil : session.spatialProgramID
+        let programID = session.hasSelection ? session.spatialProgramID : nil
         ZStack {
             RadialGradient(colors: [Color(white: 0.29), Color(white: 0.07)],
                            center: .center, startRadius: 0, endRadius: 760)
@@ -46,7 +46,15 @@ struct MacRecitalView: View {
         .onChange(of: programID) {
             guard let stage, session.ownsStage(owner), let programID else { return }
             do {
+                #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+                if let replay = session.referenceReplay {
+                    try stage.bind(replay, id: programID, at: session.positionSeconds)
+                } else {
+                    try stage.bind(session.program, id: programID, at: session.positionSeconds)
+                }
+                #else
                 try stage.bind(session.program, id: programID, at: session.positionSeconds)
+                #endif
                 session.spatialState = .open
             } catch {
                 session.spatialError = error.localizedDescription
@@ -168,6 +176,20 @@ struct MacRecitalView: View {
                             .labelStyle(.titleAndIcon)
                         }
                     }
+                    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+                    if let reference = MacUnravelReplay.bundled {
+                        Toggle(MacUnravelReplay.title, isOn: Binding(
+                            get: { selectedStudyScore == nil && session.referenceReplay != nil },
+                            set: { selected in
+                                if selected {
+                                    selectedStudyScore = nil
+                                    showsScore = false
+                                    session.selectReference(reference)
+                                }
+                            }
+                        ))
+                    }
+                    #endif
                     if let scores = studyIndex?.scores, !scores.isEmpty {
                         Section("仅乐谱，不播放") {
                             ForEach(scores) { score in
@@ -184,13 +206,17 @@ struct MacRecitalView: View {
                         }
                     }
                 } label: {
-                    Text(selectedStudyScore?.title ?? catalog.first { $0.id == session.selectedID }?.title ?? "曲目")
-                        .font(.headline).lineLimit(1)
+                    Text(selectionTitle).font(.headline).lineLimit(1)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("曲目与版本")
                 Spacer(minLength: 0)
+                #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+                if selectedStudyScore == nil, session.referenceReplay != nil {
+                    Text("动作重演 · 触键未核验").foregroundStyle(.secondary)
+                }
+                #endif
                 if selectedStudyScore == nil, let program = session.program {
                     if !program.hasPerformerMotion {
                         Text("仅音乐与琴键").foregroundStyle(.secondary)
@@ -243,6 +269,14 @@ struct MacRecitalView: View {
         }
         .buttonStyle(.borderless)
         .controlSize(.large)
+    }
+
+    private var selectionTitle: String {
+        if let selectedStudyScore { return selectedStudyScore.title }
+        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        if session.referenceReplay != nil { return MacUnravelReplay.title }
+        #endif
+        return catalog.first { $0.id == session.selectedID }?.title ?? "曲目"
     }
 
     private struct VersionChoice: Identifiable {
