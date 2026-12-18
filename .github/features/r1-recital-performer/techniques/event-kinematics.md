@@ -96,6 +96,7 @@ Mac M1 Pro，macOS 27.3，Swift 6.4.2，Release 优化，几何验证 4 个工�
    [巴赫上绕对照](../research/2026-12-17/r1-whole-song-acceptance/phase-moving-cap-contract-A.tar.gz)消除了该窗 D5／E5 的侧穿，E5 仍在原落键窗内，但下压中段失去支持，故未采用；这是几何随动退化，不等于漏弹。
    仅在高误差或清障不足区间细分。关节参数插值后生成原生姿态，正式判定必须按发布后的同版解码重测。
 3. [两曲短窗的 676 点分相量测](../research/2026-12-17/r1-whole-song-acceptance/geometry-phase-breakdown-A.tar.gz)中，手面相交约占独立几何复验的 49–52%；既有 BVH 的边界更新实耗很小。最近姿态的精确缓存零命中，[定向轴](../research/2026-12-17/r1-whole-song-acceptance/directional-skin-probe-A.tar.gz)仅能剪去 0.246%／0% 的候选，均未采用。[逐对归因](../research/2026-12-17/r1-whole-song-acceptance/shared-material-cost-A.tar.gz)指向通用精确判定，比缓存材料拓扑更值得优先调查；仅是局部热点，不是整曲提速。
+   [原时钟截断反例](../research/2026-12-17/r1-whole-song-acceptance/author-window-dependencies-A.tar.gz)在 BWV 779 的 2.920 秒检查窗发现，按窗重建作者时钟会丢两个由窗外下一音引出的预备点；固定加宽也不证明双向速度处理等价。保留完整谱上下文，暂不为局部研究路径新增缓存。
    [BWV 846 真实改指复用对照](../research/2026-12-17/r1-whole-song-acceptance/bwv846-focused-proposal-reuse-A.tar.gz)仅第二次检查复用了未改的左手：该步 19.606→16.821 秒，端到端单对为 146.98→142.01 秒，不能把全程差值归给复用；[隔离 BWV 779 的短窗结果](../research/2026-12-17/r1-whole-song-acceptance/f95-single-engine-retained-author-benchmark-A.tar.gz)也不代表全程。
    两臂均得到同一条 91 帧、1.961 秒的原生研究短轨，密验结果一致，报告来源各自可追溯；历史两处是精确算术容量未决，不是穿模实证。收益局部，不引入横跨三个文件的复用状态；未验证紧预算或取消，不算整曲通过。
    [原生研究报告只编码一次](../research/2026-12-17/r1-whole-song-acceptance/single-encoding-native-verified-A.tar.gz)，保存及短轨发布共用同一份字节及摘要；检查点和外曲的紧凑报告不变。BWV 846 冻结报告单次写入与发布 2.239→1.224 秒，短轨和拒因一致，不代表整曲求解或实际演奏提速。
