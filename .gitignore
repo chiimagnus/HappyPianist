@@ -40,6 +40,7 @@ __pycache__/
 
 # Local offline recital motion candidates and generated Xcode file lists
 Resources/Music/*/motions/
+Resources/Music/mozart-menuet-k2/research-local/
 Resources/Music/*/recital/*-motion.json
 Resources/Music/*/recital/*-touches.json
 Tools/Build/recital-motions.local.*
