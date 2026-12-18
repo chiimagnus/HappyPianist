@@ -165,6 +165,8 @@ enum RecitalArchiveError: LocalizedError, Equatable {
 }
 
 actor RecitalArchiveLoader {
+    typealias ReusablePreparation = (prepared: PreparedScorePerformance, options: ScorePreparationOptions)
+
     private let rootURL: URL?
     private let preparation: any ScorePreparationServiceProtocol
     let stageConfigurationURL: URL?
@@ -228,7 +230,7 @@ actor RecitalArchiveLoader {
     }
 
     func load(_ entry: RecitalCatalog.Entry,
-              reusing previous: (prepared: PreparedScorePerformance, options: ScorePreparationOptions)? = nil) async throws -> LoadedRecital {
+              reusing previous: ReusablePreparation? = nil) async throws -> LoadedRecital {
         guard let rootURL else { throw RecitalArchiveError.invalidCatalog }
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))

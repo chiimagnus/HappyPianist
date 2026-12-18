@@ -11,13 +11,13 @@ final class RecitalPerformerSelection {
         nonisolated let id = UUID()
         let session: RecitalSession
         let roleID: UUID?
-        let initialSongID: String?
+        var initialSongID: String?
+        var seatWarning: RecitalSeatFit.Failure?
 
         var loader: RecitalArchiveLoader { session.loader }
 
-        init(role: RecitalPerformerLibrary.Role? = nil, initialSongID: String? = nil) {
+        init(role: RecitalPerformerLibrary.Role? = nil) {
             roleID = role?.id
-            self.initialSongID = initialSongID
             let loader = RecitalArchiveLoader(
                 rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
                 preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
@@ -41,6 +41,7 @@ final class RecitalPerformerSelection {
     private(set) var roles: [RecitalPerformerLibrary.Role] = []
     private(set) var bundledTitle = "内置人物"
     private(set) var isChanging = false
+    var poseWarning: String? { presentation.seatWarning?.localizedDescription }
     var presentsImporter = false
     var errorMessage: String?
 
@@ -63,8 +64,7 @@ final class RecitalPerformerSelection {
             if contents.hasDamage { errorMessage = RecitalPerformerLibrary.Failure.damagedLibrary.localizedDescription }
             if let saved = defaults.string(forKey: Self.selectionKey) {
                 if let role = roles.first(where: { $0.id.uuidString == saved }) {
-                    let restored = try await prepare(role: role)
-                    try await activate(restored)
+                    try await prepareAndActivate(role: role)
                 } else {
                     errorMessage = RecitalPerformerLibrary.Failure.damagedLibrary.localizedDescription
                 }
@@ -81,8 +81,7 @@ final class RecitalPerformerSelection {
     func select(_ role: RecitalPerformerLibrary.Role?) -> Task<Void, Never>? {
         guard presentation.roleID != role?.id else { return nil }
         return performChange {
-            let next = try await self.prepare(role: role)
-            try await self.activate(next)
+            try await self.prepareAndActivate(role: role)
         }
     }
 
@@ -100,7 +99,7 @@ final class RecitalPerformerSelection {
                 }
                 self.roles.append(role)
                 self.roles.sort { $0.profile.title.localizedStandardCompare($1.profile.title) == .orderedAscending }
-                try await self.activate(next)
+                await self.activate(next)
             } catch {
                 await self.library.discardUncommitted(role)
                 throw error
@@ -115,6 +114,7 @@ final class RecitalPerformerSelection {
     private func performChange(_ change: @escaping @MainActor () async throws -> Void) -> Task<Void, Never>? {
         guard isReady, !isChanging else { return nil }
         isChanging = true
+        errorMessage = nil
         let task = Task {
             defer {
                 operation = nil
@@ -134,10 +134,10 @@ final class RecitalPerformerSelection {
     }
 
     private func prepare(role: RecitalPerformerLibrary.Role?) async throws -> Presentation {
-        let next = Presentation(role: role, initialSongID: presentation.session.selectedID)
+        var next = Presentation(role: role)
         next.session.present(next.id)
         do {
-            _ = try await next.session.acquireStage(owner: next.id)
+            next.seatWarning = try await next.session.acquireStage(owner: next.id).seatWarning
             return next
         } catch {
             await next.session.retire()
@@ -145,16 +145,21 @@ final class RecitalPerformerSelection {
         }
     }
 
-    private func activate(_ next: Presentation) async throws {
+    private func prepareAndActivate(role: RecitalPerformerLibrary.Role?) async throws {
+        let next = try await prepare(role: role)
         guard !Task.isCancelled else {
             await next.session.retire()
             throw CancellationError()
         }
-        await presentation.session.retire()
-        guard !Task.isCancelled else {
-            await next.session.retire()
-            throw CancellationError()
-        }
+        await activate(next)
+    }
+
+    private func activate(_ prepared: Presentation) async {
+        var next = prepared
+        let previous = presentation.session
+        next.initialSongID = previous.selectedID
+        next.session.acceptPreparation(from: previous)
+        await previous.retire()
         presentation = next
         defaults.set(next.roleID?.uuidString, forKey: Self.selectionKey)
     }

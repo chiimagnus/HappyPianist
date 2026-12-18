@@ -14,6 +14,8 @@ struct LoadedRecitalStage: Sendable {
     let nativeImportContract: RecitalNativeImportContract?
     let researchMotionURLs: [String: URL]
     var rigURL: URL? = nil
+    var isImportedPerformer = false
+    var seatFit: RecitalSeatFit? = nil
 }
 
 struct StaticRecitalPerformer: Sendable {
@@ -24,6 +26,7 @@ struct StaticRecitalPerformer: Sendable {
     let jointCount: Int
     let license: String
     let seating: RecitalStageConfiguration.Performer.Seating?
+    let seatFit: RecitalSeatFit?
 
     func installed(on stage: LoadedRecitalStage) throws -> LoadedRecitalStage {
         let performerURL = try RecitalStageResources.validated(model, root: rootURL, limit: 256 * 1_048_576)
@@ -34,7 +37,8 @@ struct StaticRecitalPerformer: Sendable {
         return LoadedRecitalStage(configuration: configuration,
             configurationSHA256: RecitalStageResources.digest(try encoder.encode(configuration)),
             performerURL: performerURL, pianoURL: stage.pianoURL, geometryURL: stage.geometryURL,
-            geometry: stage.geometry, assets: nil, nativeImportContract: nil, researchMotionURLs: [:])
+            geometry: stage.geometry, assets: nil, nativeImportContract: nil, researchMotionURLs: [:],
+            isImportedPerformer: true, seatFit: seatFit)
     }
 }
 

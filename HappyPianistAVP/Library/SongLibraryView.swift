@@ -98,6 +98,11 @@ struct SongLibraryView: View {
             }
             .padding()
 
+            if let warning = graph.performers.poseWarning {
+                RecitalSeatNotice(message: warning)
+                    .padding(.horizontal)
+            }
+
             HStack(spacing: 12) {
                 if let selectedIndex {
                     Button("上一首", systemImage: "chevron.left") {

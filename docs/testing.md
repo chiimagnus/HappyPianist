@@ -26,6 +26,7 @@ visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与�
 人物宿主测试会在隔离目录中导入真实模型、切换舞台，检查琴凳、琴键、失败回退和重新打开。
 验证自有资产时，可把测试副本放在 `HostAcceptance` 宿主的沙盒中，
 以 `TEST_RUNNER_HAPPYPIANIST_EXTERNAL_PERFORMER_USDZ` 传入文件路径；
+有同版坐姿配置时，另以 `TEST_RUNNER_HAPPYPIANIST_SEATED_PERFORMER_DIRECTORY` 传入配置目录。
 不把外部资产提交为夹具。该专项验证导入与静态呈现，不证明已有合适的坐姿或动作。
 
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
