@@ -185,7 +185,9 @@ final class RecitalSession {
         return true
     }
 
-    func select(_ entry: RecitalCatalog.Entry) {
+    enum InitialMotion { case firstAvailable, specified(String?) }
+
+    func select(_ entry: RecitalCatalog.Entry, initialMotion: InitialMotion = .firstAvailable) {
         let previousPreparation = program.map { (prepared: $0.prepared, options: $0.preparationOptions) }
         spatialProgramID = UUID()
         sharedStage?.clearProgram()
@@ -205,8 +207,11 @@ final class RecitalSession {
             guard let self else { return }
             var loaded = try await loader.load(entry, reusing: previousPreparation)
             #if DEBUG
-            loaded = try await loader.attachingResearchMotion(to: loaded,
-                candidateID: loaded.availableResearchMotions.first?.id)
+            let candidateID = switch initialMotion {
+            case .firstAvailable: loaded.availableResearchMotions.first?.id
+            case let .specified(id): id
+            }
+            loaded = try await loader.attachingResearchMotion(to: loaded, candidateID: candidateID)
             #endif
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer()
