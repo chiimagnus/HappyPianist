@@ -53,7 +53,7 @@ Mac 预览不能代替 Vision Pro 空间交互或动作质量验收。
 本机安装用 `HappyPianistMac` 的 Release 产品（显示名 **Happy Pianist**，
 标识 `com.chiimagnus.HappyPianistMac`），放在 `/Applications/HappyPianistMac.app`。
 构建完整本机欣赏包时，显式启用原生研究播放能力，再以已有签名的完整本机 App 作为资源输入。
-下面只生成候选包，不替换已安装的 App：
+下面先组装候选包：
 
 ```sh
 build="$PWD/.build/mac-local-release"
@@ -64,11 +64,16 @@ python3 Tools/Build/prepare-mac-local-recitals.py \
   "$build/Build/Products/Release/HappyPianistMac.app" \
   "/Applications/HappyPianistMac.app" \
   "$build/HappyPianistMac-local.app"
-open -n "$build/HappyPianistMac-local.app"
 ```
 
-启动候选包验收曲库、舞台、Study 乐谱和已有的 Unravel 参考复刻；避免误用不含本机资源的普通构建。
-安装前核对签名、目录和默认曲目。完整本机包不分发；没有显式启用时常规 Release 不包含研究资源。
+启动候选包前按进程和路径确认目标，正常退出本次涉及的旧实例，
+再运行 `open "$build/HappyPianistMac-local.app"`。
+核对默认曲目并验收曲库、舞台、Study 乐谱和已有的 Unravel 参考复刻。
+
+需要安装时，先核对候选包的签名、标识和完整资源，再退出相关实例并直接替换
+`/Applications/HappyPianistMac.app`。整个 App 包替换，不把新旧资源混拷；保留上一个可用包以便回退。
+从安装路径重开，确认运行的是新版。不要修改曲库、设置或其他 App。
+完整本机包不分发；没有显式启用时常规 Release 不包含研究资源。
 选择研究动作不改变 Release 默认播放：打开仍是萨蒂，仅音乐与琴键。K.2 的两份教学 PDF 仅供本机参考，在包内 `Contents/Resources/K.2 Scores/`。
 
 「Unravel｜参考复刻」仅出现在显式开启研究播放的本机包，并由 `Contents/Resources/UnravelReference/replay.json` 指定同版 `unravel-timeline.json` 和 `motion.json` 的 SHA-256。
