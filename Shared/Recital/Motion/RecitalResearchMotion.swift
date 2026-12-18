@@ -95,10 +95,7 @@ struct RecitalResearchMotion: Sendable {
         let provenance: Provenance
         let maximumFrameInterval: Double
         let binding: RecitalCompleteMotionDocument.Binding
-        struct RotationFrame: Decodable, Sendable {
-            let time: Double
-            let rotations: [[Double]]
-        }
+        typealias RotationFrame = RecitalRotationMotion.Frame
         let frames: [RecitalCompleteMotionDocument.Pose]?
         // A full-length research track may store only changing rotations.
         // The same captured binding reconstructs fixed and compensated channels.
@@ -111,7 +108,7 @@ struct RecitalResearchMotion: Sendable {
     var touches: RecitalTouchTrack?
     private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
     private let times: [Double]
-    private let animatedIndexes: [Int]
+    private let rotationMotion: RecitalRotationMotion?
     var binding: RecitalCompleteMotionDocument.Binding { document.binding }
     var title: String { document.title }
 
@@ -140,31 +137,21 @@ struct RecitalResearchMotion: Sendable {
         try document.binding.validateAssets(assets)
         let validation = try document.binding.poseValidation()
         let times: [Double]
-        let animatedIndexes: [Int]
+        let rotationMotion: RecitalRotationMotion?
         if let frames = document.frames {
             guard document.rotationFrames == nil, document.animatedJoints == nil else {
                 throw RecitalCompleteMotionError.shape
             }
             times = frames.map(\.time)
-            animatedIndexes = []
+            rotationMotion = nil
             for frame in frames {
                 try Task.checkCancellation()
                 try validation.validate(frame)
             }
         } else if let frames = document.rotationFrames, let names = document.animatedJoints {
-            let indexes = Dictionary(uniqueKeysWithValues: document.binding.joints.enumerated().map { ($0.element.name, $0.offset) })
-            guard document.binding.morphs.isEmpty, !names.isEmpty, Set(names).count == names.count,
-                  names.allSatisfy({ indexes[$0] != nil }) else { throw RecitalCompleteMotionError.binding }
-            animatedIndexes = names.compactMap { indexes[$0] }
+            rotationMotion = try RecitalRotationMotion(binding: document.binding, validation: validation,
+                                                       animatedJoints: names, frames: frames)
             times = frames.map(\.time)
-            for frame in frames {
-                try Task.checkCancellation()
-                guard frame.rotations.count == animatedIndexes.count,
-                      frame.rotations.allSatisfy({
-                          RecitalCompleteMotionDocument.JointTransform.vector($0, count: 4)
-                              && abs($0.reduce(0) { $0 + $1 * $1 } - 1) < 0.00001
-                      }) else { throw RecitalCompleteMotionError.binding }
-            }
         } else {
             throw RecitalCompleteMotionError.shape
         }
@@ -178,7 +165,7 @@ struct RecitalResearchMotion: Sendable {
         self.document = document
         poseValidation = validation
         self.times = times
-        self.animatedIndexes = animatedIndexes
+        self.rotationMotion = rotationMotion
         window = first...last
     }
 
@@ -207,10 +194,48 @@ struct RecitalResearchMotion: Sendable {
             if time == b.time { return b }
             return try RecitalPoseSampling.interpolate(frames[low - 1], b, at: time, using: poseValidation)
         }
-        guard let frames = document.rotationFrames else { throw RecitalCompleteMotionError.shape }
-        let b = frames[low]
-        func nativeRotations(_ frame: Document.RotationFrame) -> [[Double]] {
-            var rotations = document.binding.joints.map(\.rest.rotation)
+        guard let rotationMotion else { throw RecitalCompleteMotionError.shape }
+        return try rotationMotion.pose(at: time, upperIndex: low)
+    }
+}
+
+/// Geometry-only rotating pose data. The owning playback contract validates identity and time coverage.
+struct RecitalRotationMotion: Sendable {
+    struct Frame: Decodable, Sendable {
+        let time: Double
+        let rotations: [[Double]]
+    }
+
+    let binding: RecitalCompleteMotionDocument.Binding
+    let frames: [Frame]
+    private let validation: RecitalCompleteMotionDocument.Binding.PoseValidation
+    private let animatedIndexes: [Int]
+
+    init(binding: RecitalCompleteMotionDocument.Binding,
+         validation: RecitalCompleteMotionDocument.Binding.PoseValidation,
+         animatedJoints: [String], frames: [Frame]) throws {
+        let indexes = Dictionary(uniqueKeysWithValues: binding.joints.enumerated().map { ($0.element.name, $0.offset) })
+        guard binding.morphs.isEmpty, !animatedJoints.isEmpty, Set(animatedJoints).count == animatedJoints.count,
+              animatedJoints.allSatisfy({ indexes[$0] != nil }) else { throw RecitalCompleteMotionError.binding }
+        let animatedIndexes = animatedJoints.compactMap { indexes[$0] }
+        for frame in frames {
+            try Task.checkCancellation()
+            guard frame.rotations.count == animatedIndexes.count,
+                  frame.rotations.allSatisfy({
+                      RecitalCompleteMotionDocument.JointTransform.vector($0, count: 4)
+                          && abs($0.reduce(0) { $0 + $1 * $1 } - 1) < 0.00001
+                  }) else { throw RecitalCompleteMotionError.binding }
+        }
+        self.binding = binding
+        self.frames = frames
+        self.validation = validation
+        self.animatedIndexes = animatedIndexes
+    }
+
+    func pose(at time: Double, upperIndex: Int) throws -> RecitalCompleteMotionDocument.Pose {
+        let b = frames[upperIndex]
+        func nativeRotations(_ frame: Frame) -> [[Double]] {
+            var rotations = binding.joints.map(\.rest.rotation)
             for (index, value) in zip(animatedIndexes, frame.rotations) { rotations[index] = value }
             return rotations
         }
@@ -219,13 +244,13 @@ struct RecitalResearchMotion: Sendable {
         if time == b.time {
             rotations = right
         } else {
-            let a = frames[low - 1]
+            let a = frames[upperIndex - 1]
             let u = (time - a.time) / (b.time - a.time)
-            rotations = poseValidation.rotations(from: nativeRotations(a), to: right, at: u)
+            rotations = validation.rotations(from: nativeRotations(a), to: right, at: u)
         }
         let pose = RecitalCompleteMotionDocument.Pose(
-            time: time, joints: try poseValidation.jointTransforms(rotations: rotations), morphs: [])
-        try poseValidation.validate(pose)
+            time: time, joints: try validation.jointTransforms(rotations: rotations), morphs: [])
+        try validation.validate(pose)
         return pose
     }
 }

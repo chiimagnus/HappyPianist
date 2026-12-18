@@ -26,25 +26,35 @@ enum PianoOfflineRenderError: LocalizedError {
 /// Render to a private file so seeking and resuming never retrigger held notes.
 enum PianoOfflineRenderer {
     static func render(midiData: Data, minimumDuration: Double,
-                       soundFontURL: URL, outputURL: URL) throws -> PianoAudioFormat {
+                       soundFontURL: URL, outputURL: URL, independentTracks: Int = 1) throws -> PianoAudioFormat {
         let sampleRate = 48_000.0
         let blockSize: AVAudioFrameCount = 1024
         let tailLimit = 30 * Int64(sampleRate)
-        guard minimumDuration.isFinite, minimumDuration > 0,
+        guard (1...16).contains(independentTracks), minimumDuration.isFinite, minimumDuration > 0,
               minimumDuration <= Double(Int64(UInt32.max) - tailLimit) / sampleRate,
               !midiData.isEmpty, !FileManager.default.fileExists(atPath: outputURL.path),
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)
         else { throw PianoOfflineRenderError.invalidInput }
         try Task.checkCancellation()
 
-        let graph = try PianoSamplerGraph.offline(format: format, maximumFrameCount: blockSize)
+        let graph = try PianoSamplerGraph.offline(format: format, maximumFrameCount: blockSize,
+                                                  independentTracks: independentTracks)
         defer {
             graph.sequencer.stop()
             graph.engine.stop()
         }
-        try PianoSamplerGraph.loadSoundBank(graph.sampler, soundFontURL)
+        for sampler in graph.samplers { try PianoSamplerGraph.loadSoundBank(sampler, soundFontURL) }
         try graph.sequencer.load(from: midiData, options: [])
-        PianoSamplerGraph.prepareSequence(graph.sequencer, sampler: graph.sampler)
+        if independentTracks == 1 {
+            PianoSamplerGraph.prepareSequence(graph.sequencer, sampler: graph.sampler)
+        } else {
+            guard graph.sequencer.tracks.count == independentTracks else { throw PianoOfflineRenderError.invalidInput }
+            for (track, sampler) in zip(graph.sequencer.tracks, graph.samplers) {
+                track.destinationAudioUnit = sampler
+            }
+            graph.sequencer.tempoTrack.destinationAudioUnit = graph.sampler
+            graph.sequencer.prepareToPlay()
+        }
         graph.engine.prepare()
         try graph.engine.start()
         try graph.sequencer.start()

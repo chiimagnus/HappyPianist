@@ -21,6 +21,9 @@ final class RecitalSession {
     #endif
     private(set) var selectedID: String?
     private(set) var program: LoadedRecital?
+    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+    private(set) var referenceReplay: MacUnravelReplay?
+    #endif
     private(set) var isLoading = false
     private(set) var isPlaying = false
     private(set) var isBusy = false
@@ -62,12 +65,20 @@ final class RecitalSession {
         sharedStage?.updateNoteBeams(at: positionSeconds)
     }
 
-    var canPlay: Bool { program != nil && !isBusy }
+    var hasSelection: Bool {
+        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        return program != nil || referenceReplay != nil
+        #else
+        return program != nil
+        #endif
+    }
+
+    var canPlay: Bool { hasSelection && !isBusy }
 
     // A stopped output graph can resume the prepared performance. Only errors
     // that invalidate the prepared program or its presentation require reloading.
     var requiresReloadAfterError: Bool {
-        spatialError != nil || (errorMessage != nil && program == nil)
+        spatialError != nil || (errorMessage != nil && !hasSelection)
     }
 
     /// Presentations share one stage whose loading task belongs to the session.
@@ -189,20 +200,7 @@ final class RecitalSession {
 
     func select(_ entry: RecitalCatalog.Entry, initialMotion: InitialMotion = .firstAvailable) {
         let previousPreparation = program.map { (prepared: $0.prepared, options: $0.preparationOptions) }
-        spatialProgramID = UUID()
-        sharedStage?.clearProgram()
-        spatialError = nil
-        selectedID = entry.id
-        isLoading = true
-        program = nil
-        positionSeconds = 0
-        durationSeconds = 0
-        playbackStartSeconds = 0
-        isPlaying = false
-        observationTask?.cancel()
-        observationTask = nil
-        let oldAudio = audio
-        audio = nil
+        let oldAudio = beginSelection(entry.id)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             var loaded = try await loader.load(entry, reusing: previousPreparation)
@@ -246,6 +244,60 @@ final class RecitalSession {
         }
     }
 
+    private func beginSelection(_ id: String?) -> RecitalAudioPlayer? {
+        spatialProgramID = UUID()
+        sharedStage?.clearProgram()
+        spatialError = nil
+        selectedID = id
+        isLoading = true
+        program = nil
+        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        referenceReplay = nil
+        #endif
+        positionSeconds = 0
+        durationSeconds = 0
+        playbackStartSeconds = 0
+        isPlaying = false
+        observationTask?.cancel()
+        observationTask = nil
+        let oldAudio = audio
+        audio = nil
+        return oldAudio
+    }
+
+    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+    func selectReference(_ url: URL) {
+        let oldAudio = beginSelection(nil)
+        enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
+            guard let self else { return }
+            let stage = try await loader.loadStage()
+            let loaded = try await MacUnravelReplay.load(index: url, stage: stage)
+            try Task.checkCancellation()
+            let nextAudio = RecitalAudioPlayer()
+            let range: ClosedRange<Double>
+            do {
+                _ = try await nextAudio.prepare(midiData: loaded.midiData, minimumDuration: MacUnravelReplay.duration,
+                                                independentTracks: loaded.audioTracks)
+                try Task.checkCancellation()
+                range = try await nextAudio.setPlaybackRange(0...MacUnravelReplay.duration)
+                if initiallyMuted { await nextAudio.setVolume(0) }
+                try Task.checkCancellation()
+            } catch {
+                await nextAudio.close()
+                throw error
+            }
+            audio = nextAudio
+            referenceReplay = loaded
+            if presentationID != nil { spatialState = .opening }
+            playbackStartSeconds = range.lowerBound
+            durationSeconds = range.upperBound
+            positionSeconds = range.lowerBound
+            isLoading = false
+            try await refresh(nextAudio)
+        }
+    }
+    #endif
+
     #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     /// Versions share the prepared score, audio render, key motion and stage.
     /// Pause and retain the same musical position when it belongs to the new clip.
@@ -278,7 +330,7 @@ final class RecitalSession {
     #endif
 
     func togglePlayback() {
-        guard let audio, program != nil else { return }
+        guard let audio, hasSelection else { return }
         let pause = isPlaying
         enqueue { [weak self] in
             guard let self else { return }
@@ -292,7 +344,7 @@ final class RecitalSession {
     }
 
     func seek(to seconds: Double) {
-        guard let audio, seconds.isFinite, seconds >= 0, program != nil else { return }
+        guard let audio, seconds.isFinite, seconds >= 0, hasSelection else { return }
         enqueue { [weak self] in
             guard let self else { return }
             try await audio.seek(to: max(playbackStartSeconds, min(seconds, durationSeconds)))
@@ -337,6 +389,9 @@ final class RecitalSession {
         let oldAudio = audio
         audio = nil
         program = nil
+        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        referenceReplay = nil
+        #endif
         selectedID = nil
         isPlaying = false
         isLoading = false
@@ -347,12 +402,12 @@ final class RecitalSession {
     }
 
     func spatialSnapshot(programID: UUID) async -> RecitalAudioSnapshot? {
-        guard spatialState == .open, !isBusy, spatialProgramID == programID, program != nil,
+        guard spatialState == .open, !isBusy, spatialProgramID == programID, hasSelection,
               let audio else { return nil }
         let currentGeneration = generation
         let snapshot = await audio.snapshot()
         guard !Task.isCancelled, currentGeneration == generation, self.audio === audio,
-              spatialState == .open, spatialProgramID == programID, program != nil else { return nil }
+              spatialState == .open, spatialProgramID == programID, hasSelection else { return nil }
         return snapshot
     }
 

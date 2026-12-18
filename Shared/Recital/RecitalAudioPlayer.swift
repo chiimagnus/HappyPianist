@@ -80,7 +80,7 @@ actor RecitalAudioPlayer {
         if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
     }
 
-    func prepare(midiData: Data, minimumDuration: Double) throws -> PianoAudioFormat {
+    func prepare(midiData: Data, minimumDuration: Double, independentTracks: Int = 1) throws -> PianoAudioFormat {
         close()
         guard let soundFontURL = PianoSamplerGraph.soundFontURL() else {
             throw PianoOfflineRenderError.missingSoundFont
@@ -91,7 +91,8 @@ actor RecitalAudioPlayer {
         defer { try? FileManager.default.removeItem(at: pendingURL) }
         do {
             let format = try PianoOfflineRenderer.render(midiData: midiData, minimumDuration: minimumDuration,
-                                                        soundFontURL: soundFontURL, outputURL: pendingURL)
+                                                        soundFontURL: soundFontURL, outputURL: pendingURL,
+                                                        independentTracks: independentTracks)
             try Task.checkCancellation()
             try FileManager.default.moveItem(at: pendingURL, to: url)
             try load(url: url, expected: format)
