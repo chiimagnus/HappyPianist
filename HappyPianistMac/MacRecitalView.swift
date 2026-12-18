@@ -1,7 +1,5 @@
-import PianoNotation
-import RecitalAssets
 import RealityKit
-import ScorePreparation
+import RecitalAssets
 import SwiftUI
 
 struct MacRecitalView: View {
@@ -15,8 +13,7 @@ struct MacRecitalView: View {
     @State private var retry = 0
     @State private var showsScore = false
     @State private var angle = RecitalCamera.Angle.stage
-    @State private var studyIndex: MacStudyIndex?
-    @State private var selectedStudyScore: MacStudyIndex.Score?
+    @State private var variants: [String: String] = [:]
     @State private var songOptions: [String: [RecitalStageConfiguration.ResearchMotion]] = [:]
 
     var body: some View {
@@ -25,13 +22,7 @@ struct MacRecitalView: View {
             RadialGradient(colors: [Color(white: 0.29), Color(white: 0.07)],
                            center: .center, startRadius: 0, endRadius: 760)
                 .ignoresSafeArea()
-            if let item = selectedStudyScore {
-                MacStudyScoreView(item: item) { selectedStudyScore = nil }
-                    .id(item.id)
-                    .padding(.bottom, 96)
-            } else {
-                recitalStageContent
-            }
+            recitalStageContent
         }
         .overlay(alignment: .bottom) {
             if !catalog.isEmpty {
@@ -95,7 +86,6 @@ struct MacRecitalView: View {
     }
 
     private func selectProgram(_ entry: RecitalCatalog.Entry, motionID: String?) {
-        selectedStudyScore = nil
         showsScore = false
         #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         if session.program?.entry.id == entry.id, session.canPlay {
@@ -112,18 +102,21 @@ struct MacRecitalView: View {
         do {
             let entries = try await loader.catalog()
             guard let first = entries.first else { throw RecitalArchiveError.invalidCatalog }
+            let bundledVariants = try await Self.bundledVariants()
             try Task.checkCancellation()
             let loaded = try await session.acquireStage(owner: owner)
+            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
+            let options = try await loader.researchOptions(for: entries)
+            #endif
             try Task.checkCancellation()
             headCamera = loaded.performer.flatMap(RecitalHeadCamera.init(performer:))
             if headCamera == nil, angle == .firstPerson { angle = .stage }
             stage = loaded
-            catalog = entries
-            studyIndex = try await MacStudyIndex.bundled()
+            variants = bundledVariants
             #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-            songOptions = try await loader.researchOptions(for: entries)
+            songOptions = options
             #endif
-            try Task.checkCancellation()
+            catalog = entries
             let initial = entries.first { $0.id == session.selectedID } ?? first
             #if DEBUG
             session.select(initial)
@@ -136,6 +129,12 @@ struct MacRecitalView: View {
             guard !Task.isCancelled else { return }
             session.spatialError = error.localizedDescription
         }
+    }
+
+    @concurrent
+    private nonisolated static func bundledVariants() async throws -> [String: String] {
+        guard let url = Bundle.main.url(forResource: "MacRecitalVariants", withExtension: "json") else { return [:] }
+        return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
     }
 
     private func updatePaper() async {
@@ -156,11 +155,11 @@ struct MacRecitalView: View {
     }
 
     private var controls: some View {
-        let ready = selectedStudyScore == nil && session.spatialState == .open && session.canPlay
+        let ready = session.spatialState == .open && session.canPlay
         return VStack(spacing: 6) {
             HStack(spacing: 16) {
                 Menu {
-                    ForEach(catalog.filter { studyIndex?.variants[$0.id] == nil }) { entry in
+                    ForEach(catalog.filter { variants[$0.id] == nil }) { entry in
                         let options = versions(for: entry)
                         if options.count == 1, let only = options.first {
                             versionToggle(only, title: entry.title)
@@ -183,10 +182,9 @@ struct MacRecitalView: View {
                     #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
                     if let reference = MacUnravelReplay.bundled {
                         Toggle(MacUnravelReplay.title, isOn: Binding(
-                            get: { selectedStudyScore == nil && session.referenceReplay != nil },
+                            get: { session.referenceReplay != nil },
                             set: { selected in
                                 if selected {
-                                    selectedStudyScore = nil
                                     showsScore = false
                                     session.selectReference(reference)
                                 }
@@ -194,21 +192,6 @@ struct MacRecitalView: View {
                         ))
                     }
                     #endif
-                    if let scores = studyIndex?.scores, !scores.isEmpty {
-                        Section("仅乐谱，不播放") {
-                            ForEach(scores) { score in
-                                Toggle(score.title, isOn: Binding(
-                                    get: { selectedStudyScore?.id == score.id },
-                                    set: { selected in
-                                        guard selected else { return }
-                                        showsScore = false
-                                        session.suspend()
-                                        selectedStudyScore = score
-                                    }
-                                ))
-                            }
-                        }
-                    }
                 } label: {
                     Text(selectionTitle).font(.headline).lineLimit(1)
                 }
@@ -217,11 +200,11 @@ struct MacRecitalView: View {
                 .accessibilityLabel("曲目与版本")
                 Spacer(minLength: 0)
                 #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
-                if selectedStudyScore == nil, session.referenceReplay != nil {
+                if session.referenceReplay != nil {
                     Text("动作重演 · 触键未核验").foregroundStyle(.secondary)
                 }
                 #endif
-                if selectedStudyScore == nil, let program = session.program {
+                if let program = session.program {
                     if !program.hasPerformerMotion {
                         Text("仅音乐与琴键").foregroundStyle(.secondary)
                     }
@@ -256,7 +239,7 @@ struct MacRecitalView: View {
                 .labelsHidden()
                 .fixedSize()
                 .help("WASD 或方向键移动，Q/E 升降，拖动转向，Esc 恢复视角")
-                .disabled(stage == nil || selectedStudyScore != nil)
+                .disabled(stage == nil)
             }
             HStack(spacing: 16) {
                 Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
@@ -270,7 +253,7 @@ struct MacRecitalView: View {
             .labelStyle(.iconOnly)
             .disabled(!ready)
             #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-            if selectedStudyScore == nil { RecitalTouchStatus(session: session) }
+            RecitalTouchStatus(session: session)
             #endif
         }
         .buttonStyle(.borderless)
@@ -278,7 +261,6 @@ struct MacRecitalView: View {
     }
 
     private var selectionTitle: String {
-        if let selectedStudyScore { return selectedStudyScore.title }
         #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
         if session.referenceReplay != nil { return MacUnravelReplay.title }
         #endif
@@ -293,7 +275,7 @@ struct MacRecitalView: View {
     }
 
     private func versions(for original: RecitalCatalog.Entry) -> [VersionChoice] {
-        let alternatives = catalog.filter { studyIndex?.variants[$0.id] == original.id }
+        let alternatives = catalog.filter { variants[$0.id] == original.id }
         return [VersionChoice(archive: original, motionID: nil, title: "仅音乐与琴键")]
             + (songOptions[original.id] ?? []).map { VersionChoice(archive: original, motionID: $0.id, title: $0.title) }
             + alternatives.flatMap { entry in
@@ -306,7 +288,7 @@ struct MacRecitalView: View {
     }
 
     private func isSelected(_ option: VersionChoice) -> Bool {
-        guard selectedStudyScore == nil, let program = session.program,
+        guard let program = session.program,
               program.entry.id == option.archive.id else { return false }
         #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         return program.researchMotionID == option.motionID
@@ -320,65 +302,5 @@ struct MacRecitalView: View {
             get: { isSelected(option) },
             set: { if $0 { selectProgram(option.archive, motionID: option.motionID) } }
         ))
-    }
-}
-
-struct MacStudyIndex: Decodable, Sendable {
-    struct Score: Decodable, Identifiable, Sendable {
-        let id: String
-        let title: String
-        let file: String
-    }
-
-    let scores: [Score]
-    let variants: [String: String]
-
-    @concurrent
-    static func bundled() async throws -> Self? {
-        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json",
-                                        subdirectory: "MacStudyScores") else { return nil }
-        return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
-    }
-}
-
-private struct MacStudyScoreView: View {
-    let item: MacStudyIndex.Score
-    let close: () -> Void
-    @State private var prepared: PreparedWrittenScore?
-    @State private var errorMessage: String?
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                Text(item.title).font(.headline)
-                Text("仅乐谱").foregroundStyle(.secondary)
-                Spacer()
-                Button("返回演奏", action: close).keyboardShortcut(.cancelAction)
-            }
-            if let prepared {
-                GrandStaffNotationView(projection: prepared.notationProjection,
-                    measureSpans: prepared.measureSpans,
-                    context: prepared.attributeTimeline.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: 0) })
-            } else if let errorMessage {
-                Text(errorMessage)
-            } else {
-                ProgressView("正在准备乐谱")
-            }
-        }
-        .padding()
-        .frame(minWidth: 680, minHeight: 440)
-        .task(id: item.id) {
-            do {
-                guard let root = Bundle.main.resourceURL?.appending(path: "MacStudyScores") else {
-                    throw RecitalArchiveError.invalidCatalog
-                }
-                let url = try RecitalArchiveLoader.containedURL(item.file, relativeTo: root, root: root)
-                prepared = try await ScorePreparationService().prepareWritten(songID: UUID(), from: url)
-            } catch is CancellationError {
-                return
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
     }
 }

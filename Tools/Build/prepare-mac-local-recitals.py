@@ -12,6 +12,7 @@ import tempfile
 BUNDLE_ID = "com.chiimagnus.HappyPianistMac"
 ARCHIVES = "R1Recitals.bundle"
 STAGE = "R1Stage.bundle"
+VARIANTS = "MacRecitalVariants.json"
 
 
 def read(path):
@@ -57,6 +58,15 @@ def add_study(release, study, destination):
             extra.append(entry)
         else:
             raise ValueError("Non-release archive not scoped to ResearchMusic: " + entry["id"])
+    variant_index = study_resources / VARIANTS
+    variants = (read(variant_index) if variant_index.is_file()
+                else read(study_resources / "MacStudyScores" / "catalog.json")["variants"])
+    ids = stock_ids | {entry["id"] for entry in extra}
+    if not isinstance(variants, dict) or any(
+        child not in ids or not isinstance(parent, str) or parent not in ids or parent in variants
+        for child, parent in variants.items()
+    ):
+        raise ValueError("Invalid playable Study variant grouping")
     check("/usr/bin/ditto", str(release), str(destination))
     out = destination / "Contents/Resources"
     for entry in extra:
@@ -64,8 +74,8 @@ def add_study(release, study, destination):
         shutil.copytree(study_resources / ARCHIVES / directory, out / ARCHIVES / directory)
     stock_catalog["pieces"].extend(extra)
     (out / ARCHIVES / "catalog.json").write_text(json.dumps(stock_catalog, ensure_ascii=False) + "\n")
-    for folder in ("MacStudyScores", "K.2 Scores"):
-        shutil.copytree(study_resources / folder, out / folder)
+    (out / VARIANTS).write_text(json.dumps(variants, ensure_ascii=False) + "\n")
+    shutil.copytree(study_resources / "K.2 Scores", out / "K.2 Scores")
     reference = study_resources / "UnravelReference"
     if reference.is_dir():
         shutil.copytree(reference, out / reference.name)

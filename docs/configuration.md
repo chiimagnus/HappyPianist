@@ -47,7 +47,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 这些相机操作仅限 Mac，不改变 Vision Pro 的实际观察视角。
 
 「曲目与版本」直接选择曲目。若同曲有多个版本，在子菜单选择，勾号标记实际载入的版本。
-没有动作的演奏档案只回放音乐和琴键。「仅乐谱」在同一窗口阅读，不播放。
+没有动作的演奏档案仍可播放音乐和琴键；用「乐谱」查看由当前曲谱生成的五线谱。
 Mac 预览不能代替 Vision Pro 空间交互或动作质量验收。
 
 本机安装用 `HappyPianistMac` 的 Release 产品（显示名 **Happy Pianist**，
@@ -68,7 +68,7 @@ python3 Tools/Build/prepare-mac-local-recitals.py \
 
 启动候选包前按进程和路径确认目标，正常退出本次涉及的旧实例，
 再运行 `open "$build/HappyPianistMac-local.app"`。
-核对默认曲目并验收曲库、舞台、Study 乐谱和已有的 Unravel 参考复刻。
+核对默认曲目并验收曲库、舞台、可播放的 Study 版本和已有的 Unravel 参考复刻。
 
 需要安装时，先核对候选包的签名、标识和完整资源，再退出相关实例并直接替换
 `/Applications/HappyPianistMac.app`。整个 App 包替换，不把新旧资源混拷；保留上一个可用包以便回退。
