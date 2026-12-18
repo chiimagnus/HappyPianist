@@ -85,26 +85,29 @@ public enum PianoPerformancePlanPreparation {
                      canonicalPlanSHA256: digest)
     }
 
-    public static func prepare(_ source: ScorePerformancePlan,
-                        request: PianoPerformancePlanningRequest) throws -> ScorePerformancePlan {
-        try selected(source, request: request, all: false)[0]
+    public static func prepare(_ source: ScorePerformancePlan, request: PianoPerformancePlanningRequest,
+                               writtenVoices: [ScoreSourceNoteID: String] = [:]) throws -> ScorePerformancePlan {
+        try selected(source, request: request, writtenVoices: writtenVoices, all: false)[0]
     }
 
     /// Revisit inferred digits only. Rebuild the same basis on replay; no per-note overrides.
     public static func retainedPlans(source: ScorePerformancePlan, keyboard: PianoFingeringKeyboardLayout,
-                                     basis: ScorePerformancePlan, focus: [String]) throws -> [ScorePerformancePlan] {
+                                     basis: ScorePerformancePlan, focus: [String],
+                                     writtenVoices: [ScoreSourceNoteID: String] = [:]) throws -> [ScorePerformancePlan] {
         let configuration = try retainedConfiguration(basis: basis, focus: focus, revisitsInferredHands: false)
-        return try selected(source, request: .init(configuration: configuration, keyboardLayout: keyboard), all: true)
+        return try selected(source, request: .init(configuration: configuration, keyboardLayout: keyboard),
+                            writtenVoices: writtenVoices, all: true)
     }
 
     /// Reconsider hand and digit only for the declared inferred scope. The returned
     /// plan replays via prepare from its own configuration and original score.
     public static func retainedHandPlans(source: ScorePerformancePlan, keyboardGeometryBytes: Data,
-                                         basis: ScorePerformancePlan, focus: [String]) throws -> [ScorePerformancePlan] {
+                                         basis: ScorePerformancePlan, focus: [String],
+                                         writtenVoices: [ScoreSourceNoteID: String] = [:]) throws -> [ScorePerformancePlan] {
         let configuration = try retainedConfiguration(basis: basis, focus: focus, revisitsInferredHands: true)
         let request = try PianoPerformancePlanningRequest(configuration: configuration,
                                                            keyboardGeometryBytes: keyboardGeometryBytes)
-        return try selected(source, request: request, all: true)
+        return try selected(source, request: request, writtenVoices: writtenVoices, all: true)
     }
 
     private static func retainedConfiguration(basis: ScorePerformancePlan, focus: [String],
@@ -118,10 +121,7 @@ public enum PianoPerformancePlanPreparation {
             maximumStatesPerHandConfiguration: s.maximumStatesPerHandConfiguration,
             maximumCandidates: s.maximumCandidates, maximumTransitions: s.maximumTransitions,
             changedHeuristicHandCost: s.changedHeuristicHandCost, explorationOccurrenceIDs: focus)
-        return .init(keyboardSHA256: prior.keyboardSHA256,
-            leadInSeconds: prior.leadInSeconds, mechanicalTiming: prior.mechanicalTiming, motionLimits: prior.motionLimits,
-            search: search, candidateIndex: 0, retaining: try retention(for: basis),
-            revisitsInferredHands: revisitsInferredHands)
+        return prior.retaining(try retention(for: basis), search: search, revisitsInferredHands: revisitsInferredHands)
     }
 
     private static func eligible(_ focus: [String], in physical: ScorePhysicalKeyPlan) -> Bool {
@@ -133,7 +133,8 @@ public enum PianoPerformancePlanPreparation {
     }
 
     private static func selected(_ source: ScorePerformancePlan,
-                                 request: PianoPerformancePlanningRequest, all: Bool) throws -> [ScorePerformancePlan] {
+                                 request: PianoPerformancePlanningRequest, writtenVoices: [ScoreSourceNoteID: String],
+                                 all: Bool) throws -> [ScorePerformancePlan] {
         try Task.checkCancellation()
         guard request.isValid, let physical = source.physicalKeyPlan, physical.planning == nil,
               source.physicalKeyValidationIssues.isEmpty else { throw PianoPerformancePlanningFailure.invalidInput }
@@ -146,9 +147,9 @@ public enum PianoPerformancePlanPreparation {
                 maximumCandidates: search.maximumCandidates, maximumTransitions: search.maximumTransitions,
                 changedHeuristicHandCost: search.changedHeuristicHandCost,
                 explorationOccurrenceIDs: origin.explorationOccurrenceIDs)
-            let baseline = try prepare(source, request: .init(keyboardLayout: request.keyboardLayout,
-                keyboardSHA256: configuration.keyboardSHA256, leadInSeconds: configuration.leadInSeconds,
-                search: baseSearch, candidateIndex: origin.index))
+            let baseline = try prepare(source, request: .init(
+                configuration: configuration.rebuildingBasis(index: origin.index, search: baseSearch),
+                keyboardLayout: request.keyboardLayout), writtenVoices: writtenVoices)
             guard try retention(for: baseline) == origin, let previous = baseline.physicalKeyPlan,
                   eligible(search.explorationOccurrenceIDs, in: previous)
             else { throw PianoPerformancePlanningFailure.invalidInput }
@@ -180,10 +181,30 @@ public enum PianoPerformancePlanPreparation {
                 return note.fingerings.isEmpty && ![.score, .user, .teacher].contains(note.handAssignment.provenance)
             }) else { throw PianoPerformancePlanningFailure.invalidInput }
         }
+        var voices: [String: [PianoFingeringPlanner.JointVoiceAttack]] = [:]
+        if configuration.usesTransitionContext && !writtenVoices.isEmpty {
+            let onsets = Dictionary(uniqueKeysWithValues: mechanical.gates.map { ($0.occurrenceID, $0.noteOn) })
+            let soundingAttacks = Dictionary(grouping: mechanical.gates, by: \.noteOn)
+            for stroke in physical.strokes {
+                let id = stroke.id.description
+                guard let onset = onsets[id] else { continue }
+                // 同时有独立键或多个书写来源时，不用旋律连贯性压过双手分工。
+                let isolated = soundingAttacks[onset]?.count == 1 &&
+                    stroke.attackEventIDs.count == 1 && stroke.owners.count == 1
+                let writtenAttacks = stroke.attackEventIDs.compactMap { eventID -> PianoFingeringPlanner.JointVoiceAttack? in
+                    guard let note = notes[eventID], let token = writtenVoices[note.sourceNoteID] else { return nil }
+                    return .init(part: note.sourceNoteID.partID, voice: token, noteOn: onset,
+                                 allowsContinuity: isolated)
+                }
+                // 一个物理键可对应多个书写声部；不猜哪个声部延续，也不跳过它去连接两边。
+                if !writtenAttacks.isEmpty { voices[id] = writtenAttacks }
+            }
+        }
         let result = try PianoFingeringPlanner(motionLimits: configuration.motionLimits).jointPlans(
             contacts: mechanical.contacts, keyboardLayout: request.keyboardLayout,
             hardOwnerHands: hardOwners, options: configuration.search, retaining: retained,
-            retainedHandScope: retainedHandScope)
+            retainedHandScope: retainedHandScope, voiceByOccurrence: voices,
+            usesTransitionContext: configuration.usesTransitionContext)
         guard result.status == .complete else {
             let failed = Set(result.failedOccurrenceIDs)
             let witnessStrokes = physical.strokes.filter { failed.contains($0.id.description) }
@@ -201,12 +222,12 @@ public enum PianoPerformancePlanPreparation {
         }
         let indices = all ? Array(result.candidates.indices) : [configuration.candidateIndex]
         let basis = configuration
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let voiceIdentity = result.voicePredecessors.isEmpty ? nil : try encoder.encode(result.voicePredecessors)
         return try indices.map { index -> ScorePerformancePlan in
             try Task.checkCancellation()
-            let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: basis.keyboardSHA256,
-                leadInSeconds: basis.leadInSeconds, mechanicalTiming: basis.mechanicalTiming,
-                motionLimits: basis.motionLimits, search: basis.search, candidateIndex: index, retaining: basis.retaining,
-                revisitsInferredHands: basis.revisitsInferredHands)
+            let configuration = basis.selecting(index)
             let chosen = Dictionary(uniqueKeysWithValues: result.candidates[configuration.candidateIndex].results.map {
                 ($0.occurrenceID, $0.resolution)
             })
@@ -223,7 +244,7 @@ public enum PianoPerformancePlanPreparation {
                     fingerings: stroke.fingerings, rearmForEventID: stroke.rearmForEventID,
                     provenance: stroke.provenance + [.init(kind: .interpretationProfile,
                         sourceIdentity: stroke.id.description,
-                        detail: "joint-hand-fingering:" + PianoPerformancePlanningConfiguration.currentAlgorithmID)],
+                        detail: "joint-hand-fingering:" + configuration.basisAlgorithmID)],
                     sourceHandAssignment: stroke.sourceHandAssignment,
                     performance: .init(finger: finger, fingeringSource: fingeringSource, mechanicalGate: gate))
             }
@@ -233,9 +254,13 @@ public enum PianoPerformancePlanPreparation {
                           old.id == new.id && (retainedHandScope.contains(old.id.description) || old == new)
                       }) else { throw PianoPerformancePlanningFailure.invalidInput }
             }
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            let inputIdentity = SHA256.hash(data: try encoder.encode(configuration)).map { String(format: "%02x", $0) }.joined()
+            var identityInput = try encoder.encode(configuration)
+            // 只绑定搜索实际采用的连续性边。不参与排序的标签不改变身份，旧归档哈希不变。
+            if let voiceIdentity {
+                identityInput.append(0x0A)
+                identityInput.append(voiceIdentity)
+            }
+            let inputIdentity = SHA256.hash(data: identityInput).map { String(format: "%02x", $0) }.joined()
             let suffix = "|" + physical.interpretationProfileID
             guard source.id.rawValue.hasSuffix(suffix) else { throw PianoPerformancePlanningFailure.invalidInput }
             let planID = String(source.id.rawValue.dropLast(suffix.count))

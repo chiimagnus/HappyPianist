@@ -372,7 +372,8 @@ public struct PianoFingeringPlanner: Sendable {
         return cost
     }
 
-    func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand) -> Double? {
+    func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand,
+                        contextualReattacks: Set<String> = []) -> Double? {
         for held in previous.assignments where held.contact.releaseSeconds > current.onsetSeconds {
             guard let continuation = current.assignments.first(where: {
                 $0.contact.contact.occurrenceID == held.contact.contact.occurrenceID
@@ -391,12 +392,13 @@ public struct PianoFingeringPlanner: Sendable {
             currentAttackCount += 1
             currentAttackIndex = index
             let currentAssignment = current.assignments[index]
-            guard let previousAssignment = previous.assignments.first(where: {
+            guard !contextualReattacks.contains(currentAssignment.contact.contact.occurrenceID),
+                  let previousAssignment = previous.assignments.first(where: {
                 $0.contact.contact.midiNote == currentAssignment.contact.contact.midiNote
             }) else {
                 continue
             }
-            cost += previousAssignment.finger == currentAssignment.finger ? -0.12 : 0.08
+            cost += Self.repeatPreference(sameFinger: previousAssignment.finger == currentAssignment.finger)
         }
 
         guard currentAttackCount == 1 else { return cost }
@@ -442,6 +444,11 @@ public struct PianoFingeringPlanner: Sendable {
             }
         }
         return cost
+    }
+
+    static func repeatPreference(sameFinger: Bool, recoveryPressure: Double = 0) -> Double {
+        // 余量影响选择，不是切换速度硬门，也不让松键前的音符变为可编辑。
+        sameFinger ? -0.12 + 0.40 * recoveryPressure : 0.08
     }
 
     private func fingerOffset(for finger: Int, hand: ScoreHand) -> Double {

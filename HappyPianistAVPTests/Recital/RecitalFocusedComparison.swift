@@ -184,12 +184,12 @@ struct RecitalFocusedShape {
 extension RecitalNativeMotionGeneration.Engine {
     static func focusedPlans(source: ScorePerformancePlan, keyboard: PianoFingeringKeyboardLayout,
                              basis: ScorePerformancePlan, focus: [String],
-                             checkBudget: () throws -> Void) throws -> [ScorePerformancePlan] {
+                             writtenVoices: [ScoreSourceNoteID: String] = [:], checkBudget: () throws -> Void) throws -> [ScorePerformancePlan] {
         try checkBudget()
         let plans: [ScorePerformancePlan]
         do {
             plans = try PianoPerformancePlanPreparation.retainedPlans(source: source, keyboard: keyboard,
-                basis: basis, focus: focus)
+                basis: basis, focus: focus, writtenVoices: writtenVoices)
         } catch PianoPerformancePlanningFailure.search(let diagnostic) where diagnostic.configuration.retaining != nil &&
             (diagnostic.status == .noDiscreteSolution || diagnostic.status == .searchBudgetExhausted) {
             print("RAIN_NATIVE_FOCUSED_NO_CANDIDATE", diagnostic.status.rawValue, diagnostic.examinedTransitions)
@@ -236,7 +236,7 @@ extension RecitalNativeMotionGeneration.Engine {
         func projected(_ ids: [String], locks: [String: Int] = [:]) async throws -> LoadedRecital? {
             guard ids.count <= 32, ids.count == Set(ids).count else { return nil }
             let options = try Self.focusedPlans(source: source, keyboard: keyboard, basis: basis, focus: ids,
-                checkBudget: { _ = try remaining() })
+                writtenVoices: original.prepared.scoreContext.writtenPlanningVoices, checkBudget: { _ = try remaining() })
             let selected = measured.ranked(options, scope: Set(ids), locked: locks).first
             _ = try remaining()
             guard let (plan, _) = selected else { return nil }

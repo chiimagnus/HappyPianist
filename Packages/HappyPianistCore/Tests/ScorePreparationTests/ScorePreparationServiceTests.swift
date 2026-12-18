@@ -1549,7 +1549,7 @@ private func preparePerformanceForTest(
         guard options.interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID else {
             throw PianoPerformancePlanningFailure.invalidInput
         }
-        plan = try PianoPerformancePlanPreparation.prepare(plan, request: planning)
+        plan = try PianoPerformancePlanPreparation.prepare(plan, request: planning, writtenVoices: facts.writtenPlanningVoices)
     }
     return try facts.project(performancePlan: plan)
 }
@@ -1579,3 +1579,105 @@ private let fourteenRhythmFixture = """
 <note><pitch><step>B</step><octave>5</octave></pitch><duration>8192</duration><type>maxima</type></note>
 </measure></part></score-partwise>
 """
+
+@Test
+func jointPlanningKeepsRawMusicXMLVoicesDistinctAcrossThePianoStaves() async throws {
+    let keyboard = planningVoiceKeyboard()
+    let request = PianoPerformancePlanningRequest(keyboardLayout: keyboard, keyboardSHA256: String(repeating: "d", count: 64))
+    for (middle, assigned) in [("01", ScoreHand.left), ("1", .right)] {
+        let xml = """
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1"><measure number="1">
+        <attributes><divisions>48</divisions><time><beats>3</beats><beat-type>4</beat-type></time><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="120"/></direction>
+        <note><pitch><step>E</step><octave>4</octave></pitch><duration>48</duration><voice>01</voice><type>quarter</type><staff>2</staff><notations><technical><fingering hand="left">3</fingering></technical></notations></note>
+        <note><pitch><step>D</step><octave>4</octave></pitch><duration>48</duration><voice>\(middle)</voice><type>quarter</type><staff>1</staff></note>
+        <note><pitch><step>C</step><octave>4</octave></pitch><duration>48</duration><voice>01</voice><type>quarter</type><staff>2</staff><notations><technical><fingering hand="left">5</fingering></technical></notations></note>
+        </measure></part></score-partwise>
+        """
+        let url = try writePreparationFixture(named: "written-cross-voice", contents: xml)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let performance = try await preparePerformanceForTest(songID: UUID(), from: url,
+            options: .r1ReferencePlayback, planning: request)
+        let plan = performance.performancePlan
+        let stroke = try #require(plan.physicalKeyPlan?.strokes.first { $0.midiNote == 62 })
+        let source = try #require(plan.noteEvents.first { $0.id == stroke.id })
+        #expect(source.voice == 1)
+        #expect(performance.scoreContext.writtenPlanningVoices[source.sourceNoteID] == middle)
+        #expect(stroke.handAssignment.hand == assigned)
+        #expect(stroke.performance != nil)
+        #expect(plan.physicalKeyValidationIssues.isEmpty)
+
+        if middle == "01" {
+            let service = ScorePreparationService()
+            let input = try await service.preparePerformanceSource(songID: UUID(), from: url, options: .r1ReferencePlayback)
+            let facts = try input.preparePerformance(handAssignments: PianoHandRouter().assignments(for: input.handRoutingInput))
+            let base = facts.performancePlan
+            let writtenVoices = facts.writtenPlanningVoices
+            var disconnectedVoices = writtenVoices
+            disconnectedVoices[source.sourceNoteID] = "1"
+            let linked = try PianoPerformancePlanPreparation.prepare(base, request: request, writtenVoices: writtenVoices)
+            let disconnected = try PianoPerformancePlanPreparation.prepare(base, request: request, writtenVoices: disconnectedVoices)
+            #expect(linked.id != disconnected.id)
+            #expect(linked.noteEvents == disconnected.noteEvents)
+            #expect(linked.physicalKeyPlan?.planning?.configuration == disconnected.physicalKeyPlan?.planning?.configuration)
+            #expect(linked.physicalKeyPlan?.strokes.first { $0.midiNote == 62 }?.handAssignment.hand == .left)
+            #expect(disconnected.physicalKeyPlan?.strokes.first { $0.midiNote == 62 }?.handAssignment.hand == .right)
+
+            let unused = ScoreSourceNoteID(partID: "unknown-part", sourceMeasureIndex: 0, sourceMeasureNumberToken: nil,
+                                           staff: nil, voice: nil, sourceOrdinal: 0)
+            var withUnusedVoice = writtenVoices
+            withUnusedVoice[unused] = "01"
+            #expect(try PianoPerformancePlanPreparation.prepare(base, request: request, writtenVoices: withUnusedVoice) == linked)
+        }
+    }
+}
+
+@Test(arguments: [false, true])
+func musicXMLRearmCompressionDoesNotSplitAVoiceChordForHandPlanning(sharedKey: Bool) async throws {
+    let shared = sharedKey ? """
+    <backup><duration>32</duration></backup>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>32</duration><voice>7</voice><type>eighth</type><staff>1</staff></note>
+    """ : ""
+    let xml = """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1">
+    <attributes><divisions>64</divisions><time><beats>1</beats><beat-type>4</beat-type></time><staves>2</staves>
+    <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+    <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="120"/></direction>
+    <note><pitch><step>E</step><octave>4</octave></pitch><duration>32</duration><voice>01</voice><type>eighth</type><staff>2</staff><notations><technical><fingering hand="left">3</fingering></technical></notations></note>
+    <note><pitch><step>D</step><octave>4</octave></pitch><duration>32</duration><voice>01</voice><type>eighth</type><staff>1</staff></note>
+    <note><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>32</duration><voice>01</voice><type>eighth</type><staff>1</staff></note>
+    <backup><duration>64</duration></backup>
+    <forward><duration>31</duration><voice>8</voice><staff>1</staff></forward>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>8</voice><type>256th</type><staff>1</staff></note>
+    <note><rest/><duration>32</duration><voice>8</voice><type>eighth</type><staff>1</staff></note>
+    \(shared)
+    </measure></part></score-partwise>
+    """
+    let url = try writePreparationFixture(named: "written-compressed-chord", contents: xml)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let request = PianoPerformancePlanningRequest(keyboardLayout: planningVoiceKeyboard(),
+                                                  keyboardSHA256: String(repeating: "d", count: 64))
+    let value = try await preparePerformanceForTest(songID: UUID(), from: url,
+                                                     options: .r1ReferencePlayback, planning: request)
+    let plan = value.performancePlan
+    let physical = try #require(plan.physicalKeyPlan)
+    let pair = physical.strokes.filter { $0.onTick == ScoreTimebase.ticksPerQuarter / 2 }
+    try #require(pair.count == 2)
+    let gates = pair.compactMap { $0.performance?.mechanicalGate }
+    try #require(gates.count == 2)
+    #expect(gates[0].noteOn == gates[1].noteOn)
+    #expect(gates[0].attackStart != gates[1].attackStart)
+    #expect(pair.allSatisfy { $0.handAssignment.hand == .right })
+    #expect(pair.first { $0.midiNote == 60 }?.owners.count == (sharedKey ? 2 : 1))
+    #expect(plan.physicalKeyValidationIssues.isEmpty)
+}
+
+private func planningVoiceKeyboard() -> PianoFingeringKeyboardLayout {
+    .init(keys: (21...108).map { pitch in
+        .init(midiNote:pitch, kind:[1,3,6,8,10].contains(pitch % 12) ? .black : .white,
+              localX: Double(pitch - 60) * 0.014, contactHalfWidth: 0.006)
+    })
+}

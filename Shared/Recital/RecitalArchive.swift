@@ -297,7 +297,8 @@ actor RecitalArchiveLoader {
                 songID: plan.sourceScoreIdentity.songID, from: scoreURL, options: options)
             let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
             let facts = try input.preparePerformance(handAssignments: handAssignments)
-            let planned = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: planningRequest)
+            let planned = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: planningRequest,
+                writtenVoices: facts.writtenPlanningVoices)
             prepared = try facts.project(performancePlan: planned)
         }
         try Task.checkCancellation()

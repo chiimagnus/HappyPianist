@@ -180,7 +180,7 @@ public extension ScorePerformancePlan {
                 if stroke.handAssignment != stroke.sourceHandAssignment || stroke.performance != nil {
                     issue("physical-key-unplanned-decision-invalid", stroke.id)
                 }
-            } else if let performance = stroke.performance {
+            } else if let planning = physicalKeyPlan.planning, let performance = stroke.performance {
                 let gate = performance.mechanicalGate
                 let sourceFingers = Set(stroke.fingerings.compactMap { Int($0.text) })
                 if !(1...5).contains(performance.finger)
@@ -199,7 +199,7 @@ public extension ScorePerformancePlan {
                 }
                 if !stroke.provenance.contains(where: {
                     $0.kind == .interpretationProfile && $0.sourceIdentity == stroke.id.description
-                        && $0.detail == "joint-hand-fingering:" + PianoPerformancePlanningConfiguration.currentAlgorithmID
+                        && $0.detail == "joint-hand-fingering:" + planning.configuration.basisAlgorithmID
                 }) {
                     issue("physical-key-planning-provenance-missing", stroke.id)
                 }

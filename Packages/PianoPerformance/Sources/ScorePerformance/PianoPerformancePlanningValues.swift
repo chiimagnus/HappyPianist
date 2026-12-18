@@ -1,9 +1,23 @@
 import Foundation
 
 public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendable {
-    public static let currentAlgorithmID = "r1-bimanual-fingering-v2"
-    public static let retainedHandAlgorithmID = "r1-retained-hand-fingering-v1"
-    public var revisitsInferredHands: Bool { algorithmID == Self.retainedHandAlgorithmID }
+    public static let currentAlgorithmID = "r1-bimanual-fingering-v3"
+    public static let retainedHandAlgorithmID = "r1-retained-hand-fingering-v2"
+    // 旧归档会从原谱重算并逐值比对；只保留仍在读取的规划身份。
+    private static let archivedAlgorithmID = "r1-bimanual-fingering-v2"
+    private static let archivedRetainedHandAlgorithmID = "r1-retained-hand-fingering-v1"
+
+    public var revisitsInferredHands: Bool {
+        algorithmID == Self.retainedHandAlgorithmID || algorithmID == Self.archivedRetainedHandAlgorithmID
+    }
+
+    package var usesTransitionContext: Bool {
+        algorithmID == Self.currentAlgorithmID || algorithmID == Self.retainedHandAlgorithmID
+    }
+
+    package var basisAlgorithmID: String {
+        usesTransitionContext ? Self.currentAlgorithmID : Self.archivedAlgorithmID
+    }
     public let algorithmID: String
     public let keyboardSHA256: String
     public let leadInSeconds: Double
@@ -40,7 +54,15 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
                 mechanicalTiming: PianoMechanicalTiming, motionLimits: PianoFingeringMotionLimits,
                 search: PianoFingeringSearchOptions, candidateIndex: Int,
                 retaining: RetainedCandidate?, revisitsInferredHands: Bool) {
-        algorithmID = revisitsInferredHands ? Self.retainedHandAlgorithmID : Self.currentAlgorithmID
+        self.init(algorithmID: revisitsInferredHands ? Self.retainedHandAlgorithmID : Self.currentAlgorithmID,
+                  keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds, mechanicalTiming: mechanicalTiming,
+                  motionLimits: motionLimits, search: search, candidateIndex: candidateIndex, retaining: retaining)
+    }
+
+    private init(algorithmID: String, keyboardSHA256: String, leadInSeconds: Double,
+                 mechanicalTiming: PianoMechanicalTiming, motionLimits: PianoFingeringMotionLimits,
+                 search: PianoFingeringSearchOptions, candidateIndex: Int, retaining: RetainedCandidate?) {
+        self.algorithmID = algorithmID
         self.keyboardSHA256 = keyboardSHA256
         self.leadInSeconds = leadInSeconds
         self.mechanicalTiming = mechanicalTiming
@@ -50,11 +72,34 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
         self.retaining = retaining
     }
 
+    package func selecting(_ index: Int) -> Self {
+        Self(algorithmID: algorithmID, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
+             mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
+             candidateIndex: index, retaining: retaining)
+    }
+
+    package func rebuildingBasis(index: Int, search: PianoFingeringSearchOptions) -> Self {
+        Self(algorithmID: basisAlgorithmID, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
+             mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
+             candidateIndex: index, retaining: nil)
+    }
+
+    package func retaining(_ origin: RetainedCandidate, search: PianoFingeringSearchOptions,
+                           revisitsInferredHands: Bool) -> Self {
+        let algorithm = revisitsInferredHands
+            ? (usesTransitionContext ? Self.retainedHandAlgorithmID : Self.archivedRetainedHandAlgorithmID)
+            : basisAlgorithmID
+        return Self(algorithmID: algorithm, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
+                    mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
+                    candidateIndex: 0, retaining: origin)
+    }
+
     public var isValid: Bool {
         func digest(_ value: String) -> Bool {
             value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
         }
-        return (algorithmID == Self.currentAlgorithmID || (revisitsInferredHands && retaining != nil))
+        return (algorithmID == Self.currentAlgorithmID || algorithmID == Self.archivedAlgorithmID
+                || (revisitsInferredHands && retaining != nil))
             && digest(keyboardSHA256)
             && leadInSeconds.isFinite && leadInSeconds >= mechanicalTiming.attackSeconds
             && mechanicalTiming == .r1 && motionLimits == .init()

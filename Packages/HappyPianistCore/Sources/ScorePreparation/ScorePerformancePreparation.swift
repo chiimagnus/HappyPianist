@@ -86,3 +86,17 @@ public extension ScorePerformancePreparation {
             measureSpans: measureSpans, unsupportedNoteCount: unsupportedNoteCount, scoreContext: scoreContext)
     }
 }
+
+public extension ScorePerformancePreparation {
+    /// 给离散换手规划的书写线索，不写入演奏事件或归档。
+    var writtenPlanningVoices: [ScoreSourceNoteID: String] { scoreContext.writtenPlanningVoices }
+}
+
+public extension PreparedScoreContext {
+    var writtenPlanningVoices: [ScoreSourceNoteID: String] {
+        sourceScore.notes.reduce(into: [:]) { result, note in
+            guard let source = note.sourceID, let voice = note.voiceToken, !voice.isEmpty else { return }
+            result[MusicXMLCoreMapping.noteID(source)] = voice
+        }
+    }
+}

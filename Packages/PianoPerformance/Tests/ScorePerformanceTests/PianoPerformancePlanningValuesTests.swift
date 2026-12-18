@@ -5,14 +5,21 @@ import Testing
 private let keyboardSHA = String(repeating: "a", count: 64)
 
 @Test
-func planningConfigurationKeepsTheFrozenV2Encoding() throws {
+func planningConfigurationKeepsTheArchivedEncodingAndVersionsTheCurrentSearch() throws {
     let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: keyboardSHA)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let frozen = #"{"algorithmID":"r1-bimanual-fingering-v2","candidateIndex":0,"keyboardSHA256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","leadInSeconds":1,"mechanicalTiming":{"attackSeconds":0.035,"releaseSeconds":0.045},"motionLimits":{"maximumHandSpanMeters":0.2},"search":{"changedHeuristicHandCost":0.5,"explorationOccurrenceIDs":[],"maximumCandidates":8,"maximumStates":128,"maximumStatesPerHandConfiguration":16,"maximumTransitions":5000000}}"#
-    #expect(try encoder.encode(configuration) == Data(frozen.utf8))
-    #expect(try JSONDecoder().decode(PianoPerformancePlanningConfiguration.self, from: Data(frozen.utf8)) == configuration)
+    let archive = try JSONDecoder().decode(PianoPerformancePlanningConfiguration.self, from: Data(frozen.utf8))
+    #expect(try encoder.encode(archive) == Data(frozen.utf8))
+    #expect(archive.isValid)
+    #expect(archive.algorithmID != configuration.algorithmID)
+    #expect(archive.search == configuration.search)
+    #expect(archive.mechanicalTiming == configuration.mechanicalTiming)
+    #expect(PianoPerformancePlanningConfiguration.currentAlgorithmID == "r1-bimanual-fingering-v3")
     #expect(configuration.isValid)
+    let unknown = frozen.replacingOccurrences(of: "-v2", with: "-unknown")
+    #expect(try !JSONDecoder().decode(PianoPerformancePlanningConfiguration.self, from: Data(unknown.utf8)).isValid)
 }
 
 @Test
