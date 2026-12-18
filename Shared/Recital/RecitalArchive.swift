@@ -108,7 +108,7 @@ struct LoadedRecital: Sendable {
     var spatial: LoadedRecitalSpatial? = nil
     var scorePaper: RecitalScorePaperContent? = nil
     var stage: LoadedRecitalStage? = nil
-    #if DEBUG
+    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     var researchMotion: RecitalResearchMotion? = nil
     var researchMotionID: String? = nil
     #endif
@@ -191,7 +191,7 @@ actor RecitalArchiveLoader {
         return catalog.pieces
     }
 
-    #if DEBUG
+    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     func researchOptions(for entries: [RecitalCatalog.Entry]) throws -> [String: [RecitalStageConfiguration.ResearchMotion]] {
         guard let rootURL, stageConfigurationURL != nil,
               let registry = try loadStage().configuration.researchMotions, !registry.isEmpty else { return [:] }
@@ -276,7 +276,7 @@ actor RecitalArchiveLoader {
             return try loadStage()
         }
         if performance.source.jointPlanning.retaining != nil {
-            #if DEBUG
+            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             guard stage?.configuration.scope == .localResearch else { throw RecitalArchiveError.inconsistentPerformance }
             #else
             throw RecitalArchiveError.inconsistentPerformance

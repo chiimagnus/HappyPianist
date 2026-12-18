@@ -87,7 +87,7 @@ struct MacRecitalView: View {
     private func selectProgram(_ entry: RecitalCatalog.Entry, motionID: String?) {
         selectedStudyScore = nil
         showsScore = false
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         if session.program?.entry.id == entry.id, session.canPlay {
             session.selectResearchMotion(motionID)
             return
@@ -108,11 +108,16 @@ struct MacRecitalView: View {
             stage = loaded
             catalog = entries
             studyIndex = try await MacStudyIndex.bundled()
-            #if DEBUG
+            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             songOptions = try await loader.researchOptions(for: entries)
             #endif
             try Task.checkCancellation()
-            session.select(entries.first { $0.id == session.selectedID } ?? first)
+            let initial = entries.first { $0.id == session.selectedID } ?? first
+            #if DEBUG
+            session.select(initial)
+            #else
+            session.select(initial, initialMotion: .specified(nil))
+            #endif
         } catch is CancellationError {
             return
         } catch {
@@ -190,6 +195,11 @@ struct MacRecitalView: View {
                     if !program.hasPerformerMotion {
                         Text("仅音乐与琴键").foregroundStyle(.secondary)
                     }
+                    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
+                    if program.researchMotionID != nil {
+                        Text("研究动作").foregroundStyle(.secondary)
+                    }
+                    #endif
                     Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
                         get: { session.noteBeamsEnabled }, set: { session.setNoteBeamsEnabled($0) }
                     ))
@@ -197,7 +207,7 @@ struct MacRecitalView: View {
                     .labelStyle(.iconOnly)
                     .help("音符光柱")
                     .accessibilityIdentifier("recital.noteBeams")
-                    #if DEBUG
+                    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
                     RecitalTouchToggle(session: session)
                     #endif
                     Button("乐谱", systemImage: "music.note.list") { showsScore.toggle() }
@@ -227,7 +237,7 @@ struct MacRecitalView: View {
             }
             .labelStyle(.iconOnly)
             .disabled(!ready)
-            #if DEBUG
+            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             if selectedStudyScore == nil { RecitalTouchStatus(session: session) }
             #endif
         }
@@ -258,7 +268,7 @@ struct MacRecitalView: View {
     private func isSelected(_ option: VersionChoice) -> Bool {
         guard selectedStudyScore == nil, let program = session.program,
               program.entry.id == option.archive.id else { return false }
-        #if DEBUG
+        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         return program.researchMotionID == option.motionID
         #else
         return option.motionID == nil

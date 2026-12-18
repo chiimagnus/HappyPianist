@@ -33,7 +33,7 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 并行任务不要争用同一构建产物和结果目录。
 
 <a id="mac-recital"></a>
-### Mac 欣赏（仅开发）
+### Mac 欣赏
 
 在 macOS 27.2 及以上直接看内置曲目的演出，不启动模拟器。仓库根目录执行：
 
@@ -47,14 +47,32 @@ open ".build/mac-recital-lab/Build/Products/Debug/HappyPianistMac.app"
 Mac Debug 默认使用 [Rain 研究舞台](#选择研发舞台)。「曲目与版本」直接选择曲目；如果有多种动作或同曲演奏方案，在该曲的子菜单选择。勾号标记实际载入的版本。没有动作的演奏档案只回放音乐和琴键。
 本机研究版若另有「仅乐谱」条目，选中后在同一窗口阅读，不播放。Mac 预览不能代替 Vision Pro 空间交互或动作质量验收。
 
+本机安装用 `HappyPianistMac` 的 Release 产品（显示名 **Happy Pianist**，
+标识 `com.chiimagnus.HappyPianistMac`），放在 `/Applications/HappyPianistMac.app`。
+如需合入已验证的本机 Study 曲库，显式启用原生研究播放能力，再用现有 Study App 作为资源输入：
+
+```sh
+build="$PWD/.build/mac-local-release"
+xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -configuration Release \
+  -destination 'platform=macOS' -derivedDataPath "$build" \
+  HAPPYPIANIST_MAC_LOCAL_RESEARCH_CONDITION=HAPPYPIANIST_MAC_LOCAL_RESEARCH build
+python3 Tools/Build/prepare-mac-local-recitals.py \
+  "$build/Build/Products/Release/HappyPianistMac.app" \
+  ".build/happypianist-mac-library/Happy Pianist - Recital Study.app" \
+  "$build/HappyPianistMac-local.app"
+```
+
+安装前核对暂存包的签名、目录和默认曲目。这个包供本机使用，不分发；没有显式启用时常规 Release 不包含研究资源。
+选择研究动作不改变 Release 默认播放：打开仍是萨蒂，仅音乐与琴键。K.2 的两份教学 PDF 仅供本机参考，在包内 `Contents/Resources/K.2 Scores/`。
+
 ## 资源与权限
 
 - `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，
   来源说明和元数据使用普通 Git。
   `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。
   Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
-  授权未核实的本地研究曲谱只允许 Debug 装配，不进入 Release；具体曲目以乐曲资源清单为准。
-  原始 MP3、MIDI、PDF 不参与 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
+  常规构建仅 Debug 装配本地研究曲谱；发布包不包含本机装配的额外素材。具体曲目以乐曲资源清单为准。
+  原始 MP3、MIDI、PDF 不参与常规 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
 - 部分本地研究素材不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
 - `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部建模素材)使用。
@@ -92,7 +110,7 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 | `piano` | 引用原生模型与同版键盘／键程／踏板／琴凳几何；音乐规划、琴键与踏板回放核对同一几何身份。 |
 | `presentation.scale` | `(0, 1]` 的普通预览目标比例，默认 `1`，同时缩放人物与钢琴；窗口适配可进一步缩小。真实大小模式按源资产米制 1:1，外层补偿内部展示比例；系统限制空间时显示最终实际比例，不把半尺寸报为 100%。 |
 | `presentation.yawRadians` | `[-π, π]` 的整体舞台朝向，默认 `0`；内部舞台节点保存该变换，窗口居中与尺寸适配不会覆盖它。 |
-| 研究动作版本 | 源舞台配置不声明动作。Debug 按[研究动作版本](#研究动作版本)装配匹配当前物理配置的候选；Release 完全排除。 |
+| 研究动作版本 | 源舞台配置不声明动作。Debug 按[研究动作版本](#研究动作版本)装配匹配当前物理配置的候选；常规 Release 完全排除。 |
 
 身体尺度、坐姿与触键几何已烘焙在对应资产和标定中，不能用展示比例修改人物而保留旧接触轨迹。
 替换任一物理输入后，`physicalIdentity` 改变；研究动作和配置化完整动作须重新产生对应身份。
@@ -105,7 +123,7 @@ Release 只接受仓库受控默认配置，显式传入其他配置会失败；
 
 舞台配置只负责人物、钢琴及物理标定。动作版本归属于具体曲目，
 注册及选择方法见[乐曲资源](../Resources/Music/README.md#研究动作版本)。
-Debug 只打包匹配当前物理配置的候选；Release 不携带研究动作。
+Debug 只打包匹配当前物理配置的候选；常规 Release 不携带研究动作。本机 Mac 安装的显式装配见[Mac 欣赏](#mac-recital)。
 
 ### 音乐与空间归档
 
