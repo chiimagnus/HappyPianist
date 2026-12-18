@@ -34,7 +34,16 @@ enum RecitalCameraConsumer {
         let fieldOfView = rig.camera.camera.fieldOfViewInDegrees
         let forward = seat.rotation.act([0, 0, -1])
         precondition(seat.translation.y > 1.2 && seat.translation.y < 1.3 && seat.translation.z > 0.23)
-        precondition(forward.y < -0.7 && forward.z < -0.4)
+        let middleKey = piano.findEntity(named: "key_60")!.visualBounds(relativeTo: nil).center
+        precondition(simd_dot(forward, simd_normalize(middleKey - seat.translation)) > 0.99999)
+        let halfAngle = fieldOfView * .pi / 360
+        for name in ["key_43", "key_60", "key_77"] {
+            let key = piano.findEntity(named: name)!.visualBounds(relativeTo: nil).center
+            let cameraPoint = seat.rotation.inverse.act(key - seat.translation)
+            precondition(cameraPoint.z < -rig.camera.camera.near)
+            precondition(abs(cameraPoint.y / cameraPoint.z) < tan(halfAngle))
+            precondition(abs(cameraPoint.x / cameraPoint.z) < tan(halfAngle))
+        }
         for zoom: Float in [0.75, 1, 3.5] {
             rig.setZoom(zoom)
             precondition(rig.camera.transform == seat)
@@ -60,7 +69,8 @@ enum RecitalCameraConsumer {
         pose[headIndex].rotation *= simd_quatf(angle: 0.25, axis: [0, 1, 0])
         model.jointTransforms = pose
         rig.advance(seconds: 1 / 60)
-        precondition(simd_distance(rig.camera.orientation.act([0, 0, -1]), forward) > 0.1)
+        let orientationAgreement = abs(simd_dot(rig.camera.orientation.vector, seat.rotation.vector))
+        precondition(abs(orientationAgreement - cos(0.25 / 2)) < 0.0001)
         model.jointTransforms = restingPose
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.transform == seat)

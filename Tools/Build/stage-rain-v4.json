@@ -7,20 +7,24 @@
     "title": "Rain",
     "model": {
       "file": "Resources/Performer/Rain/performer.usdz",
-      "sha256": "5e8ba74af50db00582e9f23e1f567787c1324c8a86696c6516df4ab4ffe057d4"
+      "sha256": "14d8bd14a531c713b0c21180c998fabed6a41368d154b759eec03884ee93c24d"
     },
     "sourceSHA256": "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d",
     "rig": {
       "file": "Resources/Performer/Rain/rig.json",
-      "sha256": "7ef6a8fc8756668fb4982dafd4441ac6ad22c2021174815cdd8a77f1a18374be"
+      "sha256": "14105229cd5244e9becfc60087cdffc78b6b6b37a00078779034355f6679383c"
     },
     "calibration": {
       "file": "Resources/Performer/Rain/calibration.json",
-      "sha256": "b6ad664bdb30c7b0c686f3d6aed27894c5b0fdd80fe1565e79adcd00a79ba4be"
+      "sha256": "b85dee4cfca5ee38f1cf96dbd64c13c8333490cc8f538ffefb334d6b67866e93"
     },
     "nativeImportContract": null,
     "binding": "staticPreview",
     "jointCount": 393,
+    "seating": {
+      "depthOffsetMM": -170,
+      "seatHeightMM": 440
+    },
     "license": "Rain Rig (CC) Blender Foundation | https://studio.blender.org/characters/rain/v4/ | CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ | Adapted seated pose, native rig and materials."
   },
   "piano": {

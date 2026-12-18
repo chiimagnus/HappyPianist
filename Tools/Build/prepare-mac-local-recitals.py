@@ -5,6 +5,7 @@ import filecmp
 import json
 from pathlib import Path
 import plistlib
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -78,9 +79,15 @@ def add_study(release, study, destination):
     shutil.copytree(study_resources / "K.2 Scores", out / "K.2 Scores")
     reference = study_resources / "UnravelReference"
     if reference.is_dir():
-        shutil.copytree(reference, out / reference.name)
+        installer = runpy.run_path(str(Path(__file__).with_name("install-recital-stage.py")))
+        if read(reference / "motion.json")["identities"]["physicalConfiguration"] == installer["physical_identity"](local):
+            shutil.copytree(reference, out / reference.name)
+        else:
+            print("Skipping Unravel reference: motion was authored on another stage")
     for folder in ("Contracts", "Motion"):
-        shutil.copytree(study_resources / STAGE / folder, out / STAGE / folder)
+        source = study_resources / STAGE / folder
+        if folder == "Contracts" or source.is_dir():
+            shutil.copytree(source, out / STAGE / folder)
     for path in (study_resources / STAGE).rglob("*"):
         relative = path.relative_to(study_resources / STAGE)
         if path.is_file() and relative.parts[0] in {"Models", "Calibration", "Piano"}:
@@ -95,7 +102,7 @@ def add_study(release, study, destination):
         check("/usr/bin/codesign", "--force", "--sign", "-", "--entitlements", file.name, str(destination))
     check("/usr/bin/codesign", "--verify", "--strict", "--deep", str(destination))
     print(f"Mac local Release: {len(stock_catalog['pieces'])} playable archives, "
-          f"{len(local['researchMotions'])} research motion tracks")
+          f"{len(local.get('researchMotions', []))} research motion tracks")
 
 
 if __name__ == "__main__":

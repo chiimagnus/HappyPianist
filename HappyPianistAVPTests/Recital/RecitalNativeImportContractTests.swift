@@ -112,7 +112,7 @@ struct RecitalNativeImportContractTests {
     @MainActor @Test func rainMaterialPartsAndSourceRestBindThroughActualNativePublisher() async throws {
         let stage = try await RecitalStageResources.bundled()
         let url = try #require(Bundle(for: RainBindingFixtureAnchor.self)
-            .url(forResource: "RainNativeBinding", withExtension: "json"))
+            .url(forResource: "native-import-contract", withExtension: "json"))
         let expected = try JSONDecoder().decode(Contract.self, from: Data(contentsOf: url))
         #expect(expected.performerSHA256 == stage.configuration.performer.model.sha256)
         #expect(expected.pianoSHA256 == stage.configuration.piano.model.sha256)
@@ -153,7 +153,7 @@ struct RecitalNativeImportContractTests {
     @Test func completeAndCompactResearchTracksUseTheSameAnatomicalSampling() async throws {
         let bundled = try await RecitalStageResources.bundled()
         let url = try #require(Bundle(for: RainBindingFixtureAnchor.self)
-            .url(forResource: "RainNativeBinding", withExtension: "json"))
+            .url(forResource: "native-import-contract", withExtension: "json"))
         let data = try Data(contentsOf: url)
         let contract = try JSONDecoder().decode(Contract.self, from: data)
         let configData = try JSONEncoder().encode(bundled.configuration)
