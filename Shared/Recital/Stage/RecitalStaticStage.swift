@@ -48,7 +48,9 @@ enum RecitalStaticStage {
         return (modelCount, jointNames.count)
     }
 
-    static func install(piano: Entity, performer: Entity, stage: LoadedRecitalStage, on root: Entity) async throws {
+    @discardableResult
+    static func install(piano: Entity, performer: Entity, stage: LoadedRecitalStage, on root: Entity)
+    async throws -> RecitalSeatFit.Failure? {
         let lighting = try await RecitalStageLighting()
         try Task.checkCancellation()
         if let bench = stage.configuration.performer.seating {
@@ -60,6 +62,7 @@ enum RecitalStaticStage {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
         }
+        let seatWarning = seatWarning(for: performer, piano: piano, stage: stage)
         performer.stopAllAnimations(recursive: true)
         let content = Entity()
         content.name = "RecitalStageContent"
@@ -70,5 +73,20 @@ enum RecitalStaticStage {
         content.addChild(performer)
         root.addChild(content)
         lighting.install(on: root)
+        return seatWarning
+    }
+
+    private static func seatWarning(for performer: Entity, piano: Entity,
+                                    stage: LoadedRecitalStage) -> RecitalSeatFit.Failure? {
+        guard stage.isImportedPerformer else { return nil }
+        guard let fit = stage.seatFit else { return .unprepared }
+        guard let cushion = piano.findEntity(named: "bench_Leather") else { return .outsideCushion }
+        do throws(RecitalSeatFit.Failure) {
+            try fit.validate(model: stage.configuration.performer.model, on: stage)
+            try fit.verify(performer: performer, cushion: cushion)
+            return nil
+        } catch {
+            return error
+        }
     }
 }

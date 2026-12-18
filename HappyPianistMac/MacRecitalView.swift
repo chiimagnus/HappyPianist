@@ -8,6 +8,7 @@ struct MacRecitalView: View {
     let owner: UUID
     let initialSongID: String?
     let usesBundledPerformer: Bool
+    let poseWarning: String?
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
@@ -159,6 +160,9 @@ struct MacRecitalView: View {
 
     private var controls: some View {
         VStack(spacing: 6) {
+            if let poseWarning {
+                RecitalSeatNotice(message: poseWarning)
+            }
             HStack(spacing: 16) {
                 Menu {
                     ForEach(catalog.filter { variants[$0.id] == nil }) { entry in

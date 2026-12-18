@@ -12,7 +12,7 @@ struct RecitalPerformerMenuItems: View {
                 set: { if $0 { selection.select(nil) } }
             ))
             ForEach(selection.roles) { role in
-                Toggle(role.profile.title, isOn: Binding(
+                Toggle(role.profile.seatFit == nil ? role.profile.title + " · 坐姿未验证" : role.profile.title, isOn: Binding(
                     get: { selection.presentation.roleID == role.id },
                     set: { if $0 { selection.select(role) } }
                 ))
@@ -21,6 +21,17 @@ struct RecitalPerformerMenuItems: View {
             Button("导入人物…") { selection.presentsImporter = true }
         }
         .disabled(!selection.isReady || selection.isChanging)
+    }
+}
+
+struct RecitalSeatNotice: View {
+    let message: String
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.triangle")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("recital.performer.seatWarning")
     }
 }
 

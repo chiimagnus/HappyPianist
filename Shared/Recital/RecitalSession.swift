@@ -40,6 +40,7 @@ final class RecitalSession {
 
     @ObservationIgnored let loader: RecitalArchiveLoader
     @ObservationIgnored private let initiallyMuted: Bool
+    @ObservationIgnored private var incomingPreparation: RecitalArchiveLoader.ReusablePreparation?
     @ObservationIgnored private var audio: RecitalAudioPlayer?
     @ObservationIgnored private var operationTask: Task<Void, Never>?
     @ObservationIgnored private var observationTask: Task<Void, Never>?
@@ -57,6 +58,14 @@ final class RecitalSession {
         #endif
         self.loader = loader
         self.initiallyMuted = initiallyMuted
+    }
+
+    var reusablePreparation: RecitalArchiveLoader.ReusablePreparation? {
+        program.map { (prepared: $0.prepared, options: $0.preparationOptions) } ?? incomingPreparation
+    }
+
+    func acceptPreparation(from session: RecitalSession) {
+        incomingPreparation = session.reusablePreparation
     }
 
     func setNoteBeamsEnabled(_ enabled: Bool) {
@@ -198,8 +207,10 @@ final class RecitalSession {
 
     enum InitialMotion { case firstAvailable, specified(String?) }
 
-    func select(_ entry: RecitalCatalog.Entry, initialMotion: InitialMotion = .firstAvailable) {
-        let previousPreparation = program.map { (prepared: $0.prepared, options: $0.preparationOptions) }
+    @discardableResult
+    func select(_ entry: RecitalCatalog.Entry, initialMotion: InitialMotion = .firstAvailable) -> Task<Void, Never>? {
+        let previousPreparation = reusablePreparation
+        incomingPreparation = nil
         let oldAudio = beginSelection(entry.id)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
@@ -242,6 +253,7 @@ final class RecitalSession {
             isLoading = false
             try await refresh(nextAudio)
         }
+        return operationTask
     }
 
     private func beginSelection(_ id: String?) -> RecitalAudioPlayer? {
@@ -382,6 +394,7 @@ final class RecitalSession {
     }
 
     func retire() async {
+        incomingPreparation = nil
         if let stageOwner { releaseStage(owner: stageOwner, transferring: false) }
         if let presentationID {
             await close(presentation: presentationID)

@@ -9,6 +9,28 @@ struct RecitalPerformerLibrary: Sendable {
         let jointCount: Int?
         let license: String
         let seating: RecitalStageConfiguration.Performer.Seating?
+        let seatFit: RecitalSeatFit?
+
+        private enum CodingKeys: String, CodingKey { case version, title, jointCount, license, seating, seatFit }
+
+        init(title: String) {
+            version = 1
+            self.title = title
+            jointCount = nil
+            license = "用户本地导入"
+            seating = nil
+            seatFit = nil
+        }
+
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            version = try values.decode(Int.self, forKey: .version)
+            title = try values.decode(String.self, forKey: .title)
+            jointCount = try values.decodeIfPresent(Int.self, forKey: .jointCount)
+            license = try values.decode(String.self, forKey: .license)
+            seating = try values.decodeIfPresent(RecitalStageConfiguration.Performer.Seating.self, forKey: .seating)
+            seatFit = try? values.decodeIfPresent(RecitalSeatFit.self, forKey: .seatFit)
+        }
 
         func validate() throws {
             guard version == 1, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -31,7 +53,7 @@ struct RecitalPerformerLibrary: Sendable {
         var performer: StaticRecitalPerformer {
             StaticRecitalPerformer(id: id.uuidString.lowercased(), title: profile.title,
                 model: .init(file: modelName, sha256: digest), rootURL: directory,
-                jointCount: jointCount, license: profile.license, seating: profile.seating)
+                jointCount: jointCount, license: profile.license, seating: profile.seating, seatFit: profile.seatFit)
         }
     }
 
@@ -144,8 +166,7 @@ struct RecitalPerformerLibrary: Sendable {
             model = selected
         } else {
             model = source
-            profile = Profile(version: 1, title: source.deletingPathExtension().lastPathComponent,
-                              jointCount: nil, license: "用户本地导入", seating: nil)
+            profile = Profile(title: source.deletingPathExtension().lastPathComponent)
             try profile.validate()
         }
         let modelName = "performer." + model.pathExtension.lowercased()

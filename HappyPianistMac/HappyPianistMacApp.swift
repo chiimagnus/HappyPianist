@@ -15,7 +15,7 @@ struct HappyPianistMacApp: App {
             let presentation = performers.presentation
             MacRecitalView(loader: presentation.loader, session: presentation.session,
                 owner: presentation.id, initialSongID: presentation.initialSongID,
-                usesBundledPerformer: presentation.roleID == nil)
+                usesBundledPerformer: presentation.roleID == nil, poseWarning: performers.poseWarning)
                 .id(presentation.id)
                 .frame(minWidth: 720, minHeight: 480)
                 .preferredColorScheme(.dark)
