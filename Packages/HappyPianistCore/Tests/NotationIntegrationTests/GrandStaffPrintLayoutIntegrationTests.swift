@@ -141,6 +141,30 @@ private func paperFingerprint(_ image: CGImage) throws -> String {
 }
 
 @MainActor
+@Test
+private func physicalPaperFallbackSizesUnspecifiedPagesWithoutOverridingWrittenDimensions() async throws {
+    func page(_ variant: PrintLayoutCase?, staffSpace: CGFloat) async throws -> CGImage {
+        let score = try printLayoutSource(variant, timewise: false)
+        let projection = try ScoreNotationProjection(sourceScore: score)
+        let pages = try await GrandStaffScorePaperRenderer.openingPages(
+            projection: projection, measureSpans: score.measures.map(MusicXMLCoreMapping.measure),
+            attributeTimeline: try MusicXMLCoreMapping.attributeTimeline(score), title: "Desk layout", composer: "",
+            size: CGSize(width: 1000, height: 1414), maximumPages: 1, fallbackStaffSpace: staffSpace)
+        return try #require(pages.first)
+    }
+
+    let regular = try paperInk(await page(nil, staffSpace: 12))
+    let fitted = try paperInk(await page(nil, staffSpace: 8.5))
+    try #require(regular.staffLines.count >= 5)
+    try #require(fitted.staffLines.count >= 5)
+    #expect(fitted.staffLines[4] - fitted.staffLines[0] < regular.staffLines[4] - regular.staffLines[0])
+
+    let authored = try await page(.pageDimensions, staffSpace: 12)
+    let authoredWithFallback = try await page(.pageDimensions, staffSpace: 8.5)
+    #expect(try paperFingerprint(authored) == paperFingerprint(authoredWithFallback))
+}
+
+@MainActor
 @Test(arguments: PrintLayoutCase.allCases, [false, true])
 private func writtenPrintLayoutChangesPaperWithoutChangingPerformance(
     variant: PrintLayoutCase, timewise: Bool

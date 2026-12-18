@@ -39,12 +39,12 @@ public enum GrandStaffScorePaperRenderer {
         let bottom: CGFloat
 
         init(size: CGSize, defaults: ScorePrintLayout.Page,
-             override: ScorePrintLayout.Page, number: Int) {
+             override: ScorePrintLayout.Page, number: Int, fallbackStaffSpace: CGFloat) {
             let width = override.width ?? defaults.width
             let height = override.height ?? defaults.height
             let fitted = min(width.map { size.width / $0 } ?? .infinity,
                              height.map { size.height / $0 } ?? .infinity)
-            let unit = fitted.isFinite ? max(0.1, fitted) : 12
+            let unit = fitted.isFinite ? max(0.1, fitted) : fallbackStaffSpace
             self.unit = unit
             let pageWidth = min(size.width, width.map { $0 * unit } ?? size.width)
             let pageHeight = min(size.height, height.map { $0 * unit } ?? size.height)
@@ -69,10 +69,11 @@ public enum GrandStaffScorePaperRenderer {
     public static func openingPages(
         projection: ScoreNotationProjection, measureSpans: [ScoreMeasureSpan],
         attributeTimeline: ScoreAttributeTimeline, title: String, composer: String,
-        size: CGSize, maximumPages: Int
+        size: CGSize, maximumPages: Int, fallbackStaffSpace: CGFloat = 12
     ) async throws -> [CGImage] {
         guard size.width.isFinite, size.height.isFinite,
               size.width >= 400, size.height >= 400, size.width <= 4096, size.height <= 4096,
+              (0.1...size.width).contains(fallbackStaffSpace),
               (1...2).contains(maximumPages) else { throw Failure.invalidPageSize }
         try Task.checkCancellation()
         try PianoNotationFont.register()
@@ -164,7 +165,8 @@ public enum GrandStaffScorePaperRenderer {
             }
             guard images.count < maximumPages else { break }
             let firstPage = images.isEmpty
-            let frame = PageFrame(size: size, defaults: printLayout.page, override: pageStart.page, number: number)
+            let frame = PageFrame(size: size, defaults: printLayout.page, override: pageStart.page,
+                                  number: number, fallbackStaffSpace: fallbackStaffSpace)
             let headerHeight: CGFloat = firstPage ? 100 : 48
             let headerEnd = frame.content.minY + headerHeight
             var systems: [System] = []
