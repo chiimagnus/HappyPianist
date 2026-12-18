@@ -16,6 +16,9 @@
 
 Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。`rain_stage_fit.py` 用正式琴凳、琴键和踏板三角面做静态摆位；双手距 0.74 m 高白键约 4 mm，右鞋距踏板约 1 mm，具体见 `calibration.json` 的 `staticFit`。当前座面目标取整条裤子的最小间隙，可被前大腿近点主导，不证明双侧后坐区接触。实测后坐区在坐垫投影内仍留有间隙；只前后移动琴凳不能补上这一高度差，详见 [P1-T2 几何验收](../../.github/features/r1-recital-performer/plan-p1.md#p1-t2)。
 
+按实际腿长与后坐区重新标定的[直立静态候选](../../.github/features/r1-recital-performer/research/2026-12-18/rain-seating/README.md)
+可在独立 Debug 舞台查看；不替换现有发行与研究动作资产。
+
 `Tools/Build/stage-rain-v4.json` 是 Debug 与 Release 的唯一默认舞台配置；App 曲库显示 CC BY 署名。静态测量仅检查有限表面的顶点垂直间隙与关节摆位，不证明全表面碰撞、88 键可达性、连续触键或踏板运动。动态绑定与实际动作仍须按同版人物、钢琴重新验证。
 
 ### 资产制作与原生运动
