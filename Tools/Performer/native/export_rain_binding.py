@@ -196,14 +196,14 @@ def compare_mesh(mesh, native_parts, source_joint_names, native_joint_names):
                   "sourceVertices": len(points), "nativeVertices": sum(part["vertices"] for part in native_parts)}
 
 
-def export(root, capture, contract_path, profile_path, receipt_path):
-    profile = json.loads((root / "Tools/Build/stage-rain-v4.json").read_text())
+def export(root, capture, contract_path, profile_path, receipt_path, source_profile=None):
+    profile = json.loads((source_profile or (root / "Tools/Build/stage-rain-v4.json")).read_text())
     performer, piano = profile["performer"], profile["piano"]
     for owner, key in ((performer, "model"), (performer, "rig"), (performer, "calibration"), (piano, "model"), (piano, "geometry")):
         require(sha(root / owner[key]["file"]) == owner[key]["sha256"], "source profile identity mismatch")
     raw = json.loads(capture.read_text())
     require(raw["version"] == 2 and raw["performerSHA256"] == performer["model"]["sha256"], "capture belongs to another performer")
-    require(len(raw["models"]) == 1, "current Rain source has one native skinned model")
+    require(len(raw["models"]) == 1, "expected one native skinned model")
     model = raw["models"][0]
     decode_native_buffers(model)
     source = Usd.Stage.Open(str(root / performer["model"]["file"]))
@@ -226,29 +226,30 @@ def export(root, capture, contract_path, profile_path, receipt_path):
                     anatomical[child] = parent
     require(len({path.split("/")[-1] for path in native_paths}) == len(native_paths), "binding short names are ambiguous")
     # Discrete geometric attachments; native path and inverse binding remain immutable.
-    require(isinstance(rig.get("geometry"), dict), "missing calibrated geometry")
-    geometry = rig["geometry"]
+    geometry = rig.get("geometry", {})
     byShort = {p.rsplit("/", 1)[-1]: p for p in native_paths}
-    attach = geometry["bridges"]
+    attach = geometry.get("bridges", {})
     require(all(k in byShort and v in byShort for k, v in attach.items()), "unknown geometry attachment")
     explicit = {byShort[k]: byShort[v] for k,v in attach.items()}
     nativeRoot, = [p for p,b in native_parents.items() if b is None]
-    head = byShort.get(geometry["headAnchor"])
-    heads = set(geometry["headExclusivePartIDs"])
-    require(head in native_parents and native_parents[head] == nativeRoot, "invalid head anchor")
-    require(heads and heads <= {p["modelID"] for p in model["parts"]}, "unknown head surface scope")
-    families = [None] * len(native_paths)
-    for i,p in enumerate(native_paths):
-        parent = model["skeleton"][i]["parent"]
-        if parent is not None:
-            require(parent < i, "import is not parent-before-child")
-            families[i] = p if native_paths[parent] == nativeRoot else families[parent]
-    uses = {}
-    for part in model["parts"]:
-        for i in {i for i,w in part["buffers"]["influences"] if w > 0}:
-            uses.setdefault(families[i], set()).add(part["modelID"])
-    inferred = {branch: head for branch,members in uses.items()
-                if branch is not None and branch != head and members <= heads}
+    inferred = {}
+    if "headAnchor" in geometry or "headExclusivePartIDs" in geometry:
+        head = byShort.get(geometry.get("headAnchor"))
+        heads = set(geometry.get("headExclusivePartIDs", []))
+        require(head in native_parents and native_parents[head] == nativeRoot, "invalid head anchor")
+        require(heads and heads <= {p["modelID"] for p in model["parts"]}, "unknown head surface scope")
+        families = [None] * len(native_paths)
+        for i, path in enumerate(native_paths):
+            parent = model["skeleton"][i]["parent"]
+            if parent is not None:
+                require(parent < i, "import is not parent-before-child")
+                families[i] = path if native_paths[parent] == nativeRoot else families[parent]
+        uses = {}
+        for part in model["parts"]:
+            for index in {index for index, weight in part["buffers"]["influences"] if weight > 0}:
+                uses.setdefault(families[index], set()).add(part["modelID"])
+        inferred = {branch: head for branch, members in uses.items()
+                    if branch is not None and branch != head and members <= heads}
     require(set(explicit).isdisjoint(inferred), "multiple geometry sources for one child")
     for child,parent in (explicit | inferred).items():
         require(child != nativeRoot and child != parent and native_parents[child] != parent
@@ -301,7 +302,8 @@ def export(root, capture, contract_path, profile_path, receipt_path):
     for destination in (contract_path, profile_path, receipt_path):
         destination.parent.mkdir(parents=True, exist_ok=True)
     contract_path.write_text(json.dumps(contract, ensure_ascii=False, separators=(",", ":")) + "\n")
-    profile["id"], profile["scope"] = "rain-native-research", "localResearch"
+    profile["id"] = performer["id"].removesuffix("-v4") + "-native-research"
+    profile["scope"] = "localResearch"
     profile["performer"]["binding"] = "verifiedNativeBinding"
     profile["performer"]["nativeImportContract"] = dict(file=relative, sha256=sha(contract_path))
     profile_path.write_text(json.dumps(profile, ensure_ascii=False, indent=2) + "\n")
@@ -318,9 +320,11 @@ def export(root, capture, contract_path, profile_path, receipt_path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
+    parser.add_argument("--source-profile", type=Path)
     parser.add_argument("--native-capture", type=Path, required=True)
     parser.add_argument("--output-contract", type=Path, required=True)
     parser.add_argument("--output-profile", type=Path, required=True)
     parser.add_argument("--receipt", type=Path, required=True)
     args = parser.parse_args()
-    export(args.source_root, args.native_capture, args.output_contract, args.output_profile, args.receipt)
+    export(args.source_root, args.native_capture, args.output_contract, args.output_profile, args.receipt,
+           args.source_profile)

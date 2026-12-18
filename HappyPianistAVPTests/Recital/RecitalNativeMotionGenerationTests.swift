@@ -1920,8 +1920,9 @@ struct RecitalNativeMotionGenerationTests {
             request = try Generation.Request(restricting: full, to: start...latest)
         }
         let engine = try await Generation.Engine.capture(stage: stage)
+        let performerTitle = stage.configuration.performer.title
         let directory = URL(fileURLWithPath: outputRoot, isDirectory: true)
-            .appendingPathComponent("rain-\(mode)-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("\(stage.configuration.performer.id)-\(mode)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -1942,7 +1943,7 @@ struct RecitalNativeMotionGenerationTests {
                 }
                 let written = try Generation.WrittenReport(source, to: reportURL)
                 let reportDigest = written.sha256
-                let title = "Rain 准备姿态诊断 · 未触键"
+                let title = "\(performerTitle) 准备姿态诊断 · 未触键"
                 let manifest = SourceExportManifest(title: title, sourceCheckpointPath: sourceExportInput.path,
                     sourceCheckpointSHA256: sourceExportInput.sha256, recoveredReportSHA256: reportDigest,
                     sourceRecovery: frozen.recovery.summary,
@@ -2136,7 +2137,7 @@ struct RecitalNativeMotionGenerationTests {
             #expect(context.duration == program.duration && context.solveSeconds >= 0)
             #expect(report.events == request.events)
             let source = try #require(written)
-            let publication = try engine.publication(source: source, stage: stage, title: "Rain 原生连续短段研究")
+            let publication = try engine.publication(source: source, stage: stage, title: "\(performerTitle) 原生连续短段研究")
             try Self.writePublication(publication, stage: stage, program: program, directory: directory,
                                       sourceReportSHA256: source.sha256)
         }
