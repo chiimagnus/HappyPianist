@@ -394,6 +394,7 @@ status = "pending"
 plan = "plan-p1.md#p1-t3"
 commit = ""
 note = """
+2026-12-18：两首曲库外整谱因不同复奏／声部保持问题仍未进入动作；见 research/2026-12-17/r1-whole-song-acceptance/outside-score-key-rearm.md。未修改声音或物理门，既有曲目事件不改。
 2026-12-17：对照 27.2 原生渲染回执复算四首开发曲：谱、计划、键盘及内置 YDP 身份一致；萨蒂演奏文件逐字一致，其余仅许可证说明有差异，音乐事件未变。
 证据见 research/2026-12-17/r1-whole-song-acceptance/t3-corpus-license-compare.json。本轮未重播；当前整曲音画同步、专业听评和真机仍待验。
 萨蒂 U／默认计划冷载后，双手合奏 MIDI 逐字相同；从曲首用内置 YDP 原生离线渲染，9.225–11.075 秒的 48 kHz 双声道 88,800 帧回读与全渲染逐位一致。窗内是含踏板尾音的混合声，不能单独证明 D2，也未验证正式音画或真机；见 research/2026-12-17/r1-whole-song-acceptance/satie-u-audio-chord-window-A.tar.gz。
