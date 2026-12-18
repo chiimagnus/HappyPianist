@@ -66,6 +66,9 @@ def add_study(release, study, destination):
     (out / ARCHIVES / "catalog.json").write_text(json.dumps(stock_catalog, ensure_ascii=False) + "\n")
     for folder in ("MacStudyScores", "K.2 Scores"):
         shutil.copytree(study_resources / folder, out / folder)
+    reference = study_resources / "UnravelReference"
+    if reference.is_dir():
+        shutil.copytree(reference, out / reference.name)
     for folder in ("Contracts", "Motion"):
         shutil.copytree(study_resources / STAGE / folder, out / STAGE / folder)
     for path in (study_resources / STAGE).rglob("*"):

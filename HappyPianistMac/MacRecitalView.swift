@@ -10,6 +10,7 @@ struct MacRecitalView: View {
 
     @State private var owner = UUID()
     @State private var stage: RecitalSpatialRuntime?
+    @State private var headCamera: RecitalHeadCamera?
     @State private var catalog: [RecitalCatalog.Entry] = []
     @State private var retry = 0
     @State private var showsScore = false
@@ -73,7 +74,8 @@ struct MacRecitalView: View {
     @ViewBuilder
     private var recitalStageContent: some View {
         if let stage {
-            RecitalCamera(root: stage.root, angle: angle, noteBeamsEnabled: session.noteBeamsEnabled)
+            RecitalCamera(root: stage.root, head: headCamera, angle: angle,
+                          noteBeamsEnabled: session.noteBeamsEnabled)
                 .ignoresSafeArea()
         }
         if let error = session.spatialError ?? session.errorMessage {
@@ -113,6 +115,8 @@ struct MacRecitalView: View {
             try Task.checkCancellation()
             let loaded = try await session.acquireStage(owner: owner)
             try Task.checkCancellation()
+            headCamera = loaded.performer.flatMap(RecitalHeadCamera.init(performer:))
+            if headCamera == nil, angle == .firstPerson { angle = .stage }
             stage = loaded
             catalog = entries
             studyIndex = try await MacStudyIndex.bundled()
@@ -244,13 +248,15 @@ struct MacRecitalView: View {
                         }
                 }
                 Picker("视角", selection: $angle) {
-                    ForEach(RecitalCamera.Angle.allCases, id: \.self) { angle in
+                    ForEach(RecitalCamera.Angle.allCases.filter { $0 != .firstPerson || headCamera != nil }, id: \.self) { angle in
                         Text(angle.rawValue).tag(angle)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                .help("WASD 或方向键移动，Q/E 升降，拖动转向，Esc 恢复视角")
+                .disabled(stage == nil || selectedStudyScore != nil)
             }
             HStack(spacing: 16) {
                 Button(session.isPlaying ? "暂停" : "播放", systemImage: session.isPlaying ? "pause.fill" : "play.fill") {
