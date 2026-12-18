@@ -3,16 +3,17 @@ import SwiftUI
 
 struct RecitalCameraInput: NSViewRepresentable {
     let rig: RecitalCameraRig
+    let viewpoint: RecitalCamera.Viewpoint
     let resetID: Int
     let togglePlayback: () -> Void
 
     func makeNSView(context _: Context) -> RecitalCameraInputView {
-        RecitalCameraInputView(rig: rig, resetID: resetID, togglePlayback: togglePlayback)
+        RecitalCameraInputView(rig: rig, viewpoint: viewpoint, resetID: resetID, togglePlayback: togglePlayback)
     }
 
     func updateNSView(_ view: RecitalCameraInputView, context _: Context) {
         view.togglePlayback = togglePlayback
-        view.reset(to: resetID)
+        view.reset(to: viewpoint, id: resetID)
     }
 }
 
@@ -23,11 +24,12 @@ final class RecitalCameraInputView: NSView {
     private var dragPoint: NSPoint?
     private var keyboardMonitor: Any?
 
-    init(rig: RecitalCameraRig, resetID: Int, togglePlayback: @escaping () -> Void) {
+    init(rig: RecitalCameraRig, viewpoint: RecitalCamera.Viewpoint, resetID: Int, togglePlayback: @escaping () -> Void) {
         self.rig = rig
         self.resetID = resetID
         self.togglePlayback = togglePlayback
         super.init(frame: .zero)
+        rig.select(viewpoint)
     }
 
     @available(*, unavailable)
@@ -70,10 +72,11 @@ final class RecitalCameraInputView: NSView {
         return super.resignFirstResponder()
     }
 
-    func reset(to id: Int) {
+    func reset(to viewpoint: RecitalCamera.Viewpoint, id: Int) {
         guard id != resetID else { return }
         resetID = id
-        restore()
+        dragPoint = nil
+        rig.select(viewpoint)
         focus()
     }
 

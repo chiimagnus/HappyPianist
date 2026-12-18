@@ -7,14 +7,18 @@ import simd
 enum RecitalCameraConsumer {
     @MainActor
     static func main() async throws {
-        precondition(CommandLine.arguments.count == 2, "Expected performer.usdz path")
+        precondition(CommandLine.arguments.count == 3, "Expected performer.usdz and piano.usdz paths")
         let performer = try await Entity(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
+        let piano = try await Entity(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
+        let stage = Entity()
+        stage.addChild(performer)
+        stage.addChild(piano)
         precondition(RecitalHeadCamera(performer: Entity()) == nil)
         let head = RecitalHeadCamera(performer: performer)!
         let rig = RecitalCameraRig()
-        rig.connect(head: head)
+        rig.connect(head: head, stage: stage)
         var playbackToggles = 0
-        let input = RecitalCameraInputView(rig: rig, resetID: 0) { playbackToggles += 1 }
+        let input = RecitalCameraInputView(rig: rig, viewpoint: .firstPerson, resetID: 0) { playbackToggles += 1 }
 
         let seat = rig.camera.transform
         let fieldOfView = rig.camera.camera.fieldOfViewInDegrees
@@ -67,7 +71,7 @@ enum RecitalCameraConsumer {
         precondition(rig.camera.transform == manual)
         rig.setZoom(2)
         precondition(rig.camera.transform == manual)
-        input.reset(to: 1)
+        input.reset(to: .firstPerson, id: 1)
         precondition(rig.camera.transform == seat)
         precondition(rig.camera.camera.fieldOfViewInDegrees == fieldOfView)
 
@@ -116,7 +120,7 @@ enum RecitalCameraConsumer {
         input.handleKey(key(.keyDown, "w", code: 13))
         rig.advance(seconds: 1 / 60)
         precondition(rig.camera.position != seat.translation)
-        input.reset(to: 2)
+        input.reset(to: .firstPerson, id: 2)
         precondition(rig.flight.held.isEmpty)
         precondition(rig.camera.transform == seat)
         rig.advance(seconds: 1 / 60)
@@ -129,7 +133,29 @@ enum RecitalCameraConsumer {
         precondition(rig.flight.held.isEmpty && rig.camera.transform == seat)
         precondition(input.handleKey(key(.keyDown, " ", code: 49)) && playbackToggles == 1)
         precondition(!input.handleKey(key(.keyDown, "w", code: 13, modifiers: .command)))
+
+        input.reset(to: .audience, id: 3)
+        let audience = rig.camera.transform
+        let audienceFieldOfView = rig.camera.camera.fieldOfViewInDegrees
+        precondition(audience.translation.x > 3 && (0.9 ... 1.6).contains(audience.translation.y))
+        precondition(audience.rotation.act([0, 0, -1]).x < -0.8)
+        precondition(audienceFieldOfView < fieldOfView)
+        model.jointTransforms = pose
+        rig.advance(seconds: 1 / 60)
+        precondition(rig.camera.transform == audience)
+        input.handleKey(key(.keyDown, "w", code: 13))
+        rig.advance(seconds: 1 / 60)
+        precondition(rig.camera.transform != audience)
+        rig.setZoom(2)
+        input.reset(to: .audience, id: 4)
+        precondition(rig.camera.transform == audience && rig.camera.camera.fieldOfViewInDegrees == audienceFieldOfView)
+        precondition(rig.flight.held.isEmpty)
+        input.reset(to: .firstPerson, id: 5)
+        precondition(rig.camera.transform == head.worldTransform && rig.camera.camera.fieldOfViewInDegrees == fieldOfView)
+        model.jointTransforms = restingPose
+        rig.advance(seconds: 1 / 60)
+        precondition(rig.camera.transform == seat)
         precondition(performer.isEnabled && model.isEnabled && model.jointTransforms == restingPose)
-        print("Recital camera consumer passed: skeletal mount, optical zoom, simultaneous AppKit mouse and keys, and restore")
+        print("Recital camera consumer passed: skeletal and audience framing, optical zoom, simultaneous mouse and keys, restore")
     }
 }
