@@ -1,0 +1,16 @@
+{
+  "fill" : {
+    "solid" : "extended-srgb:0.965,0.947,0.902,1.000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        { "image-name" : "Watercolor.png", "name" : "Watercolor" },
+        { "image-name" : "Piano.png", "name" : "Piano" }
+      ]
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : "shared"
+  }
+}
