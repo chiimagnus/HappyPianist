@@ -33,7 +33,7 @@ final class SongLibraryViewModel {
     private(set) var isDeletingEntry = false
     private(set) var versionRevision: UInt = 0
 
-    func didImportRecitalVersion() { versionRevision &+= 1 }
+    func didChangeRecitalVersions() { versionRevision &+= 1 }
 
     var canModifyLibrary: Bool {
         bootstrapState == .ready && !importState.isActive && !isDeletingEntry

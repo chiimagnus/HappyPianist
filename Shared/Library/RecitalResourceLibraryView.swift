@@ -97,7 +97,8 @@ struct RecitalResourceLibraryView: View {
                 ContentUnavailableView.search(text: search)
             } else if let selectedEntry = browse.selectedEntry {
                 RecitalResourceDetail(entry: selectedEntry, resolver: resolver, session: session,
-                    onVersionImported: library.didImportRecitalVersion, onPlay: onPlay,
+                    canModifyLibrary: library.canModifyLibrary, onImportScore: { pickerOpen = true },
+                    onVersionsChanged: library.didChangeRecitalVersions, onPlay: onPlay,
                     onDelete: canDelete(selectedEntry) ? { deletion = selectedEntry } : nil)
                     .id(selectedEntry.scoreFileVersionID)
             } else {
@@ -107,7 +108,13 @@ struct RecitalResourceLibraryView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .searchable(text: $search, placement: .sidebar, prompt: "搜索曲谱")
-        .toolbar { ToolbarItem { importButton } }
+        .toolbar {
+            if browse.selectedEntry == nil {
+                ToolbarItem {
+                    LibraryAddMenu(canImport: library.canModifyLibrary, onImportScore: { pickerOpen = true })
+                }
+            }
+        }
         .onChange(of: entries.map(\.id), initial: true) { _, _ in
             if library.bootstrapState == .ready { selection = browse.selection }
         }
@@ -119,12 +126,6 @@ struct RecitalResourceLibraryView: View {
         return { deletion = entry }
     }
     #endif
-
-    private var importButton: some View {
-        Button("导入曲谱…", systemImage: "plus") { pickerOpen = true }
-            .disabled(!library.canModifyLibrary)
-            .accessibilityIdentifier("library.import")
-    }
 
     private func canDelete(_ entry: SongLibraryEntry) -> Bool {
         library.canModifyLibrary && entry.isBundled != true
@@ -155,11 +156,7 @@ struct RecitalResourceLibraryView: View {
             ContentUnavailableView {
                 Label("还没有曲谱", systemImage: "music.note")
             } description: {
-                Text("导入 MusicXML 或 MXL。")
-            } actions: {
-                Button("导入曲谱…") { pickerOpen = true }
-                    .disabled(!library.canModifyLibrary)
-                    .buttonStyle(.borderedProminent)
+                Text("用工具栏的「＋」导入 MusicXML 或 MXL。")
             }
             .accessibilityIdentifier("library.empty")
         }
@@ -181,16 +178,35 @@ struct SongLibraryBrowseState {
     }
 }
 
+private struct LibraryAddMenu: View {
+    let canImport: Bool
+    let onImportScore: () -> Void
+    var onImportVersion: (() -> Void)?
+
+    var body: some View {
+        Menu("添加", systemImage: "plus") {
+            Button("导入曲谱…", systemImage: "music.note", action: onImportScore)
+            Button("添加演奏版本…", systemImage: "music.note.list") { onImportVersion?() }
+                .disabled(onImportVersion == nil)
+        }
+        .disabled(!canImport)
+        .accessibilityIdentifier("library.import")
+    }
+}
+
 private struct RecitalResourceDetail: View {
     let entry: SongLibraryEntry
     let resolver: any SongLibraryEntryResolving
     let session: RecitalSession
-    let onVersionImported: @MainActor () -> Void
+    let canModifyLibrary: Bool
+    let onImportScore: () -> Void
+    let onVersionsChanged: @MainActor () -> Void
     let onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
     let onDelete: (() -> Void)?
 
     @State private var written: PreparedWrittenScore?
     @State private var showAdditionalPicker = false
+    @State private var versionDeletion: RecitalCatalog.Entry?
     @State private var editInFlight = false
     @State private var editError: String?
     @State private var refresh = 0
@@ -206,8 +222,15 @@ private struct RecitalResourceDetail: View {
         detail
         .toolbar {
             ToolbarItem {
+                LibraryAddMenu(canImport: canModifyLibrary && !editInFlight, onImportScore: onImportScore,
+                    onImportVersion: written == nil ? nil : { showAdditionalPicker = true })
+            }
+            ToolbarItem {
                 Menu("曲谱操作", systemImage: "ellipsis.circle") {
-                    addVersionButton
+                    Button("删除当前演奏版本…", systemImage: "trash", role: .destructive) {
+                        versionDeletion = selectedVersion
+                    }
+                    .disabled(!canModifyLibrary || editInFlight || selectedVersion?.source?.performanceFile == nil)
                     Button("删除曲谱…", systemImage: "trash", role: .destructive) { onDelete?() }
                         .disabled(onDelete == nil || editInFlight)
                 }
@@ -219,7 +242,15 @@ private struct RecitalResourceDetail: View {
                       allowedContentTypes: [UTType(filenameExtension: RecitalPerformanceFile.fileExtension) ?? .data]) { result in
             Task { await importPerformance(result) }
         }
-        .alert("导入未完成", isPresented: Binding(get: { editError != nil }, set: { if !$0 { editError = nil } })) {
+        .alert("删除演奏版本？", isPresented: Binding(
+            get: { versionDeletion != nil }, set: { if !$0 { versionDeletion = nil } }
+        ), presenting: versionDeletion) { version in
+            Button("删除", role: .destructive) { Task { await deletePerformance(version) } }
+            Button("取消", role: .cancel) {}
+        } message: { version in
+            Text("将删除“\(version.title)”。原谱及其他演奏版本会保留。")
+        }
+        .alert("无法修改演奏版本", isPresented: Binding(get: { editError != nil }, set: { if !$0 { editError = nil } })) {
             Button("好", role: .cancel) {}
         } message: {
             Text(editError ?? "")
@@ -262,8 +293,7 @@ private struct RecitalResourceDetail: View {
         if versions.count > 1 {
             Picker("演奏版本", selection: Binding(get: { choice }, set: { newChoice in
                 guard choice != newChoice else { return }
-                motion = nil
-                choice = newChoice
+                selectVersion(newChoice)
             })) {
                 ForEach(versions) { version in
                     Text(verbatim: version.source?.performanceFile == nil && version.source != nil
@@ -279,7 +309,7 @@ private struct RecitalResourceDetail: View {
 
     @ViewBuilder private var versionStatus: some View {
         if editInFlight {
-            ProgressView("正在校验…").controlSize(.small)
+            ProgressView("正在更新演奏版本…").controlSize(.small)
         } else if let versionError {
             Label(versionError, systemImage: "exclamationmark.circle").font(.callout)
         } else if let motion {
@@ -317,9 +347,9 @@ private struct RecitalResourceDetail: View {
         }
     }
 
-    private var addVersionButton: some View {
-        Button("添加演奏版本…", systemImage: "plus.circle") { showAdditionalPicker = true }
-            .disabled(editInFlight || written == nil)
+    private func selectVersion(_ versionID: String?) {
+        motion = nil
+        choice = versionID
     }
 
     private struct LoadKey: Equatable {
@@ -372,20 +402,37 @@ private struct RecitalResourceDetail: View {
     }
 
     private func importPerformance(_ result: Result<URL, any Error>) async {
-        guard !editInFlight else { return }
+        await editVersions { owner in
+            let url = try result.get()
+            let loader = session.loader
+            let imported = try await loader.importVersion(from: url, for: entry.id, ownerScoreURL: owner.scoreURL)
+            onVersionsChanged()
+            versions = try await loader.libraryChoices(for: owner.scoreURL, songID: entry.id, title: entry.resourceTitle)
+            versionError = nil
+            selectVersion(imported.id)
+            refresh += 1
+        }
+    }
+
+    private func deletePerformance(_ version: RecitalCatalog.Entry) async {
+        await editVersions { owner in
+            try await session.loader.deleteVersion(version, for: entry.id, ownerScoreURL: owner.scoreURL)
+            versions.removeAll { $0.id == version.id }
+            if choice == version.id { selectVersion(versions.first?.id) }
+            onVersionsChanged()
+        }
+    }
+
+    private func editVersions(_ edit: (ResolvedSongLibraryEntry) async throws -> Void) async {
+        guard canModifyLibrary, !editInFlight else { return }
         editInFlight = true
         defer { editInFlight = false }
         do {
-            let url = try result.get()
             let owner = try await resolver.resolve(songID: entry.id).get()
-            let loader = session.loader
-            let imported = try await loader.importVersion(from: url, for: entry.id, ownerScoreURL: owner.scoreURL)
-            versions = try await loader.libraryChoices(for: owner.scoreURL, songID: entry.id, title: entry.resourceTitle)
-            versionError = nil
-            motion = nil
-            choice = imported.id
-            refresh += 1
-            onVersionImported()
+            guard owner.entry.scoreFileVersionID == entry.scoreFileVersionID else {
+                throw RecitalArchiveError.inconsistentPerformance
+            }
+            try await edit(owner)
         } catch is CancellationError { return }
         catch { editError = error.localizedDescription }
     }
