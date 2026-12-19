@@ -12,7 +12,7 @@ struct RecitalStageConfigurationTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "configuration.json")
         let original = try Data(contentsOf: url)
-        let initial = try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
+        let initial = try RecitalStageResources.resolve(configurationURL: url, allowResearchMotions: true)
         for violation in ["missing", "hash", "path", "scale", "contract"] {
             var value = try #require(JSONSerialization.jsonObject(with: original) as? [String: Any])
             var performer = value["performer"] as! [String: Any]
@@ -29,19 +29,19 @@ struct RecitalStageConfigurationTests {
             value["performer"] = performer
             try JSONSerialization.data(withJSONObject: value).write(to: url)
             #expect(throws: (any Error).self) {
-                _ = try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
+                _ = try RecitalStageResources.resolve(configurationURL: url, allowResearchMotions: true)
             }
             try original.write(to: url)
-            let recovered = try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
+            let recovered = try RecitalStageResources.resolve(configurationURL: url, allowResearchMotions: true)
             #expect(recovered.configuration.physicalIdentity == initial.configuration.physicalIdentity)
         }
         try Data("{".utf8).write(to: url)
         #expect(throws: (any Error).self) {
-            _ = try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
+            _ = try RecitalStageResources.resolve(configurationURL: url, allowResearchMotions: true)
         }
         try FileManager.default.removeItem(at: url)
         #expect(throws: (any Error).self) {
-            _ = try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
+            _ = try RecitalStageResources.resolve(configurationURL: url, allowResearchMotions: true)
         }
     }
 
@@ -51,7 +51,7 @@ struct RecitalStageConfigurationTests {
         json["presentation"] = ["scale": 0.5, "yawRadians": 0.7]
         let bytes = try JSONSerialization.data(withJSONObject: json)
         let configuration = try JSONDecoder().decode(RecitalStageConfiguration.self, from: bytes)
-        try configuration.validate(allowResearch: true)
+        try configuration.validate(allowResearchMotions: true)
         #expect(configuration.physicalIdentity == original.configuration.physicalIdentity)
         let stage = LoadedRecitalStage(configuration: configuration, configurationSHA256: RecitalStageResources.digest(bytes),
             performerURL: original.performerURL, pianoURL: original.pianoURL, geometryURL: original.geometryURL,
@@ -99,7 +99,7 @@ struct RecitalStageConfigurationTests {
         let url = try #require(RecitalStageResources.bundledConfigurationURL)
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
+            return try RecitalStageResources.resolve(configurationURL: url, allowResearchMotions: true)
         }
         await #expect(throws: CancellationError.self) { _ = try await task.value }
         let recovered = try await RecitalStageResources.bundled()

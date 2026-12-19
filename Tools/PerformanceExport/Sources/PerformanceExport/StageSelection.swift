@@ -16,7 +16,7 @@ struct StageSelection {
         let url = URL(fileURLWithPath: path).standardizedFileURL
         let bytes = try Data(contentsOf: url)
         let configuration = try JSONDecoder().decode(RecitalStageConfiguration.self, from: bytes)
-        try configuration.validate(allowResearch: true)
+        try configuration.validate(allowResearchMotions: true)
         let root = URL(fileURLWithPath: options["--stage-asset-root"]
             ?? FileManager.default.currentDirectoryPath).standardizedFileURL.resolvingSymlinksInPath()
         let value = try Self(configuration: configuration,

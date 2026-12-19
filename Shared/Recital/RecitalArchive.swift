@@ -267,7 +267,9 @@ actor RecitalArchiveLoader {
         let handTicket = performance.source.jointPlanning.revisitsInferredHands
         let stage = try stageConfigurationURL.map { _ in try loadStage(revalidating: handTicket) }
         if performance.source.jointPlanning.retaining != nil {
-            guard (isLocal(entry) && localRootURL == rootURL) || stage?.configuration.scope == .localResearch else {
+            let externalStudyStage = stageConfigurationURL != RecitalStageResources.bundledConfigurationURL
+                && stage?.configuration.scope == .localResearch
+            guard (isLocal(entry) && localRootURL == rootURL) || externalStudyStage else {
                 throw RecitalArchiveError.inconsistentPerformance
             }
         }

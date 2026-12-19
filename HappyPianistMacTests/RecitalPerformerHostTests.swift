@@ -2,11 +2,61 @@ import Foundation
 import RealityKit
 import RecitalAssets
 import ScorePreparation
+import simd
 import Testing
 @testable import HappyPianistMac
 
 @MainActor
 struct RecitalPerformerHostTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_VISUAL_RAIN_SHA256"] != nil))
+    func bundledVisualRainLoadsThroughTheDefaultStageWithForwardEyes() async throws {
+        // Use the same Bundle.main entry as the App, with embedded research motion disabled.
+        let session = RecitalSession()
+        let bundledURL = try #require(RecitalStageResources.bundledConfigurationURL)
+        let stage = try await session.loader.loadStage()
+        #expect(stage.configuration.scope == .localResearch)
+        #expect(stage.configuration.performer.title == "Rain")
+        #expect(stage.configuration.performer.model.sha256 ==
+            ProcessInfo.processInfo.environment["HAPPYPIANIST_VISUAL_RAIN_SHA256"])
+        #expect(stage.configuration.researchMotions == nil)
+        let receipt = try #require(stage.configuration.performer.calibration)
+        let receiptURL = try receipt.resolvedURL(relativeTo: bundledURL.deletingLastPathComponent())
+        struct Receipt: Decodable {
+            struct Fit: Decodable {
+                struct Gaze: Decodable { let mode: String; let focusM: [Double] }
+                let gaze: Gaze
+            }
+            let modelSHA256: String
+            let staticFit: Fit
+        }
+        let verified = try JSONDecoder().decode(Receipt.self, from: Data(contentsOf: receiptURL))
+        #expect(verified.modelSHA256 == stage.configuration.performer.model.sha256)
+        #expect(verified.staticFit.gaze.mode == "forwardNeutral")
+        let runtime = try await session.acquireStage(owner: UUID())
+        defer { runtime.stop() }
+        let performer = try #require(runtime.performer)
+        let stageRoot = try #require(performer.parent)
+        let model = try #require(runtime.models.first)
+        let locals = Dictionary(uniqueKeysWithValues: zip(model.jointNames, model.jointTransforms.map(\.matrix)))
+        func world(_ name: String) throws -> simd_float4x4 {
+            let local = try #require(locals[name])
+            guard let split = name.lastIndex(of: "/") else { return local }
+            let parent = String(name[..<split])
+            return try world(parent) * local
+        }
+        let focus = SIMD3<Float>(verified.staticFit.gaze.focusM.map(Float.init))
+        for side in ["L", "R"] {
+            let name = try #require(model.jointNames.first { $0.hasSuffix("/DEF_Eye_" + side) })
+            let pose = try model.transformMatrix(relativeTo: stageRoot) * world(name)
+            let origin = SIMD3(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z)
+            let axis = simd_normalize(SIMD3(pose.columns.1.x, pose.columns.1.y, pose.columns.1.z))
+            let pitch = asin(axis.y) * 180 / .pi
+            #expect((-3..<0).contains(pitch))
+            #expect(simd_dot(axis, simd_normalize(focus - origin)) > 0.9999)
+            print("BUNDLED_VISUAL_RAIN_GAZE", side, pitch, axis)
+        }
+    }
+
     @Test func installedStageIgnoresAnOldPerformerChoiceAndPreservesExistingFiles() async throws {
         let directory = try scratch()
         let suite = directory.lastPathComponent

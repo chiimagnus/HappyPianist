@@ -24,9 +24,9 @@ struct RecitalStageConfigurationTests {
 
     @Test func displayChangesPreservePhysicalIdentityAndCalibrationChangesInvalidateIt() throws {
         let original = try configuration()
-        try original.validate(allowResearch: false)
+        try original.validate(allowResearchMotions: false)
         let display = try configuration { $0["presentation"] = ["scale": 0.5, "yawRadians": 1.2] }
-        try display.validate(allowResearch: false)
+        try display.validate(allowResearchMotions: false)
         #expect(display.physicalIdentity == original.physicalIdentity)
         let recalibrated = try configuration {
             var performer = $0["performer"] as! [String: Any]
@@ -41,7 +41,7 @@ struct RecitalStageConfigurationTests {
         let depth = try withBench(depth: -80, height: 480)
         let height = try withBench(depth: 0, height: 500)
         let both = try withBench(depth: -80, height: 500)
-        for value in [depth, height, both] { try value.validate(allowResearch: true) }
+        for value in [depth, height, both] { try value.validate(allowResearchMotions: true) }
         #expect(depth.physicalIdentity == original.physicalIdentity + ":bench-v1:-80:480")
         #expect(height.physicalIdentity == original.physicalIdentity + ":bench-v1:0:500")
         #expect(both.physicalIdentity == original.physicalIdentity + ":bench-v1:-80:500")
@@ -53,7 +53,7 @@ struct RecitalStageConfigurationTests {
                 "score": hash, "plan": hash, "performance": hash, "physicalConfiguration": original.physicalIdentity,
             ], "motion": ["file": "Motion/old.json", "sha256": hash]]]
         }
-        #expect(throws: RecitalStageConfiguration.Failure.identity) { try oldMotion.validate(allowResearch: true) }
+        #expect(throws: RecitalStageConfiguration.Failure.identity) { try oldMotion.validate(allowResearchMotions: true) }
     }
 
     @Test(arguments: [0, 393])
@@ -66,7 +66,7 @@ struct RecitalStageConfigurationTests {
                 "score": hash, "plan": hash, "performance": hash, "physicalConfiguration": physical
             ], "motion": ["file": "Motion/old.json", "sha256": hash]]]
         }
-        try bundled.validate(allowResearch: true)
+        try bundled.validate(allowResearchMotions: true)
         let seating = try #require(withBench(depth: -170, height: 440).performer.seating)
         let model = RecitalStageConfiguration.File(file: "performer.usdz", sha256: String(repeating: "b", count: 64))
         let preview = try bundled.replacingWithStaticPerformer(id: "custom", title: "Custom", model: model,
@@ -88,16 +88,16 @@ struct RecitalStageConfigurationTests {
             performer["jointCount"] = 0
             configuration["performer"] = performer
         }
-        #expect(throws: RecitalStageConfiguration.Failure.binding) { try value.validate(allowResearch: true) }
+        #expect(throws: RecitalStageConfiguration.Failure.binding) { try value.validate(allowResearchMotions: true) }
     }
 
     @Test(arguments: [(-250, 350), (250, 600), (-251, 350), (251, 600), (0, 349), (0, 601)])
     func benchPlacementUsesBoundedPhysicalDimensions(depth: Int, height: Int) throws {
         let value = try withBench(depth: depth, height: height)
         if (-250...250).contains(depth) && (350...600).contains(height) {
-            try value.validate(allowResearch: false)
+            try value.validate(allowResearchMotions: false)
         } else {
-            #expect(throws: (any Error).self) { try value.validate(allowResearch: false) }
+            #expect(throws: (any Error).self) { try value.validate(allowResearchMotions: false) }
         }
     }
 
@@ -120,7 +120,7 @@ struct RecitalStageConfigurationTests {
     @Test(arguments: [0.0, -1.0, 1.0001])
     func invalidDisplayScalesAreRejected(_ scale: Double) throws {
         let value = try configuration { $0["presentation"] = ["scale": scale, "yawRadians": 0.0] }
-        #expect(throws: RecitalStageConfiguration.Failure.presentation) { try value.validate(allowResearch: true) }
+        #expect(throws: RecitalStageConfiguration.Failure.presentation) { try value.validate(allowResearchMotions: true) }
     }
 
     @Test(arguments: ["NaN", "Infinity", "-Infinity"])
@@ -131,7 +131,7 @@ struct RecitalStageConfigurationTests {
                 presentation[property] = value
                 $0["presentation"] = presentation
             }
-            #expect(throws: RecitalStageConfiguration.Failure.presentation) { try configuration.validate(allowResearch: true) }
+            #expect(throws: RecitalStageConfiguration.Failure.presentation) { try configuration.validate(allowResearchMotions: true) }
         }
     }
 
@@ -145,15 +145,15 @@ struct RecitalStageConfigurationTests {
             performer.removeValue(forKey: "nativeImportContract")
             $0["performer"] = performer
         }
-        try preview.validate(allowResearch: true)
+        try preview.validate(allowResearchMotions: true)
         #expect(preview.performer.calibration == nil)
-        #expect(throws: RecitalStageConfiguration.Failure.researchAsset) { try preview.validate(allowResearch: false) }
+        try preview.validate(allowResearchMotions: false)
         let missingRig = try configuration {
             var performer = $0["performer"] as! [String: Any]
             performer.removeValue(forKey: "rig")
             $0["performer"] = performer
         }
-        #expect(throws: RecitalStageConfiguration.Failure.binding) { try missingRig.validate(allowResearch: true) }
+        #expect(throws: RecitalStageConfiguration.Failure.binding) { try missingRig.validate(allowResearchMotions: true) }
     }
 
     @Test func researchMotionRequiresExplicitResearchScope() throws {
@@ -163,20 +163,20 @@ struct RecitalStageConfigurationTests {
             "identities": ["score": hash, "plan": hash, "performance": hash, "physicalConfiguration": physical],
             "motion": ["file": "Motion/candidate.json", "sha256": hash]]
         let value = try configuration { $0["researchMotions"] = [candidate] }
-        #expect(throws: RecitalStageConfiguration.Failure.researchAsset) { try value.validate(allowResearch: true) }
+        #expect(throws: RecitalStageConfiguration.Failure.researchMotion) { try value.validate(allowResearchMotions: true) }
         let research = try configuration {
             $0["scope"] = "localResearch"
             $0["researchMotions"] = [candidate]
         }
-        try research.validate(allowResearch: true)
+        try research.validate(allowResearchMotions: true)
         #expect(research.researchMotions?.first?.matches(score: hash, plan: hash, performance: hash) == true)
         #expect(research.researchMotions?.first?.matches(score: hash, plan: String(repeating: "b", count: 64), performance: hash) == false)
-        #expect(throws: RecitalStageConfiguration.Failure.researchAsset) { try research.validate(allowResearch: false) }
+        #expect(throws: RecitalStageConfiguration.Failure.researchMotion) { try research.validate(allowResearchMotions: false) }
         let duplicated = try configuration {
             $0["scope"] = "localResearch"
             $0["researchMotions"] = [candidate, candidate]
         }
-        #expect(throws: RecitalStageConfiguration.Failure.identity) { try duplicated.validate(allowResearch: true) }
+        #expect(throws: RecitalStageConfiguration.Failure.identity) { try duplicated.validate(allowResearchMotions: true) }
     }
 
     @Test func symlinksCannotEscapeTheConfiguredAssetRoot() throws {

@@ -77,7 +77,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     }
 
     public enum Failure: LocalizedError, Equatable {
-        case format, path, identity, presentation, bench, binding, researchAsset
+        case format, path, identity, presentation, bench, binding, researchMotion
 
         public var errorDescription: String? {
             switch self {
@@ -87,7 +87,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
             case .presentation: "演出舞台比例或朝向无效。"
             case .bench: "琴凳的前后位置或座高无效。"
             case .binding: "演奏者的标定或原生绑定合同不完整。"
-            case .researchAsset: "正式构建不能加载本地研究资产。"
+            case .researchMotion: "包内舞台不能加载内嵌研究动作。"
             }
         }
     }
@@ -98,7 +98,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     public let performer: Performer
     public let piano: Piano
     public let presentation: Presentation
-    /// Packaged by the Debug stage installer from the per-candidate registry.
+    /// An external research trace is not an App-bundled visual asset.
     public struct ResearchMotion: Codable, Equatable, Identifiable, Sendable {
         public struct Identities: Codable, Equatable, Sendable {
             public let score: String
@@ -158,19 +158,18 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     public func replacingPerformer(_ performer: Performer) throws -> Self {
         let stage = Self(version: version, id: performer.id, scope: scope, performer: performer,
             piano: piano, presentation: presentation, researchMotions: nil)
-        try stage.validate(allowResearch: true)
+        try stage.validate(allowResearchMotions: true)
         return stage
     }
 
-    public func validate(allowResearch: Bool) throws {
+    public func validate(allowResearchMotions: Bool) throws {
         guard version == 1, !id.isEmpty, !performer.id.isEmpty, !performer.title.isEmpty,
               !piano.id.isEmpty, !performer.license.isEmpty, !piano.license.isEmpty,
               performer.jointCount >= 0 else { throw Failure.format }
-        guard allowResearch || scope == .distribution else { throw Failure.researchAsset }
         try performer.seating?.validate()
         let motions = researchMotions ?? []
-        guard motions.isEmpty || (allowResearch && scope == .localResearch && performer.binding == .verifiedNativeBinding) else {
-            throw Failure.researchAsset
+        guard motions.isEmpty || (allowResearchMotions && scope == .localResearch && performer.binding == .verifiedNativeBinding) else {
+            throw Failure.researchMotion
         }
         guard Set(motions.map(\.id)).count == motions.count,
               motions.allSatisfy({ candidate in

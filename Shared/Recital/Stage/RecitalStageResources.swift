@@ -59,17 +59,17 @@ enum RecitalStageResources {
     @concurrent
     static func bundled() async throws -> LoadedRecitalStage {
         guard let url = bundledConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        return try resolve(configurationURL: url, allowResearch: false)
+        return try resolve(configurationURL: url, allowResearchMotions: false)
     }
 
-    static func configuration(at url: URL, allowResearch: Bool) throws -> (RecitalStageConfiguration, Data) {
+    static func configuration(at url: URL, allowResearchMotions: Bool) throws -> (RecitalStageConfiguration, Data) {
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values.isRegularFile == true, let size = values.fileSize, size > 0, size <= 1_048_576 else {
             throw RecitalArchiveError.fileTooLarge
         }
         let bytes = try Data(contentsOf: url)
         let value = try JSONDecoder().decode(RecitalStageConfiguration.self, from: bytes)
-        try value.validate(allowResearch: allowResearch)
+        try value.validate(allowResearchMotions: allowResearchMotions)
         return (value, bytes)
     }
 
@@ -91,9 +91,9 @@ enum RecitalStageResources {
         return Piano(modelURL: piano, geometryURL: geometryURL, geometry: geometry)
     }
 
-    static func resolve(configurationURL: URL, allowResearch: Bool) throws -> LoadedRecitalStage {
+    static func resolve(configurationURL: URL, allowResearchMotions: Bool) throws -> LoadedRecitalStage {
         try Task.checkCancellation()
-        let (configuration, bytes) = try configuration(at: configurationURL, allowResearch: allowResearch)
+        let (configuration, bytes) = try configuration(at: configurationURL, allowResearchMotions: allowResearchMotions)
         let root = configurationURL.deletingLastPathComponent()
         let performer = try validated(configuration.performer.model, root: root, limit: 256 * 1_048_576)
         let piano = try resolvePiano(configuration: configuration, root: root)
@@ -172,7 +172,7 @@ extension RecitalArchiveLoader {
         guard let stageConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
         if let loadedStage, !revalidating { return loadedStage }
         let bundled = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
-            allowResearch: stageConfigurationURL != RecitalStageResources.bundledConfigurationURL)
+            allowResearchMotions: stageConfigurationURL != RecitalStageResources.bundledConfigurationURL)
         let stage = try performerOverride?.installed(on: bundled) ?? bundled
         if revalidating {
             guard loadedStage.map({ $0.configurationSHA256 == stage.configurationSHA256 }) ?? true else {
