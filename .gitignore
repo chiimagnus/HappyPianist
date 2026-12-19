@@ -42,3 +42,4 @@ __pycache__/
 /.github/features/r1-recital-performer/research/local/
 # Generated Xcode file lists
 Tools/Build/recital-motions.local.*
+Music/
