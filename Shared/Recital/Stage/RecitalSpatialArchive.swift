@@ -39,7 +39,8 @@ struct RecitalSpatialAssets: Codable, Sendable {
     var motion: RecitalManifest.File? = nil
     var stagePhysicalIdentity: String? = nil
 
-    func validate(keyboardHash: String?) throws {
+    @discardableResult
+    func validate(keyboardHash: String?) throws -> (binding: RecitalCompleteMotionDocument.Binding, paths: [String]) {
         guard version == 3, units == "metres", upAxis == "Y", pianistDirection == "+Z",
               Self.isDigest(performerSourceSha256), Self.isDigest(rigSourceSha256), Self.isDigest(pianoSourceSha256),
               !meshes.isEmpty, meshes.count <= 128,
@@ -62,17 +63,19 @@ struct RecitalSpatialAssets: Codable, Sendable {
                       && joint.scale.allSatisfy { $0 > 0 }
                       && abs(joint.rotation.reduce(0) { $0 + $1 * $1 } - 1) < 0.0001
               }) else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        _ = try RecitalCompleteMotionDocument.Binding(joints: joints.map { joint in
+        let binding = RecitalCompleteMotionDocument.Binding(joints: joints.map { joint in
             .init(name: joint.name, parent: joint.parent,
                   rest: .init(position: joint.translation.map(Double.init),
                               rotation: joint.rotation.map(Double.init), scale: joint.scale.map(Double.init)),
                   anatomicalParent: joint.anatomicalParent)
-        }, morphs: []).jointPaths()
+        }, morphs: [])
+        let paths = try binding.jointPaths()
         if let motion {
             guard !motion.file.isEmpty, Self.isDigest(motion.sha256) else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
         }
+        return (binding, paths)
     }
 
     func validate(configuration: RecitalStageConfiguration) throws {
@@ -104,9 +107,8 @@ extension RecitalArchiveLoader {
               let keyboardHash else { throw RecitalArchiveError.inconsistentSpatialAssets }
         let url = try validated(reference, relativeTo: directory, root: root, limit: 1_048_576)
         let assets = try JSONDecoder().decode(RecitalSpatialAssets.self, from: limitedData(url, limit: 1_048_576))
-        try assets.validate(keyboardHash: keyboardHash)
         try assets.validate(configuration: stage.configuration)
-        try contract.validate(assets: assets)
+        try contract.validate(assets: assets, keyboardHash: keyboardHash)
         guard let reference = assets.motion else { throw RecitalArchiveError.inconsistentSpatialAssets }
         let motionURL = try validated(reference, relativeTo: url.deletingLastPathComponent(), root: root)
         // A song supplies only its motion. Model, skeleton and piano are owned by the selected stage.

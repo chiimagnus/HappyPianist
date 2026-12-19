@@ -88,7 +88,6 @@ enum RecitalStageResources {
                 performerSourceSha256: configuration.performer.sourceSHA256, rigSourceSha256: rig.sha256,
                 meshes: contract.sourceMeshes, pianoSourceSha256: configuration.piano.sourceSHA256,
                 joints: contract.sourceJoints)
-            try selectedAssets.validate(keyboardHash: configuration.piano.geometry.sha256)
             try contract.validate(assets: selectedAssets)
             nativeImportContract = contract
             assets = selectedAssets

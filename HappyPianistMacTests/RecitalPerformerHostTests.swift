@@ -66,6 +66,22 @@ struct RecitalPerformerHostTests {
         }
     }
 
+    @Test func nativeContractStillRequiresTheMatchingKeyboardAndActualEntity() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let contract = try #require(stage.nativeImportContract)
+        let assets = try #require(stage.assets)
+        let (binding, paths) = try contract.validate(assets: assets, keyboardHash: stage.configuration.piano.geometry.sha256)
+        #expect(paths == (try binding.jointPaths()))
+        #expect(paths.contains { $0.contains("/") })
+        #expect(Set(paths) == Set(contract.models.flatMap(\.jointPaths)))
+        #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
+            try contract.validate(assets: assets, keyboardHash: String(repeating: "0", count: 64))
+        }
+        #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
+            try contract.prepare(Entity(), assets: assets)
+        }
+    }
+
     @Test func installedStageIgnoresAnOldPerformerChoiceAndPreservesExistingFiles() async throws {
         let directory = try scratch()
         let suite = directory.lastPathComponent
