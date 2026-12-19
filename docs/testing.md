@@ -1,7 +1,7 @@
 # 验证与测试
 
 测试证明实际行为，不以构建成功、日志片段或测试数量代替交付验收。
-当前产品验收只使用 macOS App：实际界面从 `/Applications/HappyPianistMac.app` 打开；宿主测试使用独立标识与数据。
+当前产品验收只使用 macOS；正式安装与隔离测试各用自己的标识和数据。
 Vision Pro 真机、Simulator 及空间测试入口仅保留给未来明确恢复该平台验收时使用。本机验收不宣称已验证空间专属能力。
 
 ## 运行入口
@@ -18,10 +18,13 @@ Vision Pro 真机、Simulator 及空间测试入口仅保留给未来明确恢�
 | Vision Pro 真机 | `make test:device DEVICE_ID=<udid>` |
 | 离线工具及资产 | [演奏导出](../Tools/PerformanceExport/README.md) · [钢琴](../Resources/Piano/README.md) · [人物](../Tools/Performer/README.md) |
 
-SwiftPM 与 App Host 使用 Swift Testing；独立 UI target 使用 XCTest/XCUIAutomation。
+优先用 Mac 宿主证明最终结果：用临时曲库核对搜索、选曲、导入、替换、删除和恢复；
+可独立挂载的原生界面也在宿主检查。只有系统文件选择器、前台菜单或跨窗交接等
+宿主无法证明的整 App 行为才补 XCUITest，不把同一套逻辑重跑一遍。
+图形测试使用独立应用标识和临时数据，独占图形会话；不接管正式 App 或使用 Peekaboo 验收。
+
+SwiftPM 与宿主使用 Swift Testing；独立 UI 目标使用 XCTest/XCUIAutomation。
 共享核心不自动执行其依赖包的独立测试。
-visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与已核对的 27.2 Simulator。
-按实际改动选最低可证明最终结果的层级，权限、窗口、设备及真实空间行为才使用原生 UI 或真机。
 
 人物宿主测试验证正式装配的 Rain，也用隔离目录的舞台配置验证静态人物、琴凳与琴键。
 验证自有资产时，将构建装配的 `R1Stage.bundle` 放入宿主沙盒，以
@@ -51,7 +54,7 @@ Makefile、scheme 和测试脚本是命令及超时配置的真源；不以延�
 
 | 时机 | 验证范围 |
 | --- | --- |
-| 日常修改 | 可复现缺陷先 Red→Green；定向执行受影响路径，并安装单一 Mac App 检查用户实际入口 |
+| 日常修改 | 可复现缺陷先 Red→Green；按影响运行包与宿主测试，必要时补完整 App 交互验证 |
 | 工作包合流 | 按实际依赖扩大回归；共享契约变化、无法确定影响或出现关联失败时提前执行相关完整套件 |
 | 阶段验收 | 对最终组合源码统一执行阶段要求的完整 Debug／Release、适用 opt-in、依赖检查和真实产品验收 |
 
@@ -82,7 +85,6 @@ swift test --package-path Packages/HappyPianistCore --filter '<suite 或测试�
   不把部分解析或独立内核计时当作端到端耗时。
 
 依赖检查不构建 App、不启动 Simulator；需同级 Roamer 源码。修改依赖边界时同步更新实际检查器及隔离正反例。
-具体迁移范围见[架构 Feature](../.github/features/architecture-refactoring/idea.md)。
 
 <a id="notation-engine-acceptance"></a>
 ## 专业钢琴记谱引擎验收
@@ -153,6 +155,9 @@ macOS 严格基准由 `GrandStaffNotationVisualGoldenIntegrationTests` 和包内
 
 ## 独立原生 UI 测试
 
+### visionOS
+
+仅在用户重新授权 visionOS 验收后执行。
 选择专用 visionOS 27.2 Simulator，将其 UUID 赋给 `UDID`，不污染日常曲库或窗口状态。
 
 ```sh
@@ -163,16 +168,12 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
 曲库默认空白。先在独立测试容器导入一份测试专用乐谱及同版演奏归档，不用真实用户曲库。
 以 `TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_TITLE` 传入测试曲谱的库内标题，以
 `TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS` 传入该归档的预期音频时长（整数秒）。
-测试曲至少有两小节，录制专项需要实际覆盖 16–24 秒。另导入[仅预览的 Petzold 夹具](../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)。沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
-核对入口、选择、播放／暂停／seek／重播、谱面与琴键、窗口进出、恢复及资源释放；
+测试曲至少有两小节，录制专项需要实际覆盖 16–24 秒。
+另导入[未附演奏归档的 Petzold 夹具](../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)。
+沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
+核对双栏切换曲谱时列表仍可操作、详情即时更新且不打开舞台，再验证播放／暂停／seek／重播、谱面与琴键、窗口进出、恢复及资源释放；
 不能用虚构演出状态、固定坐标或底层断言代替真实导航。无归档夹具按实际 SHA 与 catalog 核对，
 直接选择其稳定身份，不遍历用户曲库。
-
-### 用户曲库导入与删除
-
-使用可丢弃的真实 MusicXML 经产品文件选择器导入，直接按身份选择该条目。
-取消删除保留谱面；确认后核对重启后的文件和索引。打开普通谱面不创建舞台或开始播放。
-测试之外的曲目、虚构索引及只验证确认弹窗的旧测试不代替完整链路；不得遍历真实用户曲库寻找测试数据。
 
 ## 证据选择与录像
 
