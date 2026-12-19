@@ -23,30 +23,8 @@ final class ScoreLibraryUITests: XCTestCase {
         XCTAssertFalse(isolatedApp.windows["曲谱资源库"].exists)
         let window = openLibrary(in: isolatedApp)
         let legacyCopiesBefore = try legacyCopyNamesIfReadable()
-        let actions = window.descendants(matching: .any).matching(identifier: "library.folderActions").firstMatch
-        XCTAssertTrue(actions.wait(for: \.isEnabled, toEqual: true, timeout: 15))
-        actions.click()
-        let chooseFolder = isolatedApp.menuItems.matching(identifier: "library.chooseFolderMenuItem").firstMatch
-        XCTAssertTrue(chooseFolder.waitForExistence(timeout: 10))
-        XCTAssertFalse(isolatedApp.menuItems["导入曲谱…"].exists)
-        XCTAssertFalse(isolatedApp.menuItems["添加演奏版本…"].exists)
-        chooseFolder.click()
-        let sheet = window.sheets.firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
-
-        // The test uses the system chooser, not a defaults override or a fixture path injected into the app.
-        isolatedApp.typeKey("g", modifierFlags: [.command, .shift])
-        isolatedApp.typeKey("a", modifierFlags: .command)
-        isolatedApp.typeText(fixture.resolvingSymlinksInPath().path)
-        isolatedApp.typeKey(.return, modifierFlags: [])
-        let confirmation = sheet.buttons.matching(NSPredicate(format: "label IN %@",
-            ["Open", "Choose", "Select", "打开", "选取", "选择"])).firstMatch
-        XCTAssertTrue(confirmation.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        confirmation.click()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
-
-        let row = window.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
-            "library.song.", title)).firstMatch
+        chooseFixture(fixture, in: window, app: isolatedApp)
+        let row = songRow(title, in: window)
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         row.click()
         let preview = window.descendants(matching: .any).matching(identifier: "library.scorePreview").firstMatch
@@ -69,11 +47,57 @@ final class ScoreLibraryUITests: XCTestCase {
         XCTAssertTrue(reopened.descendants(matching: .any).matching(identifier: "library.scorePreview")
             .firstMatch.waitForExistence(timeout: 30))
 
+        let replacement = fm.temporaryDirectory.appending(path: "HP-LibraryUI-" + UUID().uuidString, directoryHint: .isDirectory)
+        try fm.createDirectory(at: replacement, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: replacement) }
+        let replacementTitle = replacement.lastPathComponent
+        let replacementScore = replacement.appending(path: replacementTitle + ".musicxml")
+        try Data(Self.musicXML.utf8).write(to: replacementScore)
+        chooseFixture(replacement, in: reopened, app: isolatedApp)
+        XCTAssertTrue(songRow(replacementTitle, in: reopened).waitForExistence(timeout: 30))
+        XCTAssertFalse(songRow(title, in: reopened).exists)
+
+        isolatedApp.terminate()
+        isolatedApp.launch()
+        let restoredReplacement = openLibrary(in: isolatedApp)
+        XCTAssertTrue(songRow(replacementTitle, in: restoredReplacement).waitForExistence(timeout: 30))
+        XCTAssertFalse(songRow(title, in: restoredReplacement).exists)
+        XCTAssertEqual(try Data(contentsOf: replacementScore), Data(Self.musicXML.utf8))
+
         if let legacyCopiesBefore, let legacyCopiesAfter = try legacyCopyNamesIfReadable() {
             XCTAssertEqual(legacyCopiesBefore, legacyCopiesAfter)
         }
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: fixture.path), [score.lastPathComponent])
         XCTAssertEqual(try Data(contentsOf: score), Data(Self.musicXML.utf8))
+    }
+
+    private func chooseFixture(_ folder: URL, in window: XCUIElement, app: XCUIApplication) {
+        let actions = window.descendants(matching: .any).matching(identifier: "library.folderActions").firstMatch
+        XCTAssertTrue(actions.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+        actions.click()
+        let chooseFolder = app.menuItems.matching(identifier: "library.chooseFolderMenuItem").firstMatch
+        XCTAssertTrue(chooseFolder.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.menuItems["导入曲谱…"].exists)
+        XCTAssertFalse(app.menuItems["添加演奏版本…"].exists)
+        chooseFolder.click()
+        let sheet = window.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+
+        // The test uses the system chooser, not a defaults override or an injected fixture path.
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText(folder.resolvingSymlinksInPath().path)
+        app.typeKey(.return, modifierFlags: [])
+        let confirmation = sheet.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Open", "Choose", "Select", "打开", "选取", "选择"])).firstMatch
+        XCTAssertTrue(confirmation.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        confirmation.click()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
+    }
+
+    private func songRow(_ title: String, in window: XCUIElement) -> XCUIElement {
+        window.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+            "library.song.", title)).firstMatch
     }
 
     private func openLibrary(in app: XCUIApplication) -> XCUIElement {

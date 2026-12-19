@@ -8,7 +8,7 @@ struct HappyPianistMacApp: App {
     @Environment(\.openWindow) private var openWindow
     @State private var session = RecitalSession()
     @State private var stageOwner = UUID()
-    @State private var library = SongLibraryServices.make()
+    @State private var library = SongLibraryViewModel()
     @State private var librarySelection: UUID?
 
     init() {
@@ -21,12 +21,6 @@ struct HappyPianistMacApp: App {
             MacRecitalView(session: session, owner: stageOwner, library: library)
                 .frame(minWidth: 720, minHeight: 480)
                 .preferredColorScheme(.dark)
-                .task {
-                    await session.restoreLastLibrarySelection { songID in
-                        await library.viewModel.loadLibrary()
-                        return try await library.resolver.resolve(songID: songID).get()
-                    }
-                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1160, height: 760)
@@ -38,8 +32,7 @@ struct HappyPianistMacApp: App {
         }
 
         Window("曲谱资源库", id: Self.libraryWindowID) {
-            RecitalResourceLibraryView(library: library.viewModel, resolver: library.resolver, session: session,
-                selection: $librarySelection) { _, version in
+            RecitalResourceLibraryView(library: library, session: session, selection: $librarySelection) { version in
                 session.select(version)
                 openWindow(id: "recital")
             }

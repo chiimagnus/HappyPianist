@@ -9,10 +9,9 @@ struct LibraryWindowRootView: View {
 
     var body: some View {
         @Bindable var graph = graph
-        RecitalResourceLibraryView(library: graph.songLibraryViewModel, resolver: graph.songLibraryEntryResolver,
-            session: graph.recitalSession, selection: $graph.librarySelection) { entry, version in
-                graph.requestLibrarySong(songID: entry.id, title: entry.resourceTitle,
-                                         archiveID: version.id) { id in
+        RecitalResourceLibraryView(library: graph.songLibraryViewModel, session: graph.recitalSession,
+            selection: $graph.librarySelection) { version in
+                graph.requestLibrarySong(version) { id in
                     openWindow(id: WindowID.recital, value: id)
                 }
             }

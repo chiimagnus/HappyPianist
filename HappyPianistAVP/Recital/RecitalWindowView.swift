@@ -82,7 +82,7 @@ struct RecitalWindowView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(request?.title ?? "欣赏")
+                    Text(request?.choice.title ?? "欣赏")
                         .font(.title3)
                         .lineLimit(2)
                         .accessibilityIdentifier("recital.title")

@@ -7,14 +7,12 @@ import Observation
 final class LiveAppGraph {
     struct LibraryRequest: Equatable, Sendable {
         let id = UUID()
-        let songID: UUID
-        let title: String
-        var archiveID: String? = nil
+        let choice: RecitalCatalog.Entry
     }
 
     let songLibraryViewModel: SongLibraryViewModel
     let recitalSession: RecitalSession
-    let songLibraryEntryResolver: any SongLibraryEntryResolving
+    private let songLibraryEntryResolver: any SongLibraryEntryResolving
     var librarySelection: UUID?
     private(set) var libraryRequest: LibraryRequest?
     private var pendingRecitalActivationID: UUID?
@@ -28,8 +26,8 @@ final class LiveAppGraph {
         self.songLibraryEntryResolver = songLibraryEntryResolver
     }
 
-    func requestLibrarySong(songID: UUID, title: String, archiveID: String? = nil, openRecital: (UUID) -> Void = { _ in }) {
-        let request = LibraryRequest(songID: songID, title: title, archiveID: archiveID)
+    func requestLibrarySong(_ choice: RecitalCatalog.Entry, openRecital: (UUID) -> Void = { _ in }) {
+        let request = LibraryRequest(choice: choice)
         pendingLibraryActivationID = nil
         pendingRecitalActivationID = request.id
         libraryRequest = request
@@ -39,8 +37,9 @@ final class LiveAppGraph {
 
     func loadLibrarySong(_ request: LibraryRequest) async {
         guard !Task.isCancelled, libraryRequest == request else { return }
-        await recitalSession.loadLibrarySource(presentation: request.id, archiveID: request.archiveID) {
-            try await songLibraryEntryResolver.resolve(songID: request.songID).get()
+        await recitalSession.loadLibrarySource(presentation: request.id, selection: request.choice) {
+            guard let songID = request.choice.source?.songID else { throw RecitalArchiveError.inconsistentPerformance }
+            return try await songLibraryEntryResolver.resolve(songID: songID).get()
         }
     }
 
@@ -78,7 +77,7 @@ final class LiveAppGraph {
     }
 
     static func make() -> LiveAppGraph {
-        let library = SongLibraryServices.make()
-        return LiveAppGraph(songLibraryViewModel: library.viewModel, songLibraryEntryResolver: library.resolver)
+        let library = SongLibraryViewModel()
+        return LiveAppGraph(songLibraryViewModel: library, songLibraryEntryResolver: library)
     }
 }

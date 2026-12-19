@@ -1,53 +1,56 @@
-# P4｜曲库直接导入 MIDI 与完整原生验收
+# P4｜曲库直接读取 MIDI 与完整原生验收
 
-交付用户可实际操作的 MIDI 导入、乐谱审查、播放、曲谱导出与现有流程接入；完成全部适用钢琴记谱规则和专业视觉验收，保留原有 MusicXML 用户数据及 R1 归档约束。
+拟在现有曲库交付 MIDI 读取、乐谱审查、播放和导出，完成全部适用钢琴记谱规则与专业视觉验收；保全 MusicXML 原件及 R1 归档约束。当前正式曲库仍只读取 MusicXML/MXL。
 
 ## 方案
 
-当前 `SongLibraryViewModel.importMusicXML` → `SongLibraryImportTransactionService.stageImports` → `stageOne` / `validateImportSource` → 事务提交和索引；该 service 只允许 xml/musicxml/mxl，`validateImportSource` 调用 `validateMusicXMLImportCandidate`。
-`SongLibraryEntry.musicXMLFileName`、事务 payload/journal、`SongFileStore` 与 `SongLibraryEntryResolver.resolve` 使用同一谱面身份；`ScorePreparationService.readScore` 从源 URL 调用 MusicXML SDK，`preparePerformanceSource` 消费类型化结果并准备演奏输入。
-因此只增加 fileImporter 的类型会留下不一致的文件、曲谱版本和恢复语义。
+当前曲库由 macOS 和 visionOS 共用 [SwiftUI 入口](../../../Shared/Library/RecitalResourceLibraryView.swift)，
+从[用户授权的目录](../../../docs/architecture.md#曲库存储与隐私)原位读取 MusicXML/MXL，不复制原件或迁移旧索引。
+预览只准备书写谱面和同版演奏候选；点「欣赏」才完整核对演奏计划、舞台和动作。
 
-采用 P3 已验证的来源模型和准备出口，扩展现有事务与曲库；文件编解码、记谱推断和视觉导出由 P0/P2/P3 对应模块提供，产品只组合实际能力与用户事务，不另建 MIDI 曲库、播放器或制谱 UI。原始 MIDI 保存在当前曲库的授权 sandbox 副本；必要的用户确认及记谱修订按来源身份与版本保存，可再现而不改写原文件。原生欣赏 `RecitalArchiveLoader` 继续校验源、演奏计划、音频与空间归档；任意曲谱导入不等于正式整曲演出。
+P4 沿用同一目录授权、发现、选择与读取路径，让 P3 已验证的来源模型和准备出口接入 MIDI。
+格式编解码、记谱推断和视觉导出仍归 P0/P2/P3 对应模块，不另建曲库、播放器或制谱 UI。
+原始 MIDI 保持只读；只为必要的用户确认和修订保存带来源身份与版本的状态，不另存原文件。
+识别出源文件不等同于有可验证的乐谱或已验收的三维演出。
 
 ## 并行依赖
 
-按 2026-12-16 用户授权和[共用并行执行约定](plan-p1.md#parallel-execution)，不依赖未定产品契约的独立 SDK 可提前实施与验证。正式产品集成及 P4 验收仍须 P3 Gate Go。产品事务／原生交互和独立文件输出可分别分派，不为并行增加新产品入口。
+按 2026-12-16 用户授权和[共用并行执行约定](plan-p1.md#parallel-execution)，不依赖未定产品契约的独立 SDK 可提前实施与验证。正式产品集成及 P4 验收仍须 P3 Gate Go。原生曲库交互和独立文件输出可分别分派，不为并行增加新产品入口。
 
-- T1 首先落实曲库来源身份与事务契约；T2 的呈现和修订、T3 的归档一致性可独立准备测试及不冲突的实现，正式接入依赖 T1 实际契约；T3 同时核对 T2 的真实选择／修订版本。共享产品状态及导入入口仅由指定责任者写入。
+- T1 首先落实曲库来源身份与读取契约；T2 的呈现和修订、T3 的归档一致性可独立准备测试及不冲突的实现，正式接入依赖 T1 实际契约；T3 同时核对 T2 的真实选择／修订版本。共享产品状态及曲库入口仅由指定责任者修改。
 - T5 的 MusicXML/MXL writer、T6 的 MIDI 编码与 T7 的 PDF/SVG/PNG 输出，按各自所需的格式、演奏、分页契约独立并行实现与验证。T5 指定责任者维护共同导出交互、来源／范围与错误边界；T6/T7 消费该接口串行接入同一用户入口，不复制 fileExporter 或曲库状态。格式／几何不可表示的结果各自记录，不在另一模块隐式补造。
-- T4 在 T1/T2/T3/T5/T6/T7 实际接入后统一验收混合来源、全部输出及完整原生链路；独立代理按格式、事务、真实 UI、专业视觉及性能交叉验收，最后由未参与本阶段实施者给出 Gate。R1 动作研发继续独立，不因并行计划重新启动。
+- T4 在 T1/T2/T3/T5/T6/T7 实际接入后统一验收混合来源、全部输出及完整原生链路；独立代理按格式、源文件与权限、真实 UI、专业视觉及性能交叉验收，最后由未参与本阶段实施者给出 Gate。R1 动作研发继续独立，不因并行计划重新启动。
 
 ## 任务
 
 <a id="p4-t1"></a>
-### P4-T1 扩展曲库导入事务与来源身份
+### P4-T1 扩展曲库来源识别与原位读取
 
-- **位置**：`HappyPianistAVP/Library/LibraryWindowView.swift`、`HappyPianistAVP/Library/SongLibraryView.swift`、`HappyPianistAVP/Library/SongLibraryViewModel.swift` 的 `didTapImportMusicXML` / `importMusicXML`；共享 Library 的 `SongLibraryImportTransactionService`、`SongLibraryImportTransactionModels.swift`、`SongLibraryModels.swift`、`SongLibraryIndexStore`、`SongFileStore`、`SongLibraryEntryResolver`、`SongLibraryBootstrapLoader`；`Info.plist` 仅在系统类型确有缺口时调整。
-- 使用一个原生曲谱导入入口，支持系统 MIDI UTType 及经 P3 证实的扩展名/真实文件格式；不只按扩展名信任内容。现有同卷暂存、冲突确认、原子提交、恢复及取消机制同时适用于 MusicXML/MXL/MIDI。格式、原始 fingerprint、谱面/演奏版本和经确认的推断配置归同一曲目；P1-T4 接入的原谱音乐图示资源须沿同一授权副本与事务保留身份，缺失或损坏资源不得被当作完整谱面导入；若必须更改索引和 journal schema，采用明确的一次性可恢复迁移，不能丢失待恢复事务、原曲目 ID、旧曲谱版本或内置资源。
-- **验证**：扩展现有 `SongLibraryImportQueueTests`、`SongLibraryImportTransactionTests`、`SongLibraryTransactionRecoveryIntegrationTests`、`SongLibraryIndexStoreTests`、`SongLibraryEntryResolverTests`。混合批量、同名不同格式/内容、重复文件、取消、权限拒绝、目录/符号链接/超限/损坏、并发选曲、替换/删除、孤儿、丢失文件、每个 journal 阶段中断和恢复、旧索引迁移全部核对最终磁盘与索引；失败不安装半成品、不覆盖用户数据。
+- **位置**：共用 `RecitalResourceLibraryView`、`SongLibraryViewModel` 与 Library 目录读取层；格式和内容识别复用 P3 的准备入口。
+- 沿现有文件夹选择、刷新和安全读取接入 P3 已证实的 MIDI 格式，不只按扩展名信任内容。统一标识格式、原文件内容、书写与演奏版本及确认后的推断配置；先区分同名异内容和同内容重复。MusicXML/MXL 的图示资源仍沿既有授权来源核对，不把缺失或损坏的资源当成完整谱面。不恢复沙盒副本、旧索引迁移、文件冲突覆盖或导入事务。
+- **验证**：扩展目录扫描、共享曲库宿主及准备测试。核对混合格式、同名不同格式／内容、重复、取消与并发选曲、权限失效及恢复、路径越界、符号链接、超限／损坏、外部替换或移除；除 App 自有设置或修订状态外不写盘，失败不改写原件。
 
 <a id="p4-t2"></a>
 ### P4-T2 接通推断乐谱的审查、修订与现有播放
 
-- **位置**：`SongLibraryView`、`SongLibraryViewModel`、架构重构后的 ScorePreparation、`RecitalScorePlaybackView`、`GrandStaffNotationView` 与共享欣赏音频播放入口。复用当前曲目选择和乐谱呈现；先查证实际入口和状态所有权，再决定最小的原生审查呈现。
+- **位置**：共用 `RecitalResourceLibraryView`、`SongLibraryViewModel`、ScorePreparation 和 `GrandStaffNotationView`，以及现有欣赏入口。复用曲目选择和乐谱呈现；先查证实际状态所有者，再决定最小的审查呈现。
 - 对 MIDI 推断成功的曲目提供清晰谱面和已支持的播放路径，明确区分原文件、推断谱面和用户确认。只对真实不确定且影响结果的项提供必要修订（例如来源轨道/通道、拍号/弱起、量化粒度、调性及谱表/手别选择）；复用同一引擎即时重算。不得要求用户先在外部 DAW 转换，也不为简单文件强制逐项确认或引入通用编辑器。欣赏的声音与谱面使用 P3 的实际演奏计划，不在 UI 中另造播放时钟；不恢复已删的独立音频导入、DAW 或冗余控件。
 - 只有完整的书写小节与可靠演奏事实成立时才接入相应欣赏能力；不确定的记谱与手别指法标为待确认，修订结果绑定新谱面版本。
-- **验证**：文件选择器→导入→选曲→生成并显示乐谱→实际原 MIDI 演奏与高亮同步→可修订推断结果→退出/重开，核对实际输出与磁盘状态；测试取消、失败重试、切曲、重算代次、谱面修订版本、暂停/seek、权限及设备条件。通过独立 package 与共享集成测试核对事实和磁盘结果，在隔离目录测试真实导入事务、文件权限、失败恢复及用户状态；必要时用现有 macOS App 核对其已具备的选曲、看谱与播放入口。`MacRecitalView` 当前只消费欣赏 catalog，不具有 AVP 曲库导入/修订界面；不为验收扩建 Mac 产品功能。AVP 专属系统文件选择、修订、导航的实际操作由 R1 P1-T6 验收，不启动 Simulator，不宣称真实 AVP 用户操作已通过。
+- **验证**：用隔离目录从系统文件夹选择器连接曲库，选曲检查推断谱面，点「欣赏」核对原 MIDI 事件与声音、高亮同步；修订后退出重开，核对版本与原件未变。覆盖取消、重试、切曲、迟到重算、暂停与 seek、权限和设备条件。源事实与文件结果用独立 package／共享测试核对；共用曲库与系统授权路径在 macOS App 验收。Vision Pro 专属文件提供方、导航等实际操作交 R1 P1-T6；不启动 Simulator，Mac 结果不冒充 AVP 实机结果。
 
 <a id="p4-t3"></a>
 ### P4-T3 保证原生欣赏归档与三维演出不失真
 
-- **位置**：`Shared/Recital/RecitalArchive.swift` 的 `RecitalArchiveLoader`、`HappyPianistAVP/App/LiveAppGraph.swift` 的 `requestLibrarySong` / `loadLibrarySong`、共享 `RecitalSession.prepareSelection` / `loadSource`、`RecitalWindowView`、`RecitalAudioPlayer`、`RecitalSpatialRuntime`；`Tools/PerformanceExport/` 仅修改确需支持新源的现有离线准备/验证入口。
-- 使新来源身份、书写版本、完整实际演奏计划和归档的匹配明确可验证；沿用现有音频、琴键、动作、乐谱同源与实际样本时钟，继续拒绝不匹配资源。若导入曲目尚无 R1 同版音频/动作归档，仍按现行静态预览及明确状态处理，不以 MIDI 导入替代 R1 演出准备；乐谱审查与已支持的实际播放不受完整动作研究阻塞。
-- **验证**：使用现有 Satie 同版归档验证完全不退化；使用原创或获准的 MIDI fixture 生成相应候选并检查原始事件/计划/谱面及可用归档的身份一致，不能伪造人物动作。不同版本、缺失/损坏资源、同名替换、取消、迟到写回、切曲和 seek 时不得出现旧声谱/人物。复跑现有可在 macOS 执行的归档、共享会话及准备契约测试；若断言仅在 AVP Host 中且不依赖宿主，按职责迁入共享测试层，保留原断言。`RecitalSpaceOwnershipTests` 等 AVP 专属空间操作留原目标并交 R1 补验，不作为引擎门禁。
+- **位置**：共享 `RecitalArchiveLoader` 与 `RecitalSession` 的欣赏准备和播放，各宿主现有的曲库到舞台交接；`Tools/PerformanceExport/` 仅改确需支持新来源的离线准备／验证入口。
+- 明确核对来源、书写版本及完整演奏计划；继续让声音、琴键、动作与乐谱使用同一演奏事实和实际样本时钟。曲库中的同版候选不等同于播放验证。没有匹配动作时，可靠谱面和已支持的实际播放不受阻塞；人物保持停姿，不接受异版或伪造动作。
+- **验证**：用隔离的 MusicXML/MXL 原谱和同版 `.hpperformance` 复验现有流程；使用原创或获准的 MIDI fixture 生成相应候选并检查原始事件/计划/谱面及可用归档的身份一致，不能伪造人物动作。不同版本、缺失/损坏资源、外部同名替换、取消、迟到结果、切曲和 seek 时不得出现旧声谱/人物。复跑现有可在 macOS 执行的归档、共享会话及准备契约测试；若断言仅在 AVP Host 中且不依赖宿主，按职责迁入共享测试层，保留原断言。`RecitalSpaceOwnershipTests` 等 AVP 专属空间操作留原目标并交 R1 补验，不作为引擎门禁。
 - 是否能在任意 MIDI 上完成真实人物连续运动仍由 [R1 Feature](../r1-recital-performer/idea.md) 验收，不在本阶段复制动作生成或放宽其质量门。
 
 <a id="p4-t5"></a>
 ### P4-T5 完成 MusicXML/MXL 写入及曲谱交换导出
 
-- **位置**：P0 独立 MusicXML package、MusicCore 的共同书写事实、P1 已完成的语义覆盖、P3 的书写谱面及来源映射；产品 `SongLibraryView` / `SongLibraryViewModel` 和实际原生 fileExporter。
-- MusicXML/MXL writer 负责格式序列化、文件结构及合法性，只接收 MusicXML 自有的类型化文档与可用源事实；上层先将 MusicCore 中立书写事实映射为该文档，writer 的公开接口与实现不依赖 MusicCore、渲染、实际演奏设备或曲库事务。保留完整适用语义、同 Part 多 Staff、原谱谱表数量与恢复、来源/修订、必要属性及署名；适用 image 资源与文档保持同一来源和交换身份；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
+- **位置**：P0 独立 MusicXML package、MusicCore 的共同书写事实、P1 已完成的语义覆盖、P3 的书写谱面及来源映射；产品接入共用 `RecitalResourceLibraryView`，使用系统文件导出入口。
+- MusicXML/MXL writer 负责格式序列化、文件结构及合法性，只接收 MusicXML 自有的类型化文档与可用源事实；上层先将 MusicCore 中立书写事实映射为该文档，writer 的公开接口与实现不依赖 MusicCore、渲染、实际演奏设备或曲库授权。保留完整适用语义、同 Part 多 Staff、原谱谱表数量与恢复、来源/修订、必要属性及署名；适用 image 资源与文档保持同一来源和交换身份；不把 MIDI 推断结果冒称原始谱面，不虚构不可逆信息。原件分享按原始 bytes 输出，不以重新序列化冒称无损原件。
 - 曲库层负责选择当前来源与谱面版本、用户导出范围及系统文件交互；使用系统文件导出与现有曲库边界，明确选区与反复书写范围，不修改原文件、曲库或播放状态。处理目标权限、取消、覆盖、失败及资源释放，不将私有谱面写入测试仓库或日志。
 - **验证**：独立 MusicXML 调用者仅用 SDK 自有类型化模型生成 XML/MXL，实际重新解析并与独立软件对照；上层另验 MusicCore→MusicXML 映射，两层都保留原来源与不可表示信息；核对适用语义、身份映射、原件哈希、书写小节范围、容器、编码、署名及明确的不可表示项。覆盖普通/复杂曲谱、MIDI 推断谱、非法输入、Unicode、同名冲突、取消、失败、超长曲及反复导出。真实文件写入、重读、失败与取消由独立测试核验，AVP 专属 fileExporter 的实际交互交 R1；不依赖 MusicCore、PianoNotation、MIDIIO 或产品准备模块完成文件编码。
 
@@ -56,7 +59,7 @@
 
 [MIDIFile](../../../Packages/MIDIFile/README.md) 已实现独立 SMF 0/1/2 编码，接收有序的绝对整数 tick 和消息，支持 PPQN／SMPTE、速度变化及轨内同刻顺序。原件分享直接使用来源字节。现有回放适配器复用该编码器，逐个取整绝对时刻，避免小数间隔的误差累积。
 独立解析、字节对照和无效元事件回归已覆盖 SDK 编码。四份正式归档和一份研究计划按各自的一秒预备时长生成回放，通道事件误差均不超过半个 tick。见[编码复验](research/p4-smf-writer-20261216/post-review/README.md)与[第二次独立审查](research/p4-smf-writer-20261216/independent-review-02/report.md)。
-选曲时根据计划动态生成 MIDI 并渲染本次会话音频。已用一段短音验证采样输出，全曲采样时钟与音画同步仍须由 P4-T3 和 R1 核对。面向用户的演奏版本、选区、反复与文件导出事务仍待 P3 和 T5 接入，T6 尚未完成。
+准备播放时按计划动态生成 MIDI 并渲染会话音频。已用一段短音验证采样输出，全曲采样时钟与音画同步仍须由 P4-T3 和 R1 核对。面向用户的演奏版本、选区、反复与文件导出事务仍待 P3 和 T5 接入，T6 尚未完成。
 
 - **位置**：P0 的 MIDIFile package、P3 的原始事件与实际演奏映射、`Shared/Audio/RecitalMIDISequenceBuilder.swift` 的现有 schedule→MIDIFile 编码链及曲库导出消费者。
 - MIDIFile 负责唯一 SMF 编码；产品从明确演奏版本提供目标时间基、实际 tempo、meter/key、轨道/通道、note-on/off、velocity、controller 和所需元数据，保留可追踪的来源与事件精度。不让 writer 推断记谱或决定播放策略；复用独立 MIDIFile 编码与曲库文件导出边界，保留原件分享。现有固定 60 BPM 的回放序列不是保留音乐节拍与轨道语义的交换文件，不得混用。无法表示或不可逆信息明确记录，不静默量化/变更原演奏。
@@ -80,6 +83,6 @@
 
 ## 阶段验收
 
-- 复用 P1-P3 的全部适用条件，增加混合来源曲库、持久化/迁移、确认/修订、权限与系统文件选择、真实播放和用户导航的状态组合。必须测试所有已识别的适用单项、边界及最大可行组合，不仅是 happy path。
-- 按[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)先执行定向回归，再运行所有受影响独立 package、HappyPianistCore 的完整 macOS SwiftPM 测试；生成实际文件、重新解析/打开及离屏渲染验收。仅共享测试无法覆盖且现有 macOS App 已提供的看谱、导航、实际播放等使用该 App，且隔离测试数据；AVP 独有系统文件选择、修订、导出与导航的实际 GUI 验收归 R1 P1-T6，不为测试新增 Mac 曲库或重复产品入口；不启动 Vision Pro Simulator 或真机，不争用 R1 研究资源。AVP 专属集成及实际空间演出归 R1，保持其质量门不变。
+- 复用 P1-P3 的全部适用条件，增加混合来源曲库、目录授权及重启恢复、确认／修订、系统文件选择、真实播放和用户导航的状态组合。必须测试所有已识别的适用单项、边界及最大可行组合，不仅是 happy path。
+- 按[记谱引擎验收](../../../docs/testing.md#notation-engine-acceptance)先执行定向回归，再运行所有受影响独立 package、HappyPianistCore 的完整 macOS SwiftPM 测试；生成实际文件、重新解析/打开及离屏渲染验收。仅共享测试无法覆盖的目录授权、看谱、导航及实际播放，在提供这些共用能力的 macOS App 用隔离数据核对；Vision Pro 专属文件提供方、窗口导航和空间行为归 R1 P1-T6，不建重复入口；不启动 Vision Pro Simulator 或真机，不争用 R1 研究资源。AVP 专属集成及实际空间演出归 R1，保持其质量门不变。
 - 一切验收以最终画面、真实事件/时钟、用户可观察操作和实际磁盘结果为准；命令退出状态、版本与证据对应。独立审计须核销每项无法执行的适用条件、原因、影响、替代证据、补验方式及是否阻塞交付；不提前生成 audit、不自称 Go。

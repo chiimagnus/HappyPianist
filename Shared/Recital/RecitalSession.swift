@@ -13,6 +13,7 @@ final class RecitalSession {
         let songID: UUID
         let scoreHash: String
         let archiveID: String
+        let fileNameHint: String?
 
         func matching(in choices: [RecitalCatalog.Entry]) -> RecitalCatalog.Entry? {
             choices.first {
@@ -175,25 +176,10 @@ final class RecitalSession {
         isLoading = true
     }
 
-    func loadSource(presentation identity: UUID, songID: UUID? = nil, title: String? = nil, archiveID: String? = nil,
-                    resolveSource: () async throws -> URL) async {
-        await loadSelection(presentation: identity) {
-            let score = try await resolveSource()
-            return try await loader.requestedArchive(for: score, songID: songID, title: title, archiveID: archiveID)
-        }
-    }
-
-    func loadLibrarySource(presentation identity: UUID, archiveID: String? = nil,
+    /// The selected version is a ticket, not a file grant. Check it against the current linked folder,
+    /// then let the loader verify the exact score and envelope bytes without rediscovering other versions.
+    func loadLibrarySource(presentation identity: UUID, selection: RecitalCatalog.Entry? = nil,
                            resolveSource: () async throws -> ResolvedSongLibraryEntry) async {
-        await loadSelection(presentation: identity) {
-            let source = try await resolveSource()
-            return try await loader.requestedArchive(for: source.scoreURL, songID: source.entry.id,
-                title: source.entry.resourceTitle, archiveID: archiveID, folderURL: source.folderURL)
-        }
-    }
-
-    private func loadSelection(presentation identity: UUID,
-                               resolve: () async throws -> RecitalCatalog.Entry?) async {
         guard !Task.isCancelled, presentationID == identity else { return }
         resetPlayback()
         let loadGeneration = generation
@@ -211,16 +197,30 @@ final class RecitalSession {
         guard !Task.isCancelled, ownsLoad() else { return }
 
         do {
-            let selected = try await resolve()
+            let resolved = try await resolveSource()
             guard !Task.isCancelled, ownsLoad() else { return }
-            if let selected { select(selected) }
+            let selected: RecitalCatalog.Entry
+            if let selection {
+                guard let source = selection.source, source.songID == resolved.entry.id,
+                      source.folderURL == resolved.folderURL, source.scoreURL == resolved.scoreURL else {
+                    throw RecitalArchiveError.inconsistentPerformance
+                }
+                selected = selection
+            } else {
+                let base = try await loader.preferredLibraryChoice(for: resolved.scoreURL,
+                    songID: resolved.entry.id, title: resolved.entry.resourceTitle, archiveID: nil,
+                    folderURL: resolved.folderURL)
+                selected = base.base
+            }
+            guard !Task.isCancelled, ownsLoad() else { return }
+            select(selected)
         } catch {
             guard !Task.isCancelled, ownsLoad() else { return }
             errorMessage = error.localizedDescription
         }
     }
 
-    /// The restored selection follows the owner score, not a saved sandbox URL.
+    /// Restore the exact file version if it still belongs to the connected score.
     func restoreLastLibrarySelection(resolve: (UUID) async throws -> ResolvedSongLibraryEntry) async {
         guard let previous = lastLibrarySelection, !hasSelection, !isLoading, requestedArchive == nil else { return }
         let restoreGeneration = generation
@@ -229,7 +229,8 @@ final class RecitalSession {
             guard owner.entry.id == previous.songID, !Task.isCancelled, generation == restoreGeneration else { return }
             let (base, preferred) = try await loader.preferredLibraryChoice(
                 for: owner.scoreURL, songID: owner.entry.id, title: owner.entry.resourceTitle,
-                previousScoreHash: previous.scoreHash, archiveID: previous.archiveID, folderURL: owner.folderURL)
+                previousScoreHash: previous.scoreHash, archiveID: previous.archiveID, folderURL: owner.folderURL,
+                fileNameHint: previous.fileNameHint)
             guard !Task.isCancelled, generation == restoreGeneration else { return }
             let selected = preferred ?? base
             let load = select(selected)
@@ -249,7 +250,8 @@ final class RecitalSession {
 
     private func rememberLibrarySelection(_ entry: RecitalCatalog.Entry) {
         guard let source = entry.source else { return }
-        let selection = LastLibrarySelection(songID: source.songID, scoreHash: source.scoreHash, archiveID: entry.id)
+        let selection = LastLibrarySelection(songID: source.songID, scoreHash: source.scoreHash, archiveID: entry.id,
+            fileNameHint: source.performanceFile?.lastPathComponent)
         guard lastLibrarySelection != selection else { return }
         lastLibrarySelection = selection
         if let bytes = try? PropertyListEncoder().encode(selection) {

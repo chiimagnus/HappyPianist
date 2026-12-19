@@ -6,7 +6,7 @@ import SwiftUI
 struct MacRecitalView: View {
     let session: RecitalSession
     let owner: UUID
-    let library: SongLibraryServices
+    let library: SongLibraryViewModel
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
@@ -41,7 +41,10 @@ struct MacRecitalView: View {
         .task(id: retry) { await load() }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            await library.viewModel.loadLibrary()
+            await library.loadLibrary()
+            await session.restoreLastLibrarySelection { songID in
+                try await library.resolve(songID: songID).get()
+            }
         }
         .task(id: versionRequest) { [request = versionRequest] in
             await updateCurrentVersions(request)
@@ -50,7 +53,7 @@ struct MacRecitalView: View {
             if let request {
                 let song = request.song
                 await session.loadLibrarySource(presentation: owner) {
-                    try await library.resolver.resolve(songID: song.id).get()
+                    try await library.resolve(songID: song.id).get()
                 }
             }
         }
@@ -157,13 +160,13 @@ struct MacRecitalView: View {
 
     private var versionRequest: VersionRequest {
         let owner = session.requestedArchive?.source?.songID
-        return .init(song: library.viewModel.entries.first { $0.id == owner },
-                     revision: library.viewModel.revision)
+        return .init(song: library.entries.first { $0.id == owner },
+                     revision: library.revision)
     }
 
     private func updateCurrentVersions(_ request: VersionRequest) async {
         guard let song = request.song,
-              case let .success(resolved) = await library.resolver.resolve(songID: song.id),
+              case let .success(resolved) = await library.resolve(songID: song.id),
               let entries = try? await loader.libraryChoices(for: resolved.scoreURL, songID: song.id,
                   title: song.resourceTitle, folderURL: resolved.folderURL),
               !Task.isCancelled, versionRequest == request else { return }
@@ -184,9 +187,9 @@ struct MacRecitalView: View {
                     Button("曲谱资源库…", systemImage: "music.note.list") {
                         openWindow(id: HappyPianistMacApp.libraryWindowID)
                     }
-                    if !library.viewModel.entries.isEmpty { Divider() }
+                    if !library.entries.isEmpty { Divider() }
                     let request = versionRequest
-                    ForEach(library.viewModel.entries) { song in
+                    ForEach(library.entries) { song in
                         if let versions = loadedVersions, versions.request == request, song.id == request.song?.id {
                             if versions.entries.count == 1, let only = versions.entries.first {
                                 versionToggle(only, title: song.resourceTitle)

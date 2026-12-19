@@ -1,34 +1,6 @@
 import CryptoKit
 import Foundation
 
-public struct ResolvedSongLibraryEntry: Equatable, Sendable {
-    public let entry: SongLibraryEntry
-    public let scoreURL: URL
-    public let folderURL: URL?
-
-    public init(entry: SongLibraryEntry, scoreURL: URL, folderURL: URL? = nil) {
-        self.entry = entry
-        self.scoreURL = scoreURL
-        self.folderURL = folderURL
-    }
-}
-
-public enum SongLibraryEntryResolutionError: LocalizedError, Equatable, Sendable {
-    case scoreFileNotFound
-    case scoreFileUnreadable(reason: String)
-
-    public var errorDescription: String? {
-        switch self {
-        case .scoreFileNotFound: "曲谱已移动或删除，请刷新曲库。"
-        case let .scoreFileUnreadable(reason): reason
-        }
-    }
-}
-
-public protocol SongLibraryEntryResolving: Sendable {
-    func resolve(songID: UUID) async -> Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError>
-}
-
 /// Hold this value through the complete read. Never retain a global sandbox grant.
 public final class LinkedFolderAccess: Sendable {
     private let folder: URL?
@@ -212,30 +184,4 @@ public actor SongLibraryFolderReader {
         return try result.get()
     }
 
-    public func validate(_ source: ResolvedSongLibraryEntry)
-        -> Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError> {
-        guard !Task.isCancelled else { return .failure(.scoreFileNotFound) }
-        do {
-            let access = try LinkedFolderAccess(source.folderURL)
-            defer { withExtendedLifetime(access) {} }
-            if let folder = source.folderURL {
-                let path = source.scoreURL.standardizedFileURL.pathComponents
-                let root = folder.standardizedFileURL.pathComponents
-                let resolvedRoot = folder.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                let resolvedFile = source.scoreURL.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                guard path.starts(with: root), path.count > root.count,
-                      resolvedFile == resolvedRoot + path.dropFirst(root.count) else {
-                    return .failure(.scoreFileNotFound)
-                }
-            }
-            let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
-            let info = try source.scoreURL.resourceValues(forKeys: keys)
-            guard info.isRegularFile == true, info.isSymbolicLink != true else { return .failure(.scoreFileNotFound) }
-            return .success(source)
-        } catch let error as CocoaError where [.fileReadNoSuchFile, .fileNoSuchFile].contains(error.code) {
-            return .failure(.scoreFileNotFound)
-        } catch {
-            return .failure(.scoreFileUnreadable(reason: SongLibraryFolderError.unavailable.localizedDescription))
-        }
-    }
 }

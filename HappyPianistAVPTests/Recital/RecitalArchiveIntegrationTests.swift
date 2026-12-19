@@ -109,13 +109,20 @@ struct RecitalArchiveIntegrationTests {
     @Test func libraryRecitalMatchesActualScoreBytesNotFilename() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let score = fixture.directory.appendingPathComponent("score.musicxml")
-        let renamed = fixture.directory.appendingPathComponent("renamed.musicxml")
+        let score = fixture.directory.appending(path: "score.musicxml")
+        let renamed = fixture.directory.appending(path: "renamed.musicxml")
         let bytes = try Data(contentsOf: score)
         try bytes.write(to: renamed)
-        #expect(try await fixture.loader.catalog(matching: renamed) == [fixture.entry])
+        let version = try writeLinkedTestPerformance(fixture, titled: "Edition")
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let songID = UUID()
+        let versions = try await loader.libraryChoices(for: renamed, songID: songID, title: "Renamed")
+        let matchingFile = versions.last?.source?.performanceFile
+        #expect(versions.count == 2 && matchingFile == version)
+
         try (bytes + Data(" ".utf8)).write(to: renamed)
-        #expect(try await fixture.loader.catalog(matching: renamed).isEmpty)
+        let afterEdit = try await loader.libraryChoices(for: renamed, songID: songID, title: "Renamed")
+        #expect(afterEdit.count == 1 && afterEdit.last?.source?.performanceFile == nil)
     }
 
     @MainActor @Test func replacingLibraryRequestClearsPreviousProgramAndIgnoresStaleClose() async throws {
@@ -123,7 +130,7 @@ struct RecitalArchiveIntegrationTests {
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = RecitalSession(loader: fixture.loader)
         let graph = makeRecitalGraph(session: session)
-        graph.requestLibrarySong(songID: UUID(), title: "First")
+        graph.requestLibrarySong(testWindowChoice("First"))
         let first = try #require(graph.libraryRequest)
         session.select(fixture.entry)
         let deadline = ContinuousClock().now.advanced(by: .seconds(5))
@@ -131,7 +138,7 @@ struct RecitalArchiveIntegrationTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         try #require(session.program != nil)
-        graph.requestLibrarySong(songID: UUID(), title: "Second")
+        graph.requestLibrarySong(testWindowChoice("Second"))
         let second = try #require(graph.libraryRequest)
         #expect(first.id != second.id)
         #expect(session.program == nil)
@@ -164,11 +171,11 @@ struct RecitalArchiveIntegrationTests {
             commands.append("recital")
         }
 
-        graph.requestLibrarySong(songID: UUID(), title: "Earlier", openRecital: openRecital)
+        graph.requestLibrarySong(testWindowChoice("Earlier"), openRecital: openRecital)
         let earlier = try #require(graph.libraryRequest)
-        graph.requestLibrarySong(songID: UUID(), title: "First", openRecital: openRecital)
+        graph.requestLibrarySong(testWindowChoice("First"), openRecital: openRecital)
         let first = try #require(graph.libraryRequest)
-        graph.requestLibrarySong(songID: UUID(), title: "Second", openRecital: openRecital)
+        graph.requestLibrarySong(testWindowChoice("Second"), openRecital: openRecital)
         let second = try #require(graph.libraryRequest)
         #expect(openedValues == [earlier.id, first.id, second.id])
         #expect(Set(openedValues).count == 3)
@@ -200,7 +207,7 @@ struct RecitalArchiveIntegrationTests {
         #expect(commands == ["dismiss-library", "library", "recital"])
         #expect(dismissedValues == [second.id])
 
-        graph.requestLibrarySong(songID: UUID(), title: "Third")
+        graph.requestLibrarySong(testWindowChoice("Third"))
         let third = try #require(graph.libraryRequest)
         #expect(!graph.returnToLibrary(presentationID: second.id, recitalIsClosing: true, openLibrary: openLibrary))
         #expect(graph.libraryRequest == third && session.presentationID == third.id)
@@ -671,60 +678,44 @@ struct RecitalArchiveIntegrationTests {
         #expect(recovered.prepared.performancePlan == first.prepared.performancePlan)
     }
 
-    @MainActor @Test func retryReloadsOnlyTheRequestedLibraryArchive() async throws {
+    @MainActor @Test func retryReloadsOnlyTheRequestedLibraryVersion() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let other = try await makeRecitalArchiveFixture(fermata: true, id: "alternate")
-        defer { try? FileManager.default.removeItem(at: other.directory) }
-        let alternateDirectory = fixture.directory.appendingPathComponent("alternate", isDirectory: true)
-        try FileManager.default.copyItem(at: other.directory, to: alternateDirectory)
-        let alternate = RecitalCatalog.Entry(id: other.entry.id, title: other.entry.title,
-            composer: other.entry.composer, manifest: "alternate/\(other.entry.manifest)")
-        try JSONEncoder().encode(RecitalCatalog(version: 1, pieces: [alternate, fixture.entry]))
-            .write(to: fixture.directory.appendingPathComponent("catalog.json"))
-
-        let selectedURL = fixture.directory.appending(path: "score.musicxml")
-        let unarchivedURL = fixture.directory.appending(path: "Unarchived.musicxml")
-        try (Data(contentsOf: selectedURL) + Data(" ".utf8)).write(to: unarchivedURL)
+        let score = fixture.directory.appending(path: "score.musicxml")
         let selected = SongLibraryEntry(id: UUID(), displayName: "Selected")
-        let unarchived = SongLibraryEntry(id: UUID(), displayName: "Unarchived")
-        let resolver = RecitalGatedLibraryResolver(
-            results: Array(repeating: .success(.init(entry: selected, scoreURL: selectedURL)), count: 3)
-                + [.success(.init(entry: unarchived, scoreURL: unarchivedURL))])
+        let owner = ResolvedSongLibraryEntry(entry: selected, scoreURL: score)
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let performance = try writeLinkedTestPerformance(fixture, titled: "Selected version")
+        _ = try writeLinkedTestPerformance(fixture, titled: "Other version")
+        let choices = try await loader.libraryChoices(for: score, songID: selected.id, title: selected.displayName)
+        let chosen = try #require(choices.first(where: { $0.source?.performanceFile == performance }))
+        let resolver = RecitalGatedLibraryResolver(results: [
+            .failure(.scoreFileNotFound), .success(owner), .success(owner)
+        ])
         await resolver.finishAll()
-
-        let session = RecitalSession(
-            loader: fixture.loader, initiallyMuted: true
-        )
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
         let graph = makeRecitalGraph(session: session, resolver: resolver)
-        graph.requestLibrarySong(songID: selected.id, title: selected.displayName)
+        graph.requestLibrarySong(chosen)
         let request = try #require(graph.libraryRequest)
-        let catalogURL = fixture.directory.appendingPathComponent("catalog.json")
-        let catalogBytes = try Data(contentsOf: catalogURL)
-        try JSONEncoder().encode(RecitalCatalog(version: 0, pieces: [alternate, fixture.entry])).write(to: catalogURL)
+
         await graph.loadLibrarySong(request)
-        #expect(session.errorMessage == RecitalArchiveError.invalidCatalog.localizedDescription)
-        #expect(session.requiresReloadAfterError)
+        #expect(session.errorMessage != nil && session.requiresReloadAfterError)
         #expect(session.requestedArchive == nil && session.program == nil && !session.isLoading && !session.isBusy)
         #expect(graph.libraryRequest == request && session.presentationID == request.id)
-        try catalogBytes.write(to: catalogURL)
 
-        let planURL = fixture.directory.appendingPathComponent("plan.json")
-        let planBytes = try Data(contentsOf: planURL)
-        try Data("invalid".utf8).write(to: planURL)
+        let original = try Data(contentsOf: performance)
+        try (original + Data(" ".utf8)).write(to: performance)
         await graph.loadLibrarySong(request)
         try await waitForRecitalState { !session.isBusy && session.errorMessage != nil }
-        #expect(session.requests(fixture.entry))
+        #expect(session.requests(chosen))
         #expect(session.program == nil && !session.canPlay)
-        #expect(session.errorMessage == RecitalArchiveError.hashMismatch("plan.json").localizedDescription)
+        #expect(session.errorMessage == RecitalArchiveError.hashMismatch(performance.lastPathComponent).localizedDescription)
         #expect(session.requiresReloadAfterError)
 
-        try planBytes.write(to: planURL)
-        // The window's Retry repeats this same request rather than selecting an archive by default.
+        try original.write(to: performance)
         await graph.loadLibrarySong(request)
         try await waitForRecitalState { session.canPlay }
-        #expect(graph.libraryRequest == request)
-        #expect(session.program?.entry == fixture.entry)
+        #expect(graph.libraryRequest == request && session.program?.entry == chosen)
         #expect(session.errorMessage == nil)
         let programID = session.spatialProgramID
         let cancelledRetry = Task {
@@ -732,16 +723,8 @@ struct RecitalArchiveIntegrationTests {
             await graph.loadLibrarySong(request)
         }
         await cancelledRetry.value
-        #expect(session.spatialProgramID == programID && session.program?.entry == fixture.entry)
+        #expect(session.spatialProgramID == programID && session.program?.entry == chosen)
         #expect(session.canPlay && !session.isLoading && session.errorMessage == nil)
-
-        graph.requestLibrarySong(songID: unarchived.id, title: unarchived.displayName)
-        let unmatchedRequest = try #require(graph.libraryRequest)
-        await graph.loadLibrarySong(unmatchedRequest)
-        #expect(graph.libraryRequest == unmatchedRequest)
-        #expect(session.requestedArchive == nil && session.program == nil)
-        #expect(!session.isLoading && !session.isBusy && !session.canPlay)
-        #expect(session.errorMessage == nil)
         await session.close()
     }
 
@@ -759,7 +742,9 @@ struct RecitalArchiveIntegrationTests {
             .failure(.scoreFileNotFound)
         ])
         let graph = makeRecitalGraph(session: session, resolver: resolver)
-        graph.requestLibrarySong(songID: entry.id, title: entry.displayName)
+        let scoreURL = fixture.directory.appendingPathComponent("score.musicxml")
+        let choices = try await session.loader.libraryChoices(for: scoreURL, songID: entry.id, title: entry.displayName)
+        graph.requestLibrarySong(try #require(choices.first))
         let request = try #require(graph.libraryRequest)
 
         let first = Task { await graph.loadLibrarySong(request) }
@@ -798,7 +783,7 @@ struct RecitalArchiveIntegrationTests {
         await second.value
         #expect(graph.libraryRequest == request && !session.isLoading && !session.isBusy)
         #expect(session.requestedArchive == nil && session.program == nil && session.errorMessage != nil)
-        #expect(session.errorMessage == "无法读取所选曲谱，请返回曲库重试。")
+        #expect(session.errorMessage == SongLibraryEntryResolutionError.scoreFileNotFound.localizedDescription)
         #expect(await resolver.requestedSongIDs == [entry.id, entry.id])
         await session.close()
     }
@@ -809,24 +794,24 @@ struct RecitalArchiveIntegrationTests {
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let other = try await makeRecitalArchiveFixture(fermata: true, id: "alternate")
         defer { try? FileManager.default.removeItem(at: other.directory) }
-        let alternateDirectory = fixture.directory.appendingPathComponent("alternate", isDirectory: true)
-        try FileManager.default.copyItem(at: other.directory, to: alternateDirectory)
-        let alternate = RecitalCatalog.Entry(id: other.entry.id, title: other.entry.title,
-            composer: other.entry.composer, manifest: "alternate/\(other.entry.manifest)")
-        try JSONEncoder().encode(RecitalCatalog(version: 1, pieces: [fixture.entry, alternate]))
-            .write(to: fixture.directory.appendingPathComponent("catalog.json"))
         let firstSong = SongLibraryEntry(id: UUID(), displayName: "First")
         let secondSong = SongLibraryEntry(id: UUID(), displayName: "Second")
+        let firstScore = fixture.directory.appendingPathComponent("score.musicxml")
+        let secondScore = other.directory.appendingPathComponent("score.musicxml")
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let firstChoices = try await loader.libraryChoices(for: firstScore, songID: firstSong.id, title: firstSong.displayName)
+        let secondChoices = try await loader.libraryChoices(for: secondScore, songID: secondSong.id, title: secondSong.displayName)
+        let initial = try #require(firstChoices.first)
+        let alternate = try #require(secondChoices.first)
         let resolver = RecitalGatedLibraryResolver(results: [
             oldSucceeds ? .success(ResolvedSongLibraryEntry(entry: firstSong,
-                scoreURL: fixture.directory.appendingPathComponent("score.musicxml")))
+                scoreURL: firstScore))
                 : .failure(.scoreFileNotFound),
-            .success(ResolvedSongLibraryEntry(entry: secondSong,
-                scoreURL: alternateDirectory.appendingPathComponent("score.musicxml")))
+            .success(ResolvedSongLibraryEntry(entry: secondSong, scoreURL: secondScore))
         ])
-        let session = RecitalSession(loader: fixture.loader, initiallyMuted: true)
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
         let graph = makeRecitalGraph(session: session, resolver: resolver)
-        graph.requestLibrarySong(songID: firstSong.id, title: firstSong.displayName)
+        graph.requestLibrarySong(initial)
         let firstRequest = try #require(graph.libraryRequest)
         let first = Task { await graph.loadLibrarySong(firstRequest) }
         var second: Task<Void, Never>?
@@ -835,7 +820,7 @@ struct RecitalArchiveIntegrationTests {
                 await resolver.enteredCount == 1
             }
             try #require(await resolver.enteredCount == 1)
-            graph.requestLibrarySong(songID: secondSong.id, title: secondSong.displayName)
+            graph.requestLibrarySong(alternate)
             let secondRequest = try #require(graph.libraryRequest)
             second = Task { await graph.loadLibrarySong(secondRequest) }
             await TestAsyncWait.until("replacement library request to enter its resolver") { @Sendable in
@@ -888,9 +873,12 @@ struct RecitalArchiveIntegrationTests {
             oldSucceeds ? .success(resolved) : .failure(.scoreFileNotFound),
             .success(resolved)
         ])
-        let session = RecitalSession(loader: fixture.loader, initiallyMuted: true)
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let choices = try await loader.libraryChoices(for: resolved.scoreURL, songID: song.id, title: song.displayName)
+        let choice = try #require(choices.first)
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
         let graph = makeRecitalGraph(session: session, resolver: resolver)
-        graph.requestLibrarySong(songID: song.id, title: song.displayName)
+        graph.requestLibrarySong(choice)
         let firstRequest = try #require(graph.libraryRequest)
         let first = Task { await graph.loadLibrarySong(firstRequest) }
         var second: Task<Void, Never>?
@@ -905,7 +893,7 @@ struct RecitalArchiveIntegrationTests {
             #expect(graph.libraryRequest == nil && session.presentationID == nil)
             #expect(session.program == nil && !session.isLoading)
             #expect(graph.pendingLibraryActivationID == firstRequest.id)
-            graph.requestLibrarySong(songID: song.id, title: song.displayName)
+            graph.requestLibrarySong(choice)
             let reopened = try #require(graph.libraryRequest)
             #expect(reopened.id != firstRequest.id)
             #expect(graph.pendingLibraryActivationID == nil)
@@ -927,7 +915,7 @@ struct RecitalArchiveIntegrationTests {
             await first.value
             #expect(graph.libraryRequest == reopened && session.presentationID == reopened.id)
             #expect(session.spatialProgramID == reopenedProgramID)
-            #expect(session.program?.entry == fixture.entry && !session.isLoading && session.errorMessage == nil)
+            #expect(session.program?.entry == choice && !session.isLoading && session.errorMessage == nil)
             #expect(!graph.returnToLibrary(presentationID: firstRequest.id,
                 openLibrary: { commands.append("stale-library") }))
             #expect(commands == ["library"])
@@ -949,7 +937,7 @@ struct RecitalArchiveIntegrationTests {
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let session = RecitalSession(loader: fixture.loader)
         let graph = makeRecitalGraph(session: session)
-        graph.requestLibrarySong(songID: UUID(), title: "First")
+        graph.requestLibrarySong(testWindowChoice("First"))
         let first = try #require(graph.libraryRequest)
         var commands: [String] = []
         // Opening the destination may reenter before its activation is observed.
@@ -957,7 +945,7 @@ struct RecitalArchiveIntegrationTests {
             #expect(graph.libraryRequest == nil && session.presentationID == nil)
             #expect(graph.pendingLibraryActivationID == first.id)
             commands.append("library")
-            graph.requestLibrarySong(songID: UUID(), title: "Reopened") { identity in
+            graph.requestLibrarySong(testWindowChoice("Reopened")) { identity in
                 #expect(identity == graph.libraryRequest?.id)
                 commands.append("new-recital")
             }
@@ -982,7 +970,7 @@ struct RecitalArchiveIntegrationTests {
             #expect(identity == reopened.id)
             #expect(graph.pendingLibraryActivationID == nil)
             commands.append("old-recital")
-            graph.requestLibrarySong(songID: UUID(), title: "Newest") { identity in
+            graph.requestLibrarySong(testWindowChoice("Newest")) { identity in
                 #expect(identity == graph.libraryRequest?.id)
                 commands.append("newest-recital")
             }
@@ -1004,20 +992,25 @@ struct RecitalArchiveIntegrationTests {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let preparation = RecitalGatedPreparation()
-        let loader = RecitalArchiveLoader(rootURL: fixture.directory, preparation: preparation)
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: preparation)
+        let work = SongLibraryEntry(id: UUID(), displayName: "Linked")
+        let owner = ResolvedSongLibraryEntry(entry: work, scoreURL: fixture.directory.appendingPathComponent("score.musicxml"))
+        let performance = try writeLinkedTestPerformance(fixture, titled: "Replacement")
+        let choices = try await loader.libraryChoices(for: owner.scoreURL, songID: work.id, title: work.displayName)
+        let bare = try #require(choices.first)
+        let edition = try #require(choices.first(where: { $0.source?.performanceFile == performance }))
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         let first = UUID(), replacement = UUID()
         session.prepareSelection(presentation: first)
-        await session.loadSource(presentation: first) {
-            fixture.directory.appendingPathComponent("score.musicxml")
-        }
+        await session.loadLibrarySource(presentation: first, selection: bare) { owner }
         var closing: Task<Bool, Never>?
+        var newSelection: Task<Void, Never>?
         do {
             await TestAsyncWait.until("selection to enter real score preparation") { @Sendable in
                 await preparation.enteredCount == 1
             }
             try #require(await preparation.enteredCount == 1)
-            #expect(session.isLoading && session.program == nil && session.requests(fixture.entry))
+            #expect(session.isLoading && session.program == nil && session.requests(bare))
             if transition != "replace" {
                 closing = Task { await session.close(presentation: first) }
                 await TestAsyncWait.until("close to claim the presentation before cleanup") {
@@ -1028,12 +1021,15 @@ struct RecitalArchiveIntegrationTests {
             }
             if transition != "close" {
                 session.prepareSelection(presentation: replacement)
-                session.select(fixture.entry)
+                newSelection = Task {
+                    await session.loadLibrarySource(presentation: replacement, selection: edition) { owner }
+                }
                 #expect(!session.endPresentation(first))
                 #expect(session.presentationID == replacement && session.isLoading)
             }
             await preparation.finish(0)
             if let closing { #expect(await closing.value) }
+            await newSelection?.value
             if transition == "close" {
                 #expect(await preparation.cancelledCalls == [0])
                 #expect(session.presentationID == nil && session.program == nil && session.requestedArchive == nil)
@@ -1048,19 +1044,21 @@ struct RecitalArchiveIntegrationTests {
                 #expect(session.errorMessage == nil)
                 await preparation.finish(1)
                 try await waitForRecitalState { session.canPlay }
-                #expect(session.program?.entry == fixture.entry)
+                #expect(session.program?.entry == edition)
                 #expect(session.presentationID == replacement && !session.isLoading && session.errorMessage == nil)
                 #expect(await session.close(presentation: replacement))
             }
             await preparation.finishAll()
             session.prepareSelection(presentation: replacement)
-            session.select(fixture.entry)
+            await session.loadLibrarySource(presentation: replacement, selection: edition) { owner }
             try await waitForRecitalState { session.canPlay }
-            #expect(session.program?.entry == fixture.entry && !session.isLoading && session.errorMessage == nil)
+            #expect(session.program?.entry == edition && !session.isLoading && session.errorMessage == nil)
             #expect(await session.close(presentation: replacement))
         } catch {
+            newSelection?.cancel()
             await preparation.finishAll()
             _ = await closing?.value
+            await newSelection?.value
             await session.close()
             throw error
         }
@@ -1114,8 +1112,23 @@ private func makeRecitalGraph(session: RecitalSession,
                               resolver: any SongLibraryEntryResolving = RecitalGatedLibraryResolver(
                                 results: [.failure(.scoreFileNotFound)])) -> LiveAppGraph {
     let defaults = UserDefaults(suiteName: "fixture-" + UUID().uuidString)!
-    return LiveAppGraph(songLibraryViewModel: SongLibraryServices.make(defaults: defaults).viewModel,
+    return LiveAppGraph(songLibraryViewModel: SongLibraryViewModel(defaults: defaults),
                  recitalSession: session, songLibraryEntryResolver: resolver)
+}
+
+private func testWindowChoice(_ title: String) -> RecitalCatalog.Entry {
+    // One fake leaf only for window lifecycle tests that never invoke the reader.
+    .init(id: title, title: title, composer: "", manifest: "",
+          source: .init(songID: UUID(), scoreURL: URL(fileURLWithPath: "/unopened-fixture.musicxml"),
+                        scoreHash: String(repeating: "0", count: 64), performanceFile: nil, folderURL: nil))
+}
+
+private func writeLinkedTestPerformance(_ fixture: RecitalArchiveFixture, titled title: String) throws -> URL {
+    let plan = try String(contentsOf: fixture.directory.appending(path: "plan.json"), encoding: .utf8)
+    let file = fixture.directory.appending(path: title + ".hpperformance")
+    try JSONSerialization.data(withJSONObject: ["version": 1, "title": title, "planJSON": plan],
+        options: [.sortedKeys]).write(to: file)
+    return file
 }
 
 private actor RecitalGatedLibraryResolver: SongLibraryEntryResolving {

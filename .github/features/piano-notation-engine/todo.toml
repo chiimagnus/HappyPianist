@@ -220,7 +220,7 @@ note = ""
 
 [[tasks]]
 id = "P4-T1"
-title = "扩展曲库导入事务与来源身份"
+title = "扩展曲库来源识别与原位读取"
 status = "pending"
 plan = "plan-p4.md#p4-t1"
 commit = ""

@@ -27,11 +27,11 @@ struct MacRecitalLibraryTests {
         let suite = "recital-window-test-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let library = SongLibraryServices.make(defaults: defaults)
-        await library.viewModel.loadLibrary()
+        let library = SongLibraryViewModel(defaults: defaults)
+        await library.loadLibrary()
         let session = RecitalSession()
         let host = NSHostingController(rootView: RecitalResourceLibraryView(
-            library: library.viewModel, resolver: library.resolver, session: session, selection: .constant(nil)
+            library: library, session: session, selection: .constant(nil)
         ))
         let window = NSWindow(contentViewController: host)
         window.setContentSize(NSSize(width: 760, height: 560))
@@ -40,9 +40,38 @@ struct MacRecitalLibraryTests {
         #expect(split.isVertical)
         #expect(split.arrangedSubviews.count == 2)
         #expect(split.arrangedSubviews.allSatisfy { !$0.isHidden && $0.frame.width > 0 })
-        #expect(library.viewModel.entries.isEmpty)
+        #expect(library.entries.isEmpty)
         #expect(session.requestedArchive == nil)
         #expect(!session.isPlaying)
+    }
+
+    @MainActor @Test func failedColdRestoreAndReselectionDoNotEraseTheRememberedLink() async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = directory.lastPathComponent
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "recital.linkedFolderBookmark"
+        let unavailableBookmark = Data("invalid bookmark for an isolated test".utf8)
+        defaults.set(unavailableBookmark, forKey: key)
+        defaults.set(true, forKey: "fixtureUnrelatedPreference")
+
+        let first = SongLibraryViewModel(defaults: defaults)
+        await first.loadLibrary()
+        #expect(first.hasLinkedFolder && first.entries.isEmpty && first.errorMessage != nil)
+        #expect(defaults.data(forKey: key) == unavailableBookmark)
+
+        await first.connect(to: directory.appending(path: "missing"))
+        #expect(first.hasLinkedFolder && first.entries.isEmpty && first.errorMessage != nil)
+        #expect(defaults.data(forKey: key) == unavailableBookmark)
+
+        let reopened = SongLibraryViewModel(defaults: defaults)
+        await reopened.loadLibrary()
+        #expect(reopened.hasLinkedFolder && reopened.errorMessage != nil)
+        reopened.disconnect()
+        #expect(!reopened.hasLinkedFolder && reopened.errorMessage == nil)
+        #expect(defaults.data(forKey: key) == nil)
+        #expect(defaults.bool(forKey: "fixtureUnrelatedPreference"))
     }
 
     @MainActor private func nativeSplit(in view: NSView) -> NSSplitView? {
@@ -83,11 +112,11 @@ struct MacRecitalLibraryTests {
         let keys = try RecitalPianoMotion(performance: program.performance)
         #expect(keys.keyDepths(at: note.time)[note.midi - 21] == 1)
         #expect(keys.keyDepths(at: note.release)[note.midi - 21] == 0)
-        #expect(try await RecitalResourceMotion.inspect(choice, using: loader) == .keysOnly)
+        #expect(!program.hasPerformerMotion)
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         let presentation = UUID()
         session.present(presentation)
-        await session.loadLibrarySource(presentation: presentation, archiveID: nil) { owner }
+        await session.loadLibrarySource(presentation: presentation) { owner }
         try await waitForPreparation(of: session)
         #expect(session.canPlay && !session.isPlaying && session.positionSeconds == 0)
         await session.retire()
@@ -182,31 +211,77 @@ struct MacRecitalLibraryTests {
         let b = try performanceFile(fixture, title: "Edition B", root: fixture.directory)
         let choices = try await loader.libraryChoices(for: source, songID: owner.entry.id, title: owner.entry.displayName)
         let editionB = try #require(choices.first(where: { $0.source?.performanceFile == b }))
-        let base = try #require(try await loader.requestedArchive(for: source, songID: owner.entry.id,
-            title: owner.entry.displayName, archiveID: nil))
+        let base = try #require(choices.first)
         #expect(base.title == owner.entry.displayName && base.source?.performanceFile == nil)
-        #expect(try await loader.requestedArchive(for: source, songID: owner.entry.id, title: nil, archiveID: editionB.id) == editionB)
         let foreignScore = alternate.directory.appending(path: "score.musicxml")
+        let wrongOwner = ResolvedSongLibraryEntry(
+            entry: SongLibraryEntry(id: UUID(), displayName: "Namesake"), scoreURL: foreignScore)
+        let movedOwner = ResolvedSongLibraryEntry(entry: owner.entry, scoreURL: foreignScore)
         try FileManager.default.copyItem(at: b, to: alternate.directory.appending(path: b.lastPathComponent))
-        await #expect(throws: RecitalArchiveError.self) {
-            _ = try await loader.requestedArchive(for: foreignScore, songID: UUID(), title: nil, archiveID: editionB.id)
-        }
-
-        // Removing a source file outside the application must not silently select another edition.
-        try FileManager.default.removeItem(at: b)
-        await #expect(throws: RecitalArchiveError.self) {
-            _ = try await loader.requestedArchive(for: source, songID: owner.entry.id, title: nil, archiveID: editionB.id)
-        }
-        #expect(try await loader.requestedArchive(for: source, songID: owner.entry.id,
-            title: owner.entry.displayName, archiveID: base.id) == base)
 
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         let presentation = UUID()
         session.present(presentation)
-        await session.loadLibrarySource(presentation: presentation, archiveID: nil) { owner }
+        await session.loadLibrarySource(presentation: presentation, selection: editionB) { owner }
+        try await waitForPreparation(of: session)
+        #expect(session.program?.entry == editionB && session.canPlay)
+
+        for wrong in [wrongOwner, movedOwner] {
+            await session.loadLibrarySource(presentation: presentation, selection: editionB) { wrong }
+            try await waitForPreparation(of: session)
+            #expect(session.program == nil && !session.canPlay && session.errorMessage != nil)
+        }
+
+        // A deleted version cannot silently fall back to a live alternative or to the bare score.
+        try FileManager.default.removeItem(at: b)
+        await session.loadLibrarySource(presentation: presentation, selection: editionB) { owner }
+        try await waitForPreparation(of: session)
+        #expect(session.program == nil && !session.canPlay && session.errorMessage != nil)
+
+        await session.loadLibrarySource(presentation: presentation) { owner }
         try await waitForPreparation(of: session)
         #expect(session.program?.entry == base)
         #expect(session.canPlay && !session.isPlaying)
+        await session.retire()
+    }
+
+    @MainActor @Test func closedLibraryPresentationCannotReviveAfterLateResolution() async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = try await makeRecitalArchiveFixture(parent: directory)
+        let owner = ResolvedSongLibraryEntry(entry: SongLibraryEntry(id: UUID(), displayName: "Linked"),
+            scoreURL: fixture.directory.appending(path: "score.musicxml"))
+        let session = RecitalSession(loader: stageLoader(), initiallyMuted: true)
+        let old = UUID(), replacement = UUID()
+        let gate = LibraryResolutionGate()
+        session.prepareSelection(presentation: old)
+        let stale = Task {
+            await session.loadLibrarySource(presentation: old) {
+                await gate.hold()
+                return owner
+            }
+        }
+        defer { gate.release(); stale.cancel() }
+
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !gate.entered, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(gate.entered)
+        try #require(await session.close(presentation: old))
+        #expect(session.requestedArchive == nil && session.program == nil && !session.isLoading)
+
+        session.prepareSelection(presentation: replacement)
+        await session.loadLibrarySource(presentation: replacement) { owner }
+        try await waitForPreparation(of: session)
+        let live = try #require(session.program?.entry)
+        let programID = session.spatialProgramID
+
+        gate.release()
+        await stale.value
+        #expect(session.presentationID == replacement && session.spatialProgramID == programID)
+        #expect(session.program?.entry == live && session.requests(live) && session.canPlay)
+        #expect(!session.isPlaying && session.errorMessage == nil)
         await session.retire()
     }
 
@@ -404,9 +479,10 @@ struct MacRecitalLibraryTests {
 
     @MainActor private func waitForPreparation(of session: RecitalSession) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
-        while session.isLoading, ContinuousClock.now < deadline {
+        while session.isLoading || session.isBusy, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(15))
         }
+        try #require(!session.isLoading && !session.isBusy)
     }
 
     private func performanceFile(_ fixture: RecitalArchiveFixture, title: String, root: URL) throws -> URL {
@@ -421,5 +497,24 @@ struct MacRecitalLibraryTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
+    }
+}
+
+@MainActor
+private final class LibraryResolutionGate {
+    private var blocked: CheckedContinuation<Void, Never>?
+    private var released = false
+    private(set) var entered = false
+
+    func hold() async {
+        entered = true
+        guard !released else { return }
+        await withCheckedContinuation { blocked = $0 }
+    }
+
+    func release() {
+        released = true
+        blocked?.resume()
+        blocked = nil
     }
 }

@@ -260,30 +260,6 @@ actor RecitalArchiveLoader {
     }
     #endif
 
-    /// Explicit stage selection must not silently fall back to a different version.
-    func requestedArchive(for scoreURL: URL, songID: UUID?, title: String?, archiveID: String?,
-                          folderURL: URL? = nil) async throws
-        -> RecitalCatalog.Entry? {
-        #if DEBUG
-        if rootURL != nil {
-            let entries = try catalog(matching: scoreURL)
-            guard let archiveID else { return entries.first }
-            guard let selected = entries.first(where: { $0.id == archiveID }) else {
-                throw RecitalArchiveError.inconsistentPerformance
-            }
-            return selected
-        }
-        #endif
-        guard let songID else { return nil }
-        let (base, preferred) = try await preferredLibraryChoice(for: scoreURL, songID: songID,
-            title: title ?? scoreURL.deletingPathExtension().lastPathComponent, archiveID: archiveID,
-            folderURL: folderURL)
-        guard let archiveID else { return base }
-        if archiveID == base.id { return base }
-        guard let preferred else { throw RecitalArchiveError.inconsistentPerformance }
-        return preferred
-    }
-
     func load(_ entry: RecitalCatalog.Entry,
               reusing previous: ReusablePreparation? = nil) async throws -> LoadedRecital {
         if let source = entry.source {
@@ -295,9 +271,6 @@ actor RecitalArchiveLoader {
                 }
                 guard RecitalStageResources.digest(bytes) == entry.id else {
                     throw RecitalArchiveError.hashMismatch(performanceFile.lastPathComponent)
-                }
-                guard try Self.readLinkedFile(source.scoreURL, under: source.folderURL, scoreDigest) == source.scoreHash else {
-                    throw RecitalArchiveError.inconsistentPerformance
                 }
                 let envelope = try JSONDecoder().decode(RecitalPerformanceFile.self, from: bytes)
                 guard try RecitalPerformanceFile.checkedTitle(envelope.title, version: envelope.version) == entry.title else {
@@ -389,7 +362,12 @@ actor RecitalArchiveLoader {
         let identity = VerifiedPlanIdentity(score: scoreHash, plan: planHash, stage: stage.configurationSHA256)
         let isLibraryPerformance = entry.source?.performanceFile != nil
         let prepared: PreparedScorePerformance
-        if isLibraryPerformance, !rebuild, let saved = verifiedPlans.first(where: { $0.0 == identity }) {
+        if let source = entry.source, isLibraryPerformance, !rebuild,
+           let saved = verifiedPlans.first(where: { $0.0 == identity }) {
+            // Cache hits don't parse the original, so verify its current bytes directly.
+            guard try Self.readLinkedFile(source.scoreURL, under: source.folderURL, scoreDigest) == scoreHash else {
+                throw RecitalArchiveError.inconsistentPerformance
+            }
             prepared = saved.1
         } else if !isLibraryPerformance, !handTicket, let previous, previous.options == options,
            previous.prepared.identity.songID == plan.sourceScoreIdentity.songID,
@@ -401,6 +379,7 @@ actor RecitalArchiveLoader {
                 configuration: configuration, keyboardGeometryBytes: stage.geometryBytes)
             let input = try await preparationSource(songID: plan.sourceScoreIdentity.songID, scoreURL: scoreURL,
                                                     folder: entry.source?.folderURL, options: options)
+            guard input.identity.scoreRevision == scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
             let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
             let facts = try input.preparePerformance(handAssignments: handAssignments)
             if rebuild {

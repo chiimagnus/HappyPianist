@@ -8,10 +8,9 @@ import UniformTypeIdentifiers
 /// Browsing the connected folder never starts an instrument or stage.
 struct RecitalResourceLibraryView: View {
     let library: SongLibraryViewModel
-    let resolver: any SongLibraryEntryResolving
     let session: RecitalSession
     @Binding var selection: UUID?
-    var onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
+    var onPlay: (@MainActor (RecitalCatalog.Entry) -> Void)?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
@@ -57,8 +56,7 @@ struct RecitalResourceLibraryView: View {
             } else if browse.visibleEntries.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else if let selectedEntry = browse.selectedEntry {
-                RecitalResourceDetail(entry: selectedEntry, resolver: resolver, session: session,
-                    revision: library.revision, onPlay: onPlay)
+                RecitalResourceDetail(entry: selectedEntry, library: library, session: session, onPlay: onPlay)
                     .id(selectedEntry.id)
             } else {
                 ContentUnavailableView("选择一份曲谱", systemImage: "music.note.list",
@@ -175,16 +173,13 @@ struct SongLibraryBrowseState {
 
 private struct RecitalResourceDetail: View {
     let entry: SongLibraryEntry
-    let resolver: any SongLibraryEntryResolving
+    let library: SongLibraryViewModel
     let session: RecitalSession
-    let revision: Int
-    let onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
+    let onPlay: (@MainActor (RecitalCatalog.Entry) -> Void)?
 
     @State private var written: PreparedWrittenScore?
     @State private var versions: [RecitalCatalog.Entry] = []
     @State private var choice: String?
-    @State private var usesRestoredChoice = false
-    @State private var motion: RecitalResourceMotion?
     @State private var scoreError: String?
     @State private var versionError: String?
 
@@ -193,8 +188,7 @@ private struct RecitalResourceDetail: View {
     var body: some View {
         detail
             .toolbar { ToolbarItem(placement: .primaryAction) { playButton } }
-            .task(id: revision) { await loadScore() }
-            .task(id: selectedVersion) { await inspectMotion() }
+            .task(id: library.revision) { await loadScore() }
     }
 
     private var detail: some View {
@@ -229,13 +223,10 @@ private struct RecitalResourceDetail: View {
 
     @ViewBuilder private var versionControl: some View {
         if versions.count > 1 {
-            Picker("演奏版本", selection: Binding(get: { choice }, set: { newChoice in
-                guard choice != newChoice else { return }
-                selectVersion(newChoice)
-            })) {
+            Picker("演奏版本", selection: $choice) {
                 ForEach(versions) { version in
-                    Text(verbatim: version.source?.performanceFile == nil && version.source != nil
-                        ? "按谱播放" : version.title).tag(Optional(version.id))
+                    Text(verbatim: version.source?.performanceFile == nil ? "按谱播放" : version.title)
+                        .tag(Optional(version.id))
                 }
             }
             .pickerStyle(.menu)
@@ -247,16 +238,15 @@ private struct RecitalResourceDetail: View {
     @ViewBuilder private var versionStatus: some View {
         if let versionError {
             Label(versionError, systemImage: "exclamationmark.circle").font(.callout)
-        } else if let motion {
-            VStack(alignment: .leading, spacing: 4) {
-                Label(motion.title, systemImage: motion.symbol)
-                    .accessibilityIdentifier("library.motionStatus")
-                if let detail = motion.detail { Text(detail) }
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-        } else if written != nil {
-            ProgressView("正在检查演奏版本…").controlSize(.small)
+        } else if let selectedVersion {
+            let hasPerformanceFile = selectedVersion.source?.performanceFile != nil
+            Label(hasPerformanceFile ? "欣赏时验证演奏文件" : "仅音乐与琴键",
+                  systemImage: hasPerformanceFile ? "doc.text" : "pianokeys")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("library.motionStatus")
+        } else {
+            ProgressView("正在读取演奏版本…").controlSize(.small)
         }
     }
 
@@ -276,77 +266,37 @@ private struct RecitalResourceDetail: View {
 
     @ViewBuilder private var playButton: some View {
         if let onPlay, let selectedVersion {
-            Button("欣赏", systemImage: "play") { onPlay(entry, selectedVersion) }
-                .disabled(motion?.hasPreparedMusic != true)
+            Button("欣赏", systemImage: "play") { onPlay(selectedVersion) }
                 .accessibilityIdentifier("library.recital")
         }
     }
 
-    private func selectVersion(_ versionID: String?) {
-        usesRestoredChoice = false
-        motion = nil
-        choice = versionID
-    }
-
     private func loadScore() async {
-        let previousChoice = choice
-        let previouslyRestored = usesRestoredChoice
         written = nil
         scoreError = nil
         versionError = nil
         versions = []
-        choice = nil
-        motion = nil
         do {
-            let resolved = try await resolver.resolve(songID: entry.id).get()
+            let resolved = try await library.resolve(songID: entry.id).get()
             let score = try await RecitalArchiveLoader.previewLinkedScore(resolved)
             try Task.checkCancellation()
             written = score
-            let loader = session.loader
             do {
-                let matches = try await loader.libraryChoices(for: resolved.scoreURL, songID: entry.id,
-                    title: entry.resourceTitle, folderURL: resolved.folderURL)
+                let matches = try await session.loader.libraryChoices(for: resolved.scoreURL, songID: entry.id,
+                    title: entry.resourceTitle, folderURL: resolved.folderURL,
+                    scoreRevision: score.identity.scoreRevision)
                 try Task.checkCancellation()
-                guard matches.first?.source?.scoreHash == score.identity.scoreRevision else {
-                    written = nil
-                    scoreError = "曲谱在读取时变更了，请刷新曲库。"
-                    return
-                }
+                choice = matches.first { $0.id == choice }?.id
+                    ?? session.lastLibrarySelection?.matching(in: matches)?.id
+                    ?? matches.first?.id
                 versions = matches
-                if let previous = matches.first(where: { $0.id == previousChoice }) {
-                    usesRestoredChoice = previouslyRestored
-                    choice = previous.id
-                } else {
-                    let restored = session.lastLibrarySelection?.matching(in: matches)
-                    usesRestoredChoice = restored != nil && restored != matches.first
-                    choice = restored?.id ?? matches.first?.id
-                }
-            } catch is CancellationError { return }
-            catch {
+            } catch {
                 guard !Task.isCancelled else { return }
-                versionError = "无法核对演奏版本：\(error.localizedDescription)"
+                versionError = "无法读取演奏版本：\(error.localizedDescription)"
             }
-        } catch is CancellationError { return }
-        catch {
+        } catch {
             guard !Task.isCancelled else { return }
             scoreError = error.localizedDescription
-        }
-    }
-
-    private func inspectMotion() async {
-        guard let selectedVersion else { return }
-        do {
-            let result = try await RecitalResourceMotion.inspect(selectedVersion, using: session.loader)
-            guard !Task.isCancelled, self.selectedVersion == selectedVersion else { return }
-            motion = result
-        } catch is CancellationError { return }
-        catch {
-            guard !Task.isCancelled, self.selectedVersion == selectedVersion else { return }
-            if usesRestoredChoice {
-                selectVersion(versions.first?.id)
-            } else {
-                motion = .unavailable(error.localizedDescription)
-            }
         }
     }
 }

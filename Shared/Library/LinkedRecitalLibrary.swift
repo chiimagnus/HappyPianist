@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Library
 import MusicXML
@@ -13,34 +14,79 @@ struct RecitalPerformanceFile: Decodable, Sendable {
     let planJSON: String
     let motion: RecitalResearchMotion.Document?
 
-    struct Header: Decodable {
+    private static let chunkBytes = 64 * 1_024
+    private static let prefixLimit = 4 * 1_048_576
+    private static let motionMarkers = [Data(",\n  \"motion\" : ".utf8), Data(",\"motion\":".utf8)]
+    private static let markerOverlap = motionMarkers.reduce(0) { max($0, $1.count - 1) }
+
+    private struct Header: Decodable {
         let version: Int
         let title: String
         let planJSON: String
 
-        struct ScoreIdentity: Decodable {
+        private struct ScoreIdentity: Decodable {
             struct SourceIdentity: Decodable { let scoreRevision: String }
             let sourceScoreIdentity: SourceIdentity
         }
 
-        static func read(from bytes: Data) throws -> Self {
-            // The exporter writes the small envelope header before appending motion.
-            // Skip parsing that object in the library; playback always decodes the whole file.
-            for marker in [",\n  \"motion\" : ", ",\"motion\":"] {
-                if let motion = bytes.range(of: Data(marker.utf8)) {
-                    var header = Data(bytes[..<motion.lowerBound])
-                    header.append(125) // end the top-level JSON object
-                    if let decoded = try? JSONDecoder().decode(Self.self, from: header) { return decoded }
-                }
-            }
-            return try JSONDecoder().decode(Self.self, from: bytes)
-        }
-
-        func matches(scoreHash: String) throws -> Bool {
-            guard !planJSON.isEmpty, planJSON.utf8.count <= 64 * 1_048_576 else { return false }
+        func matchingTitle(scoreHash: String) throws -> String? {
+            guard !planJSON.isEmpty, planJSON.utf8.count <= 64 * 1_048_576 else { return nil }
             let plan = try JSONDecoder().decode(ScoreIdentity.self, from: Data(planJSON.utf8))
-            return plan.sourceScoreIdentity.scoreRevision == scoreHash
+            guard plan.sourceScoreIdentity.scoreRevision == scoreHash else { return nil }
+            return try RecitalPerformanceFile.checkedTitle(title, version: version)
         }
+    }
+
+    /// The exporter appends motion after the ordinary v1 object fields.
+    /// Probe that prefix before reading large motion; other valid JSON layouts use the same shallow decoder.
+    static func matchingVersion(scoreHash: String, read: (Int) throws -> Data) throws -> (id: String, title: String)? {
+        var bytes = Data()
+        while bytes.count < prefixLimit {
+            let searchStart = max(0, bytes.count - markerOverlap)
+            let more = try nextChunk(after: bytes.count, upTo: min(chunkBytes, prefixLimit - bytes.count), read: read)
+            guard !more.isEmpty else { return try inspectComplete(bytes, scoreHash: scoreHash) }
+            bytes.append(more)
+            for marker in motionMarkers {
+                guard let motion = bytes.range(of: marker, in: searchStart..<bytes.count) else { continue }
+                var header = Data(bytes[..<motion.lowerBound])
+                header.append(125) // Close the top-level object before the optional motion.
+                guard let decoded = try? JSONDecoder().decode(Header.self, from: header) else { continue }
+                guard let title = try decoded.matchingTitle(scoreHash: scoreHash) else { return nil }
+                return (try finishDigest(prefix: bytes, read: read), title)
+            }
+        }
+        while true {
+            let more = try nextChunk(after: bytes.count, read: read)
+            guard !more.isEmpty else { return try inspectComplete(bytes, scoreHash: scoreHash) }
+            bytes.append(more)
+        }
+    }
+
+    private static func nextChunk(after count: Int, upTo requested: Int = chunkBytes,
+                                  read: (Int) throws -> Data) throws -> Data {
+        try Task.checkCancellation()
+        let bytes = try read(min(requested, maximumBytes - count + 1))
+        guard bytes.count <= maximumBytes - count else { throw RecitalArchiveError.fileTooLarge }
+        return bytes
+    }
+
+    private static func inspectComplete(_ bytes: Data, scoreHash: String) throws -> (id: String, title: String)? {
+        let header = try JSONDecoder().decode(Header.self, from: bytes)
+        guard let title = try header.matchingTitle(scoreHash: scoreHash) else { return nil }
+        return (RecitalStageResources.digest(bytes), title)
+    }
+
+    private static func finishDigest(prefix: Data, read: (Int) throws -> Data) throws -> String {
+        var digest = SHA256()
+        digest.update(data: prefix)
+        var count = prefix.count
+        while true {
+            let bytes = try nextChunk(after: count, upTo: 1_048_576, read: read)
+            guard !bytes.isEmpty else { break }
+            digest.update(data: bytes)
+            count += bytes.count
+        }
+        return digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     static func checkedTitle(_ title: String, version: Int) throws -> String {
@@ -68,79 +114,88 @@ extension RecitalArchiveLoader {
 
     @concurrent
     nonisolated func libraryChoices(for scoreURL: URL, songID: UUID, title: String,
-                                    folderURL: URL? = nil) async throws -> [RecitalCatalog.Entry] {
-        try Task.checkCancellation()
-        let access = try LinkedFolderAccess(folderURL)
-        defer { withExtendedLifetime(access) {} }
-        let scoreHash = try Self.readLinkedFile(scoreURL, under: folderURL, scoreDigest)
-        let base = sourceChoice(for: scoreURL, songID: songID, title: title, scoreHash: scoreHash, folderURL: folderURL)
-        let files = try nearbyPerformanceFiles(for: scoreURL)
-        var ids = Set<String>()
-        let matches = try files.compactMap { file -> RecitalCatalog.Entry? in
-            try Task.checkCancellation()
-            guard let choice = try performanceChoice(at: file, for: base),
-                  ids.insert(choice.id).inserted else { return nil }
-            return choice
-        }.sorted { a, b in
-            switch a.title.localizedStandardCompare(b.title) {
-            case .orderedAscending: true
-            case .orderedSame: a.id < b.id
-            case .orderedDescending: false
+                                    folderURL: URL? = nil, scoreRevision: String? = nil) async throws
+        -> [RecitalCatalog.Entry] {
+        try withLibraryScore(scoreURL, songID: songID, title: title, folder: folderURL, scoreRevision: scoreRevision) {
+            base, source in
+            var ids = Set<String>()
+            let matches = try nearbyPerformanceFiles(for: source).compactMap { file -> RecitalCatalog.Entry? in
+                try Task.checkCancellation()
+                guard let choice = try performanceChoice(at: file, for: source),
+                      ids.insert(choice.id).inserted else { return nil }
+                return choice
+            }.sorted { a, b in
+                switch a.title.localizedStandardCompare(b.title) {
+                case .orderedAscending: true
+                case .orderedSame: a.id < b.id
+                case .orderedDescending: false
+                }
             }
+            return [base] + matches
         }
-        return [base] + matches
     }
 
-    /// Look up one version; restoring also requires the saved score identity.
+    /// Look up one version by exact bytes. A filename can reorder candidates but cannot name a different version.
     @concurrent
     nonisolated func preferredLibraryChoice(for scoreURL: URL, songID: UUID, title: String,
                                             previousScoreHash: String? = nil, archiveID: String?,
-                                            folderURL: URL? = nil) async throws
+                                            folderURL: URL? = nil, fileNameHint: String? = nil) async throws
         -> (base: RecitalCatalog.Entry, preferred: RecitalCatalog.Entry?) {
-        try Task.checkCancellation()
-        let access = try LinkedFolderAccess(folderURL)
-        defer { withExtendedLifetime(access) {} }
-        let scoreHash = try Self.readLinkedFile(scoreURL, under: folderURL, scoreDigest)
-        let base = sourceChoice(for: scoreURL, songID: songID, title: title, scoreHash: scoreHash, folderURL: folderURL)
-        guard previousScoreHash == nil || scoreHash == previousScoreHash,
-              let archiveID, RecitalSpatialAssets.isDigest(archiveID)
-        else { return (base, nil) }
-        for file in try nearbyPerformanceFiles(for: scoreURL) {
-            try Task.checkCancellation()
-            if let match = try performanceChoice(at: file, for: base, expectedID: archiveID) {
-                return (base, match)
+        try withLibraryScore(scoreURL, songID: songID, title: title, folder: folderURL) { base, source in
+            guard previousScoreHash == nil || source.scoreHash == previousScoreHash,
+                  let archiveID, RecitalSpatialAssets.isDigest(archiveID)
+            else { return (base, nil) }
+
+            var files = try nearbyPerformanceFiles(for: source)
+            if let fileNameHint, let index = files.firstIndex(where: { $0.lastPathComponent == fileNameHint }), index > 0 {
+                let hintedFile = files.remove(at: index)
+                files.insert(hintedFile, at: 0)
             }
+            for file in files {
+                try Task.checkCancellation()
+                if let match = try performanceChoice(at: file, for: source, expectedID: archiveID) {
+                    return (base, match)
+                }
+            }
+            return (base, nil)
         }
-        return (base, nil)
     }
 
-    private nonisolated func sourceChoice(for scoreURL: URL, songID: UUID, title: String,
-                                          scoreHash: String, folderURL: URL?) -> RecitalCatalog.Entry {
-        .init(id: "score-" + scoreHash, title: title, composer: "", manifest: "",
-              source: .init(songID: songID, scoreURL: scoreURL, scoreHash: scoreHash,
-                            performanceFile: nil, folderURL: folderURL))
+    private nonisolated func withLibraryScore<T>(_ url: URL, songID: UUID, title: String, folder: URL?,
+                                                 scoreRevision: String? = nil,
+                                                 use: (RecitalCatalog.Entry, RecitalCatalog.Entry.Source) throws -> T)
+        throws -> T {
+        try Task.checkCancellation()
+        let access = try LinkedFolderAccess(folder)
+        defer { withExtendedLifetime(access) {} }
+        let digest = try scoreRevision ?? Self.readLinkedFile(url, under: folder, scoreDigest)
+        let source = RecitalCatalog.Entry.Source(songID: songID, scoreURL: url, scoreHash: digest,
+                                                 performanceFile: nil, folderURL: folder)
+        let base = RecitalCatalog.Entry(id: "score-" + digest, title: title, composer: "", manifest: "", source: source)
+        return try use(base, source)
     }
 
-    private nonisolated func nearbyPerformanceFiles(for scoreURL: URL) throws -> [URL] {
-        try FileManager.default.contentsOfDirectory(at: scoreURL.deletingLastPathComponent(),
+    private nonisolated func nearbyPerformanceFiles(for source: RecitalCatalog.Entry.Source) throws -> [URL] {
+        let directory = source.scoreURL.deletingLastPathComponent()
+        if let folder = source.folderURL { try Self.verifyLinkedPath(directory, under: folder) }
+        return try FileManager.default.contentsOfDirectory(at: directory,
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
             .filter { $0.pathExtension.lowercased() == RecitalPerformanceFile.fileExtension }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private nonisolated func performanceChoice(at file: URL, for base: RecitalCatalog.Entry,
-                                                 expectedID: String? = nil) throws -> RecitalCatalog.Entry? {
-        guard let source = base.source else { return nil }
+    private nonisolated func performanceChoice(at file: URL, for source: RecitalCatalog.Entry.Source,
+                                                expectedID: String? = nil) throws -> RecitalCatalog.Entry? {
         do {
             return try Self.readLinkedFile(file, under: source.folderURL) { url in
-                let bytes = try limitedData(url, limit: RecitalPerformanceFile.maximumBytes)
-                let digest = RecitalStageResources.digest(bytes)
-                guard expectedID == nil || expectedID == digest else { return nil }
-                // Only the selected score's nearby envelopes are inspected; motion is decoded only for playback.
-                let header = try RecitalPerformanceFile.Header.read(from: bytes)
-                guard try header.matches(scoreHash: source.scoreHash) else { return nil }
-                let title = try RecitalPerformanceFile.checkedTitle(header.title, version: header.version)
-                return .init(id: digest, title: title, composer: "", manifest: "",
+                guard let count = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      count > 0, count <= RecitalPerformanceFile.maximumBytes else { return nil }
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                guard let version = try RecitalPerformanceFile.matchingVersion(scoreHash: source.scoreHash, read: {
+                    try handle.read(upToCount: $0) ?? Data()
+                }), expectedID == nil || expectedID == version.id else { return nil }
+                return .init(id: version.id, title: version.title, composer: "", manifest: "",
                     source: .init(songID: source.songID, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
                                   performanceFile: file, folderURL: source.folderURL))
             }
@@ -148,33 +203,34 @@ extension RecitalArchiveLoader {
         catch { return nil }
     }
 
+    private static func verifyLinkedPath(_ url: URL, under folder: URL) throws {
+        let root = folder.standardizedFileURL.pathComponents
+        let path = url.standardizedFileURL.pathComponents
+        let resolvedRoot = folder.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let resolvedPath = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        guard path.starts(with: root), resolvedPath == resolvedRoot + path.dropFirst(root.count) else {
+            throw RecitalArchiveError.unsafePath
+        }
+    }
+
     static func readLinkedFile<T>(_ file: URL, under folder: URL?, _ read: (URL) throws -> T) throws -> T {
         // Check the original and the coordinated URL: an editor can replace a leaf between scans.
-        func verified(_ url: URL) throws -> T {
+        func verify(_ url: URL) throws {
+            if let folder { try verifyLinkedPath(url, under: folder) }
             let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey])
             guard values.isRegularFile == true, values.isSymbolicLink != true, values.isAliasFile != true else {
                 throw RecitalArchiveError.unsafePath
             }
-            if let folder {
-                let root = folder.standardizedFileURL.pathComponents
-                let file = url.standardizedFileURL.pathComponents
-                let resolvedRoot = folder.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                let resolvedFile = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                guard file.starts(with: root), file.count > root.count,
-                      resolvedFile == resolvedRoot + file.dropFirst(root.count) else {
-                    throw RecitalArchiveError.unsafePath
-                }
-            }
-            return try read(url)
         }
-        guard folder != nil else { return try verified(file) }
-        guard try file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
-            throw RecitalArchiveError.unsafePath
-        }
+        try verify(file)
+        guard folder != nil else { return try read(file) }
         var coordinationError: NSError?
         var output: Result<T, any Error>?
         NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &coordinationError) { url in
-            output = Result { try verified(url) }
+            output = Result {
+                try verify(url)
+                return try read(url)
+            }
         }
         if let coordinationError { throw coordinationError }
         guard let output else { throw RecitalArchiveError.inconsistentPerformance }

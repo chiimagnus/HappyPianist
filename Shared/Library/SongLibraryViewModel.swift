@@ -20,7 +20,7 @@ final class SongLibraryViewModel: SongLibraryEntryResolving {
     @ObservationIgnored private var activeScan: Task<Void, Never>?
     @ObservationIgnored private var generation: UInt64 = 0
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         hasLinkedFolder = defaults.data(forKey: Self.folderBookmarkKey) != nil
     }
@@ -78,12 +78,10 @@ final class SongLibraryViewModel: SongLibraryEntryResolving {
     }
 
     func resolve(songID: UUID) async -> Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError> {
-        guard let source = snapshot?.resolve(songID: songID) else { return .failure(.scoreFileNotFound) }
-        let result = await reader.validate(source)
-        guard !Task.isCancelled, snapshot?.resolve(songID: songID) == source else {
+        guard !Task.isCancelled, let source = snapshot?.resolve(songID: songID) else {
             return .failure(.scoreFileNotFound)
         }
-        return result
+        return .success(source)
     }
 
     private func nextScan() -> UInt64 {

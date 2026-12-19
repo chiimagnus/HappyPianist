@@ -5,6 +5,61 @@ import Testing
 @testable import HappyPianistMac
 
 struct RecitalPreparationReuseTests {
+    @Test func wrongScoreStopsBeforeAnEightyMiBMotionTail() throws {
+        let associated = String(repeating: "a", count: 64)
+        let selected = String(repeating: "b", count: 64)
+        let header = try motionPrefix(title: "Other score", revision: associated)
+        let tailSize = 80 * 1_048_576
+        var provided = 0
+        let version = try RecitalPerformanceFile.matchingVersion(scoreHash: selected) { requested in
+            // Model a large payload without allocating it. This is the same read boundary the file opener uses.
+            let remaining = header.count + tailSize - provided
+            guard remaining > 0 else { return Data() }
+            let count = min(requested, remaining)
+            let beforeTail = max(0, min(count, header.count - provided))
+            let slice = beforeTail == 0 ? Data() : Data(header[provided..<(provided + beforeTail)])
+            provided += count
+            return slice + Data(repeating: 120, count: count - beforeTail)
+        }
+        #expect(version == nil)
+        #expect(provided <= 64 * 1_024)
+        #expect(provided < tailSize)
+    }
+
+    @Test(arguments: [false, true])
+    func streamedVersionUsesExactBytesForCanonicalAndReorderedFields(_ motionFirst: Bool) throws {
+        let associated = String(repeating: "a", count: 64)
+        let title = "曲谱 / \"Quotes\""
+        let bytes: Data
+        if motionFirst {
+            let plan = "{\"sourceScoreIdentity\":{\"scoreRevision\":\"\(associated)\"}}"
+            bytes = try JSONSerialization.data(withJSONObject: ["motion": [:], "planJSON": plan,
+                "title": title, "version": 1], options: [.prettyPrinted, .sortedKeys])
+        } else {
+            bytes = try motionPrefix(title: title, revision: associated)
+                + Data(repeating: 32, count: 256 * 1_024)
+                + Data("0]} }".utf8)
+        }
+        var offset = 0
+        let candidate = try RecitalPerformanceFile.matchingVersion(scoreHash: associated) { requested in
+            // Short reads split escape sequences and the motion marker across chunk boundaries.
+            let end = min(bytes.count, offset + min(requested, 11))
+            defer { offset = end }
+            return Data(bytes[offset..<end])
+        }
+        let version = try #require(candidate)
+        #expect(version.id == RecitalStageResources.digest(bytes))
+        #expect(version.title == title)
+        #expect(offset == bytes.count)
+    }
+
+    private func motionPrefix(title: String, revision: String) throws -> Data {
+        let plan = "{\"sourceScoreIdentity\":{\"scoreRevision\":\"\(revision)\"}}"
+        let escapedTitle = String(decoding: try JSONEncoder().encode(title), as: UTF8.self)
+        let escapedPlan = String(decoding: try JSONEncoder().encode(plan), as: UTF8.self)
+        return Data("{\"version\":1,\"title\":\(escapedTitle),\"planJSON\":\(escapedPlan),\"motion\":{\"frames\":[".utf8)
+    }
+
     @Test func switchingBackReusesOnlyTheAlreadyVerifiedPlan() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "recital-plan-reuse-\(UUID())", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
