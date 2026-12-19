@@ -31,48 +31,59 @@ enum SourceCandidate {
         }
     }
 
-    private static func isPrivateOutput(_ output: URL) throws -> Bool {
-        let destination = try canonicalPath(output)
-        let repository = try canonicalPath(exportRepositoryRoot)
+    private static func isPrivateOutput(_ destination: String, repository: String) -> Bool {
         let inside = destination == repository || destination.hasPrefix(repository + "/")
         return !inside || destination.hasPrefix(repository + "/.build/")
     }
 
-    static func run(_ arguments: [String]) async throws {
-        guard arguments.count >= 4, arguments.count <= 14, arguments.count.isMultiple(of: 2) else {
-            throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate source.musicxml private-candidate.json --interpretation-profile profile [--keyboard-geometry keyboard.json | --stage-configuration stage.json [--stage-asset-root root]] [--fingering-candidate 0...7 | --planning-configuration configuration.json]")
+    static func run(_ arguments: [String], planOnly: Bool = false) async throws {
+        let sharedOptions: Set<String> = ["--fingering-candidate", "--planning-configuration",
+            "--stage-configuration", "--stage-asset-root"]
+        let allowed = planOnly ? sharedOptions.union(["--research-projection"])
+            : sharedOptions.union(["--interpretation-profile", "--keyboard-geometry"])
+        guard arguments.count >= (planOnly ? 2 : 4), arguments.count.isMultiple(of: 2) else {
+            throw PerformancePreparation.failure(planOnly
+                ? "Usage: PerformanceExport --recital-plan source.musicxml private-plan.json [--research-projection private-projection.json] [--stage-configuration stage.json [--stage-asset-root root]] [--fingering-candidate 0...7 | --planning-configuration configuration.json]"
+                : "Usage: PerformanceExport --source-candidate source.musicxml private-projection.json --interpretation-profile profile [--keyboard-geometry geometry.json | --stage-configuration stage.json [--stage-asset-root root]] [--fingering-candidate 0...7 | --planning-configuration configuration.json]")
         }
         let pairs = stride(from: 2, to: arguments.count, by: 2).map { (arguments[$0], arguments[$0 + 1]) }
-        guard Set(pairs.map(\.0)).count == pairs.count,
-              Set(pairs.map(\.0)).isSubset(of: Set(["--interpretation-profile", "--keyboard-geometry", "--fingering-candidate", "--planning-configuration", "--stage-configuration", "--stage-asset-root"])),
-              let profile = pairs.first(where: { $0.0 == "--interpretation-profile" })?.1,
-              let candidateIndex = Int(pairs.first(where: { $0.0 == "--fingering-candidate" })?.1 ?? "0"),
-              candidateIndex >= 0, candidateIndex < 8,
-              !(pairs.contains(where: { $0.0 == "--fingering-candidate" })
-                  && pairs.contains(where: { $0.0 == "--planning-configuration" })),
-              !(pairs.contains(where: { $0.0 == "--keyboard-geometry" })
-                  && pairs.contains(where: { $0.0 == "--stage-configuration" })),
-              !pairs.contains(where: { $0.0 == "--stage-asset-root" })
-                  || pairs.contains(where: { $0.0 == "--stage-configuration" }) else {
-            throw PerformancePreparation.failure("Invalid or duplicate source-candidate planning option")
+        let keys = Set(pairs.map(\.0))
+        guard keys.count == pairs.count, keys.isSubset(of: allowed) else {
+            throw PerformancePreparation.failure("Invalid or duplicate recital planning option")
         }
-        guard profile == MusicXMLInterpretationProfile.r1PianoReference.id else {
+        let options = Dictionary(uniqueKeysWithValues: pairs)
+        let profile = MusicXMLInterpretationProfile.r1PianoReference.id
+        guard planOnly || options["--interpretation-profile"] == profile else {
             throw PerformancePreparation.failure("Unsupported interpretation profile for a native recital candidate")
         }
-        let stage = try StageSelection.load(options: Dictionary(uniqueKeysWithValues: pairs))
-        let keyboardURL = stage?.keyboardURL ?? pairs.first(where: { $0.0 == "--keyboard-geometry" }).map {
-            URL(fileURLWithPath: $0.1).standardizedFileURL
+        guard let candidateIndex = Int(options["--fingering-candidate"] ?? "0"),
+              (0..<8).contains(candidateIndex),
+              !(options["--fingering-candidate"] != nil && options["--planning-configuration"] != nil),
+              !(options["--keyboard-geometry"] != nil && options["--stage-configuration"] != nil),
+              options["--stage-asset-root"] == nil || options["--stage-configuration"] != nil else {
+            throw PerformancePreparation.failure("Invalid recital planning option combination")
+        }
+        let stage = try planOnly ? StageSelection.archive(options: options) : StageSelection.load(options: options)
+        let keyboardURL = stage?.keyboardURL ?? options["--keyboard-geometry"].map {
+            URL(fileURLWithPath: $0).standardizedFileURL
         } ?? exportKeyboardGeometryURL
         let input = URL(fileURLWithPath: arguments[0]).standardizedFileURL
         let output = URL(fileURLWithPath: arguments[1]).standardizedFileURL
-        guard !PerformancePreparation.sameFile(input, output),
-              !FileManager.default.fileExists(atPath: output.path),
-              try isPrivateOutput(output) else {
-            throw PerformancePreparation.failure("Use a new private candidate path outside the repository or within its .build directory; no source or production file may be replaced")
+        let researchURL = options["--research-projection"].map { URL(fileURLWithPath: $0).standardizedFileURL }
+        let outputs = [output] + [researchURL].compactMap { $0 }
+        let destinations = try outputs.map(canonicalPath)
+        let repository = try canonicalPath(exportRepositoryRoot)
+        guard destinations.allSatisfy({ isPrivateOutput($0, repository: repository) }),
+              destinations.count == 1 || (destinations[0] != destinations[1]
+            && !destinations[0].hasPrefix(destinations[1] + "/")
+            && !destinations[1].hasPrefix(destinations[0] + "/")),
+              outputs.allSatisfy({ !FileManager.default.fileExists(atPath: $0.path)
+                  && !PerformancePreparation.sameFile(input, $0) }) else {
+            throw PerformancePreparation.failure("Use new, distinct private output paths outside the repository or within its .build directory; no source or production file may be replaced")
         }
         let keyboardBytes = try Data(contentsOf: keyboardURL)
-        let configurationURL = pairs.first(where: { $0.0 == "--planning-configuration" }).map {
-            URL(fileURLWithPath: $0.1).standardizedFileURL
+        let configurationURL = options["--planning-configuration"].map {
+            URL(fileURLWithPath: $0).standardizedFileURL
         }
         let configurationBytes = try configurationURL.map { try Data(contentsOf: $0) }
         let configuration = try configurationBytes.map {
@@ -82,16 +93,63 @@ enum SourceCandidate {
         guard configuration.isValid, configuration.keyboardSHA256 == PerformancePreparation.hash(keyboardBytes) else {
             throw PerformancePreparation.failure("Planning configuration does not identify the supplied keyboard and current mechanical constraints")
         }
-        let leadIn = configuration.leadInSeconds
         let planning = try PianoPerformancePlanningRequest(configuration: configuration, keyboardGeometryBytes: keyboardBytes)
         let prepared = try await prepareExportSource(at: input, pianoPerformancePlanning: planning)
         let plan = prepared.performancePlan
-        guard let physical = plan.physicalKeyPlan, let selected = physical.planning else {
+        guard let physical = plan.physicalKeyPlan, physical.planning != nil, !physical.strokes.isEmpty else {
             throw PerformancePreparation.failure("R1 candidate is missing the native physical ownership and joint performance decisions")
         }
         let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
         try PerformancePreparation.validateMechanicalSourceTiming(prepared, timeline: timeline)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let sourceBytes = prepared.scoreContext.sourceScore.source?.originalData else {
+            throw PerformancePreparation.failure("Prepared source does not retain its original MusicXML input identity")
+        }
+        let planBytes = try encoder.encode(plan)
+        let planHash = PerformancePreparation.hash(planBytes)
+        let researchBytes = !planOnly || researchURL != nil
+            ? try researchProjection(prepared: prepared, input: input, timeline: timeline, tempo: tempo,
+                layout: planning.keyboardLayout, keyboardBytes: keyboardBytes, sourceBytes: sourceBytes,
+                planHash: planHash, encoder: encoder)
+            : nil
+        guard try Data(contentsOf: input) == sourceBytes,
+              try Data(contentsOf: keyboardURL) == keyboardBytes,
+              try configurationURL.map({ try Data(contentsOf: $0) }) == configurationBytes else {
+            throw PerformancePreparation.failure("Source or geometry changed during preparation; no candidate written")
+        }
+        try stage?.verifyUnchanged()
+        if planOnly {
+            if let researchURL, let researchBytes {
+                try write(researchBytes, to: researchURL)
+            }
+            try write(planBytes, to: output)
+            stage?.printReceipt()
+            print("Wrote the native plan: \(plan.noteEvents.count) logical notes; not motion or performance acceptance.")
+            print("Source SHA256: \(PerformancePreparation.hash(sourceBytes)); plan SHA256: \(planHash)")
+        } else if let researchBytes {
+            try write(researchBytes, to: output)
+            stage?.printReceipt()
+            print("Wrote private native candidate: \(plan.noteEvents.count) logical notes, \(physical.strokes.count) physical attacks, \(prepared.measureSpans.count) measures; fresh motion evidence required.")
+        }
+    }
+
+    private static func write(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .withoutOverwriting)
+    }
+
+    private static func researchProjection(prepared: PreparedScorePerformance, input: URL,
+                                           timeline: ScorePerformanceTimeline, tempo: ScoreTempoMap,
+                                           layout: PianoFingeringKeyboardLayout, keyboardBytes: Data,
+                                           sourceBytes: Data, planHash: String, encoder: JSONEncoder) throws -> Data {
+        let plan = prepared.performancePlan
+        guard let physical = plan.physicalKeyPlan, let selected = physical.planning else {
+            throw PerformancePreparation.failure("R1 candidate is missing the native physical ownership and joint performance decisions")
+        }
+        let leadIn = selected.configuration.leadInSeconds
+        let profile = physical.interpretationProfileID
         let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
             tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0)
         let native = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
@@ -163,84 +221,19 @@ enum SourceCandidate {
             source: .init(url: input.absoluteString, scoreURL: input.absoluteString,
                 license: "Local score; redistribution permission not recorded", edition: "Local source",
                 changes: "Native profile \(profile); written facts retained. Mechanical preferences 35 ms attack / 45 ms release share a positive same-key rearm window when needed; actual motion remains unvalidated.",
-                sha256: prepared.identity.scoreRevision, nativePlanID: plan.id.rawValue, order: plan.order.applied.rawValue,
+                sha256: prepared.identity.scoreRevision, nativePlanID: plan.id.rawValue, planSHA256: planHash,
+                order: plan.order.applied.rawValue,
                 approximations: plan.approximations.map(\.reason), unplannedFingerings: [:],
                 presentationIssues: [:], releaseIssues: [:], interpretationProfile: profile,
                 physicalKeyPlanSchemaVersion: physical.schemaVersion,
                 jointPlanning: selected.configuration),
             performanceSchemaVersion: 2, logicalNotes: plan.noteEvents.map(ExportLogicalNote.init))
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let checked = try await PerformancePreparation.prepare(sourceURL: input,
-            inputBytes: encoder.encode(piece), keyboardBytes: keyboardBytes,
-            preparedSource: prepared)
-        guard checked.valid else {
-            throw PerformancePreparation.failure("Mechanical candidate failed discrete validation: \(checked.issues.map(\.reason).joined(separator: ", "))")
+        let issues = PerformancePreparation.audit(piece.notes, layout: layout)
+        guard issues.isEmpty else {
+            throw PerformancePreparation.failure("Mechanical candidate failed discrete validation: \(issues.map(\.reason).joined(separator: ", "))")
         }
-        guard try Data(contentsOf: input) == checked.sourceBytes,
-              try Data(contentsOf: keyboardURL) == keyboardBytes,
-              try configurationURL.map({ try Data(contentsOf: $0) }) == configurationBytes else {
-            throw PerformancePreparation.failure("Source or geometry changed during preparation; no candidate written")
-        }
-        try stage?.verifyUnchanged()
-        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(checked.piece).write(to: output, options: .withoutOverwriting)
-        stage?.printReceipt()
-        print("Wrote private native candidate: \(plan.noteEvents.count) logical notes, \(notes.count) physical attacks, \(measures.count) measures; fresh paired mechanical events and full motion acceptance required.")
-    }
-
-    /// Serializes the existing native plan for an archive; does not accept or replace its motion.
-    static func exportRecitalPlan(_ arguments: [String]) async throws {
-        guard [4, 6, 8].contains(arguments.count) else {
-            throw PerformancePreparation.failure("Usage: PerformanceExport --recital-plan source.musicxml performance.json keyboard.json private-plan.json [--stage-configuration stage.json [--stage-asset-root root]]")
-        }
-        let pairs = stride(from: 4, to: arguments.count, by: 2).map { (arguments[$0], arguments[$0 + 1]) }
-        guard Set(pairs.map(\.0)).count == pairs.count,
-              Set(pairs.map(\.0)).isSubset(of: Set(["--stage-configuration", "--stage-asset-root"])),
-              pairs.isEmpty || pairs.contains(where: { $0.0 == "--stage-configuration" }) else {
-            throw PerformancePreparation.failure("Invalid or duplicate recital stage option")
-        }
-        let stage = try StageSelection.load(options: Dictionary(uniqueKeysWithValues: pairs))
-        let urls = arguments.prefix(4).map { URL(fileURLWithPath: $0).standardizedFileURL }
-        let inputs = Array(urls.prefix(3)), output = urls[3]
-        guard inputs.allSatisfy({ !PerformancePreparation.sameFile($0, output) }),
-              !FileManager.default.fileExists(atPath: output.path),
-              try isPrivateOutput(output) else {
-            throw PerformancePreparation.failure("Use a new private plan path outside the repository or within its .build directory; no input or product source may be replaced")
-        }
-        let performanceBytes = try Data(contentsOf: inputs[1])
-        let keyboardBytes = try Data(contentsOf: inputs[2])
-        if let stage, PerformancePreparation.hash(keyboardBytes) != stage.configuration.piano.geometry.sha256 {
-            throw PerformancePreparation.failure("Recital keyboard differs from the selected stage configuration")
-        }
-        let original = try JSONDecoder().decode(ExportPiece.self, from: performanceBytes)
-        guard original.performanceSchemaVersion == 2,
-              original.source.interpretationProfile == MusicXMLInterpretationProfile.r1PianoReference.id else {
-            throw PerformancePreparation.failure("A native recital archive requires the canonical R1 source and physical ownership plan")
-        }
-        if let keyboardIdentity = original.source.handAllocation?.keyboardSHA256,
-           keyboardIdentity != PerformancePreparation.hash(keyboardBytes) {
-            throw PerformancePreparation.failure("Frozen keyboard identity differs from the supplied geometry; use the exact keyboard recorded by handAllocation.keyboardSHA256; no archive plan written")
-        }
-        let checked = try await PerformancePreparation.prepare(sourceURL: inputs[0],
-            inputBytes: performanceBytes, keyboardBytes: keyboardBytes)
-        let snapshots = [checked.sourceBytes, performanceBytes, keyboardBytes]
-        guard checked.valid else {
-            let reasons = checked.issues.map(\.reason)
-            throw PerformancePreparation.failure("Native discrete validation failed: \(reasons.joined(separator: ", ")); no archive plan written")
-        }
-        guard try zip(inputs, snapshots).allSatisfy({ try Data(contentsOf: $0.0) == $0.1 }) else {
-            throw PerformancePreparation.failure("An input changed during preparation; no archive plan written")
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let bytes = try encoder.encode(checked.plan)
-        try stage?.verifyUnchanged()
-        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try bytes.write(to: output, options: .withoutOverwriting)
-        stage?.printReceipt()
-        print("Wrote the unchanged native plan: \(checked.plan.noteEvents.count) logical notes; not motion or performance acceptance.")
-        print("Source SHA256: \(PerformancePreparation.hash(snapshots[0])); performance SHA256: \(PerformancePreparation.hash(snapshots[1])); keyboard SHA256: \(PerformancePreparation.hash(snapshots[2])); plan SHA256: \(PerformancePreparation.hash(bytes))")
+        return try encoder.encode(PerformancePreparation.record(
+            piece, encoder: encoder, sourceBytes: sourceBytes, keyboardBytes: keyboardBytes))
     }
 
     static func validateSourceTimingSupport(in score: MusicXMLScore) throws {

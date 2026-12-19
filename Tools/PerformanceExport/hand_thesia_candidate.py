@@ -182,6 +182,19 @@ def measure_landmark_contacts(data, result):
     }
 
 
+def validate_archive_identity(manifest, score_hash, plan_hash, performance, keyboard_hash):
+    # Provenance links an independent study projection to the actual plan bytes.
+    # No seconds file is read from the native archive.
+    source = performance["source"]
+    if (manifest.get("version") != 4
+            or manifest["score"]["sha256"] != score_hash
+            or manifest["plan"]["sha256"] != plan_hash
+            or source.get("sha256") != score_hash
+            or source.get("planSHA256") != plan_hash
+            or source["jointPlanning"]["keyboardSHA256"] != keyboard_hash):
+        raise ValueError("Projection, score, plan or stage is from a different recital")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", required=True, type=Path)

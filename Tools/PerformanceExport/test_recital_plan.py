@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Native R1 plan export and canonical ownership contracts."""
-import copy
 import json
 import unittest
 import test_contracts as base
@@ -18,14 +17,6 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertEqual(result.returncode, 0, result.stderr)
         return source, output
 
-    def reject_plan(self, source, changed, label):
-        frozen = changed.read_bytes()
-        output = self.root / (label + '.json')
-        result = self.run_tool(['--recital-plan', source, changed, base.GEOMETRY, output])
-        self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertFalse(output.exists())
-        self.assertEqual(changed.read_bytes(), frozen)
-
     def test_retired_web_export_and_wrist_preview_cannot_write_output(self):
         source, piece = self.candidate_fixture()
         wrist = base.save(self.root / 'retired-wrist.json', {})
@@ -40,7 +31,7 @@ class RecitalPlanContracts(base.ExportContracts):
         source, piece = self.candidate_fixture()
         original = json.loads(piece.read_text())
         output = self.root / 'recital-plan.json'
-        result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+        result = self.run_tool(['--recital-plan', source, output])
         self.assertEqual(result.returncode, 0, result.stderr)
         plan = json.loads(output.read_text())
         self.assertEqual(plan['id']['rawValue'], original['source']['nativePlanID'])
@@ -51,60 +42,13 @@ class RecitalPlanContracts(base.ExportContracts):
             for key in ('midiNote', 'writtenOnTick', 'writtenOffTick', 'performedOnTick', 'performedOffTick'):
                 self.assertEqual(actual[key], expected[key])
         second = self.root / 'recital-plan-second.json'
-        repeat = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, second])
+        repeat = self.run_tool(['--recital-plan', source, second])
         self.assertEqual(repeat.returncode, 0, repeat.stderr)
         self.assertEqual(output.read_bytes(), second.read_bytes())
         self.assertIn('not motion or performance acceptance', result.stdout)
         self.assertIn(base.digest(output.read_bytes()), result.stdout)
         self.assertIn(base.digest(source.read_bytes()), result.stdout)
-        self.assertIn(base.digest(piece.read_bytes()), result.stdout)
-        self.assertIn(base.digest(base.GEOMETRY.read_bytes()), result.stdout)
         self.assertEqual(json.loads(piece.read_text()), original)
-
-
-    def test_recital_plan_rejects_changed_source_music_fingers_and_meter(self):
-        source, piece = self.candidate_fixture(self.native_note())
-        original = json.loads(piece.read_text())
-        variants = [
-            ('source', lambda p: p['source'].update(sha256='0'*64)),
-            ('identity', lambda p: p['source'].update(nativePlanID='other-plan')),
-            ('finger', lambda p: p['notes'][0].update(finger=6)),
-            ('release', lambda p: p['notes'][0].update(release=p['notes'][0]['release']+.01)),
-            ('owner', lambda p: p['notes'][0]['owners'][0].update(endTick=0)),
-            ('logical', lambda p: p['logicalNotes'][0].update(writtenOffTick=0)),
-            ('meter', lambda p: p['measures'][0].update(beats=17)),
-            ('schema', lambda p: p.update(performanceSchemaVersion=1)),
-        ]
-        for name, mutate in variants:
-            with self.subTest(mutation=name):
-                value = copy.deepcopy(original)
-                mutate(value)
-                candidate = base.save(self.root / (name+'-input.json'), value)
-                output = self.root / (name+'-plan.json')
-                result = self.run_tool(['--recital-plan', source, candidate, base.GEOMETRY, output])
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(output.exists())
-                self.assertEqual(json.loads(candidate.read_text()), value)
-                if name == 'finger':
-                    self.assertIn('Frozen canonical physical stroke', result.stderr)
-                    self.assertIn(original['notes'][0]['id'], result.stderr)
-        wrong_source = self.root / 'wrong-source.musicxml'
-        wrong_source.write_text(source.read_text().replace('<step>C</step>', '<step>D</step>'))
-        output = self.root / 'wrong-source-plan.json'
-        result = self.run_tool(['--recital-plan', wrong_source, piece, base.GEOMETRY, output])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(output.exists())
-
-
-    def test_recital_plan_checks_declared_keyboard_identity_before_replanning(self):
-        source, piece = self.candidate_fixture(self.native_note())
-        altered = self.root / 'same-geometry-different-bytes.json'
-        altered.write_bytes(base.GEOMETRY.read_bytes() + b'\n')
-        output = self.root / 'wrong-keyboard-plan.json'
-        result = self.run_tool(['--recital-plan', source, piece, altered, output])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Frozen keyboard identity', result.stderr)
-        self.assertFalse(output.exists())
 
 
     def test_recital_plan_duration_covers_final_rest_and_control_events(self):
@@ -118,20 +62,12 @@ class RecitalPlanContracts(base.ExportContracts):
                 boundary = max([m['end'] for m in original['measures']]
                                + [p['time'] for p in original['pedals']])
                 self.assertGreater(boundary, max(n['releaseEnd'] for n in original['notes']))
-                for duration in (boundary, boundary - .01):
-                    value = copy.deepcopy(original)
-                    value['duration'] = duration
-                    candidate = base.save(piece.parent / ('duration-'+str(duration)+'.json'), value)
-                    output = piece.parent / ('plan-'+str(duration)+'.json')
-                    result = self.run_tool(['--recital-plan', source, candidate, base.GEOMETRY, output])
-                    if duration == boundary:
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        self.assertTrue(output.exists())
-                    else:
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertFalse(output.exists())
-                    self.assertEqual(json.loads(candidate.read_text()), value)
-
+                plan = piece.parent / 'final-rest-plan.json'
+                projection = piece.parent / 'final-rest-projection.json'
+                result = self.run_tool(['--recital-plan', source, plan, '--research-projection', projection])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(projection.read_bytes(), piece.read_bytes())
+                self.assertAlmostEqual(original['duration'], boundary + 1)
 
     def test_recital_schedule_keeps_fermata_in_final_rest(self):
         rest = '<note><rest/><duration>24</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>'
@@ -149,20 +85,12 @@ class RecitalPlanContracts(base.ExportContracts):
                     self.assertAlmostEqual(original['measures'][-1]['end'], 3.4 + pause)
                     self.assertAlmostEqual(original['duration'], 4.4 + pause)
                     output = piece.parent / 'recital-plan.json'
-                    result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+                    result = self.run_tool(['--recital-plan', source, output])
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertTrue(output.exists())
-                    if fermata:
-                        # Reproduces the previously accepted lost-pause boundary.
-                        truncated = copy.deepcopy(original)
-                        truncated['measures'][-1]['end'] -= pause
-                        candidate = base.save(piece.parent / 'lost-pause.json', truncated)
-                        rejected_output = piece.parent / 'lost-pause-plan.json'
-                        result = self.run_tool(['--recital-plan', source, candidate, base.GEOMETRY, rejected_output])
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertFalse(rejected_output.exists())
-                        self.assertEqual(json.loads(candidate.read_text()), truncated)
-
+                    if final_control:
+                        self.assertEqual(len(original['pedals']), 1)
+                        self.assertAlmostEqual(original['pedals'][0]['time'], 3.4 + pause)
 
     def test_recital_plan_cannot_overwrite_or_alias_input_or_production(self):
         source, piece = self.candidate_fixture()
@@ -175,12 +103,12 @@ class RecitalPlanContracts(base.ExportContracts):
                         output.symlink_to(protected)
                     elif kind == 'hard':
                         base.os.link(protected, output)
-                    result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+                    result = self.run_tool(['--recital-plan', source, output])
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(protected.read_bytes(), before)
         output = self.root / 'existing.json'
         output.write_bytes(b'existing output')
-        result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, output])
+        result = self.run_tool(['--recital-plan', source, output])
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(output.read_bytes(), b'existing output')
         repository = base.REPO
@@ -191,7 +119,7 @@ class RecitalPlanContracts(base.ExportContracts):
                 forbidden = directory / ('recital-plan-forbidden-'+str(base.os.getpid())+'.json')
                 self.assertFalse(forbidden.exists())
                 self.addCleanup(lambda path=forbidden: path.unlink(missing_ok=True))
-                result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, forbidden])
+                result = self.run_tool(['--recital-plan', source, forbidden])
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(forbidden.exists())
 
@@ -207,80 +135,11 @@ class RecitalPlanContracts(base.ExportContracts):
                 output = parent / 'nested' / 'output.json'
                 arguments = ([command, source, output, '--interpretation-profile',
                               'r1-piano-physical-ownership-v6'] if command == '--source-candidate'
-                             else [command, source, piece, base.GEOMETRY, output])
+                             else [command, source, output])
                 result = self.run_tool(arguments)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('new private', result.stderr)
+                self.assertIn('new, distinct private', result.stderr)
                 self.assertFalse(parent.exists())
-
-    def test_v6_physical_wire_is_complete_and_tampering_cannot_reach_formal_output(self):
-        source, piece = self.candidate_fixture()
-        original = json.loads(piece.read_text())
-        self.assertEqual(original['performanceSchemaVersion'], 2)
-        self.assertEqual(original['source']['physicalKeyPlanSchemaVersion'], 3)
-        self.assertEqual(len(original['logicalNotes']), len(original['notes']))
-        structural = [
-            ('missing-schema', lambda p: p.pop('performanceSchemaVersion')),
-            ('unknown-schema', lambda p: p.update(performanceSchemaVersion=3)),
-            ('boolean-schema', lambda p: p.update(performanceSchemaVersion=True)),
-            ('missing-plan-schema', lambda p: p['source'].pop('physicalKeyPlanSchemaVersion')),
-            ('retired-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=1)),
-            ('boolean-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=True)),
-            ('retired-profile', lambda p: p['source'].update(interpretationProfile='r1-piano-physical-ownership-v4')),
-            ('wrong-profile', lambda p: p['source'].update(interpretationProfile='generic-score-v1')),
-            ('retired-v5-profile', lambda p: p['source'].update(interpretationProfile='r1-piano-physical-ownership-v5')),
-            ('retired-v5-plan-schema', lambda p: p['source'].update(physicalKeyPlanSchemaVersion=2)),
-            ('missing-joint-planning', lambda p: p['source'].pop('jointPlanning')),
-            ('null-hand-allocation', lambda p: p['source'].update(handAllocation=None)),
-            ('unknown-joint-algorithm', lambda p: p['source']['jointPlanning'].update(algorithmID='unknown')),
-            ('foreign-joint-keyboard', lambda p: p['source']['jointPlanning'].update(keyboardSHA256='b'*64)),
-            ('wrong-joint-lead', lambda p: p['source']['jointPlanning'].update(leadInSeconds=2)),
-            ('changed-joint-attack', lambda p: p['source']['jointPlanning']['mechanicalTiming'].update(attackSeconds=.03)),
-            ('changed-joint-release', lambda p: p['source']['jointPlanning']['mechanicalTiming'].update(releaseSeconds=.04)),
-            ('changed-joint-span', lambda p: p['source']['jointPlanning']['motionLimits'].update(maximumHandSpanMeters=.201)),
-            ('retired-proxy-speed', lambda p: p['source']['jointPlanning']['motionLimits'].update(maximumHandTravelMetersPerSecond=1.2)),
-            ('boolean-joint-states', lambda p: p['source']['jointPlanning']['search'].update(maximumStates=True)),
-            ('zero-joint-states', lambda p: p['source']['jointPlanning']['search'].update(maximumStates=0)),
-            ('out-of-range-joint-candidate', lambda p: p['source']['jointPlanning'].update(candidateIndex=8)),
-            ('foreign-exploration-id', lambda p: p['source']['jointPlanning']['search'].update(explorationOccurrenceIDs=['foreign'])),
-            ('duplicate-exploration-id', lambda p: p['source']['jointPlanning']['search'].update(explorationOccurrenceIDs=[p['notes'][0]['id']]*2)),
-            ('missing-selected-hand', lambda p: p['notes'][0].pop('performanceHandAssignment')),
-            ('changed-source-finger', lambda p: p['notes'][0].update(finger=2)),
-            ('changed-finger-source', lambda p: p['notes'][0].update(fingeringSource='planned')),
-            ('changed-attack-gate', lambda p: p['notes'][0].update(attackStart=p['notes'][0]['attackStart']+.001)),
-            ('changed-release-gate', lambda p: p['notes'][0].update(releaseEnd=p['notes'][0]['releaseEnd']+.001)),
-            ('missing-joint-provenance', lambda p: p['notes'][0].update(physicalProvenance=[
-                row for row in p['notes'][0]['physicalProvenance'] if not row.get('detail', '').startswith('joint-hand-fingering:')])),
-            ('missing-logical', lambda p: p.pop('logicalNotes')),
-            ('missing-logical-attack', lambda p: p['logicalNotes'].pop()),
-            ('duplicate-logical', lambda p: p['logicalNotes'].__setitem__(1, copy.deepcopy(p['logicalNotes'][0]))),
-            ('wrong-attack', lambda p: p['notes'][0].update(attackEventID=p['notes'][1]['id'])),
-            ('wrong-source', lambda p: p['notes'][0].update(sourceID='foreign-source')),
-            ('missing-owners', lambda p: p['notes'][0].pop('owners')),
-            ('changed-owner-end', lambda p: p['notes'][0]['owners'][0].update(endTick=p['notes'][0]['offTick']-1)),
-            ('duplicate-owner', lambda p: p['notes'][0]['owners'].append(copy.deepcopy(p['notes'][0]['owners'][0]))),
-            ('wrong-pitch-owner', lambda p: p['notes'][0]['owners'][0].update(noteEventID=p['notes'][1]['id'])),
-            ('foreign-hand-source', lambda p: p['notes'][0].update(handSourceEventID=p['notes'][1]['id'])),
-            ('wrong-rearm', lambda p: p['notes'][0].update(rearmForEventID=p['notes'][1]['id'])),
-            ('missing-provenance', lambda p: p['notes'][0].pop('physicalProvenance')),
-            ('duplicate-written-fact', lambda p: p['notes'][0].update(writtenOffTick=p['logicalNotes'][0]['writtenOffTick'])),
-            ('changed-physical-native-off', lambda p: p['notes'][0].update(nativeRelease=p['notes'][0]['nativeRelease']+.001)),
-            ('changed-physical-off-tick', lambda p: p['notes'][0].update(offTick=p['notes'][0]['offTick']+1)),
-            ('changed-hand', lambda p: p['notes'][0].update(hand='left')),
-        ]
-        native_facts = [
-            ('logical-written-off', lambda p: p['logicalNotes'][0].update(writtenOffTick=p['logicalNotes'][0]['writtenOffTick']+1)),
-            ('logical-timing-provenance', lambda p: p['logicalNotes'][0].update(timingProvenance=[])),
-            ('logical-contributors', lambda p: p['logicalNotes'][0]['contributingPerformedNoteIDs'].append('invented-contributor')),
-            ('physical-provenance', lambda p: p['notes'][0].update(physicalProvenance=[])),
-        ]
-        for label, mutate in structural + native_facts:
-            with self.subTest(mutation=label):
-                value = copy.deepcopy(original)
-                mutate(value)
-                changed = base.save(self.root / f'wire-input-{label}.json', value)
-                self.reject_plan(source, changed, f'wire-rejected-{label}')
-
 
     def test_v6_unison_polyphony_reaches_one_complete_physical_event_stream(self):
         source, piece = self.candidate_fixture(self.native_unison_notes())
@@ -298,52 +157,11 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertEqual(sorted(identity for note in original['notes'] for identity in note['attackEventIDs']),
                          sorted(logical))
         archive = self.root / 'unison-recital-plan.json'
-        result = self.run_tool(['--recital-plan', source, piece, base.GEOMETRY, archive])
+        result = self.run_tool(['--recital-plan', source, archive])
         self.assertEqual(result.returncode, 0, result.stderr)
         plan = json.loads(archive.read_text())
         self.assertEqual(len(plan['noteEvents']), 3)
         self.assertEqual(len(plan['physicalKeyPlan']['strokes']), 2)
-
-
-    def test_v6_unison_partition_rejects_incomplete_duplicate_foreign_and_extra_attacks(self):
-        source, piece = self.candidate_fixture(self.native_unison_notes())
-        original = json.loads(piece.read_text())
-        shared_index = next(i for i, note in enumerate(original['notes']) if len(note['attackEventIDs']) == 2)
-        following_index = 1-shared_index
-        shared_id = original['notes'][shared_index]['id']
-        following_id = original['notes'][following_index]['id']
-        variants = [
-            ('missing-group', lambda p: p['notes'][shared_index].pop('attackEventIDs')),
-            ('empty-group', lambda p: p['notes'][shared_index].update(attackEventIDs=[])),
-            ('non-array-group', lambda p: p['notes'][shared_index].update(attackEventIDs=shared_id)),
-            ('invalid-group-member', lambda p: p['notes'][shared_index]['attackEventIDs'].append(True)),
-            ('omitted-voice', lambda p: p['notes'][shared_index].update(attackEventIDs=[shared_id])),
-            ('duplicate-attack', lambda p: p['notes'][shared_index]['attackEventIDs'].append(shared_id)),
-            ('foreign-attack', lambda p: p['notes'][shared_index]['attackEventIDs'].append('foreign')),
-            ('different-key-and-onset', lambda p: p['notes'][shared_index]['attackEventIDs'].append(following_id)),
-            ('attack-in-two-groups', lambda p: p['notes'][following_index]['attackEventIDs'].append(shared_id)),
-            ('missing-physical-attack', lambda p: p['notes'].pop(following_index)),
-            ('duplicate-physical-stroke', lambda p: p['notes'].append(copy.deepcopy(p['notes'][shared_index]))),
-            ('wrong-group-velocity', lambda p: p['notes'][shared_index].update(velocity=.1)),
-            ('missing-unison-provenance', lambda p: p['notes'][shared_index].update(physicalProvenance=[
-                row for row in p['notes'][shared_index]['physicalProvenance']
-                if not row.get('detail', '').startswith('shared-unison-attack:')])),
-        ]
-        for label, mutate in variants:
-            with self.subTest(mutation=label):
-                value = copy.deepcopy(original)
-                mutate(value)
-                changed = base.save(self.root / f'partition-input-{label}.json', value)
-                self.reject_plan(source, changed, f'partition-rejected-{label}')
-
-
-    def test_v6_grouped_attacks_cannot_hide_in_the_legacy_schema(self):
-        legacy = copy.deepcopy(self.original)
-        legacy.pop('performanceSchemaVersion')
-        legacy.pop('logicalNotes')
-        rejected, output = self.validate_plan(legacy)
-        self.assertNotEqual(rejected.returncode, 0)
-        self.assertFalse(output.exists())
 
 
     def test_v6_repeated_tie_requires_complete_logical_ownership_and_declared_gaps(self):
@@ -357,50 +175,46 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertEqual(len(rearmed), 4)
         self.assertEqual(len(continued), 2)
         plan = self.root / 'repeat-tie-plan.json'
-        result = self.run_tool(['--recital-plan', source, initial, base.GEOMETRY, plan])
+        result = self.run_tool(['--recital-plan', source, plan])
         self.assertEqual(result.returncode, 0, result.stderr)
-        variants = []
-        for identity in rearmed:
-            value = copy.deepcopy(original)
-            next(n for n in value['notes'] if n['id'] == identity).pop('rearmForEventID')
-            variants.append(('missing-rearm-' + identity, value))
-        for identity in continued:
-            value = copy.deepcopy(original)
-            tail = max((n for n in value['notes'] if any(o['noteEventID'] == identity for o in n['owners'])),
-                       key=lambda n: n['offTick'])
-            tail['offTick'] -= 1
-            for owner in tail['owners']:
-                owner['endTick'] = min(owner['endTick'], tail['offTick'])
-            # Per-stroke intersections stay exact; the logical end loses a tick.
-            variants.append(('truncated-owner-tail-' + identity, value))
-        for index, (label, value) in enumerate(variants):
-            with self.subTest(mutation=label):
-                changed = base.save(self.root / f'incomplete-ownership-{index}.json', value)
-                self.reject_plan(source, changed, f'incomplete-ownership-plan-{index}')
+        self.assert_plan_matches_piece(plan, original)
 
-    def test_v6_canonical_ownership_rejects_exporter_hand_and_release_rewriting(self):
+    def test_formal_plan_takes_no_frozen_projection_or_keyboard_override(self):
         source, piece = self.candidate_fixture()
-        original = json.loads(piece.read_text())
-        for policy, tail in (('wide-chord-highest-note/v1', []),
-                             ('native-source/v1', ['--initialize-release'])):
-            with self.subTest(policy=policy):
-                output, report = self.root / 'legacy-candidate.json', self.root / 'legacy-report.json'
-                rejected = self.run_tool(['--hand-allocation-probe', source, piece, base.GEOMETRY,
-                                          output, report, '--hand-policy', policy, *tail])
-                self.assertNotEqual(rejected.returncode, 0)
-                self.assertFalse(output.exists())
-                self.assertFalse(report.exists())
-        stripped = copy.deepcopy(original)
-        for note in stripped['notes']:
-            note.pop('attackStart')
-            note.pop('releaseEnd')
-        frozen = base.save(self.root / 'physical-without-gates.json', stripped)
-        self.reject_plan(source, frozen, 'physical-without-gates-plan')
-        output = self.root / 'physical-legacy-release-report.json'
-        result = self.run_tool(['--fingering-probe', frozen, output, '--initialize-release'])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(output.exists())
-        self.assertEqual(json.loads(piece.read_text()), original)
+        plan = self.root / 'no-plan.json'
+        before = piece.read_bytes()
+        for arguments in (['--recital-plan', source, piece, base.GEOMETRY, plan],
+                          ['--recital-plan', source, plan, '--keyboard-geometry', base.GEOMETRY]):
+            with self.subTest(arguments=arguments):
+                self.assertNotEqual(self.run_tool(arguments).returncode, 0)
+                self.assertFalse(plan.exists())
+        self.assertEqual(piece.read_bytes(), before)
+
+    def test_research_projection_is_output_only_and_keeps_requested_configuration(self):
+        source, piece = self.candidate_fixture()
+        original = json.loads(piece.read_bytes())
+        configuration = original['source']['jointPlanning']
+        configuration['leadInSeconds'] = 2.25
+        requested = base.save(self.root / 'planning-configuration.json', configuration)
+        plan = self.root / 'different-lead-plan.json'
+        projection = self.root / 'different-lead-projection.json'
+        options = ['--planning-configuration', requested]
+        result = self.run_tool(['--recital-plan', source, plan, '--research-projection', projection, *options])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        projected = json.loads(projection.read_bytes())
+        archive = self.assert_plan_matches_piece(plan, projected)
+        self.assertEqual(archive['physicalKeyPlan']['planning']['configuration'], configuration)
+        self.assertEqual(projected['leadInSeconds'], 2.25)
+        self.assertAlmostEqual(projected['notes'][0]['time'] - original['notes'][0]['time'], 1.25)
+        for bad in (plan, source, self.root / 'absent-root' / 'record.json'):
+            output = bad if bad == plan else self.root / 'absent-root'
+            if bad == source:
+                output = self.root / 'unused-plan.json'
+            rejected = self.run_tool(['--recital-plan', source, output, '--research-projection', bad, *options])
+            self.assertNotEqual(rejected.returncode, 0, rejected.stdout)
+        self.assertFalse((self.root / 'absent-root').exists())
+        self.assertFalse((self.root / 'unused-plan.json').exists())
+        self.assertEqual(requested.read_text(), json.dumps(configuration, ensure_ascii=False, indent=2)+'\n')
 
 
 if __name__ == '__main__':

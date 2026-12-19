@@ -122,18 +122,15 @@ class ExportContracts(unittest.TestCase):
         return subprocess.run([str(BINARY), *map(str, arguments)], cwd=ROOT,
                               text=True, capture_output=True, timeout=90)
 
-    def validate_plan(self, piece=None, source=None, geometry=None):
+    def export_plan(self, source=None):
         self.sequence += 1
         folder = self.root / str(self.sequence)
         folder.mkdir()
         source = self.source if source is None else source
-        input_path = self.fixture_input if piece is None else save(folder / 'input.json', piece)
-        keyboard = GEOMETRY if geometry is None else save(folder / 'geometry.json', geometry)
         output = folder / 'plan.json'
-        snapshots = {p: p.read_bytes() for p in (source, input_path, keyboard)}
-        result = self.run_tool(['--recital-plan', source, input_path, keyboard, output])
-        for path, data in snapshots.items():
-            self.assertEqual(path.read_bytes(), data)
+        snapshot = source.read_bytes()
+        result = self.run_tool(['--recital-plan', source, output])
+        self.assertEqual(source.read_bytes(), snapshot)
         return result, output
 
     def assert_plan_matches_piece(self, output, piece):
@@ -170,7 +167,7 @@ class ExportContracts(unittest.TestCase):
         planner_sha = digest(json.dumps(planner_sources, sort_keys=True, separators=(',', ':')).encode())
         self.assertEqual(candidate['source']['handAllocation']['plannerSourceSHA256'], planner_sha)
         self.assertNotIn('releaseInitialization', candidate['source'])
-        result, output = self.validate_plan()
+        result, output = self.export_plan()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_plan_matches_piece(output, candidate)
 
@@ -188,25 +185,6 @@ class ExportContracts(unittest.TestCase):
         result = self.run_tool(['--fingering-probe', self.fixture_input, output, '--initialize-release'])
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
-
-    def test_native_plan_rejects_legacy_transfer_and_release_fields(self):
-        for field, value in (('transferGeometry', {}), ('releaseInitialization', {}),
-                             ('legacyRelease', 1)):
-            with self.subTest(field=field):
-                piece = copy.deepcopy(self.original)
-                piece['source'][field] = value
-                rejected, output = self.validate_plan(piece)
-                self.assertNotEqual(rejected.returncode, 0)
-                self.assertFalse(output.exists())
-        for field, value in (('transferTargets', []), ('transferDistanceMeters', 0.0),
-                             ('releaseIssue', 'legacy')):
-            with self.subTest(field=field):
-                piece = copy.deepcopy(self.original)
-                piece['notes'][0][field] = value
-                rejected, output = self.validate_plan(piece)
-                self.assertNotEqual(rejected.returncode, 0)
-                self.assertFalse(output.exists())
-
 
     def test_source_candidate_uses_score_title_and_composer_across_xml_and_mxl(self):
         cases = [
@@ -286,10 +264,10 @@ class ExportContracts(unittest.TestCase):
                 contacts = [n for n in active if n['hand'] == hand]
                 self.assertLessEqual(len(contacts), 5)
                 self.assertEqual(len(contacts), len({n['finger'] for n in contacts}))
-        result, output = self.validate_plan(candidate)
+        result, output = self.export_plan()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_plan_matches_piece(output, candidate)
-        repeat, rebuilt = self.validate_plan(candidate)
+        repeat, rebuilt = self.export_plan()
         self.assertEqual(repeat.returncode, 0, repeat.stderr)
         self.assertEqual(output.read_bytes(), rebuilt.read_bytes())
 
@@ -314,7 +292,7 @@ class ExportContracts(unittest.TestCase):
                 piece = canonical_contract_piece(modified_source, self.root / f'explicit-fingering-{explicit_hand}.json')
                 ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
                 self.assertEqual(len(ids), 2)
-                result, output = self.validate_plan(piece, source=modified_source)
+                result, output = self.export_plan(source=modified_source)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assert_plan_matches_piece(output, piece)
                 for n in piece['notes']:
@@ -323,19 +301,6 @@ class ExportContracts(unittest.TestCase):
                         if explicit_hand:
                             self.assertEqual(n['hand'], 'left')
                             self.assertEqual(n['sourceHandAssignment'], {'hand': 'left', 'provenance': 'score'})
-
-    def test_forged_user_and_teacher_hand_assignments_cannot_reallocate_frozen_plan(self):
-        for provenance in ('user', 'teacher'):
-            with self.subTest(provenance=provenance):
-                piece = copy.deepcopy(self.original)
-                ids = {n['id'] for n in piece['notes'] if n['measure'] == 2 and n['staff'] == 2 and n['midi'] == 64}
-                self.assertEqual(len(ids), 2)
-                for n in piece['notes']:
-                    if n['id'] in ids:
-                        n['performanceHandAssignment'] = {'hand': 'left', 'provenance': provenance}
-                result, output = self.validate_plan(piece)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(output.exists())
 
     def test_complete_native_fingering_probe_covers_long_contact_lines(self):
         # Exercise the actual executable without claiming synthetic notes are a source score.
@@ -368,19 +333,7 @@ class ExportContracts(unittest.TestCase):
                     else:
                         self.assertEqual(report['results'], first)
 
-    def test_stale_synthetic_performance_is_rejected_by_current_native_plan(self):
-        stale = copy.deepcopy(self.original)
-        stale['performanceSchemaVersion'] = 1
-        stale['source']['sha256'] = '0' * 64
-        candidate = save(self.root / 'stale-performance.json', stale)
-        output = self.root / 'no-plan.json'
-        result = self.run_tool(['--recital-plan', self.source, candidate, GEOMETRY, output])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(output.exists())
-
-    def test_split_cross_measure_tie_occurrence_is_rejected_with_current_source_identity(self):
-        # A terminal tie is a real written source note, but is not a second attack.
-        # Use current source bytes/plan identity so a checksum failure cannot mask this check.
+    def test_cross_measure_tie_is_one_attack_in_plan_and_projection(self):
         start = self.native_note(duration=32, kind='whole').replace(
             '</duration>', '</duration><tie type="start"/>', 1)
         end = self.native_note(duration=32, kind='whole').replace(
@@ -399,58 +352,9 @@ class ExportContracts(unittest.TestCase):
         current = json.loads(output.read_text())
         self.assertEqual(len(current['notes']), 1)
         self.assertEqual(current['logicalNotes'][0]['writtenOffTick'], 8*3840)
-        valid, _ = self.validate_plan(current, source=source)
+        valid, plan = self.export_plan(source=source)
         self.assertEqual(valid.returncode, 0, valid.stderr)
-        stale = copy.deepcopy(current)
-        continuation = copy.deepcopy(stale['notes'][0])
-        continuation.update(id='P1:2:2:1:1:0@1', occurrenceID='P1:2:2:1:1:0@1',
-                            sourceID='P1:2:2:1:1:0')
-        stale['notes'].append(continuation)
-        before = source.read_bytes(), output.read_bytes()
-        rejected, candidate = self.validate_plan(stale, source=source)
-        self.assertNotEqual(rejected.returncode, 0)
-        self.assertIn('every native occurrence exactly once', rejected.stderr)
-        self.assertFalse(candidate.exists())
-        self.assertEqual((source.read_bytes(), output.read_bytes()), before)
-
-    def test_longer_input_still_cannot_invent_native_occurrences(self):
-        piece = copy.deepcopy(self.original)
-        for index in range(513 - len(piece['notes'])):
-            note = copy.deepcopy(self.original['notes'][-1])
-            note.update(id=f'foreign-{index:03d}', occurrenceID=f'foreign-{index:03d}')
-            piece['notes'].append(note)
-        piece['notes'].sort(key=lambda note: (note['time'], note['id']))
-        result, output = self.validate_plan(piece)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('every native occurrence exactly once', result.stderr)
-        self.assertFalse(output.exists())
-
-    def test_source_fact_and_input_integrity_failures_write_no_candidate(self):
-        changes = [
-            ('measure', lambda p: p['notes'][0].update(measure=999)),
-            ('staff', lambda p: p['notes'][0].update(staff=3-p['notes'][0]['staff'])),
-            ('voice', lambda p: p['notes'][0].update(voice=99)),
-            ('time', lambda p: p['notes'][0].update(time=0)),
-            ('native_release', lambda p: p['notes'][0].update(nativeRelease=100)),
-            ('sound_off', lambda p: p['notes'][0].update(soundOff=100)),
-            ('zero_contact', lambda p: p['notes'][0].update(release=p['notes'][0]['time'], physicalRelease=p['notes'][0]['time'], duration=0)),
-            ('forged_score_finger', lambda p: p['notes'][0].update(fingeringSource='score')),
-            ('forged_source_hand', lambda p: p['notes'][0].update(sourceHandAssignment={'hand': 'right', 'provenance': 'score'})),
-            ('forged_performance_score_hand', lambda p: p['notes'][0].update(performanceHandAssignment={'hand': 'left', 'provenance': 'score'})),
-            ('pedal', lambda p: p['pedals'][0].update(value=.3)),
-            ('tempo', lambda p: p['tempos'][0].update(bpm=900)),
-            ('checksum', lambda p: p['source'].update(sha256='0' * 64)),
-            ('missing_occurrence', lambda p: p['notes'].pop()),
-            ('duplicate_occurrence', lambda p: p['notes'].append(copy.deepcopy(p['notes'][0]))),
-            ('unknown_field', lambda p: p.update(unsupportedSourceFact=True)),
-        ]
-        for label, change in changes:
-            with self.subTest(case=label):
-                piece = copy.deepcopy(self.original)
-                change(piece)
-                result, output = self.validate_plan(piece)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(output.exists())
+        self.assert_plan_matches_piece(plan, current)
 
     def test_invalid_keyboard_is_rejected(self):
         changes = [
@@ -463,11 +367,9 @@ class ExportContracts(unittest.TestCase):
         for change in changes:
             geometry = copy.deepcopy(self.original_geometry)
             change(geometry)
-            result, output = self.validate_plan(geometry=geometry)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertFalse(output.exists())
-            keyboard = save(output.parent / 'bad-geometry.json', geometry)
-            candidate = output.parent / 'candidate.json'
+            self.sequence += 1
+            keyboard = save(self.root / f'bad-geometry-{self.sequence}.json', geometry)
+            candidate = self.root / f'bad-geometry-result-{self.sequence}.json'
             source_result = self.run_tool(['--source-candidate', self.source, candidate,
                                            '--interpretation-profile', 'r1-piano-physical-ownership-v6',
                                            '--keyboard-geometry', keyboard])
@@ -486,12 +388,12 @@ class ExportContracts(unittest.TestCase):
             print(f'Hard-link alias check unavailable on this filesystem: {error}', file=sys.stderr)
         for output in outputs:
             snapshot = output.read_bytes()
-            result = self.run_tool(['--recital-plan', self.source, self.fixture_input, GEOMETRY, output])
+            result = self.run_tool(['--recital-plan', self.source, output])
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(output.read_bytes(), snapshot)
         sentinel = self.root / 'existing.json'
         sentinel.write_text('keep historical evidence')
-        result = self.run_tool(['--recital-plan', self.source, self.fixture_input, GEOMETRY, sentinel])
+        result = self.run_tool(['--recital-plan', self.source, sentinel])
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(sentinel.read_text(), 'keep historical evidence')
 
@@ -579,7 +481,7 @@ class ExportContracts(unittest.TestCase):
                         expected, provenance = 'left', 'score'
                     self.assertEqual(note['handAssignment'], {'hand': expected, 'provenance': provenance})
                 plan = output.with_suffix('.plan.json')
-                result = self.run_tool(['--recital-plan', source, output, GEOMETRY, plan])
+                result = self.run_tool(['--recital-plan', source, plan])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue(plan.exists())
                 if manual:
@@ -619,10 +521,13 @@ class ExportContracts(unittest.TestCase):
                     self.assertEqual(candidate['source']['handAllocation']['keyboardSHA256'], digest(selected.read_bytes()))
                     self.assertEqual(candidate['notes'], original['notes'])
                     plan = output.with_suffix('.plan.json')
-                    result = self.run_tool(['--recital-plan', container, output, selected, plan])
+                    result = self.run_tool(['--recital-plan', container, plan])
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertTrue(plan.exists())
-                    self.assertEqual(json.loads(plan.read_text())['sourceScoreIdentity']['scoreRevision'], source_sha)
+                    archive = json.loads(plan.read_bytes())
+                    self.assertEqual(archive['sourceScoreIdentity']['scoreRevision'], source_sha)
+                    self.assertEqual(archive['physicalKeyPlan']['planning']['configuration']['keyboardSHA256'],
+                                     digest(default_bytes))
         self.assertEqual(GEOMETRY.read_bytes(), default_bytes)
         self.assertEqual(selected.read_bytes(), default_bytes + b'\n')
 
@@ -705,7 +610,7 @@ class ExportContracts(unittest.TestCase):
                                 '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(output.read_bytes(), replay.read_bytes())
-        reconstructed, plan = self.validate_plan(piece, source=source)
+        reconstructed, plan = self.export_plan(source=source)
         self.assertEqual(reconstructed.returncode, 0, reconstructed.stderr)
         self.assert_plan_matches_piece(plan, piece)
         self.assertTrue(piece['source']['motionEvidenceInvalidation']['requiresFreshWristAndClip'])
@@ -778,7 +683,7 @@ class ExportContracts(unittest.TestCase):
             self.assertLess(physical[first['id']]['offTick'], last['performedOnTick'])
             self.assertEqual(physical[last['id']]['offTick'], held['performedOffTick'])
             self.assertNotIn('rearmForEventID', physical[last['id']])
-        rebuilt, plan = self.validate_plan(value, source=source)
+        rebuilt, plan = self.export_plan(source=source)
         self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
         self.assert_plan_matches_piece(plan, value)
 
@@ -799,7 +704,7 @@ class ExportContracts(unittest.TestCase):
                 self.assertEqual(first['soundOff'], 4 if offset == '-0.25' else 2)
                 self.assertEqual(second['release'], 3)
                 self.assertEqual(second['soundOff'], 4)
-                reconstructed, plan = self.validate_plan(value, source=source)
+                reconstructed, plan = self.export_plan(source=source)
                 self.assertEqual(reconstructed.returncode, 0, reconstructed.stderr)
         with self.subTest(pedal_up_at_release=True):
             down = '<direction><staff>1</staff><sound damper-pedal="100"/></direction>'
@@ -909,35 +814,11 @@ class ExportContracts(unittest.TestCase):
         self.assertTrue(all(n['fingeringSource'] == 'score' for n in piece['notes']))
         self.assertGreater(piece['notes'][0]['releaseEnd'], piece['notes'][2]['attackStart'])
         self.assertEqual(piece['notes'][0]['offTick'], piece['logicalNotes'][0]['writtenOffTick'])
-        reconstructed, plan = self.validate_plan(piece, source=source)
+        reconstructed, plan = self.export_plan(source=source)
         self.assertEqual(reconstructed.returncode, 0, reconstructed.stderr)
         self.assert_plan_matches_piece(plan, piece)
 
-    def test_source_candidate_rejects_invalid_gates_profile_or_changed_native_release(self):
-        result, source, output = self.native_source_candidate(self.native_note() * 4)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        original = json.loads(output.read_text())
-        variants = []
-        missing = copy.deepcopy(original)
-        del missing['notes'][0]['releaseEnd']
-        variants.append(missing)
-        reversed_gate = copy.deepcopy(original)
-        reversed_gate['notes'][0]['attackStart'] = reversed_gate['notes'][0]['time']
-        variants.append(reversed_gate)
-        changed_native = copy.deepcopy(original)
-        changed_native['notes'][0]['nativeRelease'] += .001
-        variants.append(changed_native)
-        wrong_profile = copy.deepcopy(original)
-        wrong_profile['source']['interpretationProfile'] = 'generic-score-v1'
-        variants.append(wrong_profile)
-        for retired in ('r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2', 'r1-piano-rearticulation-v3', 'r1-piano-physical-ownership-v4'):
-            retired_profile = copy.deepcopy(original)
-            retired_profile['source']['interpretationProfile'] = retired
-            variants.append(retired_profile)
-        for piece in variants:
-            result, candidate = self.validate_plan(piece, source=source)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertFalse(candidate.exists())
+    def test_source_candidate_rejects_retired_interpretation_profiles(self):
         for profile in ('invented-profile', 'r1-piano-rearticulation-v1', 'r1-piano-rearticulation-v2', 'r1-piano-rearticulation-v3', 'r1-piano-physical-ownership-v4'):
             with self.subTest(profile=profile):
                 unknown, _, candidate = self.native_source_candidate(self.native_note(), profile=profile)
@@ -953,7 +834,7 @@ class ExportContracts(unittest.TestCase):
             result = self.run_tool(['--source-candidate', source, destination,
                                     '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn('new private candidate path', result.stderr)
+            self.assertIn('new, distinct private output paths', result.stderr)
         self.assertEqual(output.read_bytes(), original_bytes)
         self.assertFalse((REPO / 'Resources/Piano' / 'must-not-publish-private-score.json').exists())
 
