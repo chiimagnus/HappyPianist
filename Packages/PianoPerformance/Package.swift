@@ -28,7 +28,7 @@ let package = Package(
         .testTarget(name: "PianoPerformanceTests", dependencies: [
             "PianoPerformance", "ScorePerformance",
             .product(name: "MusicCore", package: "MusicCore"),
-        ]),
+        ], resources: [.copy("Resources/PianoFullSurface")]),
         .target(name: "ScorePerformance", dependencies: [
             .product(name: "MusicCore", package: "MusicCore"),
         ]),

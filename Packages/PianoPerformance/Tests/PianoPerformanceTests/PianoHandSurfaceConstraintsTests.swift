@@ -1,11 +1,10 @@
 import Foundation
 import simd
 import Testing
-import HappyPianistTestFixtures
 @testable import PianoPerformance
 
 private func fsJSON(_ name: String) throws -> [String: Any] {
-    let url = HappyPianistTestFixtures.url(named: "PianoFullSurface/" + name)
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "PianoFullSurface"))
     return try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
 }
 private func fsV3(_ a: [Double]) -> SIMD3<Double> { .init(a) }
@@ -349,8 +348,11 @@ struct PianoHandSurfaceConstraintsTests {
         #expect(runtime.affectedVertices(trace([skinFace])) == [6,7,8])
         let pair = issue(triangle: 0, second: 2, reason: "exactArithmeticCapacity")
         #expect(runtime.affectedVertices(trace([pair])) == [0,1,2,6,7,8])
+        // Attribution-only: barycentric (1, 0, 0) identifies vertex 0 of face 0.
+        // No key exit facet was measured by this synthetic trace.
         let witness = Surface.KeyWitness(surfaceIndex: 0, part: 0, triangle: 0,
-            support: .init(vertices: [0], weights: [1]), pointInKey: .zero,
+            support: .init(vertices: [0], weights: [1]), barycentric: [1, 0, 0],
+            pointInKey: .zero, exitTriangleIndex: nil,
             depthLowerBoundMeters: 0.001, depthUpperBoundMeters: 0.001)
         #expect(runtime.affectedVertices(trace([keyed], witnesses: [witness],
             steps: [.init(vertex: 3, distanceMeters: 0.0021)])) == [0,3,6,7,8])
