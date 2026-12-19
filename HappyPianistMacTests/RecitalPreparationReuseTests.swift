@@ -145,7 +145,10 @@ struct RecitalPreparationReuseTests {
         try envelope(plan).write(to: valid)
         let reopened = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
         let choices = try await reopened.libraryChoices(for: score, songID: songID, title: "Original")
-        let edition = try #require(choices.first(where: { $0.source?.performanceFile == valid }))
+        let edition = try #require(choices.first(where: {
+            $0.source?.performanceFile?.resolvingSymlinksInPath().standardizedFileURL.path
+                == valid.resolvingSymlinksInPath().standardizedFileURL.path
+        }))
         let approved = try await reopened.load(edition)
         #expect(approved.prepared.performancePlan == (try JSONDecoder().decode(ScorePerformancePlan.self, from: originalPlan)))
 
@@ -223,7 +226,10 @@ struct RecitalPreparationReuseTests {
         let changedFile = fixture.directory.appending(path: "changed.hpperformance")
         try bytes.write(to: changedFile)
         let updated = try await reopened.libraryChoices(for: score, songID: songID, title: "Original")
-        let entry = try #require(updated.first(where: { $0.source?.performanceFile == changedFile }))
+        let entry = try #require(updated.first(where: {
+            $0.source?.performanceFile?.resolvingSymlinksInPath().standardizedFileURL.path
+                == changedFile.resolvingSymlinksInPath().standardizedFileURL.path
+        }))
         if change == "ranking" || change == "inferredChoice" {
             let result = try await reopened.load(entry)
             #expect(result.duration == approved.duration)
