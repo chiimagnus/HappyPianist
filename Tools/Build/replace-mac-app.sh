@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-script_dir=$(cd "$(dirname "$0")" && pwd -P)
 installed=/Applications/HappyPianistMac.app
 bundle_id=com.chiimagnus.HappyPianistMac
 candidate=${1:?Usage: replace-mac-app.sh /path/to/built/HappyPianistMac.app}
@@ -22,7 +21,6 @@ test ! -e "$resources/R1Stage.bundle/Motion"
 
 if test -e "$installed" || test -L "$installed"; then
     verify_app "$installed"
-    /usr/bin/python3 "$script_dir/preserve-mac-study.py" "$installed"
 fi
 
 staging=$(mktemp -d /Applications/.HappyPianistMac-update.XXXXXX)

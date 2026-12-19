@@ -33,7 +33,8 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     private func openRecital(_ app: XCUIApplication) -> String {
         let libraryTitle = element(app, "library.selectedTitle")
-        XCTAssertTrue(libraryTitle.waitForExistence(timeout: 30), "Requires bundled test scores")
+        if !libraryTitle.exists { selectReference(app) }
+        XCTAssertTrue(libraryTitle.waitForExistence(timeout: 30), "Import the reference test score before running this suite.")
         let title = libraryTitle.label
         let entry = element(app, "library.recital")
         ready(entry)
@@ -70,28 +71,16 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    private func stepSong(_ app: XCUIApplication, towardStart: Bool) -> String {
-        let selected = element(app, "library.selectedTitle")
-        XCTAssertTrue(selected.waitForExistence(timeout: 30))
-        let previous = selected.label
-        tap(element(app, towardStart ? "library.previousSong" : "library.nextSong"))
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@ AND label != ''", previous), object: selected)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 30), .completed, "Song selection did not change")
-        return selected.label
-    }
-
-    @MainActor
     private func selectSong(_ app: XCUIApplication, title: String) {
         let selected = element(app, "library.selectedTitle")
-        XCTAssertTrue(selected.waitForExistence(timeout: 30))
-        if selected.label == title { return }
-        tap(element(app, "library.chooseSong"))
-        let song = app.buttons[title]
-        XCTAssertTrue(song.waitForExistence(timeout: 30), "Missing score in the library picker: \(title)")
-        XCTAssertEqual(song.label, title)
-        XCTAssertTrue(song.wait(for: \.isEnabled, toEqual: true, timeout: 30))
-        // XCTest attempts to scroll an offscreen list entry into view when tapping it.
-        song.tap()
+        if selected.exists {
+            if selected.label == title { return }
+            let back = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Back", "曲谱"])).firstMatch
+            tap(back)
+        }
+        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "library.song.", title)).firstMatch
+        ready(book)
+        book.tap()
         assertLabel(selected, title)
     }
 
@@ -114,14 +103,12 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    private func openUnarchived(_ app: XCUIApplication) throws -> String {
-        let unarchivedTitle = "petzold-menuet-bwv-anh114"
-        selectSong(app, title: unarchivedTitle)
-        let title = openRecital(app)
-        XCTAssertEqual(title, unarchivedTitle)
-        XCTAssertNotEqual(title, referenceTitle)
-        XCTAssertTrue(element(app, "recital.noArchive").waitForExistence(timeout: 60))
-        return title
+    private func inspectUnarchived(_ app: XCUIApplication) {
+        selectSong(app, title: "petzold-menuet-bwv-anh114")
+        XCTAssertTrue(element(app, "library.scorePreview").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "library.motionStatus").waitForExistence(timeout: 30))
+        XCTAssertFalse(element(app, "library.recital").exists)
+        XCTAssertFalse(element(app, "recital.title").exists)
     }
 
     @MainActor
@@ -512,19 +499,10 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testMissingArchiveShowsStaticPreviewNotPlayback() throws {
+    func testMissingArchiveShowsScoreWithoutPlayback() {
         let app = launch()
-        let title = try openUnarchived(app)
-        XCTAssertTrue(element(app, "recital.staticPreview").exists)
-        XCTAssertFalse(element(app, "recital.playPause").exists, "Must not offer unrelated playback")
-        XCTAssertFalse(element(app, "recital.progress").exists)
-        XCTAssertFalse(element(app, "recital.score").exists)
-        for id in ["recital.keyHints", "recital.noteBeams"] {
-            let toggle = element(app, id)
-            XCTAssertTrue(toggle.exists)
-            XCTAssertFalse(toggle.isEnabled)
-        }
-        closeRecital(app, title: title)
+        inspectUnarchived(app)
+        XCTAssertFalse(element(app, "recital.playPause").exists)
     }
 
     @MainActor
@@ -548,7 +526,7 @@ final class RecitalUITests: XCTestCase {
         _ = openRecital(app)
         app.terminate()
         app.launch()
-        ready(element(app, "library.recital"))
+        ready(element(app, "library.import"))
         XCTAssertFalse(element(app, "recital.close").exists)
         let title = openRecital(app)
         closeRecital(app, title: title)
@@ -557,38 +535,15 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     func testLibraryHasNoDiagnosticsMenu() {
         let app = launch()
-        ready(element(app, "library.recital"))
+        ready(element(app, "library.import"))
         XCTAssertFalse(element(app, "library.diagnostics").exists)
-        XCTAssertTrue(element(app, "library.stagePreview").waitForExistence(timeout: 30))
-    }
-
-    @MainActor
-    func testDeleteConfirmationHidesStageAndCancels() {
-        let app = launch()
-        let next = element(app, "library.nextSong")
-        XCTAssertTrue(next.waitForExistence(timeout: 30))
-        // Imported scores follow bundled scores in the actual library.
-        while next.isEnabled {
-            _ = stepSong(app, towardStart: false)
-        }
-        let title = element(app, "library.selectedTitle").label
-        let preview = element(app, "library.stagePreview")
-        XCTAssertTrue(preview.waitForExistence(timeout: 60))
-        assertValue(preview, "已加载")
-        tap(element(app, "library.chooseSong"))
-        tap(element(app, "library.delete"))
-        let confirmation = app.alerts["删除曲目？"]
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 30))
-        tap(confirmation.buttons["取消"])
-        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 30))
-        XCTAssertTrue(preview.waitForExistence(timeout: 30))
-        assertValue(preview, "已加载")
-        assertLabel(element(app, "library.selectedTitle"), title)
+        XCTAssertFalse(element(app, "library.stagePreview").exists)
     }
 
     @MainActor
     func testLibraryOffersRecitalWithoutPracticeEntryPoints() {
         let app = launch()
+        selectReference(app)
         ready(element(app, "library.recital"))
         XCTAssertFalse(element(app, "library.practice").exists)
         XCTAssertFalse(element(app, "library.practiceProgress").exists)
@@ -596,32 +551,14 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testLibrarySelectionDoesNotPlayOrImportAudio() throws {
+    func testLibrarySelectionDoesNotPlayOrImportAudio() {
         let app = launch()
         selectReference(app)
-        let selected = element(app, "library.selectedTitle")
-        let preview = element(app, "library.stagePreview")
-        XCTAssertTrue(preview.waitForExistence(timeout: 60))
-        let loadedPrefix = "已加载 · "
-        let previewReady = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value BEGINSWITH %@ AND value != %@", loadedPrefix, loadedPrefix),
-            object: preview)
-        XCTAssertEqual(XCTWaiter.wait(for: [previewReady], timeout: 60), .completed)
-        let loadedPreviewValue = try XCTUnwrap(preview.value as? String)
-        XCTAssertTrue(element(app, "library.import").exists)
-        XCTAssertTrue(element(app, "library.chooseSong").exists)
-        XCTAssertFalse(element(app, "library.previousSong").isEnabled)
-        let next = stepSong(app, towardStart: false)
-        XCTAssertNotEqual(next, referenceTitle)
-        XCTAssertEqual(preview.value as? String, loadedPreviewValue)
-        XCTAssertEqual(stepSong(app, towardStart: true), referenceTitle)
-        assertLabel(selected, referenceTitle)
-        XCTAssertFalse(element(app, "library.previousSong").isEnabled)
+        XCTAssertTrue(element(app, "library.scorePreview").waitForExistence(timeout: 30))
+        XCTAssertFalse(element(app, "recital.title").exists)
+        XCTAssertFalse(element(app, "library.stagePreview").exists)
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.record.")).count, 0)
-        for label in ["播放", "暂停", "导入音频"] {
-            XCTAssertFalse(app.buttons[label].exists)
-        }
-        XCTAssertEqual(app.sliders.count, 0)
+        for label in ["播放", "暂停", "导入音频"] { XCTAssertFalse(app.buttons[label].exists) }
         let title = openRecital(app)
         XCTAssertEqual(title, referenceTitle)
         closeRecital(app, title: title)
@@ -631,6 +568,7 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     func testCloseImmediatelyAfterOpeningAllowsReopen() {
         let app = launch()
+        selectReference(app)
         let libraryTitle = element(app, "library.selectedTitle")
         XCTAssertTrue(libraryTitle.waitForExistence(timeout: 30))
         let title = libraryTitle.label
@@ -639,16 +577,6 @@ final class RecitalUITests: XCTestCase {
         entry.tap()
         // Close as soon as the close control is available, without waiting for stage readiness.
         closeRecital(app, title: title)
-        XCTAssertEqual(openRecital(app), title)
-        closeRecital(app, title: title)
-    }
-
-    @MainActor
-    func testSelectedSongChangesRecitalTitle() throws {
-        let app = launch()
-        selectReference(app)
-        let title = stepSong(app, towardStart: false)
-        XCTAssertNotEqual(title, referenceTitle)
         XCTAssertEqual(openRecital(app), title)
         closeRecital(app, title: title)
     }
@@ -761,9 +689,8 @@ final class RecitalUITests: XCTestCase {
         advance(app)
         XCTAssertFalse(element(app, "recital.programme").exists)
         closeRecital(app, title: referenceTitle)
-        let other = try openUnarchived(app)
+        inspectUnarchived(app)
         XCTAssertFalse(element(app, "recital.playPause").exists)
-        closeRecital(app, title: other)
         openReference(app)
         assertLabel(element(app, "recital.playPause"), "播放")
         XCTAssertEqual(try position(app), 0)

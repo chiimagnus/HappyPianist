@@ -9,12 +9,14 @@ final class LiveAppGraph {
         let id = UUID()
         let songID: UUID
         let title: String
+        var archiveID: String? = nil
     }
 
     let songLibraryViewModel: SongLibraryViewModel
     let performers: RecitalPerformerSelection
     var recitalSession: RecitalSession { performers.presentation.session }
-    private let songLibraryEntryResolver: any SongLibraryEntryResolving
+    let songLibraryEntryResolver: any SongLibraryEntryResolving
+    var libraryPath: [UUID] = []
     private(set) var libraryRequest: LibraryRequest?
     private var pendingRecitalActivationID: UUID?
     private(set) var pendingLibraryActivationID: UUID?
@@ -27,9 +29,9 @@ final class LiveAppGraph {
         self.songLibraryEntryResolver = songLibraryEntryResolver
     }
 
-    func requestLibrarySong(songID: UUID, title: String, openRecital: (UUID) -> Void = { _ in }) {
+    func requestLibrarySong(songID: UUID, title: String, archiveID: String? = nil, openRecital: (UUID) -> Void = { _ in }) {
         guard !performers.isChanging, !performers.presentsImporter else { return }
-        let request = LibraryRequest(songID: songID, title: title)
+        let request = LibraryRequest(songID: songID, title: title, archiveID: archiveID)
         pendingLibraryActivationID = nil
         pendingRecitalActivationID = request.id
         libraryRequest = request
@@ -39,7 +41,7 @@ final class LiveAppGraph {
 
     func loadLibrarySong(_ request: LibraryRequest) async {
         guard !Task.isCancelled, libraryRequest == request else { return }
-        await recitalSession.loadSource(presentation: request.id) {
+        await recitalSession.loadSource(presentation: request.id, songID: request.songID, archiveID: request.archiveID) {
             switch await songLibraryEntryResolver.resolve(songID: request.songID) {
             case let .success(entry):
                 return entry.scoreURL
@@ -89,38 +91,7 @@ final class LiveAppGraph {
     }
 
     static func make() -> LiveAppGraph {
-        let recitalRoot = Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle")
-        let songLibraryIndexStore = SongLibraryIndexStore()
-        let songFileStore: SongFileStoreProtocol = SongFileStore()
-        let seedRoots = [
-            recitalRoot?.appending(path: "SeedScores", directoryHint: .isDirectory),
-            Bundle.main.resourceURL?.appending(path: "SeedScores", directoryHint: .isDirectory)
-        ].compactMap { $0 }
-        let bundledSongLibraryProvider: BundledSongLibraryProviderProtocol =
-            BundledSongLibraryProvider(seedRootURLs: seedRoots)
-        let songLibraryEntryResolver: any SongLibraryEntryResolving = SongLibraryEntryResolver(
-            indexStore: songLibraryIndexStore,
-            bundledProvider: bundledSongLibraryProvider,
-            fileStore: songFileStore
-        )
-        let importTransactionService = SongLibraryImportTransactionService(
-            indexStore: songLibraryIndexStore
-        )
-
-        let songLibraryViewModel = SongLibraryViewModel(
-            indexStore: songLibraryIndexStore,
-            importTransactionService: importTransactionService,
-            fileStore: songFileStore,
-            bootstrapLoader: LiveSongLibraryBootstrapLoader(
-                transactionRecovery: importTransactionService,
-                indexStore: songLibraryIndexStore,
-                bundledProvider: bundledSongLibraryProvider
-            )
-        )
-
-        return LiveAppGraph(
-            songLibraryViewModel: songLibraryViewModel,
-            songLibraryEntryResolver: songLibraryEntryResolver
-        )
+        let library = SongLibraryServices.make()
+        return LiveAppGraph(songLibraryViewModel: library.viewModel, songLibraryEntryResolver: library.resolver)
     }
 }

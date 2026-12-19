@@ -18,6 +18,7 @@ final class RecitalSession {
         sharedStage?.updateTouches(at: positionSeconds)
     }
     private(set) var selectedID: String?
+    private(set) var requestedArchive: RecitalCatalog.Entry?
     private(set) var program: LoadedRecital?
     #if os(macOS)
     private(set) var referenceReplay: MacUnravelReplay?
@@ -31,6 +32,7 @@ final class RecitalSession {
     private(set) var errorMessage: String?
     private(set) var isPreparingMotion = false
     var motionMessage: String?
+    private(set) var motionLibraryRevision: UInt = 0
     private(set) var spatialProgramID = UUID()
     private(set) var presentationID: UUID?
     var spatialState = SpatialState.closed
@@ -168,7 +170,7 @@ final class RecitalSession {
         isLoading = true
     }
 
-    func loadSource(presentation identity: UUID, resolveSource: () async throws -> URL) async {
+    func loadSource(presentation identity: UUID, songID: UUID? = nil, archiveID: String? = nil, resolveSource: () async throws -> URL) async {
         guard !Task.isCancelled, presentationID == identity else { return }
         resetPlayback()
         let loadGeneration = generation
@@ -188,9 +190,16 @@ final class RecitalSession {
         do {
             let scoreURL = try await resolveSource()
             guard !Task.isCancelled, ownsLoad() else { return }
-            let entries = try await loader.catalog(matching: scoreURL)
+            let entries = try await loader.catalog(matching: scoreURL, songID: songID)
             guard !Task.isCancelled, ownsLoad() else { return }
-            if let first = entries.first { select(first) }
+            if let archiveID {
+                guard let exact = entries.first(where: { $0.id == archiveID }) else {
+                    throw RecitalArchiveError.inconsistentPerformance
+                }
+                select(exact)
+            } else if let first = entries.first {
+                select(first)
+            }
         } catch {
             guard !Task.isCancelled, ownsLoad() else { return }
             errorMessage = error.localizedDescription
@@ -212,6 +221,7 @@ final class RecitalSession {
         let previousPreparation = reusablePreparation
         incomingPreparation = nil
         let oldAudio = beginSelection(entry.id)
+        requestedArchive = entry
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             var loaded = try await loader.load(entry, reusing: previousPreparation)
@@ -285,6 +295,7 @@ final class RecitalSession {
     #if os(macOS)
     func selectReference(_ url: URL) {
         let oldAudio = beginSelection(nil)
+        requestedArchive = nil
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             let stage = try await loader.loadStage()
@@ -376,6 +387,7 @@ final class RecitalSession {
                 let motion = try await operation()
                 try Task.checkCancellation()
                 guard let self, var loaded = program else { return }
+                motionLibraryRevision &+= 1
                 loaded.researchMotion = motion
                 enqueue { [weak self] in try await self?.activateMotion(in: loaded) }
                 await operationTask?.value
@@ -489,6 +501,7 @@ final class RecitalSession {
         referenceReplay = nil
         #endif
         selectedID = nil
+        requestedArchive = nil
         isPlaying = false
         isLoading = false
         positionSeconds = 0

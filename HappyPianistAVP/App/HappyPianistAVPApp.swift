@@ -12,7 +12,7 @@ struct HappyPianistAVPApp: App {
     }
 
     var body: some SwiftUI.Scene {
-        Window("Library", id: WindowID.library) {
+        Window("曲谱资源库", id: WindowID.library) {
             LibraryWindowRootView(graph: graph)
         }
         .windowResizability(.contentSize)

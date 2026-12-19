@@ -1,7 +1,5 @@
 import Library
-import MusicXML
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct LibraryWindowRootView: View {
     @Environment(\.openWindow) private var openWindow
@@ -10,45 +8,20 @@ struct LibraryWindowRootView: View {
     let graph: LiveAppGraph
 
     var body: some View {
-        @Bindable var songLibraryViewModel = graph.songLibraryViewModel
-        SongLibraryView(
-            graph: graph,
-            onStartRecital: {
-                guard graph.performers.isReady, songLibraryViewModel.canModifyLibrary,
-                      let entry = songLibraryViewModel.entries.first(where: {
-                    $0.id == songLibraryViewModel.selectedEntryID
-                }) else { return }
-                graph.requestLibrarySong(songID: entry.id, title: SongLibraryTrackPresentation(entry: entry).title) { presentationID in
-                    openWindow(id: WindowID.recital, value: presentationID)
-                }
-            }
-        )
-        .recitalPerformerImporter(graph.performers)
-        .task { await graph.performers.restore() }
-        .onDisappear { graph.performers.cancelChange() }
-        .onChange(of: scenePhase == .active ? graph.pendingLibraryActivationID : nil, initial: true) { _, returnID in
-            graph.libraryWindowBecameActive(returnID: returnID) { presentationID in
-                dismissWindow(id: WindowID.recital, value: presentationID)
-            }
-        }
-        .fileImporter(
-            isPresented: $songLibraryViewModel.isMusicXMLImporterPresented,
-            allowedContentTypes: [.xml, .musicXML, .compressedMusicXML],
-            allowsMultipleSelection: true
-        ) { result in
-            do {
-                let selectedURLs = try result.get()
+        @Bindable var graph = graph
+        RecitalResourceLibraryView(library: graph.songLibraryViewModel, resolver: graph.songLibraryEntryResolver,
+            performers: graph.performers, path: $graph.libraryPath) { entry, version, performerID in
                 Task { @MainActor in
-                    await songLibraryViewModel.importMusicXML(from: selectedURLs)
+                    guard await graph.performers.activateForRecital(roleID: performerID) else { return }
+                    graph.requestLibrarySong(songID: entry.id, title: entry.resourceTitle,
+                                             archiveID: version.id) { id in
+                        openWindow(id: WindowID.recital, value: id)
+                    }
                 }
-            } catch {
-                songLibraryViewModel.errorMessage = "导入失败：\(error.localizedDescription)"
             }
-        }
+            .frame(minWidth: 640, idealWidth: 820, minHeight: 560, idealHeight: 690)
+            .onChange(of: scenePhase == .active ? graph.pendingLibraryActivationID : nil, initial: true) { _, returnID in
+                graph.libraryWindowBecameActive(returnID: returnID) { id in dismissWindow(id: WindowID.recital, value: id) }
+            }
     }
-}
-
-#Preview("曲库窗口") {
-    let graph = LiveAppGraph.make()
-    LibraryWindowRootView(graph: graph)
 }

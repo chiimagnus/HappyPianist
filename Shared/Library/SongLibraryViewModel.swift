@@ -29,9 +29,11 @@ final class SongLibraryViewModel {
 
     var index: SongLibraryIndex = .empty
     var errorMessage: String?
-    var isMusicXMLImporterPresented = false
     private(set) var importState: SongLibraryImportState = .idle
     private(set) var isDeletingEntry = false
+    private(set) var versionRevision: UInt = 0
+
+    func didImportRecitalVersion() { versionRevision &+= 1 }
 
     var canModifyLibrary: Bool {
         bootstrapState == .ready && !importState.isActive && !isDeletingEntry
@@ -211,11 +213,6 @@ final class SongLibraryViewModel {
 
     func dismissError() {
         errorMessage = nil
-    }
-
-    func didTapImportMusicXML() {
-        guard canModifyLibrary else { return }
-        isMusicXMLImporterPresented = true
     }
 
     func importMusicXML(from selectedURLs: [URL]) async {
