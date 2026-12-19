@@ -36,15 +36,28 @@ enum SourceCandidate {
         return !inside || destination.hasPrefix(repository + "/.build/")
     }
 
-    static func run(_ arguments: [String], planOnly: Bool = false) async throws {
+    enum Output {
+        case projection, plan, performance
+    }
+
+    static func run(_ arguments: [String], mode: Output = .projection) async throws {
         let sharedOptions: Set<String> = ["--fingering-candidate", "--planning-configuration",
             "--stage-configuration", "--stage-asset-root"]
-        let allowed = planOnly ? sharedOptions.union(["--research-projection"])
-            : sharedOptions.union(["--interpretation-profile", "--keyboard-geometry"])
-        guard arguments.count >= (planOnly ? 2 : 4), arguments.count.isMultiple(of: 2) else {
-            throw PerformancePreparation.failure(planOnly
-                ? "Usage: PerformanceExport --recital-plan source.musicxml private-plan.json [--research-projection private-projection.json] [--stage-configuration stage.json [--stage-asset-root root]] [--fingering-candidate 0...7 | --planning-configuration configuration.json]"
-                : "Usage: PerformanceExport --source-candidate source.musicxml private-projection.json --interpretation-profile profile [--keyboard-geometry geometry.json | --stage-configuration stage.json [--stage-asset-root root]] [--fingering-candidate 0...7 | --planning-configuration configuration.json]")
+        let allowed: Set<String>
+        let usage: String
+        switch mode {
+        case .projection:
+            allowed = sharedOptions.union(["--interpretation-profile", "--keyboard-geometry"])
+            usage = "--source-candidate source.musicxml private-projection.json --interpretation-profile profile"
+        case .plan:
+            allowed = sharedOptions.union(["--research-projection"])
+            usage = "--recital-plan source.musicxml private-plan.json"
+        case .performance:
+            allowed = sharedOptions.union(["--research-projection", "--title", "--motion"])
+            usage = "--recital-performance source.musicxml title.hpperformance [--title title] [--motion verified-v2.json]"
+        }
+        guard arguments.count >= (mode == .projection ? 4 : 2), arguments.count.isMultiple(of: 2) else {
+            throw PerformancePreparation.failure("Usage: PerformanceExport " + usage)
         }
         let pairs = stride(from: 2, to: arguments.count, by: 2).map { (arguments[$0], arguments[$0 + 1]) }
         let keys = Set(pairs.map(\.0))
@@ -53,7 +66,7 @@ enum SourceCandidate {
         }
         let options = Dictionary(uniqueKeysWithValues: pairs)
         let profile = MusicXMLInterpretationProfile.r1PianoReference.id
-        guard planOnly || options["--interpretation-profile"] == profile else {
+        guard mode != .projection || options["--interpretation-profile"] == profile else {
             throw PerformancePreparation.failure("Unsupported interpretation profile for a native recital candidate")
         }
         guard let candidateIndex = Int(options["--fingering-candidate"] ?? "0"),
@@ -63,13 +76,24 @@ enum SourceCandidate {
               options["--stage-asset-root"] == nil || options["--stage-configuration"] != nil else {
             throw PerformancePreparation.failure("Invalid recital planning option combination")
         }
-        let stage = try planOnly ? StageSelection.archive(options: options) : StageSelection.load(options: options)
+        let stage = try mode != .projection ? StageSelection.archive(options: options) : StageSelection.load(options: options)
         let keyboardURL = stage?.keyboardURL ?? options["--keyboard-geometry"].map {
             URL(fileURLWithPath: $0).standardizedFileURL
         } ?? exportKeyboardGeometryURL
         let input = URL(fileURLWithPath: arguments[0]).standardizedFileURL
         let output = URL(fileURLWithPath: arguments[1]).standardizedFileURL
+        let isPerformancePath = output.pathExtension.lowercased() == "hpperformance"
+        guard (mode == .performance) == isPerformancePath else {
+            throw PerformancePreparation.failure(".hpperformance is reserved for the recital performance file")
+        }
+        let title = options["--title"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let title, title.isEmpty {
+            throw PerformancePreparation.failure("Recital performance title must not be empty")
+        }
         let researchURL = options["--research-projection"].map { URL(fileURLWithPath: $0).standardizedFileURL }
+        if researchURL?.pathExtension.lowercased() == "hpperformance" {
+            throw PerformancePreparation.failure(".hpperformance is reserved for the recital performance file")
+        }
         let outputs = [output] + [researchURL].compactMap { $0 }
         let destinations = try outputs.map(canonicalPath)
         let repository = try canonicalPath(exportRepositoryRoot)
@@ -109,24 +133,43 @@ enum SourceCandidate {
         }
         let planBytes = try encoder.encode(plan)
         let planHash = PerformancePreparation.hash(planBytes)
-        let researchBytes = !planOnly || researchURL != nil
+        let researchBytes = mode == .projection || researchURL != nil
             ? try researchProjection(prepared: prepared, input: input, timeline: timeline, tempo: tempo,
                 layout: planning.keyboardLayout, keyboardBytes: keyboardBytes, sourceBytes: sourceBytes,
                 planHash: planHash, encoder: encoder)
             : nil
+        let performanceBytes: Data?
+        if mode == .performance {
+            guard let stage else { throw PerformancePreparation.failure("A recital performance requires the selected stage") }
+            let score = prepared.scoreContext.sourceScore
+            let sourceTitle = [score.movementTitle, score.workTitle]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+            let motion = try options["--motion"].map {
+                try RecitalPerformanceFile.readMotion(at: URL(fileURLWithPath: $0),
+                    score: prepared.identity.scoreRevision, plan: planHash,
+                    physicalConfiguration: stage.configuration.physicalIdentity)
+            }
+            performanceBytes = try RecitalPerformanceFile.encode(
+                title: title ?? sourceTitle ?? input.deletingPathExtension().lastPathComponent,
+                plan: planBytes, motion: motion, using: encoder)
+        } else {
+            performanceBytes = nil
+        }
         guard try Data(contentsOf: input) == sourceBytes,
               try Data(contentsOf: keyboardURL) == keyboardBytes,
               try configurationURL.map({ try Data(contentsOf: $0) }) == configurationBytes else {
             throw PerformancePreparation.failure("Source or geometry changed during preparation; no candidate written")
         }
         try stage?.verifyUnchanged()
-        if planOnly {
+        if mode != .projection {
             if let researchURL, let researchBytes {
                 try write(researchBytes, to: researchURL)
             }
-            try write(planBytes, to: output)
+            try write(performanceBytes ?? planBytes, to: output)
             stage?.printReceipt()
-            print("Wrote the native plan: \(plan.noteEvents.count) logical notes; not motion or performance acceptance.")
+            let kind = mode == .performance ? "recital performance file" : "native plan"
+            print("Wrote the \(kind): \(plan.noteEvents.count) logical notes; not motion or performance acceptance.")
             print("Source SHA256: \(PerformancePreparation.hash(sourceBytes)); plan SHA256: \(planHash)")
         } else if let researchBytes {
             try write(researchBytes, to: output)

@@ -1,6 +1,8 @@
 import copy
+import hashlib
+import json
 import unittest
-from hand_thesia_candidate import compare, fixed_input, measure_landmark_contacts, validate_motion, validate_source, validate_archive_identity
+from hand_thesia_candidate import compare, fixed_input, measure_landmark_contacts, validate_motion, validate_source, recital_identities
 
 
 def fixture():
@@ -26,21 +28,26 @@ def candidate():
 
 
 class CandidateTests(unittest.TestCase):
-    def test_retarget_requires_exact_v4_score_plan_and_stage(self):
+    def test_retarget_requires_exact_embedded_score_plan_and_stage(self):
         performance = fixture()
-        performance["source"].update(sha256="score-hash", planSHA256="plan-hash")
-        manifest = {"version": 4, "score": {"sha256": "score-hash"}, "plan": {"sha256": "plan-hash"}}
-        validate_archive_identity(manifest, "score-hash", "plan-hash", performance, "fixture")
-        for score, plan, keyboard in (("other", "plan-hash", "fixture"),
-                                       ("score-hash", "other", "fixture"),
-                                       ("score-hash", "plan-hash", "other")):
+        plan = {"sourceScoreIdentity": {"scoreRevision": "score-hash"},
+                "physicalKeyPlan": {"planning": {"configuration": {"keyboardSHA256": "fixture"}}}}
+        text = json.dumps(plan, indent=2)
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        performance["source"].update(sha256="score-hash", planSHA256=digest)
+        document = {"version": 1, "title": "Example", "planJSON": text}
+        self.assertEqual(recital_identities(document, performance, "fixture"), ("score-hash", digest))
+        for other in ({**document, "planJSON": text + "\n"},
+                      {**document, "planJSON": text.replace("score-hash", "other")}):
             with self.assertRaisesRegex(ValueError, "different recital"):
-                validate_archive_identity(manifest, score, plan, performance, keyboard)
+                recital_identities(other, performance, "fixture")
         with self.assertRaisesRegex(ValueError, "different recital"):
-            validate_archive_identity({**manifest, "version": 3}, "score-hash", "plan-hash", performance, "fixture")
+            recital_identities(document, performance, "other")
+        with self.assertRaisesRegex(ValueError, "native recital performance"):
+            recital_identities({"version": 4, "score": {}, "plan": {}}, performance, "fixture")
         del performance["source"]["planSHA256"]
         with self.assertRaisesRegex(ValueError, "different recital"):
-            validate_archive_identity(manifest, "score-hash", "plan-hash", performance, "fixture")
+            recital_identities(document, performance, "fixture")
 
     def test_matches_native_source(self):
         validate_source(fixture(), "fixture")

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 REPO = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
@@ -70,19 +71,14 @@ class StageSelectionTests(unittest.TestCase):
         self.assertIn(f'Stage configuration: {self.configuration["id"]}; physicalIdentity:', result.stdout)
         self.assertIn("does not verify character reachability or motion", result.stdout)
 
-    def test_external_batch_uses_original_score_and_continues_after_an_invalid_study(self):
-        study = self.root / "study"
-        folder = study / "valid"
-        (folder / "research-recital").mkdir(parents=True)
-        source = folder / "score.musicxml"
+    def test_external_batch_keeps_only_the_pair_and_continues_after_an_invalid_score(self):
+        source = self.root / "valid.musicxml"
         source.write_bytes(self.source.read_bytes())
-        (folder / "research-recital/manifest.json").write_text('{"title":"Study fixture","score":"score.musicxml"}')
-        invalid = study / "invalid/research-recital"
-        invalid.mkdir(parents=True)
-        (invalid / "manifest.json").write_text('{"score":"../escape.musicxml"}')
+        invalid = self.root / "invalid.musicxml"
+        invalid.write_text("Not a score")
         output = self.root / "rebuilt"
         process = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_recital_assets.py")),
-            "--study-root", str(study), "--binary", str(BINARY), "--output", str(output)],
+            "--binary", str(BINARY), "--output", str(output), str(invalid), str(source)],
             cwd=self.root, capture_output=True, text=True, timeout=120)
         self.assertNotEqual(process.returncode, 0)
         report = json.loads((output / "report.json").read_text())
@@ -90,42 +86,39 @@ class StageSelectionTests(unittest.TestCase):
                          [("invalid", "failed"), ("valid", "exported")], process.stderr)
         rebuilt = output / "valid"
         archive = rebuilt / "recital"
-        self.assertEqual({file.name for file in archive.iterdir()}, {"score.musicxml", "plan.json", "manifest.json"})
-        self.assertEqual((archive / "score.musicxml").read_bytes(), source.read_bytes())
-        manifest = json.loads((archive / "manifest.json").read_bytes())
-        self.assertEqual(manifest["version"], 4)
-        self.assertEqual(set(manifest), {"version", "id", "score", "plan"})
-        for item in (manifest["score"], manifest["plan"]):
-            self.assertEqual(hashlib.sha256((archive / item["file"]).read_bytes()).hexdigest(), item["sha256"])
-        self.assertFalse(list(rebuilt.rglob("*projection.json")))
-        self.assertFalse(list(rebuilt.rglob("keyboard.json")))
-        self.assertFalse(list(rebuilt.rglob("performance.json")))
+        self.assertEqual({file.name for file in archive.iterdir()}, {"valid.musicxml", "valid.hpperformance"})
+        self.assertEqual((archive / "valid.musicxml").read_bytes(), source.read_bytes())
+        recital = json.loads((archive / "valid.hpperformance").read_bytes())
+        self.assertEqual(recital["version"], 1)
+        self.assertEqual(set(recital), {"version", "title", "planJSON"})
+        self.assertEqual(recital["title"], "Stage contract")
+        plan = json.loads(recital["planJSON"])
+        self.assertEqual(plan["sourceScoreIdentity"]["scoreRevision"], self.source_hash)
+        self.assertEqual(hashlib.sha256(recital["planJSON"].encode()).hexdigest(),
+                         report["pieces"][1]["planSHA256"])
+        for pattern in ("*projection.json", "keyboard.json", "performance.json", "manifest.json", "plan.json"):
+            self.assertFalse(list(rebuilt.rglob(pattern)))
         self.assertFalse(json.loads((rebuilt / "benchmark.json").read_text())["motionProvided"])
 
-    def test_external_batch_preserves_source_attribution_but_not_old_performance(self):
-        study = self.root / "study"
-        folder = study / "piece"
-        archive = folder / "research-recital"
-        archive.mkdir(parents=True)
-        score = folder / "score.musicxml"
-        score.write_bytes(self.source.read_bytes())
-        # Historical timing data is not read at all, even if unparseable.
-        prior = archive / "performance.json"
-        prior.write_bytes(b"Superseded private research data")
-        for identity, expected in ((self.source_hash, "Author-approved test edition"), ("0" * 64, None)):
-            with self.subTest(matching=expected is not None):
-                (archive / "manifest.json").write_text(json.dumps({"score": "score.musicxml",
-                    "sourceAttribution": {"sha256": identity, "license": "Author-approved test edition"}}))
-                frozen = prior.read_bytes()
-                output = self.root / ("matching" if expected else "different")
-                result = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_recital_assets.py")),
-                    "--study-root", str(study), "--binary", str(BINARY), "--output", str(output)],
-                    cwd=self.root, capture_output=True, text=True, timeout=120)
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                rebuilt = json.loads((output / "piece/benchmark.json").read_bytes())
-                self.assertEqual(rebuilt.get("sourceAttribution", {}).get("license"), expected)
-                self.assertEqual(rebuilt["physicalNotes"], 2)
-                self.assertEqual(prior.read_bytes(), frozen)
+    def test_external_batch_preserves_original_mxl_container(self):
+        packed = self.root / "partitur.mxl"
+        with zipfile.ZipFile(packed, "w", compression=zipfile.ZIP_DEFLATED) as container:
+            container.writestr("META-INF/container.xml",
+                '<container><rootfiles><rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>')
+            container.writestr("score.musicxml", self.source.read_bytes())
+        frozen = packed.read_bytes()
+        output = self.root / "rebuilt-mxl"
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_recital_assets.py")),
+            "--binary", str(BINARY), "--output", str(output), str(packed)],
+            cwd=self.root, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        archive = output / "partitur/recital"
+        self.assertEqual({file.name for file in archive.iterdir()}, {"partitur.mxl", "partitur.hpperformance"})
+        self.assertEqual((archive / "partitur.mxl").read_bytes(), frozen)
+        self.assertEqual(packed.read_bytes(), frozen)
+        recital = json.loads((archive / "partitur.hpperformance").read_bytes())
+        self.assertEqual(json.loads(recital["planJSON"])["sourceScoreIdentity"]["scoreRevision"],
+                         hashlib.sha256(frozen).hexdigest())
 
     def test_presentation_changes_preserve_same_musical_candidate(self):
         original, result = self.run_export(["--stage-configuration", STAGE, "--stage-asset-root", REPO],

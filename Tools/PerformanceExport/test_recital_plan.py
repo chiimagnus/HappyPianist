@@ -217,5 +217,72 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertEqual(requested.read_text(), json.dumps(configuration, ensure_ascii=False, indent=2)+'\n')
 
 
+    def test_recital_performance_embeds_the_same_plan_and_no_hidden_companions(self):
+        source, study = self.candidate_fixture()
+        result, plan = self.export_plan(source=source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = self.root / '曲目.hpperformance'
+        title = '引号 "曲目" & 标题'
+        projection = self.root / 'explicit-projection.json'
+        result = self.run_tool(['--recital-performance', source, path, '--title', title,
+                                '--research-projection', projection])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        document = json.loads(path.read_bytes())
+        self.assertEqual(set(document), {'version', 'title', 'planJSON'})
+        self.assertEqual(document['version'], 1)
+        self.assertEqual(document['title'], title)
+        self.assertEqual(document['planJSON'].encode('utf-8'), plan.read_bytes())
+        self.assertEqual(projection.read_bytes(), study.read_bytes())
+
+    def test_recital_performance_embeds_original_matching_research_object(self):
+        source, _ = self.candidate_fixture()
+        result, plan = self.export_plan(source=source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prefix = 'Stage configuration: rain-v4; physicalIdentity: '
+        physical = next(line.removeprefix(prefix) for line in result.stdout.splitlines() if line.startswith(prefix))
+        digest = base.digest(plan.read_bytes())
+        motion = {'version': 2, 'kind': 'research-local-trs/v2',
+                  'identities': {'score': base.digest(source.read_bytes()), 'plan': digest,
+                                 'physicalConfiguration': physical},
+                  'rotationFrames': [{'time': 1.6000000000000001, 'rotations': [[0., 0., 0., 1.]]}]}
+        # A wire-level fixture only; the App's native contract validates full poses and coverage.
+        candidate = base.save(self.root / 'research.json', motion)
+        output = self.root / 'motion.hpperformance'
+        generated = self.run_tool(['--recital-performance', source, output, '--motion', candidate])
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        self.assertIn(candidate.read_bytes(), output.read_bytes())
+        self.assertEqual(json.loads(output.read_bytes())['motion'], motion)
+        for field in motion['identities']:
+            old = motion['identities'][field]
+            motion['identities'][field] = '0' * 64
+            alternate = base.save(self.root / f'wrong-{field}.json', motion)
+            rejected = self.root / f'{field}.hpperformance'
+            result = self.run_tool(['--recital-performance', source, rejected, '--motion', alternate])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('does not match the exact version 2', result.stderr)
+            self.assertFalse(rejected.exists())
+            motion['identities'][field] = old
+        motion.update(version=1, kind='research-local-trs/v1')
+        alternate = base.save(self.root / 'obsolete.json', motion)
+        rejected = self.root / 'obsolete.hpperformance'
+        self.assertNotEqual(self.run_tool(['--recital-performance', source, rejected, '--motion', alternate]).returncode, 0)
+        self.assertFalse(rejected.exists())
+
+    def test_recital_performance_requires_distinct_extension_and_nonempty_title(self):
+        source, _ = self.candidate_fixture()
+        path = self.root / 'ambiguous.json'
+        output = path.with_suffix('.hpperformance')
+        for args in (['--recital-performance', source, path],
+                     ['--recital-performance', source, output, '--title', '   '],
+                     ['--recital-plan', source, output],
+                     ['--recital-plan', source, path, '--research-projection', output],
+                     ['--source-candidate', source, output, '--interpretation-profile', 'r1-piano-physical-ownership-v6']):
+            with self.subTest(args=args):
+                result = self.run_tool(args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(path.exists())
+                self.assertFalse(output.exists())
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

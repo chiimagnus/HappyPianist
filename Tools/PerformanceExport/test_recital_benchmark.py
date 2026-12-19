@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from prepare_recital_assets import REPO, benchmark, selected_archives
+from prepare_recital_assets import REPO, benchmark, selected_scores
 
 GEOMETRY = json.loads((REPO / "Resources/Piano/piano-geometry.json").read_text())
 
@@ -88,19 +88,22 @@ class RecitalBenchmarkTests(unittest.TestCase):
         result = windows(key("a", 1, 1.2, 48), key("b", 2, 2.2, 48, "right"), key("c", 3, 3.2, 48))
         self.assertNotIn("repeated-key", result)
 
-    def test_selection_only_scans_the_explicit_study_root(self):
+    def test_selection_uses_only_named_scores_and_rejects_colliding_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
             study = Path(directory)
-            archive = study / "private-piece/research-recital/manifest.json"
-            archive.parent.mkdir(parents=True)
-            archive.write_text("{}")
-            unrelated = study / "unrelated/recital/manifest.json"
-            unrelated.parent.mkdir(parents=True)
-            unrelated.write_text("{}")
-            with self.assertRaisesRegex(ValueError, "external research-recital"):
-                selected_archives(study, ["unrelated"])
-            self.assertEqual(selected_archives(study, ["private-piece"]), [archive.resolve()])
-            self.assertEqual(selected_archives(study, []), [archive.resolve()])
+            first = study / "private-piece.musicxml"
+            second = study / "second.mxl"
+            collision = study / "PRIVATE-PIECE.xml"
+            invalid = study / "private-piece.json"
+            unsafe = study / "...mxl"
+            for file in (first, second, collision, invalid, unsafe):
+                file.touch()
+            self.assertEqual(selected_scores([second, first]), [second.resolve(), first.resolve()])
+            with self.assertRaisesRegex(ValueError, "distinct filename stem"):
+                selected_scores([first, collision])
+            for file in (invalid, unsafe):
+                with self.assertRaisesRegex(ValueError, "ordinary filenames"):
+                    selected_scores([file])
 
     def test_window_bounds_are_native_mechanical_gates_and_not_motion_claims(self):
         notes = [key("a",1,1.5,48), key("b",2,2.3,48), key("other",3,4,60,"right"),

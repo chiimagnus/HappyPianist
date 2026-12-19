@@ -222,7 +222,11 @@ private struct PerformanceExport {
             return
         }
         if arguments.first == "--recital-plan" {
-            try await SourceCandidate.run(Array(arguments.dropFirst()), planOnly: true)
+            try await SourceCandidate.run(Array(arguments.dropFirst()), mode: .plan)
+            return
+        }
+        if arguments.first == "--recital-performance" {
+            try await SourceCandidate.run(Array(arguments.dropFirst()), mode: .performance)
             return
         }
         if arguments.first == "--source-candidate" {
@@ -233,6 +237,6 @@ private struct PerformanceExport {
             try FingeringProbe.run(Array(arguments.dropFirst()))
             return
         }
-        throw PerformancePreparation.failure("Usage: PerformanceExport --validate-performer <directory> | --source-candidate | --recital-plan | --fingering-probe")
+        throw PerformancePreparation.failure("Usage: PerformanceExport --validate-performer <directory> | --source-candidate | --recital-plan | --recital-performance | --fingering-probe")
     }
 }
