@@ -96,120 +96,67 @@ struct RecitalPerformerMotionHostTests {
         try bytes.write(to: output.appendingPathComponent("motion.json"), options: .withoutOverwriting)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_MOTION_FILE"] != nil))
-    func persistsExternalMotionAndPlaysItOnTheSessionAudioClock() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        let motionFile = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_MOTION_FILE"]))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMANCE_FILE"] != nil))
+    func embeddedClipRestoresThePerformerOutsideItsWindowAndKeepsTheFullScore() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let file = URL(fileURLWithPath: try #require(env["HAPPYPIANIST_PERFORMANCE_FILE"]))
+        let score = URL(fileURLWithPath: try #require(env["HAPPYPIANIST_PERFORMANCE_SCORE"]))
         let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
-        let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
-            stageConfigurationURL: URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"])))
-        let entries = try await loader.catalog()
-        try #require(entries.count == 1)
-        let song = try #require(entries.first)
-        let library = RecitalMotionLibrary(directory: temporary.appending(path: "motions"))
-        let original = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: library)
-        await original.select(song)?.value
-        #expect(original.program?.researchMotion == nil)
-        let prepare = try #require(original.importMotion(from: motionFile))
-        await prepare.value
-        let importedTitle = try #require(original.program?.researchMotion?.title)
-        let invalid = temporary.appending(path: "invalid.json")
-        try Data("{}".utf8).write(to: invalid)
-        await original.importMotion(from: invalid)?.value
-        #expect(original.motionMessage != nil)
-        #expect(original.program?.researchMotion?.title == importedTitle)
-        await original.retire()
-        let session = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: library)
-        do {
-            await session.select(song)?.value
-            try #require(session.errorMessage == nil)
-            let program = try #require(session.program)
-            let clip = try #require(program.researchMotion)
-            #expect(clip.title == importedTitle)
-            let note = try #require(program.performance.notes.first {
-                clip.window.contains($0.attackStart) && clip.window.contains($0.releaseEnd)
-            })
-            let stage = try #require(program.stage)
-            let spec = try #require(stage.geometry.keys.first { $0.midi == note.midi })
-            let runtime = try await session.acquireStage(owner: UUID())
-            try runtime.bind(program, id: session.spatialProgramID, at: session.positionSeconds)
-            session.spatialState = .open
-            let model = try #require(runtime.models.first)
-            let key = try #require(runtime.root.findEntity(named: spec.node))
-            let prepared = model.jointTransforms.map(\.matrix)
-            let rest = key.orientation.angle
-            let mechanics = try RecitalPianoMotion(performance: program.performance)
-            var heldFrames = 0
-            var sampledFrames = 0
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(), localRootURL: temporary)
+        let work = UUID()
+        let version = try await loader.importVersion(from: file, for: work, ownerScoreURL: score)
+        let bad = temporary.appending(path: "bad.hpperformance")
+        try Data("{}".utf8).write(to: bad)
+        await #expect(throws: (any Error).self) {
+            _ = try await loader.importVersion(from: bad, for: work, ownerScoreURL: score)
+        }
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
+        await session.select(version)?.value
+        let program = try #require(session.program)
+        let clip = try #require(program.researchMotion)
+        #expect(session.positionSeconds == 0)
+        #expect(abs(session.durationSeconds - program.duration) <= 1.0 / 44_100)
+        #expect(clip.window.upperBound < program.duration)
+        let inside = try #require(program.performance.notes.first {
+            clip.window.contains($0.attackStart) && clip.window.contains($0.releaseEnd)
+        })
+        let after = try #require(program.performance.notes.first { $0.time > clip.window.upperBound })
+        let stage = try #require(program.stage)
+        let runtime = try await session.acquireStage(owner: UUID())
+        let id = session.spatialProgramID
+        try runtime.bind(program, id: id, at: 0)
+        session.spatialState = .open
+        let model = try #require(runtime.models.first)
+        let restPose = model.jointTransforms.map(\.matrix)
+        let spec = try #require(stage.geometry.keys.first { $0.midi == after.midi })
+        let key = try #require(runtime.root.findEntity(named: spec.node))
+        let restAngle = key.orientation.angle
+        func seekAndSample(_ seconds: Double) async throws {
+            session.seek(to: seconds)
             let clock = ContinuousClock()
-            let deadline = clock.now + .seconds(clip.window.upperBound - clip.window.lowerBound + 10)
-            session.replay()
-            while clock.now < deadline {
+            let end = clock.now + .seconds(5)
+            while clock.now < end {
                 runtime.requestFrame()
                 try await Task.sleep(for: .milliseconds(10))
-                if runtime.metrics.frames > sampledFrames {
-                    sampledFrames = runtime.metrics.frames
-                    let time = runtime.metrics.lastMusicSeconds
-                    try #require(clip.window.contains(time))
-                    let depth = mechanics.keyDepths(at: time)[spec.midi - 21]
-                    #expect(abs(key.orientation.angle - rest - spec.maxAngle * depth) < 0.00001)
-                    if session.isPlaying, note.time <= time, time <= note.release {
-                        heldFrames += 1
-                        #expect(model.jointTransforms.map(\.matrix) != prepared)
-                    }
-                    if !session.isPlaying, abs(time - session.durationSeconds) <= 1.0 / 44_100 { break }
-                }
+                if abs(runtime.metrics.lastMusicSeconds - seconds) < 0.001 { return }
             }
-            #expect(heldFrames > 1)
-            #expect(!session.isPlaying)
+            Issue.record("Stage did not reach seek time \(seconds)")
+        }
+        do {
+            try await seekAndSample((inside.time + inside.release) / 2)
+            #expect(model.jointTransforms.map(\.matrix) != restPose)
+            try await seekAndSample((after.time + after.release) / 2)
+            #expect(model.jointTransforms.map(\.matrix) == restPose)
+            #expect(abs(key.orientation.angle - restAngle - spec.maxAngle) < 0.00001)
+            try await seekAndSample(0)
+            #expect(abs(key.orientation.angle - restAngle) < 0.00001)
             #expect(session.errorMessage == nil && session.spatialError == nil)
-            #expect(abs(runtime.metrics.lastMusicSeconds - clip.window.upperBound) <= 1.0 / 44_100)
-            #expect(abs(key.orientation.angle - rest) < 0.00001)
-            await session.playWithoutMotion()?.value
-            #expect(session.program?.researchMotion == nil)
         } catch {
             await session.retire()
             throw error
         }
-        await session.retire()
-    }
-
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_VERIFY_WHOLE_RECITAL"] != nil))
-    func wholeRecitalPreparationOnlyPublishesVerifiedFullCoverage() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
-        let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
-            stageConfigurationURL: URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"])))
-        let entries = try await loader.catalog()
-        try #require(entries.count == 1)
-        let song = try #require(entries.first)
-        let motions = RecitalMotionLibrary(directory: temporary.appending(path: "motions"))
-        let session = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: motions)
-        await session.select(song)?.value
-        let program = try #require(session.program)
-        let task = try #require(session.prepareMotion())
-        #expect(session.isPreparingMotion)
-        #expect(session.canPlay)
-        await task.value
-        let published = try await motions.load(for: program)
-        if let published {
-            #expect(published.window == 0...program.duration)
-            #expect(session.program?.researchMotion?.window == published.window)
-            #expect(session.motionMessage == nil)
-            print("WHOLE_RECITAL_PUBLISHED=\(published.window)")
-        } else {
-            let failure = try #require(session.motionMessage)
-            #expect(session.program?.researchMotion == nil)
-            #expect(session.canPlay)
-            #expect(!FileManager.default.fileExists(atPath: motions.directory.path))
-            print("WHOLE_RECITAL_REJECTED=\(failure)")
-        }
-        #expect(!session.isPreparingMotion)
         await session.retire()
     }
 }

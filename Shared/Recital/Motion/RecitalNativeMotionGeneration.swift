@@ -44,14 +44,14 @@ enum RecitalNativeMotionGeneration {
         init(_ note: RecitalPerformance.Note) throws {
             let start = note.attackStart, end = note.releaseEnd
             guard let hand = RecitalSkinSurface.Hand(rawValue: note.hand.rawValue),
-                  (1...5).contains(note.finger), !note.id.isEmpty, !note.attackEventIDs.isEmpty,
+                  let finger = note.finger, (1...5).contains(finger), !note.id.isEmpty, !note.attackEventIDs.isEmpty,
                   (21...108).contains(note.midi),
                   [start, note.time, note.release, end].allSatisfy(\.isFinite),
                   start >= 0, start < note.time, note.time <= note.release, note.release < end else {
                 throw Failure.input("Invalid physical event \(note.id)")
             }
             id = note.id; attackEventIDs = note.attackEventIDs; midi = note.midi
-            self.hand = hand; finger = note.finger
+            self.hand = hand; self.finger = finger
             self.start = start; strike = note.time; release = note.release; self.end = end
         }
 
@@ -78,7 +78,9 @@ enum RecitalNativeMotionGeneration {
         let duration: Double
 
         init(program: LoadedRecital, throughOccurrenceID: String? = nil) throws {
-            guard let stage = program.stage else { throw Failure.input("Missing stage") }
+            guard let stage = program.stage, let planHash = program.planHash else {
+                throw Failure.input("Missing authored plan or stage")
+            }
             let converted: [Event] = try program.performance.notes.map { try Event($0) }
             events = converted.sorted { left, right in
                 if left.start == right.start { return left.id < right.id }
@@ -99,7 +101,7 @@ enum RecitalNativeMotionGeneration {
             guard end <= program.duration else { throw Failure.input("Window exceeds actual music") }
             duration = program.duration
             window = 0...end
-            identities = .init(score: program.manifest.score.sha256, plan: program.manifest.plan.sha256,
+            identities = .init(score: program.scoreHash, plan: planHash,
                 physicalConfiguration: stage.configuration.physicalIdentity)
             pianoMotion = try .init(performance: program.performance)
         }

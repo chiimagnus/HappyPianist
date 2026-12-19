@@ -1737,7 +1737,7 @@ struct RecitalNativeMotionGenerationTests {
         opening: Generation.Report, started: ContinuousClock.Instant, configurationURL: URL
     ) async throws {
         guard let stage = original.stage, stage.configuration.scope == .localResearch,
-              original.planningConfiguration.retaining == nil else {
+              original.planningConfiguration?.retaining == nil else {
             throw Generation.Failure.input("Focused study requires the original local research stage")
         }
         let studies = studies.standardizedFileURL.resolvingSymlinksInPath()
@@ -1762,7 +1762,7 @@ struct RecitalNativeMotionGenerationTests {
                     let relative = digest
                     let bundle = try RecitalArchiveLoader.containedURL(relative, relativeTo: studies, root: studies)
                     guard bundle.path == studies.appendingPathComponent(relative).path,
-                          digest != original.manifest.plan.sha256 else { throw RecitalArchiveError.unsafePath }
+                          digest != original.planHash else { throw RecitalArchiveError.unsafePath }
                     guard FileManager.default.fileExists(atPath: bundle.path) else {
                         guard let configuration = plan.physicalKeyPlan?.planning?.configuration,
                               configuration.retaining != nil else { throw Generation.Failure.missingBinding }
@@ -1781,13 +1781,13 @@ struct RecitalNativeMotionGenerationTests {
                     let data = try await loader.limitedData(manifestURL, limit: 1_048_576)
                     let spec = try JSONDecoder().decode(RecitalManifest.self, from: data)
                     guard spec.spatial == nil, spec.plan.sha256 == digest,
-                          spec.score.sha256 == original.manifest.score.sha256 else {
+                          spec.score.sha256 == original.scoreHash else {
                         throw Generation.Failure.input("External plan, score, keyboard or stage mismatch")
                     }
                     let cold = try await loader.load(entry)
-                    guard cold.manifest.plan.sha256 == digest,
-                          cold.manifest.plan.sha256 != original.manifest.plan.sha256,
-                          cold.planningConfiguration.leadInSeconds == original.planningConfiguration.leadInSeconds,
+                    guard cold.planHash == digest,
+                          cold.planHash != original.planHash,
+                          cold.leadInSeconds == original.leadInSeconds,
                           cold.spatial == nil, cold.researchMotion == nil else {
                         throw Generation.Failure.input("Unexpected plan or stale motion in focused study")
                     }
@@ -1813,7 +1813,7 @@ struct RecitalNativeMotionGenerationTests {
                     return cold
                 }) else { return }
             try Task.checkCancellation()
-            let path = directory.appendingPathComponent("focused-" + choice.program.manifest.plan.sha256)
+            let path = directory.appendingPathComponent("focused-" + (try #require(choice.program.planHash)))
             try FileManager.default.createDirectory(at: path, withIntermediateDirectories: false)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -2145,7 +2145,7 @@ struct RecitalNativeMotionGenerationTests {
             #expect(report.kind == "independent-frozen-sample-replay-diagnostic/v1")
             #expect(report.interpolationSamples.isEmpty)
         }
-        #expect(report.identities.plan == program.manifest.plan.sha256)
+        #expect(report.identities.plan == program.planHash)
         #expect(report.identities.physicalConfiguration == stage.configuration.physicalIdentity)
     }
 

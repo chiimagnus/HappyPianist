@@ -36,9 +36,6 @@ extension LoadedRecital {
         return researchMotion != nil
     }
 
-    var researchPlaybackRange: ClosedRange<Double>? {
-        return researchMotion?.window
-    }
 }
 
 /// Research data keeps its real coverage and missing evidence. It cannot be
@@ -137,8 +134,8 @@ struct RecitalResearchMotion: Sendable {
     /// An otherwise valid clip for another score leaves that score's complete music playable.
     /// A matching score still requires its exact plan and authored time coverage.
     func applies(to program: LoadedRecital) throws -> Bool {
-        guard document.identities.score == program.manifest.score.sha256 else { return false }
-        guard document.identities.plan == program.manifest.plan.sha256,
+        guard document.identities.score == program.scoreHash else { return false }
+        guard document.identities.plan == program.planHash,
               document.maximumFrameInterval <= program.duration,
               window.upperBound <= program.duration else { throw RecitalCompleteMotionError.identity }
         return true

@@ -7,7 +7,7 @@ extension LoadedRecital {
     var availableResearchMotions: [RecitalStageConfiguration.ResearchMotion] {
         guard spatial == nil, let stage else { return [] }
         return (stage.configuration.researchMotions ?? []).filter {
-            $0.matches(score: manifest.score.sha256, plan: manifest.plan.sha256)
+            $0.matches(score: scoreHash, plan: planHash ?? "")
         }
     }
 }

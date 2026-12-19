@@ -216,7 +216,7 @@ extension RecitalNativeMotionGeneration.Engine {
             return limit
         }
         let basis = original.prepared.performancePlan
-        let entry = original.planningConfiguration
+        guard let entry = original.planningConfiguration else { return nil }
         let editable = Set(basis.physicalKeyPlan?.strokes.compactMap {
             $0.performance?.fingeringSource == .planned && $0.fingerings.isEmpty ? $0.id.description : nil
         } ?? [])
@@ -239,7 +239,7 @@ extension RecitalNativeMotionGeneration.Engine {
             guard let (plan, _) = selected else { return nil }
             let program = try await reproject(plan)
             guard program.prepared.performancePlan == plan, program.duration == original.duration,
-                  program.manifest.score.sha256 == original.manifest.score.sha256,
+                  program.scoreHash == original.scoreHash,
                   program.audioSequence.midiData == original.audioSequence.midiData,
                   program.stage?.configuration.physicalIdentity == stage.configuration.physicalIdentity else {
                 throw G.Failure.input("Inconsistent focused projection")

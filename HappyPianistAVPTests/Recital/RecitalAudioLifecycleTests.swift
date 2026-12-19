@@ -15,7 +15,9 @@ struct RecitalAudioLifecycleTests {
         let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService())
         let entry = try #require(try await loader.catalog().first)
         let program = try await loader.load(entry)
-        let score = root.appending(path: entry.manifest).deletingLastPathComponent().appending(path: program.manifest.score.file)
+        let manifest = root.appending(path: entry.manifest)
+        let reference = try JSONDecoder().decode(RecitalManifest.self, from: Data(contentsOf: manifest)).score
+        let score = manifest.deletingLastPathComponent().appending(path: reference.file)
         #expect(try await loader.catalog(matching: score) == [entry])
         #expect(program.prepared.performancePlan.noteEvents.count == 2)
         #expect(program.performance.notes.count == 2)

@@ -242,7 +242,7 @@ private struct RecitalPlaybackStatusView: View {
     private var playbackStatus: String {
         if session.isBusy { return "正在更新播放…" }
         if session.isPlaying {
-            if session.positionSeconds < (session.program?.planningConfiguration.leadInSeconds ?? 0) { return "演出准备" }
+            if session.positionSeconds < (session.program?.leadInSeconds ?? 0) { return "演出准备" }
             return session.program?.hasPerformerMotion == true ? "正在演奏" : "正在播放音乐"
         }
         if session.durationSeconds > 0, session.positionSeconds >= session.durationSeconds { return "演奏结束" }
