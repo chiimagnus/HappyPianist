@@ -293,7 +293,14 @@ actor RecitalArchiveLoader {
                 guard RecitalStageResources.digest(bytes) == entry.id else {
                     throw RecitalArchiveError.hashMismatch(path.lastPathComponent)
                 }
-                return try await loadPerformance(bytes, for: entry, reusing: previous)
+                guard try scoreDigest(source.scoreURL) == source.scoreHash else {
+                    throw RecitalArchiveError.inconsistentPerformance
+                }
+                let envelope = try JSONDecoder().decode(RecitalPerformanceFile.self, from: bytes)
+                guard try RecitalPerformanceFile.checkedTitle(envelope.title, version: envelope.version) == entry.title else {
+                    throw RecitalArchiveError.inconsistentPerformance
+                }
+                return try await loadPerformance(envelope, for: entry, source: source, rebuild: false)
             }
             return try await loadScore(for: entry, source: source)
         }
@@ -324,18 +331,14 @@ actor RecitalArchiveLoader {
         #endif
     }
 
-    func loadPerformance(_ bytes: Data, for entry: RecitalCatalog.Entry,
-                         reusing previous: ReusablePreparation? = nil, rebuild: Bool = false) async throws -> LoadedRecital {
-        guard let source = entry.source, try scoreDigest(source.scoreURL) == source.scoreHash else {
-            throw RecitalArchiveError.inconsistentPerformance
-        }
-        let envelope = try JSONDecoder().decode(RecitalPerformanceFile.self, from: bytes)
-        guard envelope.version == 1, envelope.title.trimmingCharacters(in: .whitespacesAndNewlines) == entry.title,
-              !envelope.planJSON.isEmpty, envelope.planJSON.utf8.count <= 64 * 1_048_576 else {
+    /// The importer and reader supply their already decoded envelope and verified owner.
+    func loadPerformance(_ envelope: RecitalPerformanceFile, for entry: RecitalCatalog.Entry,
+                         source: RecitalCatalog.Entry.Source, rebuild: Bool) async throws -> LoadedRecital {
+        guard !envelope.planJSON.isEmpty, envelope.planJSON.utf8.count <= 64 * 1_048_576 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         var program = try await loadPlanned(entry, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
-            planBytes: Data(envelope.planJSON.utf8), reusing: previous, rebuild: rebuild)
+            planBytes: Data(envelope.planJSON.utf8), reusing: nil, rebuild: rebuild)
         if let document = envelope.motion {
             guard let stage = program.stage else { throw RecitalCompleteMotionError.identity }
             program.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)

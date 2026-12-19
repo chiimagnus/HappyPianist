@@ -14,14 +14,14 @@ struct RecitalPerformanceFile: Decodable, Sendable {
     struct Header: Decodable {
         let version: Int
         let title: String
+    }
 
-        func checkedTitle() throws -> String {
-            let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard version == 1, !text.isEmpty, text.utf8.count <= 500 else {
-                throw RecitalArchiveError.inconsistentPerformance
-            }
-            return text
+    static func checkedTitle(_ title: String, version: Int) throws -> String {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard version == 1, !text.isEmpty, text.utf8.count <= 500 else {
+            throw RecitalArchiveError.inconsistentPerformance
         }
+        return text
     }
 }
 
@@ -90,7 +90,7 @@ extension RecitalArchiveLoader {
               metadata.isRegularFile == true, metadata.isSymbolicLink != true,
               let bytes = try? limitedData(file, limit: RecitalPerformanceFile.maximumBytes),
               let header = try? JSONDecoder().decode(RecitalPerformanceFile.Header.self, from: bytes),
-              let title = try? header.checkedTitle() else { return nil }
+              let title = try? RecitalPerformanceFile.checkedTitle(header.title, version: header.version) else { return nil }
         return .init(id: file.deletingPathExtension().lastPathComponent, title: title, composer: "", manifest: "",
             source: .init(songID: source.songID, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
                 performanceFile: relativeDirectory + "/" + file.lastPathComponent))
@@ -102,14 +102,15 @@ extension RecitalArchiveLoader {
         let access = file.startAccessingSecurityScopedResource()
         defer { if access { file.stopAccessingSecurityScopedResource() } }
         let bytes = try limitedData(file, limit: RecitalPerformanceFile.maximumBytes)
-        let header = try JSONDecoder().decode(RecitalPerformanceFile.Header.self, from: bytes)
-        let title = try header.checkedTitle()
+        let envelope = try JSONDecoder().decode(RecitalPerformanceFile.self, from: bytes)
+        let title = try RecitalPerformanceFile.checkedTitle(envelope.title, version: envelope.version)
         let scoreHash = try scoreDigest(ownerScoreURL)
         let digest = RecitalStageResources.digest(bytes)
         let relative = Self.performanceFilePath(songID: songID, scoreHash: scoreHash, versionID: digest)
-        let entry = RecitalCatalog.Entry(id: digest, title: title, composer: "", manifest: "",
-            source: .init(songID: songID, scoreURL: ownerScoreURL, scoreHash: scoreHash, performanceFile: relative))
-        _ = try await loadPerformance(bytes, for: entry, rebuild: true)
+        let source = RecitalCatalog.Entry.Source(songID: songID, scoreURL: ownerScoreURL,
+                                                 scoreHash: scoreHash, performanceFile: relative)
+        let entry = RecitalCatalog.Entry(id: digest, title: title, composer: "", manifest: "", source: source)
+        _ = try await loadPerformance(envelope, for: entry, source: source, rebuild: true)
         try Task.checkCancellation()
         guard try scoreDigest(ownerScoreURL) == scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
         let destination = try Self.containedURL(relative, relativeTo: localRootURL, root: localRootURL)

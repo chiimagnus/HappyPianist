@@ -153,6 +153,31 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
+    @MainActor @Test(arguments: ["version", "title", "planJSON"])
+    func invalidPerformanceEnvelopeDoesNotCreateAnEdition(_ field: String) async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let fixture = try await makeRecitalArchiveFixture(parent: paths.directory)
+        let score = fixture.directory.appending(path: "score.musicxml")
+        let scoreBefore = try Data(contentsOf: score)
+        let owner = UUID()
+        let local = try paths.value.rootDirectoryURL()
+        let loader = stageLoader(local: local)
+        let file = try performanceFile(fixture, title: "An edition", root: paths.directory)
+        var invalid = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        switch field {
+        case "version": invalid[field] = 2
+        case "planJSON": invalid[field] = ""
+        default: invalid[field] = " "
+        }
+        try JSONSerialization.data(withJSONObject: invalid).write(to: file)
+        await #expect(throws: RecitalArchiveError.self) {
+            _ = try await loader.importVersion(from: file, for: owner, ownerScoreURL: score)
+        }
+        #expect(!FileManager.default.fileExists(atPath: local.appending(path: "RecitalPerformances").path))
+        #expect(try Data(contentsOf: score) == scoreBefore)
+    }
+
     @MainActor @Test func explicitStageSelectionResolvesTheRequestedOwnerAndVersionOnly() async throws {
         let paths = try isolatedPaths()
         defer { try? FileManager.default.removeItem(at: paths.directory) }
