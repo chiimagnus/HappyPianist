@@ -1,7 +1,7 @@
 """Convert the pinned CC-BY Rain character to a seated, skinned static stage candidate.
 
 Run with Blender --background --disable-autoexec SOURCE --python-exit-code 1
---python Tools/Performer/native/export_rain_preview.py -- OUTPUT_DIRECTORY [--portrait-study] [--hand-study]
+--python Tools/Performer/native/export_rain_preview.py -- OUTPUT_DIRECTORY [--portrait-study] [--hand-study] [--forward-gaze]
 The original control rig is evaluated offline; the exported bind pose is NOT
 a validated piano performance or a replacement for the original deformation rig.
 """
@@ -29,6 +29,7 @@ parser = argparse.ArgumentParser(description="Export a seated Rain asset without
 parser.add_argument("output", type=Path)
 parser.add_argument("--portrait-study", action="store_true", help="apply the local facial study, not the distribution baseline")
 parser.add_argument("--hand-study", action="store_true", help="resize the seated hand mesh and the same phalange bind geometry")
+parser.add_argument("--forward-gaze", action="store_true", help="keep a neutral, slightly lowered paired gaze after seating")
 options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 out = options.output.resolve()
 assert hashlib.sha256(source.read_bytes()).hexdigest() == SOURCE_SHA
@@ -39,7 +40,7 @@ rig = bpy.data.objects["RIG-rain"]
 scene = bpy.context.scene
 # Fit the authoring rig before rebinding its evaluated seated geometry.
 piano = Path(__file__).resolve().parents[3] / "Resources/Piano/piano.usdz"
-shift, static_fit = fit_rain(rig, piano)
+shift, static_fit = fit_rain(rig, piano, forward_gaze=options.forward_gaze)
 
 # The original cornea and eye-dot use renderer-specific shaders; retain the
 # actual textured eye surface for this static preview, not opaque overlays.
@@ -121,14 +122,15 @@ for original in objects:
         moved = changed @ inverse[:3, :3].T + inverse[:3, 3]
         mesh.vertices.foreach_set("co", moved.astype(np.float32).ravel())
         mesh.update()
-    if options.portrait_study and feature in {"head", "eyelashes", "eyebrows", "eyes"}:
+    if (options.portrait_study and feature in {"head", "eyelashes", "eyebrows", "eyes"}
+            or options.forward_gaze and feature in {"head", "eyelashes"}):
         # Change geometry in the same seated frame as the plan and mesh,
         # not the author's source control rig, bone weights or texture UVs.
         local = np.empty((len(mesh.vertices), 3), dtype=np.float32)
         mesh.vertices.foreach_get("co", local.ravel())
         transform = np.asarray(obj.matrix_world)
         seated = local @ transform[:3, :3].T + transform[:3, 3]
-        changed = head_coordinates(seated, feature)
+        changed = head_coordinates(seated, feature, forward_lids=options.forward_gaze, portrait=options.portrait_study)
         inverse = np.asarray(obj.matrix_world.inverted())
         moved = changed @ inverse[:3, :3].T + inverse[:3, 3]
         mesh.vertices.foreach_set("co", moved.astype(np.float32).ravel())

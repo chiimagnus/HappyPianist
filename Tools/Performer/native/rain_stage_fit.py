@@ -142,7 +142,7 @@ def verify_exported_seating(model, piano_path, geometry_path, fit):
             "pedalClearanceM": pedal, "handClearanceM": hands}
 
 
-def fit_rain(rig, piano_path):
+def fit_rain(rig, piano_path, *, forward_gaze=False):
     geometry_path = piano_path.with_name("piano-geometry.json")
     piano, geometry = fitted_piano(piano_path, geometry_path, SEATING)
     seat = piano_surface(piano, {"bench_Leather"})
@@ -245,6 +245,36 @@ def fit_rain(rig, piano_path):
 
     move("FK-Hair_Ponytail2", point("FK-Hair_Ponytail2"), Matrix.Rotation(-math.radians(58), 3, "X"))
     move("FK-Hair_Ponytail3", point("FK-Hair_Ponytail3"), Matrix.Rotation(-math.radians(17), 3, "X"))
+    gaze = None
+    if forward_gaze:
+        # The author's paired targets inherit the pelvis, and its seating
+        # rotation carries the old sight line up. Position both rig targets
+        # after seating, without rotating the skull or re-aiming the camera.
+        def eyes():
+            result = {}
+            for side in ("L", "R"):
+                bone = rig.pose.bones["DEF-Eye." + side]
+                origin, end = to_stage(np.asarray([tuple(bone.head), tuple(bone.tail)]))
+                direction = (end - origin) / np.linalg.norm(end - origin)
+                result[side] = {"originM": origin.tolist(), "direction": direction.tolist(),
+                    "pitchDegrees": math.degrees(math.asin(direction[1])),
+                    "yawDegrees": math.degrees(math.atan2(direction[0], -direction[2]))}
+            return result
+
+        previous = eyes()
+        midpoint = np.mean([value["originM"] for value in previous.values()], axis=0)
+        focus = midpoint + np.array([0, -.035, -1.400])
+        for side in previous:
+            move("TGT-Eye." + side, target(*focus))
+        measured = eyes()
+        for side, value in measured.items():
+            assert np.linalg.norm(np.asarray(value["originM"]) - previous[side]["originM"]) < 1e-6
+            desired = focus - value["originM"]
+            expected = desired / np.linalg.norm(desired)
+            assert np.dot(value["direction"], expected) >= math.cos(math.radians(.2)), (side, value)
+            assert -3 < value["pitchDegrees"] < 0 and abs(value["yawDegrees"]) < 3, value
+        gaze = {"mode": "forwardNeutral", "focusM": focus.tolist(), "before": previous, "after": measured}
+
     points, groups = surface("body", True)
     jeans, _ = surface("jeans")
     shoulders = (joint("DEF-Upperarm1.L") + joint("DEF-Upperarm1.R")) / 2
@@ -263,6 +293,8 @@ def fit_rain(rig, piano_path):
         "sustainPedal": clearance(shoe("R"), pedal),
         "hands": {},
     }
+    if gaze is not None:
+        report["gaze"] = gaze
     for side in ("L", "R"):
         shoulder, elbow, wrist = [joint(name + "." + side)
                                   for name in ("DEF-Upperarm1", "DEF-Forearm1", "DEF-Hand")]

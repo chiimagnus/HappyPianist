@@ -27,6 +27,15 @@ class LocalProportionsTests(unittest.TestCase):
         self.assertLess(shaped[4, 1], points[4, 1])
         self.assertLess(float(np.linalg.norm(shaped - points, axis=1).max()), .012)
 
+    def test_seated_gaze_lid_follow_does_not_fake_the_iris_direction(self):
+        samples = np.array([[.052, -.43, 1.160], [.052, -.44, 1.130], [.125, -.43, 1.15],
+                            [.052, -.47, .95]])
+        lids = head_coordinates(samples, "eyelashes", forward_lids=True, portrait=False)
+        self.assertLess(lids[0, 2] - samples[0, 2], -.004)
+        self.assertLess(lids[1, 2] - samples[1, 2], -.003)
+        np.testing.assert_allclose(lids[2:], samples[2:], atol=.0001)
+        np.testing.assert_array_equal(head_coordinates(samples, "eyes", forward_lids=True, portrait=False), samples)
+
     def test_wider_hands_retain_wrist_floor_and_mirror_symmetry(self):
         seated = json.loads(CALIBRATION.read_text())["seatedJointPointsM"]
         joints = {name: (-x, z, y) for name, (x, y, z) in seated.items()}

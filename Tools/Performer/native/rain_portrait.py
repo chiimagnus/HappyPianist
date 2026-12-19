@@ -6,7 +6,7 @@ def _gauss(x, center, spread):
     return np.exp(-((x-center)/spread)**2)
 
 
-def head_coordinates(points, feature):
+def head_coordinates(points, feature, *, forward_lids=False, portrait=True):
     """In seated Blender world (stage x, -stage z, stage y)."""
     points=np.asarray(points, dtype=np.float64)
     result=points.copy()
@@ -18,6 +18,15 @@ def head_coordinates(points, feature):
     front=front*front*(3-2*front)
     if feature in {"head","eyelashes"}:
         orbit=_gauss(ax,.052,.033)*_gauss(z,1.149,.039)
+        if forward_lids:
+            # Keep relaxed eyelids following the eye's new seated aim.
+            # Fade at the canthi/brows; leave the iris and eye bone to the
+            # rig rather than sliding the pupil as a texture.
+            follow = _gauss(ax, .052, .031) * _gauss(z, 1.148, .046) * front
+            result[:,2] -= .0074*follow
+    if not portrait:
+        return result
+    if feature in {"head","eyelashes"}:
         # Keep the upper lid off the iris: the resting gaze should stay alert.
         lid = np.where(z >= 1.146, .12, .19)
         arch = _gauss(ax,.061,.020) * _gauss(z,1.166,.017)
