@@ -30,11 +30,10 @@ def save_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def archive_sources(music_root, include_study=False):
-    public = sorted(music_root.glob("*/recital/manifest.json"))
-    local = sorted(music_root.glob("*/research-recital/manifest.json")) if include_study else []
+def archive_sources(music_root):
     # Preserve the reference score's selection priority, then sort by song.
-    return sorted(public, key=lambda path: (read_json(path)["archive"] != "SeedScores/R1Reference", path)) + local
+    return sorted(music_root.glob("*/recital/manifest.json"),
+                  key=lambda path: (read_json(path)["archive"] != "SeedScores/R1Reference", path))
 
 
 def assembly(source_root):

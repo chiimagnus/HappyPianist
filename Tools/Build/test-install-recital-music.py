@@ -114,9 +114,8 @@ class RecitalInstallTests(unittest.TestCase):
                 finally:
                     path.write_bytes(original)
 
-    def test_study_is_explicitly_discoverable_only_for_offline_tools(self):
-        self.assertEqual(len(installer.archive_sources(self.music)), 1)
-        self.assertEqual(len(installer.archive_sources(self.music, include_study=True)), 2)
+    def test_research_manifest_is_never_a_build_input(self):
+        self.assertEqual(installer.archive_sources(self.music), [self.base / "manifest.json"])
         self.private.unlink()
         self.private.symlink_to(self.root / "absent-private.musicxml")
         self.install()

@@ -49,11 +49,13 @@ HappyPianist 适配器不再经过 MIDI 量化，直接投影冻结的演奏计�
 ## Rain 本地动作预览
 
 用户要求直接在 App 观察效果。复用原有研究动作播放器，将固定轨迹按实际 Rain 骨骼和原生琴键重定向。
-`recital/hand-thesia-motion.json` 是唯一新增的 App 动作资源；不安装实验报告或原始骨点。
+当时的特殊研究构建装入了该动作。当前实现不在构建期打包轨迹；原动作和测量证据保存在本机 Git 忽略的 `research/local/music/satie-gymnopedie-1/hand-thesia/`。
 原始 5,989 个时间格完整保留，36 个活动骨骼的局部旋转以紧凑 JSON 存储，固定 TRS 和解剖父级补偿由现有绑定恢复。
 离线输出 10,370,143 bytes，末帧 199.6 s（原始采样上界，不补造最后 0.0167 s）。
 骨点拟合误差中位数 0.679 mm、最大 24.0 mm（计算关节／指尖目标而非真实蒙皮）。
 重定向本身不验证指腹接触、自然关节域、碰撞、身体与脚踏动作；仅本地 Debug 研究。
+
+以下是当时的构建期预览操作，保留用于解释历史验证，**不是当前接入步骤**。现在只从[资源库导入匹配的动作](../../../../docs/configuration.md#运行时动作)；历史版本不因存档存在而视为当前匹配。
 
 ```bash
 E=.github/features/r1-recital-performer/research/2026-12-12/hand-thesia-fixed-satie

@@ -1,92 +1,31 @@
-# 乐曲资源
+# 内置乐曲
 
-每首曲目一个目录，保留 MusicXML、实际存在的原 MIDI、必要说明、已验收的演奏计划与离线动作。萨蒂原版与演奏版内容不同，均在对应目录。
+macOS 和 visionOS 使用同一份内置曲目。四首都可播放整曲音乐、琴键和乐谱，但包内没有人物动作。
+App 的个人资源库默认空白；自己的 MusicXML／MXL、同版演奏归档和匹配动作由[资源库](../../docs/configuration.md#曲谱资源库)独立导入。
 
-```text
-Music/<曲目>/
-  *.musicxml
-  *.mid                         # 如有原 MIDI
-  recital/                      # 已获准发布的曲谱与演奏计划
-    manifest.json               # 选用的谱面、显示名称及安装位置
-    plan.json
-    performance.json
-```
+| 曲目 | 演奏数据时长 |
+| --- | ---: |
+| [萨蒂 · 第一号吉姆诺佩蒂](satie-gymnopedie-1/README.md)，演奏版、默认曲目 | 199.617 秒 |
+| [巴赫 · C 大调前奏曲 BWV 846](bach-prelude-bwv846/bach-prelude-bwv846.musicxml) | 131.136 秒 |
+| [布格缪勒 · 阿拉贝斯克 Op. 100 No. 2](burgmuller-op100-2/burgmuller-op100-2.musicxml) | 61.509 秒 |
+| [莫扎特 · F 大调小步舞曲 K. 2](mozart-menuet-k2/README.md) | 54.545 秒 |
 
-本地研究的曲谱与演奏计划使用 `research-recital/`。不需要中央曲目清单；构建时扫描曲目目录，从实际数据生成 App 内的目录及版本身份。原谱、音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。
+时长包含准备段和原生计划尾段。各版来源和许可见[署名](ATTRIBUTION.md)。
+每曲仅保留一份用于播放的 MusicXML，以及同版 `recital/manifest.json`、`plan.json`、`performance.json`。
+钢琴几何由 [Piano](../Piano/) 共用；声音与谱架预览由 App 从实际资料生成，不打包 MIDI、PDF、录音或实验动作。
 
-## 首批完整演出归档
+## 测试与研究
 
-以下计数来自完整原谱和重新构建的原生计划。写定小节与反复展开后的小节分别列出；含音高 XML 节点含连音的后续节点，因此不等于合并连音、展开反复后的逻辑音。物理音指实际触键事件。时长含一秒准备及原生计划尾段。
+- 萨蒂原谱与演奏版的记谱对照在[公共记谱夹具](../../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。原谱也是演奏版重建输入。
+- [Petzold 原谱](../../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)只用于曲谱预览测试；[布格缪勒 No. 1](../../.github/features/r1-recital-performer/research/2026-12-12/holdout/burgmuller-op100-1/README.md)是独立留出曲，未制作演奏。
+- 已有本机 MIDI、对照用谱／PDF 与历史动作留在仓库内 Git 忽略的 `.github/features/r1-recital-performer/research/local/music/`。
+  这些材料不自动装配或导入。实验动作须有同版人物、钢琴、曲谱及演奏计划，片段不等于整曲。
 
-| 曲目 | 写定 / 展开小节 | 含音高 XML 节点 | 逻辑音 / 物理音 | CC64 事件 | 时长 | 发布范围 |
-|---|---:|---:|---:|---:|---:|---|
-| [Satie · Gymnopédie n° 1](satie-gymnopedie-1/README.md) | 47 / 78 | 289 | 455 / 455 | 157 | 199.617 s | 内置 |
-| [Bach · Prelude BWV 846](bach-prelude-bwv846/bach-prelude-bwv846.musicxml) | 35 / 35 | 617 | 549 / 549 | 0 | 131.136 s | 内置 |
-| [Burgmüller · Arabesque Op. 100 No. 2](burgmuller-op100-2/burgmuller-op100-2.musicxml) | 33 / 55 | 285 | 480 / 480 | 0 | 61.509 s | 内置 |
-| [Mozart · Minuet K. 2](mozart-menuet-k2/mozart-menuet-k2.musicxml) | 24 / 32 | 130 | 176 / 176 | 0 | 54.545 s | 内置 |
-| The Awesome Piano (Acoustic Version) · 用户提供谱 | 28 / 28 | 309 | 291 / 291 | 0 | 69.200 s | 本机 Study |
+## 更新内置资源
 
-Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商业编曲的所有版本。该文件没有文档级作曲者元数据，原生归档保留空值。萨蒂继续使用已经验证的 candidate 7 和完整探索配置，performance / plan SHA 保持不变。其 157 个 CC64 事件来自已说明的演奏编辑，不能称为原出版谱上的踏板标记。其余四份演出源均没有踏板指令，不自动补踏板。
-
-四份原 MXL 解压所得 XML 与现有 MusicXML 逐字节一致，已去除压缩副本。各曲来源和许可见下列署名；原谱内版权文字完整保留。
-
-- Gymnopédie n° 1：Noctave / Mutopia（Evin Robertson），CC0 1.0；详见[演奏版说明](satie-gymnopedie-1/README.md)。
-- Prélude en do majeur, BWV 846：Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Johann Sebastian Bach (1685–1750), public domain. Source: Mutopia Project (Tobias Erbsland) https://www.mutopiaproject.org/ftp/BachJS/BWV846/wtk1-prelude1/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/bach-prelude-bwv846/).
-- L’arabesque, op. 100 n° 2：Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Friedrich Burgmüller (1806–1874), public domain. Source: Mutopia Project (Bas Wassink), d'après Collection Litolff (XIXe siècle) https://www.mutopiaproject.org/ftp/BurgmullerJFF/O100/25EF-02/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/burgmuller-op100-2/).
-- Menuet en fa majeur, K. 2：Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Wolfgang Amadeus Mozart (1756–1791), public domain. Source: Mutopia Project (Nicolas Morant), d'après Breitkopf & Härtel, Alte Mozart-Ausgabe (1877–1910) https://www.mutopiaproject.org/ftp/MozartWA/KV2/menuet_k2/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/mozart-menuet-k2/).
-- Menuet en sol majeur, BWV Anh. 114：Noctave edition, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Composition: Christian Petzold (1677–1733), public domain. Source: Mutopia Project (Allen Garvin), d'après la Bach-Gesellschaft https://www.mutopiaproject.org/ftp/BachJS/BWVAnh114/anna-magdalena-04/. Made into this edition by Noctave (details: https://noctavepiano.com/partitions/petzold-menuet-bwv-anh114/).
-
-## 独立保留曲
-
-[Burgmüller · La candeur, Op. 100 No. 1](burgmuller-op100-1/README.md) 仅保存原样 MusicXML 和来源／许可，作为 R1 T23 的独立保留曲。
-共享算法尚未冻结，未运行本曲的原生解析、指法、演奏规划或动作生成；不计入已验演出，按 T23 冻结同一算法后验证。
-
-## 共同比较窗口
-
-离线导出在实验输出的曲目目录中生成 `benchmark.json`，记录原生事件 ID、小节 occurrence、秒区间及测量值；分析报告不打包进 App。以下是可直接定位的代表窗口；它们是后续动作研究输入，不表示已经解决人物动作。
-
-| 曲目与材料差异 | 可定位窗口（演出秒） | 实际数据 |
-|---|---|---|
-| Satie：慢速旋律、和弦与踏板编辑 | 61.331–65.497 持音期间再触键；64.664–66.306 和弦；96.705–99.688 八度 | 同手持音重叠 1.5625 s；左手四音、跨度 14 半音 |
-| Bach：巴洛克分解和弦与持续声部 | 120.738–121.727 音区转移；124.601–130.136 终止持续和弦 | 转移 17 半音；同手持音重叠 5.440 s；终止琶音相邻起音 14.205 ms |
-| Burgmüller：练习曲、快速级进与和弦 | 8.465–9.001 左手和弦；20.385–20.733 快速相邻起音；57.215–57.965 音区转移 | 三音和弦；133.929 ms 起音间隔；35 半音转移；保留原谱 26 处指法 |
-| Mozart：小步舞曲、双手声部与反复 | 23.644–24.081 相邻起音；39.001–41.224 左手音区转移 | 178.571 ms 起音间隔；16 半音转移；24 小节完整展开为 32 |
-| Awesome：当代钢琴编曲材料 | 34.940–35.170 相邻起音；36.290–37.045 持音期间再触键 | 75 ms 起音间隔；同手持音重叠 300 ms |
-
-难度不能从曲名或单个最短间隔推断。[Noctave 的 Bach 页面](https://noctavepiano.com/en/sheet-music/bach-prelude-bwv846/)、[Burgmüller 页面](https://noctavepiano.com/en/sheet-music/burgmuller-op100-2/)与[Mozart 页面](https://noctavepiano.com/en/sheet-music/mozart-menuet-k2/)分别标为 4/10、5/10、3/10；这些是来源方的教学分级。实际比较应同时看密度、持音、和弦、音区变化和谱上约束。Bach 的 14.205 ms 来自终止琶音展开，不代表整曲连续弹奏速度。窗口中的 `finger-order-reversal-candidate` 只表示离散指序变化，不能当作已验证的拇指穿越或手部轨迹。
-
-## 保留的完整源与未通过原因
-
-未完成演奏规划的用户资料及 Petzold 原谱保留原字节和诊断，不作为可播放归档装入 App。通过原生规划的 Awesome 可作为本机 Study 读取。其它曲目不通过改变谱面规避问题：
-
-- Bohemian Rhapsody：132 小节；部分同键持续 owner 与重击回弹窗口无法同时满足完整覆盖。
-- Despacito：81 小节；同键 owner 覆盖与回弹间隔验证失败。
-- Under Pressure：两个 part、合计 220 个 part-measure 节点；150.965–151.045 s 在当前 200 mm 离散跨度模型下需要三个手分组。该工程模型结果不证明人类无法弹奏；源文件标题/作者仍为 Music21 Fragment / Music21。
-- [Petzold · Minuet BWV Anh. 114](petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)：完整 32 小节 CC0 原谱已保留；反复连接约 72.965–73.045 s 的当前离散占用模型未找到两手解，不打包为可播放演出。
-
-这些问题归入后续算法研究。完整原始日志与重建回执保存在 Feature 的 `research/2026-12-11/music-foundation/` 中；不得把未通过原谱或单独的 catalog 条目计入可播放曲目数。
-
-## 研究动作版本
-
-动作文件由同版人物、钢琴、曲谱与演奏计划生成，留在本机或对应研究归档，不参与 Xcode 资源扫描。
-已有 `motions/` 与 `recital/*-motion.json` 文件不自动移动或改写。
-要回放旧候选，先选匹配人物和曲目，再按[运行时动作](../../docs/configuration.md#运行时动作)直接导入原文件；
-不通过修改身份使旧动作匹配新模型。研究候选只播放真实覆盖的区间，离散测量和复刻不代表整曲验收。
-
-## 重建、打包与验证
-
-[PerformanceExport 说明](../../Tools/PerformanceExport/README.md)提供统一重建命令；默认舞台选择为 `Tools/Build/stage-rain-v4.json`。构建使用本目录的 MusicXML 和 `Resources/Piano` 的唯一几何文件，不保存重复源谱或独立 SHA 清单。
-
-新增、删除或移动曲目后，从仓库根目录刷新 Xcode 资源清单：
+按 [PerformanceExport](../../Tools/PerformanceExport/README.md#rebuild-the-reviewed-music-corpus) 重建并审核确实要发布的演奏资料。
+新增、删除或移动正式曲目后，从仓库根目录刷新两端共用的 Xcode 清单：
 
 ```sh
 python3 Tools/Build/install-recital-music.py --source-root "$PWD" --write-xcode-inputs
 ```
-
-所有构建均只装配四个已审核的内置曲目。萨蒂保持首位；Mac 运行时可读取 [本机 Study](../../docs/configuration.md#mac-recital)，私有曲谱不进入 App 包。
-
-谱架五线谱由 App 从当前同版 MusicXML 原生生成，不再保存或分发静态谱页。呈现范围与几何契约见[配置](../../docs/configuration.md#音乐与空间归档)。
-
-本地研究曲谱及 MIDI 的重新分发授权尚未核实；Git LFS 本地版本化不等于公开发布许可。曲谱与原 MIDI 使用 Git LFS，先执行 `git lfs pull`。原 MIDI 不是正式播放音源。
-
-`RecitalCorpusTests` 在原生 visionOS test host 中逐曲核对唯一曲库来源、完整计划、每个触键的谱面对应和整曲 YDP 渲染的首尾音频，再复用该完整音频检查原生播放器的暂停、seek、自然结束、重播及关闭。实际 App 交互验收另检查五曲操作与切曲释放；仅导出或构建通过不代表原生验收完成。

@@ -1,7 +1,7 @@
 # La candeur, Op. 100 No. 1 · 独立保留曲
 
 本目录保存 Friedrich Burgmüller《La candeur, op. 100 n° 1》的原样 MusicXML，
-用于 [R1 T23](../../../.github/features/r1-recital-performer/plan-p1.md#p1-t23) 的独立保留曲。
+用于 [R1 T23](../../../plan-p1.md#p1-t23) 的独立保留曲。
 2026-12-12 仅完成来源与资产身份准备；演奏算法尚未冻结。
 在按 T23 冻结同一算法版本前，不对本曲运行指法、演奏规划、动作生成或定向调优。
 若以后根据本曲改算法，本曲转入开发集，并另选未经针对优化的保留曲。

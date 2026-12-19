@@ -59,7 +59,7 @@ MIDI 是演奏事件，不能唯一反推出原始谱面。正确模型是：
 - **位置**：P3-T2 的 MIDIFile 输出、P0 的 MusicCore 共同身份/时间模型、ScorePreparation 的 `MusicXMLPianoInstrumentClassifier` / `MusicXMLScorePartSelector` / `MusicXMLLogicalInstrument`及 P3-T1 确认的记谱推断模块。
 - 在原始事件保持不变的前提下识别同一逻辑钢琴，按真实乐器、轨道/通道标识、元数据与可核实的结构选择参与记谱的事件集合。单轨、双轨、多轨钢琴使用一个逻辑 Part 与共同时间坐标；尊重已有分工，不直接将轨道/通道定义为 Staff 或 Hand。同名独立钢琴、多乐器、独立 sequence 及歧义选择明确返回候选/原因，必要时由产品要求用户确认，不在 reader 内删轨或猜测。
 - 合并该逻辑钢琴的可核实 tempo/meter/key 等时间线，处理 format 1 公共元数据、各轨重复或冲突、元数据缺失及不同起止位置；保留原始事件身份与顺序。该任务输出逻辑乐器分组与共同时间线，不做节奏量化、声部分离、谱表或指法推断。
-- **验证**：以 Bohemian Rhapsody 的本地配对文件（SMF 1、两个 Piano 音轨、同 Channel 1、480 PPQN；MusicXML 一个 Part、两个 Staff、132 小节）验证真实双轨归并、共同时间坐标、原始轨道与事件守恒。覆盖单轨双手、同/不同通道多轨、重叠音区、单轨多声部、混合乐器、同名独立钢琴、format 2、同 tick 元数据冲突、无 meta、起始休止及异常输入；对比 MusicXML 分谱钢琴已有归并语义，避免为了不同文件格式重复实现相同领域规则。后续 T3/T4 才核对恢复小节、节奏与 Staff 分配。
+- **验证**：以 [P1 的本机研究数据](plan-p1.md) 中 Bohemian Rhapsody 的配对文件（SMF 1、两个 Piano 音轨、同 Channel 1、480 PPQN；MusicXML 一个 Part、两个 Staff、132 小节）验证真实双轨归并、共同时间坐标、原始轨道与事件守恒。覆盖单轨双手、同/不同通道多轨、重叠音区、单轨多声部、混合乐器、同名独立钢琴、format 2、同 tick 元数据冲突、无 meta、起始休止及异常输入；对比 MusicXML 分谱钢琴已有归并语义，避免为了不同文件格式重复实现相同领域规则。后续 T3/T4 才核对恢复小节、节奏与 Staff 分配。
 
 <a id="p3-t3"></a>
 ### P3-T3 推断小节、节奏和书写音符而保留原演奏

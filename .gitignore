@@ -38,9 +38,7 @@ __pycache__/
 *.mlmodel
 *.mlmodelc
 
-# Local offline recital motion candidates and generated Xcode file lists
-Resources/Music/*/motions/
-Resources/Music/mozart-menuet-k2/research-local/
-Resources/Music/*/recital/*-motion.json
-Resources/Music/*/recital/*-touches.json
+# Private scores, reference PDFs and motion evidence never enter product resources.
+/.github/features/r1-recital-performer/research/local/
+# Generated Xcode file lists
 Tools/Build/recital-motions.local.*
