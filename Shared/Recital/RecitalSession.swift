@@ -227,10 +227,11 @@ final class RecitalSession {
         do {
             let owner = try await resolve(previous.songID)
             guard owner.entry.id == previous.songID, !Task.isCancelled, generation == restoreGeneration else { return }
-            let choices = try await loader.libraryChoices(for: owner.scoreURL, songID: owner.entry.id,
-                                                          title: owner.entry.resourceTitle)
-            guard !Task.isCancelled, generation == restoreGeneration, let base = choices.first else { return }
-            let selected = previous.matching(in: choices) ?? base
+            let (base, preferred) = try await loader.preferredLibraryChoice(
+                for: owner.scoreURL, songID: owner.entry.id, title: owner.entry.resourceTitle,
+                previousScoreHash: previous.scoreHash, archiveID: previous.archiveID)
+            guard !Task.isCancelled, generation == restoreGeneration else { return }
+            let selected = preferred ?? base
             let load = select(selected)
             let selectionGeneration = generation
             await load?.value
