@@ -112,7 +112,7 @@ struct MacRecitalLibraryTests {
         let note = try #require(program.performance.notes.first)
         let keys = try RecitalPianoMotion(performance: program.performance)
         let duration = session.durationSeconds
-        #expect(session.playbackSpeedStep == 10)
+        #expect(session.playbackRate == .normal)
 
         @MainActor func waitUntil(_ satisfied: () -> Bool) async throws {
             let clock = ContinuousClock()
@@ -123,7 +123,8 @@ struct MacRecitalLibraryTests {
             try #require(satisfied())
         }
 
-        session.setPlaybackSpeed(step: 1)
+        #expect(RecitalPlaybackRate.allCases.map(\.multiplier) == [0.5, 0.7, 1.0])
+        session.setPlaybackRate(.half)
         try await waitUntil { !session.isBusy }
         session.seek(to: max(0, note.time - 0.05))
         try await waitUntil { !session.isBusy }
@@ -131,16 +132,19 @@ struct MacRecitalLibraryTests {
         #expect(!session.isPlaying)
         session.togglePlayback()
         try await waitUntil { session.isPlaying && session.positionSeconds >= note.time + 0.04 }
-        #expect(session.playbackSpeedStep == 1 && session.durationSeconds == duration)
+        #expect(session.playbackRate == .half && session.durationSeconds == duration)
         #expect(keys.keyDepths(at: session.positionSeconds)[note.midi - 21] > 0)
         #expect(session.positionSeconds - origin < 0.20)
         let beforeSwitch = session.positionSeconds
-        session.setPlaybackSpeed(step: 10)
+        session.setPlaybackRate(.normal)
         try await waitUntil { !session.isBusy && session.isPlaying && session.positionSeconds >= beforeSwitch }
-        #expect(session.playbackSpeedStep == 10)
+        #expect(session.playbackRate == .normal)
         session.togglePlayback()
         try await waitUntil { !session.isBusy && !session.isPlaying }
         let pausedAt = session.positionSeconds
+        session.setPlaybackRate(.reduced)
+        try await waitUntil { !session.isBusy }
+        #expect(session.playbackRate == .reduced)
         try await Task.sleep(for: .milliseconds(120))
         #expect(session.positionSeconds == pausedAt)
         session.seek(to: note.release)
