@@ -11,33 +11,15 @@ struct RecitalResourceLibraryView: View {
     let library: SongLibraryViewModel
     let resolver: any SongLibraryEntryResolving
     let session: RecitalSession
-    @Binding var path: [UUID]
+    @Binding var selection: UUID?
+    @State private var search = ""
     var onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
     @State private var conflictID: UUID?
     @State private var deletion: SongLibraryEntry?
     @State private var pickerOpen = false
-    private let columns = [GridItem(.adaptive(minimum: 130), spacing: 20, alignment: .top)]
 
     var body: some View {
-        NavigationStack(path: $path) {
-            overview
-                .navigationTitle("曲谱")
-                .navigationDestination(for: UUID.self) { id in
-                    if let entry = library.entries.first(where: { $0.id == id }) {
-                        RecitalResourceDetail(entry: entry, resolver: resolver, session: session,
-                            onVersionImported: library.didImportRecitalVersion, onPlay: onPlay)
-                    } else {
-                        ContentUnavailableView("曲谱已移除", systemImage: "music.note")
-                    }
-                }
-                .toolbar {
-                    ToolbarItem {
-                        Button("导入曲谱…", systemImage: "plus") { pickerOpen = true }
-                            .disabled(!library.canModifyLibrary)
-                            .accessibilityIdentifier("library.import")
-                    }
-                }
-        }
+        navigation
         .safeAreaInset(edge: .top) {
             if library.importState.isActive {
                 LibraryImportStatusView(state: library.importState, onReviewConflict: { conflictID = $0 },
@@ -93,13 +75,73 @@ struct RecitalResourceLibraryView: View {
         }
     }
 
+    private var navigation: some View {
+        let entries = library.entries
+        let browse = SongLibraryBrowseState(entries: entries, search: search, selection: selection)
+        return NavigationSplitView {
+            List(browse.visibleEntries, selection: $selection) { entry in
+                Label(entry.resourceTitle, systemImage: "music.note")
+                    .tag(entry.id)
+                    .accessibilityIdentifier("library.song.\(entry.id.uuidString)")
+                    .contextMenu { deleteButton(for: entry) }
+            }
+            .listStyle(.sidebar)
+            #if os(macOS)
+            .onDeleteCommand(perform: deleteCommand(for: browse.selectedEntry))
+            #endif
+            .navigationSplitViewColumnWidth(min: 180, ideal: 228, max: 360)
+        } detail: {
+            if library.bootstrapState != .ready || entries.isEmpty {
+                libraryStatus
+            } else if browse.visibleEntries.isEmpty {
+                ContentUnavailableView.search(text: search)
+            } else if let selectedEntry = browse.selectedEntry {
+                RecitalResourceDetail(entry: selectedEntry, resolver: resolver, session: session,
+                    onVersionImported: library.didImportRecitalVersion, onPlay: onPlay,
+                    onDelete: canDelete(selectedEntry) ? { deletion = selectedEntry } : nil)
+                    .id(selectedEntry.scoreFileVersionID)
+            } else {
+                ContentUnavailableView("选择一份曲谱", systemImage: "music.note.list",
+                    description: Text("从左侧选择曲谱以预览乐谱和演奏版本。"))
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .searchable(text: $search, placement: .sidebar, prompt: "搜索曲谱")
+        .toolbar { ToolbarItem { importButton } }
+        .onChange(of: entries.map(\.id), initial: true) { _, _ in
+            if library.bootstrapState == .ready { selection = browse.selection }
+        }
+    }
+
+    #if os(macOS)
+    private func deleteCommand(for entry: SongLibraryEntry?) -> (() -> Void)? {
+        guard let entry, canDelete(entry) else { return nil }
+        return { deletion = entry }
+    }
+    #endif
+
+    private var importButton: some View {
+        Button("导入曲谱…", systemImage: "plus") { pickerOpen = true }
+            .disabled(!library.canModifyLibrary)
+            .accessibilityIdentifier("library.import")
+    }
+
+    private func canDelete(_ entry: SongLibraryEntry) -> Bool {
+        library.canModifyLibrary && entry.isBundled != true
+    }
+
+    private func deleteButton(for entry: SongLibraryEntry) -> some View {
+        Button("删除曲谱…", systemImage: "trash", role: .destructive) { deletion = entry }
+            .disabled(!canDelete(entry))
+    }
+
     private var pendingImport: SongLibraryPendingImport? {
         guard case let .awaitingConfirmation(pending, _, _) = library.importState,
               pending.id == conflictID else { return nil }
         return pending
     }
 
-    @ViewBuilder private var overview: some View {
+    @ViewBuilder private var libraryStatus: some View {
         switch library.bootstrapState {
         case .pending, .loading:
             ProgressView("正在加载曲谱…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -110,63 +152,32 @@ struct RecitalResourceLibraryView: View {
                 Button("重试") { Task { await library.loadLibrary() } }
             }
         case .ready:
-            if library.entries.isEmpty {
-                ContentUnavailableView {
-                    Label("还没有曲谱", systemImage: "music.note")
-                } description: {
-                    Text("导入 MusicXML 或 MXL。")
-                } actions: {
-                    Button("导入曲谱…") { pickerOpen = true }
-                        .disabled(!library.canModifyLibrary)
-                        .buttonStyle(.borderedProminent)
-                }
-                .accessibilityIdentifier("library.empty")
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 24) {
-                        ForEach(library.entries) { entry in
-                            NavigationLink(value: entry.id) {
-                                RecitalScoreCover(title: entry.resourceTitle, entryID: entry.id)
-                            }
-                            .buttonStyle(.plain)
-                            #if os(visionOS)
-                            .hoverEffect(.highlight)
-                            #endif
-                            .accessibilityIdentifier("library.song.\(entry.id.uuidString)")
-                            .contextMenu {
-                                Button("删除曲谱…", systemImage: "trash", role: .destructive) { deletion = entry }
-                                    .disabled(!library.canModifyLibrary || entry.isBundled == true)
-                            }
-                        }
-                    }.padding(24)
-                }
+            ContentUnavailableView {
+                Label("还没有曲谱", systemImage: "music.note")
+            } description: {
+                Text("导入 MusicXML 或 MXL。")
+            } actions: {
+                Button("导入曲谱…") { pickerOpen = true }
+                    .disabled(!library.canModifyLibrary)
+                    .buttonStyle(.borderedProminent)
             }
+            .accessibilityIdentifier("library.empty")
         }
     }
 }
 
-private struct RecitalScoreCover: View {
-    let title: String
-    let entryID: UUID
+struct SongLibraryBrowseState {
+    let visibleEntries: [SongLibraryEntry]
+    let selection: UUID?
+    let selectedEntry: SongLibraryEntry?
 
-    var body: some View {
-        let colors: [Color] = [.pink, .teal, .indigo, .orange]
-        let accent = colors[Int(entryID.uuid.0) % colors.count]
-        VStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 14)
-                .fill(accent.opacity(0.15))
-                .overlay {
-                    Image(systemName: "music.note.list")
-                        .font(.system(.largeTitle, design: .rounded, weight: .regular))
-                        .foregroundStyle(accent)
-                }
-                .frame(width: 92, height: 110)
-                .accessibilityHidden(true)
-            Text(title).font(.callout).multilineTextAlignment(.center).lineLimit(2)
+    init(entries: [SongLibraryEntry], search: String, selection: UUID?) {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        visibleEntries = query.isEmpty ? entries : entries.filter {
+            $0.resourceTitle.localizedStandardContains(query)
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, minHeight: 156, alignment: .top)
-        .contentShape(Rectangle())
+        self.selection = entries.first { $0.id == selection }?.id
+        selectedEntry = visibleEntries.first { $0.id == selection }
     }
 }
 
@@ -176,8 +187,8 @@ private struct RecitalResourceDetail: View {
     let session: RecitalSession
     let onVersionImported: @MainActor () -> Void
     let onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
+    let onDelete: (() -> Void)?
 
-    @State private var baseWritten: PreparedWrittenScore?
     @State private var written: PreparedWrittenScore?
     @State private var showAdditionalPicker = false
     @State private var editInFlight = false
@@ -192,65 +203,17 @@ private struct RecitalResourceDetail: View {
     private var selectedVersion: RecitalCatalog.Entry? { versions.first { $0.id == choice } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(entry.resourceTitle).font(.title2.weight(.semibold))
-                    .accessibilityIdentifier("library.selectedTitle")
-                if let creators = written?.sourceScore.composers, !creators.isEmpty {
-                    Text(creators.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            if versions.count > 1 {
-                Picker("演奏版本", selection: $choice) {
-                    ForEach(versions) { version in
-                        Text(verbatim: version.source?.performanceFile == nil && version.source != nil
-                            ? "按谱播放" : version.title).tag(Optional(version.id))
-                    }
-                }
-                .pickerStyle(.menu)
-                .disabled(editInFlight)
-                .accessibilityIdentifier("library.version")
-            }
-            if let selectedVersion, versions.count <= 1 {
-                Text(verbatim: selectedVersion.title).font(.subheadline).foregroundStyle(.secondary)
-            }
-            if let versionError {
-                Label(versionError, systemImage: "exclamationmark.circle").font(.callout)
-            } else if let motion {
-                Label(motion.title, systemImage: motion.symbol)
-                    .font(.callout)
-                    .accessibilityIdentifier("library.motionStatus")
-                if let detail = motion.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
-            } else if written != nil {
-                ProgressView("正在检查演奏版本…").controlSize(.small)
-            }
-            if editInFlight { ProgressView("正在校验…").controlSize(.small) }
-            Divider()
-            if let written {
-                GrandStaffNotationView(projection: written.notationProjection, measureSpans: written.measureSpans,
-                    context: written.attributeTimeline.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: 0) })
-                    .accessibilityLabel("曲谱预览")
-                    .accessibilityIdentifier("library.scorePreview")
-            } else if let scoreError {
-                ContentUnavailableView("无法显示曲谱", systemImage: "music.note",
-                    description: Text(scoreError))
-            } else {
-                ProgressView("正在读取曲谱…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if let onPlay, let selectedVersion {
-                Button("欣赏", systemImage: "pianokeys") { onPlay(entry, selectedVersion) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(motion?.hasPreparedMusic != true)
-                    .accessibilityIdentifier("library.recital")
-            }
-        }
-        .padding(20)
-        .navigationTitle("曲谱详情")
+        detail
         .toolbar {
             ToolbarItem {
-                Button("添加演奏版本…", systemImage: "plus.circle") { showAdditionalPicker = true }
-                    .disabled(editInFlight || baseWritten == nil)
+                Menu("曲谱操作", systemImage: "ellipsis.circle") {
+                    addVersionButton
+                    Button("删除曲谱…", systemImage: "trash", role: .destructive) { onDelete?() }
+                        .disabled(onDelete == nil || editInFlight)
+                }
+                .accessibilityIdentifier("library.scoreActions")
             }
+            ToolbarItem(placement: .primaryAction) { playButton }
         }
         .fileImporter(isPresented: $showAdditionalPicker,
                       allowedContentTypes: [UTType(filenameExtension: RecitalPerformanceFile.fileExtension) ?? .data]) { result in
@@ -262,9 +225,101 @@ private struct RecitalResourceDetail: View {
             Text(editError ?? "")
         }
         .task(id: entry.scoreFileVersionID) { await loadScore() }
-        .task(id: LoadKey(versionID: choice, refresh: refresh)) {
-            await inspectMotion()
+        .task(id: LoadKey(versionID: choice, refresh: refresh)) { await inspectMotion() }
+    }
+
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                heading
+                if written != nil {
+                    VStack(alignment: .leading, spacing: 5) {
+                        versionControl
+                        versionStatus
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Divider()
+            scorePreview.padding(.horizontal, 24)
         }
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(entry.resourceTitle).font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("library.selectedTitle")
+            if let creators = written?.sourceScore.composers, !creators.isEmpty {
+                Text(creators.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var versionControl: some View {
+        if versions.count > 1 {
+            Picker("演奏版本", selection: Binding(get: { choice }, set: { newChoice in
+                guard choice != newChoice else { return }
+                motion = nil
+                choice = newChoice
+            })) {
+                ForEach(versions) { version in
+                    Text(verbatim: version.source?.performanceFile == nil && version.source != nil
+                        ? "按谱播放" : version.title).tag(Optional(version.id))
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: 300, alignment: .leading)
+            .disabled(editInFlight)
+            .accessibilityIdentifier("library.version")
+        }
+    }
+
+    @ViewBuilder private var versionStatus: some View {
+        if editInFlight {
+            ProgressView("正在校验…").controlSize(.small)
+        } else if let versionError {
+            Label(versionError, systemImage: "exclamationmark.circle").font(.callout)
+        } else if let motion {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(motion.title, systemImage: motion.symbol)
+                    .accessibilityIdentifier("library.motionStatus")
+                if let detail = motion.detail { Text(detail) }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+        } else if written != nil {
+            ProgressView("正在检查演奏版本…").controlSize(.small)
+        }
+    }
+
+    @ViewBuilder private var scorePreview: some View {
+        if let written {
+            GrandStaffNotationView(projection: written.notationProjection, measureSpans: written.measureSpans,
+                context: written.attributeTimeline.map { GrandStaffNotationContext(attributeTimeline: $0, atTick: 0) })
+                .accessibilityLabel("曲谱预览")
+                .accessibilityIdentifier("library.scorePreview")
+        } else if let scoreError {
+            ContentUnavailableView("无法显示曲谱", systemImage: "music.note",
+                description: Text(scoreError))
+        } else {
+            ProgressView("正在读取曲谱…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private var playButton: some View {
+        if let onPlay, let selectedVersion {
+            Button("欣赏", systemImage: "play") { onPlay(entry, selectedVersion) }
+                .disabled(editInFlight || motion?.hasPreparedMusic != true)
+                .accessibilityIdentifier("library.recital")
+        }
+    }
+
+    private var addVersionButton: some View {
+        Button("添加演奏版本…", systemImage: "plus.circle") { showAdditionalPicker = true }
+            .disabled(editInFlight || written == nil)
     }
 
     private struct LoadKey: Equatable {
@@ -273,7 +328,6 @@ private struct RecitalResourceDetail: View {
     }
 
     private func loadScore() async {
-        baseWritten = nil
         written = nil
         scoreError = nil
         versionError = nil
@@ -284,7 +338,6 @@ private struct RecitalResourceDetail: View {
             let resolved = try await resolver.resolve(songID: entry.id).get()
             let score = try await ScorePreparationService().prepareWritten(songID: entry.id, from: resolved.scoreURL)
             try Task.checkCancellation()
-            baseWritten = score
             written = score
             let loader = session.loader
             do {
@@ -305,14 +358,9 @@ private struct RecitalResourceDetail: View {
     }
 
     private func inspectMotion() async {
-        guard let selectedVersion else {
-            written = baseWritten
-            return
-        }
-        motion = nil
+        guard let selectedVersion else { return }
         do {
             let loader = session.loader
-            written = baseWritten
             let result = try await RecitalResourceMotion.inspect(selectedVersion, using: loader)
             try Task.checkCancellation()
             motion = result
@@ -333,6 +381,8 @@ private struct RecitalResourceDetail: View {
             let loader = session.loader
             let imported = try await loader.importVersion(from: url, for: entry.id, ownerScoreURL: owner.scoreURL)
             versions = try await loader.libraryChoices(for: owner.scoreURL, songID: entry.id, title: entry.resourceTitle)
+            versionError = nil
+            motion = nil
             choice = imported.id
             refresh += 1
             onVersionImported()

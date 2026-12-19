@@ -8,7 +8,7 @@ struct HappyPianistMacApp: App {
     @State private var session = RecitalSession()
     @State private var stageOwner = UUID()
     @State private var library = SongLibraryServices.make()
-    @State private var libraryPath: [UUID] = []
+    @State private var librarySelection: UUID?
 
     init() {
         RecitalFrameComponent.registerComponent()
@@ -31,13 +31,14 @@ struct HappyPianistMacApp: App {
         }
 
         Window("曲谱资源库", id: Self.libraryWindowID) {
-            RecitalResourceLibraryView(library: library.viewModel, resolver: library.resolver, session: session, path: $libraryPath) { _, version in
+            RecitalResourceLibraryView(library: library.viewModel, resolver: library.resolver, session: session,
+                selection: $librarySelection) { _, version in
                 session.select(version)
                 openWindow(id: "recital")
             }
-            .frame(minWidth: 460, minHeight: 480)
+            .frame(minWidth: 660, minHeight: 480)
         }
-        .defaultSize(width: 760, height: 630)
+        .defaultSize(width: 980, height: 650)
         .defaultLaunchBehavior(.suppressed)
     }
 }

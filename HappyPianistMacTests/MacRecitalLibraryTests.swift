@@ -1,7 +1,9 @@
+import AppKit
 import Foundation
 import Library
 import MusicXML
 import ScorePreparation
+import SwiftUI
 import Testing
 @testable import HappyPianistMac
 
@@ -21,7 +23,32 @@ struct MacRecitalLibraryTests {
         #expect(!session.canPlay)
     }
 
-    @Test(arguments: [false, true])
+    @MainActor @Test func nativeLibraryWindowHasTwoPanesWithoutStartingARecital() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
+        await library.viewModel.loadLibrary()
+        let session = RecitalSession()
+        let host = NSHostingController(rootView: RecitalResourceLibraryView(
+            library: library.viewModel, resolver: library.resolver, session: session, selection: .constant(nil)
+        ))
+        let window = NSWindow(contentViewController: host)
+        window.setContentSize(NSSize(width: 760, height: 560))
+        host.view.layoutSubtreeIfNeeded()
+        let split = try #require(nativeSplit(in: host.view))
+        #expect(split.isVertical)
+        #expect(split.arrangedSubviews.count == 2)
+        #expect(split.arrangedSubviews.allSatisfy { !$0.isHidden && $0.frame.width > 0 })
+        #expect(library.viewModel.entries.isEmpty)
+        #expect(session.requestedArchive == nil)
+        #expect(!session.isPlaying)
+    }
+
+    @MainActor private func nativeSplit(in view: NSView) -> NSSplitView? {
+        (view as? NSSplitView) ?? view.subviews.lazy.compactMap { nativeSplit(in: $0) }.first
+    }
+
+    @MainActor @Test(arguments: [false, true])
     func scoreImportCanPlayWithoutStoringAnExtraVersion(_ compressed: Bool) async throws {
         let paths = try isolatedPaths()
         defer { try? FileManager.default.removeItem(at: paths.directory) }
@@ -34,21 +61,17 @@ struct MacRecitalLibraryTests {
         } else {
             source = fixture.directory.appending(path: "score.musicxml")
         }
-        let index = SongLibraryIndexStore(paths: fixturePaths(paths.directory))
-        let storage = SongFileStore(paths: fixturePaths(paths.directory))
-        let transactions = SongLibraryImportTransactionService(indexStore: index, paths: fixturePaths(paths.directory))
-        let empty = BundledSongLibraryProvider(seedRootURLs: [])
-        let bootstrap = LiveSongLibraryBootstrapLoader(transactionRecovery: transactions,
-            indexStore: index, bundledProvider: empty)
-        #expect(try await bootstrap.load() == SongLibraryBootstrapSnapshot(index: .empty, bundledEntries: []))
-        let batch = await transactions.stageImports(from: [source])
-        let operation = try #require(batch.items.first)
-        guard case let .staged(staged) = operation else { Issue.record("MusicXML was not staged"); return }
-        let result = await transactions.process(operationID: staged.id)
-        guard case let .committed(snapshot, stored) = result else { Issue.record("MusicXML was not committed"); return }
-        #expect(snapshot.entries.map(\.id) == [stored.id])
-        let resolver = SongLibraryEntryResolver(indexStore: index, bundledProvider: empty, fileStore: storage)
-        let resolved = try await resolver.resolve(songID: stored.id).get()
+        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
+        await library.viewModel.loadLibrary()
+        #expect(library.viewModel.bootstrapState == .ready)
+        #expect(library.viewModel.entries.isEmpty)
+        await library.viewModel.importMusicXML(from: [source])
+        #expect(library.viewModel.importState == .idle)
+        #expect(library.viewModel.entries.count == 1)
+        let stored = try #require(library.viewModel.entries.first)
+        let resolved = try await library.resolver.resolve(songID: stored.id).get()
+        #expect(resolved.scoreURL != source)
+        #expect(try Data(contentsOf: resolved.scoreURL) == Data(contentsOf: source))
         let local = try paths.value.rootDirectoryURL()
         let loader = stageLoader(local: local)
         let versions = try await loader.libraryChoices(for: resolved.scoreURL, songID: stored.id, title: "Imported")
@@ -66,12 +89,92 @@ struct MacRecitalLibraryTests {
         #expect(keys.keyDepths(at: note.time)[note.midi - 21] == 1)
         #expect(keys.keyDepths(at: note.release)[note.midi - 21] == 0)
         #expect(!FileManager.default.fileExists(atPath: local.appending(path: "RecitalPerformances").path))
-        let session = await RecitalSession(loader: loader, initiallyMuted: true)
+        #expect(try await RecitalResourceMotion.inspect(choice, using: loader) == .keysOnly)
+        await library.viewModel.flushPendingSelectionPersistence()
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
         await session.select(choice)?.value
-        #expect(await session.canPlay)
-        #expect(await !session.isPlaying)
-        #expect(await session.positionSeconds == 0)
+        #expect(session.canPlay)
+        #expect(!session.isPlaying)
+        #expect(session.positionSeconds == 0)
         await session.retire()
+    }
+
+    @MainActor @Test func replacingThenDeletingOneScoreLeavesTheOtherScoreIntactAfterRestart() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let original = try await makeRecitalArchiveFixture(parent: paths.directory)
+        let alternate = try await makeRecitalArchiveFixture(alternate: true, parent: paths.directory)
+        let firstSource = original.directory.appending(path: "score.musicxml")
+        let otherSource = alternate.directory.appending(path: "Other.musicxml")
+        try FileManager.default.copyItem(at: firstSource, to: otherSource)
+        let replacement = alternate.directory.appending(path: "score.musicxml")
+        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
+        await library.viewModel.loadLibrary()
+        await library.viewModel.importMusicXML(from: [firstSource, otherSource])
+        let first = try #require(library.viewModel.entries.first { $0.displayName == "score" })
+        let other = try #require(library.viewModel.entries.first { $0.displayName == "Other" })
+        let storedOriginal = try await library.resolver.resolve(songID: first.id).get()
+
+        await library.viewModel.importMusicXML(from: [replacement])
+        guard case let .awaitingConfirmation(pending, _, _) = library.viewModel.importState else {
+            Issue.record("Same-name import must await confirmation")
+            return
+        }
+        await library.viewModel.cancelPendingImport(operationID: pending.id)
+        #expect(library.viewModel.entries.contains(first))
+        #expect(try Data(contentsOf: storedOriginal.scoreURL) == Data(contentsOf: firstSource))
+
+        await library.viewModel.importMusicXML(from: [replacement])
+        guard case let .awaitingConfirmation(confirmed, _, _) = library.viewModel.importState else {
+            Issue.record("Same-name import must still await confirmation after cancelling")
+            return
+        }
+        await library.viewModel.confirmPendingImport(operationID: confirmed.id)
+        let updated = try #require(library.viewModel.entries.first { $0.id == first.id })
+        #expect(updated.scoreFileVersionID != first.scoreFileVersionID)
+        #expect(updated.displayName == first.displayName)
+        #expect(try Data(contentsOf: storedOriginal.scoreURL) == Data(contentsOf: replacement))
+
+        await library.viewModel.deleteEntry(entryID: first.id)
+        #expect(library.viewModel.errorMessage == nil)
+        #expect(!FileManager.default.fileExists(atPath: storedOriginal.scoreURL.path))
+        let reopened = SongLibraryServices.make { fixturePaths(paths.directory) }
+        await reopened.viewModel.loadLibrary()
+        #expect(reopened.viewModel.entries.map(\.id) == [other.id])
+        #expect(reopened.viewModel.entries.first?.scoreFileVersionID == other.scoreFileVersionID)
+        let survivingFile = try await reopened.resolver.resolve(songID: other.id).get().scoreURL
+        #expect(try Data(contentsOf: survivingFile) == Data(contentsOf: otherSource))
+        #expect(FileManager.default.fileExists(atPath: replacement.path))
+    }
+
+    @Test func browsingFiltersTitlesWithoutChangingTheSelectedScoreIdentity() {
+        let first = SongLibraryEntry(id: UUID(), displayName: "Petzold_Menuet", musicXMLFileName: "first.musicxml",
+            scoreFileVersionID: UUID(), importedAt: .distantPast)
+        let namesake = SongLibraryEntry(id: UUID(), displayName: first.displayName, musicXMLFileName: "second.musicxml",
+            scoreFileVersionID: UUID(), importedAt: .distantPast)
+        let other = SongLibraryEntry(id: UUID(), displayName: "李斯特", musicXMLFileName: "third.mxl",
+            scoreFileVersionID: UUID(), importedAt: .distantPast)
+        let entries = [first, namesake, other]
+
+        let match = SongLibraryBrowseState(entries: entries, search: " \n PETZOLD Menuet \t", selection: namesake.id)
+        #expect(match.visibleEntries == [first, namesake])
+        #expect(match.selectedEntry == namesake)
+        let hidden = SongLibraryBrowseState(entries: entries, search: "李斯", selection: namesake.id)
+        #expect(hidden.visibleEntries == [other])
+        #expect(hidden.selection == namesake.id)
+        #expect(hidden.selectedEntry == nil)
+        let absent = SongLibraryBrowseState(entries: entries, search: "No match", selection: namesake.id)
+        #expect(absent.visibleEntries.isEmpty)
+        #expect(absent.selectedEntry == nil)
+        let cleared = SongLibraryBrowseState(entries: entries, search: " \n", selection: hidden.selection)
+        #expect(cleared.visibleEntries == entries)
+        #expect(cleared.selectedEntry == namesake)
+        let deleted = SongLibraryBrowseState(entries: [first, other], search: "", selection: namesake.id)
+        #expect(deleted.selection == nil)
+        #expect(deleted.selectedEntry == nil)
+        let empty = SongLibraryBrowseState(entries: [], search: "", selection: nil)
+        #expect(empty.visibleEntries.isEmpty)
+        #expect(empty.selection == nil)
     }
 
     @Test func twoFilesKeepMultipleRealPlansAndRejectADifferentScore() async throws {
@@ -203,7 +306,7 @@ struct MacRecitalLibraryTests {
         return file
     }
 
-    private func fixturePaths(_ directory: URL) -> SongLibraryPaths {
+    private func fixturePaths(_ directory: URL) -> sending SongLibraryPaths {
         SongLibraryPaths(fileManager: LibraryFixtureFileManager(root: directory))
     }
 

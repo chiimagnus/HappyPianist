@@ -10,10 +10,10 @@ struct SongLibraryServices {
     let viewModel: SongLibraryViewModel
     let resolver: any SongLibraryEntryResolving
 
-    static func make() -> Self {
-        let index = SongLibraryIndexStore()
-        let files = SongFileStore()
-        let transactions = SongLibraryImportTransactionService(indexStore: index)
+    static func make(paths: () -> sending SongLibraryPaths = { SongLibraryPaths() }) -> Self {
+        let index = SongLibraryIndexStore(paths: paths())
+        let files = SongFileStore(paths: paths())
+        let transactions = SongLibraryImportTransactionService(indexStore: index, paths: paths())
         let empty = BundledSongLibraryProvider(seedRootURLs: [])
         return Self(viewModel: SongLibraryViewModel(
             indexStore: index, importTransactionService: transactions, fileStore: files,

@@ -69,16 +69,16 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
+    private func songRow(_ app: XCUIApplication, title: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "library.song.", title)).firstMatch
+    }
+
+    @MainActor
     private func selectSong(_ app: XCUIApplication, title: String) {
         let selected = element(app, "library.selectedTitle")
-        if selected.exists {
-            if selected.label == title { return }
-            let back = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Back", "曲谱"])).firstMatch
-            tap(back)
-        }
-        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "library.song.", title)).firstMatch
-        ready(book)
-        book.tap()
+        if selected.exists, selected.label == title { return }
+        tap(songRow(app, title: title))
         assertLabel(selected, title)
     }
 
@@ -562,6 +562,22 @@ final class RecitalUITests: XCTestCase {
         XCTAssertEqual(title, referenceTitle)
         closeRecital(app, title: title)
         XCTAssertFalse(app.buttons["播放"].exists)
+    }
+
+    @MainActor
+    func testLibraryKeepsTheListVisibleWhileSwitchingScores() {
+        let app = launch()
+        let secondTitle = "petzold-menuet-bwv-anh114"
+        selectReference(app)
+        let firstRow = songRow(app, title: referenceTitle)
+        let secondRow = songRow(app, title: secondTitle)
+        ready(firstRow)
+        selectSong(app, title: secondTitle)
+        ready(secondRow)
+        ready(firstRow)
+        selectReference(app)
+        ready(secondRow)
+        XCTAssertFalse(element(app, "recital.title").exists)
     }
 
     @MainActor
