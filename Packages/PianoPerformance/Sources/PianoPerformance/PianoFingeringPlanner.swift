@@ -424,33 +424,36 @@ public struct PianoFingeringPlanner: Sendable {
         let previousID = previousAssignment.contact.contact.occurrenceID
         // 有踏板的候选仍走上方同一机械约束；只比较可听接续下的同指重新落键。
         // 代价包含一次踩板的清晰度开销，不能把湿的同指横移当成无代价。
-        let mayUseDamper = damperBridges[next].map {
-            $0.from == previousID && $0.usesPedal(fromHand: hand, fromFinger: previousAssignment.finger,
-                                                 toHand: hand, toFinger: currentAssignment.finger)
-        } ?? false
-        let inversionCost = mayUseDamper ? 0.035 : 0.08
+        let bridge = damperBridges[next].flatMap { $0.from == previousID ? $0 : nil }
+        let writtenSustain = bridge?.authoredSupport == .fullSustain
+        let predictedSustain = bridge?.authoredSupport == nil && bridge?.usesPedal(
+            fromHand: hand, fromFinger: previousAssignment.finger, toHand: hand, toFinger: currentAssignment.finger
+        ) == true
+        // 谱内的满踏已经承担声音接续；手指仍完全释放后才换键，只减轻干奏的连续顺指偏好。
+        let directionWeight = writtenSustain ? 0.55 : 1
+        let inversionCost = predictedSustain ? 0.035 : 0.08 * directionWeight
         cost += Double(abs(currentFinger - previousFinger)) * 0.015
         if interval > 0 {
             if currentFinger == previousFinger + 1 {
-                cost -= 0.16
+                cost -= 0.16 * directionWeight
             } else if preferredCrossover {
                 // A crossing receives a smaller bonus than a sequential finger.
-                cost -= 0.14
+                cost -= 0.14 * directionWeight
             } else if currentFinger <= previousFinger {
                 cost += inversionCost
             } else {
-                cost += Double(currentFinger - previousFinger - 1) * 0.04
+                cost += Double(currentFinger - previousFinger - 1) * 0.04 * directionWeight
             }
         } else if interval < 0 {
             if currentFinger == previousFinger - 1 {
-                cost -= 0.16
+                cost -= 0.16 * directionWeight
             } else if preferredCrossover {
                 // A crossing receives a smaller bonus than a sequential finger.
-                cost -= 0.14
+                cost -= 0.14 * directionWeight
             } else if currentFinger >= previousFinger {
                 cost += inversionCost
             } else {
-                cost += Double(previousFinger - currentFinger - 1) * 0.04
+                cost += Double(previousFinger - currentFinger - 1) * 0.04 * directionWeight
             }
         }
         return cost

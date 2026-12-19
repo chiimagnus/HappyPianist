@@ -20,33 +20,47 @@ public extension PreparedScorePerformance {
         let plan = performancePlan
         guard let physical = plan.physicalKeyPlan, physical.planning?.configuration.couplesFingeringAndDamper == true
         else { return [] }
-        let strokes = Dictionary(uniqueKeysWithValues: physical.strokes.map { ($0.id.description, $0) })
-        return bridges.values.sorted { $0.window.lowerBound < $1.window.lowerBound }.flatMap {
-            bridge -> [ScorePerformanceChannelEvent] in
-            guard let from = strokes[bridge.from], let to = strokes[bridge.to],
-                  let a = from.performance, let b = to.performance,
-                  bridge.usesPedal(fromHand: from.handAssignment.hand, fromFinger: a.finger,
-                                   toHand: to.handAssignment.hand, toFinger: b.finger)
-            else { return [] }
-            return bridge.events(leadInSeconds: leadInSeconds)
+        guard bridges.values.contains(where: { $0.authoredSupport == nil }) else { return [] }
+        var events: [ScorePerformanceChannelEvent] = []
+        let hands = Dictionary(grouping: physical.strokes, by: \.handAssignment.hand)
+        for (hand, strokes) in hands {
+            let attacks = Dictionary(grouping: strokes.filter { $0.performance != nil }, by: {
+                $0.performance?.mechanicalGate.attackStart ?? 0
+            }).sorted { $0.key < $1.key }
+            for (previous, next) in zip(attacks, attacks.dropFirst()) {
+                guard previous.value.count == 1, next.value.count == 1,
+                      let from = previous.value.first, let to = next.value.first,
+                      let a = from.performance, let b = to.performance,
+                      let bridge = bridges[to.id.description], bridge.from == from.id.description,
+                      bridge.usesPedal(fromHand: hand, fromFinger: a.finger, toHand: hand, toFinger: b.finger)
+                else { continue }
+                events.append(contentsOf: bridge.predictedEvents(leadInSeconds: leadInSeconds))
+            }
         }
+        return ScorePerformanceChannelEvent.playbackOrdered(events)
     }
 }
 
 private enum ScoreFingerDamperPreparation {
+    struct Voice: Hashable {
+        let part: String
+        let staff: Int
+        let token: String
+    }
     struct Entry {
         let note: PianoDamperForecast.Note
         let occurrence: String
         let scoreNote: ScorePerformanceNoteEvent?
+        let voices: Set<Voice>
     }
 
     static func bridges(plan: ScorePerformancePlan, context: PreparedScoreContext,
                         measures: [ScoreMeasureSpan], keyCenters: [Int: Double]) -> [String: PianoFingerDamperBridge] {
-        guard let strokes = plan.physicalKeyPlan?.strokes,
-              !plan.controllerEvents.contains(where: { [64, 66, 67].contains($0.controllerNumber) }),
-              !context.sourceScore.pedalEvents.contains(where: {
-                  context.logicalInstrument.memberPartIDs.contains($0.partID)
-              }) else { return [:] }
+        guard let strokes = plan.physicalKeyPlan?.strokes else { return [:] }
+        let hasWrittenPedal = plan.controllerEvents.contains(where: { [64, 66, 67].contains($0.controllerNumber) })
+            || context.sourceScore.pedalEvents.contains {
+                context.logicalInstrument.memberPartIDs.contains($0.partID)
+            }
         let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
         let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
@@ -59,6 +73,7 @@ private enum ScoreFingerDamperPreparation {
         })
         let logical = Dictionary(uniqueKeysWithValues: plan.noteEvents.map { ($0.id, $0) })
         let physical = Dictionary(uniqueKeysWithValues: strokes.map { ($0.id.description, $0) })
+        let voiceTokens = context.writtenPlanningVoices
         let entries: [Entry] = contacts.contacts.compactMap { contact in
             guard let stroke = physical[contact.occurrenceID], let start = contact.onsetSeconds,
                   let end = contact.releaseSeconds else { return nil }
@@ -70,9 +85,13 @@ private enum ScoreFingerDamperPreparation {
                 return note.purpose != .source || detachedIDs.contains(note.sourceNoteID)
             }
             let single = stroke.attackEventIDs.count == 1 && stroke.owners.count == 1 && stroke.rearmForEventID == nil
+            let voices = Set(stroke.attackEventIDs.compactMap { id -> Voice? in
+                guard let note = logical[id], let token = voiceTokens[note.sourceNoteID] else { return nil }
+                return .init(part: note.sourceNoteID.partID, staff: note.staff, token: token)
+            })
             return .init(note: .init(midi: contact.midiNote, onset: start, release: end,
                                      quarterSeconds: quarter, isDetached: detach),
-                         occurrence: contact.occurrenceID, scoreNote: single ? logical[stroke.id] : nil)
+                         occurrence: contact.occurrenceID, scoreNote: single ? logical[stroke.id] : nil, voices: voices)
         }
         guard entries.count == strokes.count else { return [:] }
         func seconds(at tick: Int) -> Double {
@@ -88,47 +107,80 @@ private enum ScoreFingerDamperPreparation {
                   right.sourceMeasureIndex - left.sourceMeasureIndex == 1 else { return seconds(at: right.startTick) }
             return nil
         }
-        let windows = PianoDamperForecast.windows(notes: entries.map(\.note),
-            phraseBoundaries: phraseBreaks + pauseStarts + jumps)
+        let boundaries = (phraseBreaks + pauseStarts + jumps).sorted()
+        let windows = hasWrittenPedal ? fullSustainWindows(
+            schedule.channelEvents(tickToSeconds: tempo.timeSeconds(atTick:)),
+            lastRelease: entries.map { $0.note.release }.max() ?? 0
+        ) : PianoDamperForecast.windows(notes: entries.map(\.note), phraseBoundaries: boundaries)
         guard !windows.isEmpty else { return [:] }
-        let voices = context.writtenPlanningVoices
-        let attacks = Dictionary(grouping: entries, by: { $0.note.onset }).values.sorted {
-            $0[0].note.onset < $1[0].note.onset
+
+        var byVoice: [Voice: [Entry]] = [:]
+        for entry in entries {
+            for voice in entry.voices { byVoice[voice, default: []].append(entry) }
         }
         let timing = PianoMechanicalTiming.r1
-        var best: [Int: (bridge: PianoFingerDamperBridge, centerSpeed: Double)] = [:]
-        var index = 0
-        for position in attacks.indices.dropLast() {
-            let fromGroup = attacks[position], toGroup = attacks[position + 1]
-            guard fromGroup.count == 1, toGroup.count == 1, let a = fromGroup.first, let b = toGroup.first,
-                  position == 0 || a.note.onset - attacks[position - 1][0].note.onset > timing.attackSeconds,
-                  position + 2 == attacks.count || attacks[position + 2][0].note.onset - b.note.onset > timing.attackSeconds,
-                  let from = a.scoreNote, let to = b.scoreNote,
-                  from.sourceNoteID.partID == to.sourceNoteID.partID, from.staff == to.staff,
-                  let voice = voices[from.sourceNoteID], voice == voices[to.sourceNoteID],
-                  from.writtenOffTick == to.writtenOnTick, // no written silence to erase
-                  from.fingerings.isEmpty || to.fingerings.isEmpty,
-                  a.note.midi != b.note.midi, !a.note.isDetached, !b.note.isDetached
-            else { continue }
-            let gap = b.note.onset - a.note.release
-            // Leave full uncompromised release and attack envelopes, plus a positive relocation slot.
-            let transferSeconds = gap - timing.attackSeconds - timing.releaseSeconds
-            guard transferSeconds >= 0.012,
-                  gap <= min(0.185, 0.37 * a.note.quarterSeconds) + 1e-9,
-                  let fromX = keyCenters[a.note.midi], let toX = keyCenters[b.note.midi] else { continue }
-            // 只限制是否为这个手势预测音响接续，不是手腕极限或真实路径。
-            // 先保留原机械回程和下键，再在真正空档内估计同指横移。
-            let centerSpeed = abs(toX - fromX) / transferSeconds
-            guard centerSpeed <= 0.65 else { continue }
-            while index < windows.count, windows[index].upperBound <= b.note.onset { index += 1 }
-            guard index < windows.count else { break }
-            let window = windows[index]
-            guard window.lowerBound + 0.001 < a.note.release, window.upperBound > b.note.onset else { continue }
-            if centerSpeed < (best[index]?.centerSpeed ?? .infinity) {
-                best[index] = (.init(from: a.occurrence, to: b.occurrence, window: window), centerSpeed)
+        var written: [String: PianoFingerDamperBridge] = [:]
+        var forecast: [Int: (bridge: PianoFingerDamperBridge, centerSpeed: Double)] = [:]
+        for entriesInVoice in byVoice.values {
+            let attacks = Dictionary(grouping: entriesInVoice, by: { $0.note.onset }).sorted { $0.key < $1.key }
+            var windowIndex = 0
+            for (fromGroup, toGroup) in zip(attacks, attacks.dropFirst()) {
+                guard fromGroup.value.count == 1, toGroup.value.count == 1,
+                      let a = fromGroup.value.first, let b = toGroup.value.first,
+                      let from = a.scoreNote, let to = b.scoreNote,
+                      from.writtenOffTick == to.writtenOnTick, // no written silence to erase
+                      from.fingerings.isEmpty || to.fingerings.isEmpty,
+                      a.note.midi != b.note.midi, !a.note.isDetached, !b.note.isDetached
+                else { continue }
+                let gap = b.note.onset - a.note.release
+                let transferSeconds = gap - timing.attackSeconds - timing.releaseSeconds
+                guard transferSeconds >= 0.012,
+                      gap <= (hasWrittenPedal ? a.note.quarterSeconds
+                                            : min(0.185, 0.37 * a.note.quarterSeconds)) + 1e-9,
+                      let fromX = keyCenters[a.note.midi], let toX = keyCenters[b.note.midi] else { continue }
+                // 只筛音响接续是否值得影响指法，键中心的横移速率不是人体硬门。
+                let centerSpeed = abs(toX - fromX) / transferSeconds
+                guard centerSpeed <= 0.65 else { continue }
+                while windowIndex < windows.count, windows[windowIndex].upperBound <= b.note.onset { windowIndex += 1 }
+                guard windowIndex < windows.count else { break }
+                let window = windows[windowIndex]
+                guard window.lowerBound + 0.001 < a.note.release, window.upperBound > b.note.onset,
+                      !boundaries.contains(where: { a.note.onset < $0 && $0 <= b.note.onset })
+                else { continue }
+                let bridge = PianoFingerDamperBridge(from: a.occurrence, to: b.occurrence, window: window,
+                                                      authoredSupport: hasWrittenPedal ? .fullSustain : nil)
+                if hasWrittenPedal {
+                    written[bridge.to] = bridge
+                } else if let prior = forecast[windowIndex] {
+                    if centerSpeed < prior.centerSpeed
+                        || (centerSpeed == prior.centerSpeed && bridge.to < prior.bridge.to) {
+                        forecast[windowIndex] = (bridge, centerSpeed)
+                    }
+                } else {
+                    forecast[windowIndex] = (bridge, centerSpeed)
+                }
             }
         }
-        // ponytail: 每窗只让机械余量最宽松的一条声部边拥有一次踩抬，不比较组合多条边。
-        return Dictionary(uniqueKeysWithValues: best.values.map { ($0.bridge.to, $0.bridge) })
+        // ponytail: 预测窗只取一个代表接续，确定性地选较宽松的换键；原谱窗不重复计踩板。
+        return hasWrittenPedal ? written
+            : Dictionary(uniqueKeysWithValues: forecast.values.map { ($0.bridge.to, $0.bridge) })
+    }
+
+    private static func fullSustainWindows(_ events: [ScorePerformanceChannelEvent],
+                                           lastRelease: Double) -> [ClosedRange<Double>] {
+        var windows: [ClosedRange<Double>] = []
+        var down: Double?
+        for event in events {
+            guard case let .controlChange(controller: 64, value: value) = event.kind else { continue }
+            if value == 127 {
+                down = down ?? event.timeSeconds
+            } else if let start = down {
+                if start < event.timeSeconds { windows.append(start...event.timeSeconds) }
+                down = nil
+            }
+        }
+        // 连续半踏的音响取决于设备；保留原值，但不用作指法接续证据。
+        if let down, down < lastRelease { windows.append(down...lastRelease) }
+        return windows
     }
 }

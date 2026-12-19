@@ -64,11 +64,16 @@ struct RecitalDamperInterpretationTests {
     func scoreAuthorityAndUnclearConnectionsStayOutOfPrediction(_ block: String) async throws {
         let fixture = try await fixture(block: block)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        #expect(fixture.bridgeCount == 0)
+        #expect(fixture.bridgeCount == (["interveningVoice", "words"].contains(block) ? 1 : 0))
         let original = try await fixture.load(title: "Dry")
         let joint = try await fixture.load(title: "Joint")
         #expect(joint.audioSequence.events == original.audioSequence.events)
-        #expect(joint.performance.notes.map(\.finger) == original.performance.notes.map(\.finger))
+        if block == "words" {
+            // The source resolver has converted an explicit Ped. marking to full CC64.
+            #expect(joint.performance.notes.first { $0.midi == 67 }?.finger == 2)
+        } else {
+            #expect(joint.performance.notes.map(\.finger) == original.performance.notes.map(\.finger))
+        }
         #expect(joint.prepared.performancePlan.controllerEvents == original.prepared.performancePlan.controllerEvents)
         if block == "damper-pedal" {
             let half = try #require(original.prepared.performancePlan.controllerEvents.first { $0.controllerNumber == 64 })
@@ -77,6 +82,41 @@ struct RecitalDamperInterpretationTests {
                 $0.controllerNumber == 64 && $0.sourceValue == half.value && $0.renderedValue == 127
             })
         }
+    }
+
+    @Test func writtenFullPedalChangesFingerChoiceButNeverTheMusicOrItsPedal() async throws {
+        let fixture = try await fixture(block: "authorFull")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let dry = try await fixture.load(title: "Dry")
+        let joint = try await fixture.load(title: "Joint")
+        #expect(fixture.bridgeCount == 1)
+        #expect(dry.performance.notes.first { $0.midi == 67 }?.finger == 3)
+        #expect(joint.performance.notes.first { $0.midi == 67 }?.finger == 2)
+        #expect(dry.audioSequence.events == joint.audioSequence.events)
+        #expect(dry.audioSequence.midiData == joint.audioSequence.midiData)
+        #expect(dry.performance.pedals.map(\.time) == joint.performance.pedals.map(\.time))
+        #expect(dry.performance.pedals.map(\.value) == [1, 0])
+        #expect(dry.prepared.performancePlan.controllerEvents == joint.prepared.performancePlan.controllerEvents)
+        #expect(dry.performance.notes.map(\.time) == joint.performance.notes.map(\.time))
+        #expect(dry.performance.notes.map(\.release) == joint.performance.notes.map(\.release))
+    }
+
+    @Test func actualSecondHandDoesNotBlockTheOtherHandsPedalConnection() async throws {
+        let fixture = try await fixture(block: "leftIntervening")
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let original = try await fixture.load(title: "Dry")
+        let joint = try await fixture.load(title: "Joint")
+        #expect(fixture.bridgeCount == 1)
+        #expect(joint.performance.notes.first { $0.midi == 67 }?.finger == 2)
+        #expect(joint.performance.pedals.map(\.value) == [1, 0])
+        let g = try #require(joint.performance.notes.first { $0.midi == 67 })
+        let c = try #require(joint.performance.notes.first { $0.midi == 60 })
+        #expect(c.time == g.time && c.hand != g.hand)
+        let cc = joint.audioSequence.events.filter {
+            if case .controlChange(controller: 64, value: _) = $0.kind { return true }
+            return false
+        }
+        #expect(joint.audioSequence.events.filter { !cc.contains($0) } == original.audioSequence.events)
     }
 
     @Test func optionalSourceIsNotPermissionToReplaceFrozenControllersOrRelabelAnyFingerPlan() async throws {
@@ -147,13 +187,15 @@ struct RecitalDamperInterpretationTests {
             let pedal = switch block {
             case "words": "<direction><direction-type><words>Ped.</words></direction-type></direction>"
             case "damper-pedal": "<direction><sound damper-pedal=\"60\"/></direction>"
+            case "authorFull": "<direction><sound damper-pedal=\"yes\"/></direction>"
             case let name? where ["sostenuto-pedal", "soft-pedal"].contains(name):
                 "<direction><sound \(name)=\"yes\"/></direction>"
             default: ""
             }
             let authored = !pedal.isEmpty
             let writtenRest = block == "writtenRest"
-            let eRelease = writtenRest || block == "overlap" ? 0 : block == "hastyTransfer" ? -9 : -18
+            let grid = block == "leftIntervening"
+            let eRelease = grid ? -14 : writtenRest || block == "overlap" ? 0 : block == "hastyTransfer" ? -9 : -18
             let priorDetached = block == "priorDetached" ? """
             <note><pitch><step>C</step><octave>4</octave></pitch><duration>50</duration><voice>2</voice><type>quarter</type><staff>2</staff>
               <notations><articulations><staccato/></articulations><technical><fingering>1</fingering></technical></notations></note>
@@ -164,31 +206,39 @@ struct RecitalDamperInterpretationTests {
             <note><pitch><step>C</step><octave>5</octave></pitch><duration>10</duration><voice>3</voice><type>eighth</type>
               <staff>1</staff><notations><technical><fingering>5</fingering></technical></notations></note>
             <forward><duration>70</duration></forward>
+            """ : block == "leftIntervening" ? """
+            <backup><duration>55</duration></backup>
+            <note><pitch><step>C</step><octave>4</octave></pitch><duration>6</duration><voice>2</voice><type>eighth</type>
+              <staff>2</staff><notations><technical><fingering>1</fingering></technical></notations></note>
+            <forward><duration>49</duration></forward>
             """ : ""
+            let authoredLift = block == "authorFull" ?
+                "<direction><offset sound=\"yes\">-5</offset><sound damper-pedal=\"no\"/></direction>" : ""
             let score = """
             <score-partwise version="4.0">
               <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
               <part id="P1"><measure number="1">
-                <attributes><divisions>50</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time>
+                <attributes><divisions>\(grid ? 40 : 50)</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time>
                   <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>
                 </attributes>
                 \(repeated ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : "")
                 <direction><sound tempo="120"/></direction>
                 \(pedal)
                 \(priorDetached)
-                <note><pitch><step>C</step><octave>3</octave></pitch><duration>23</duration><voice>2</voice><type>eighth</type><staff>2</staff>
+                <note><pitch><step>C</step><octave>3</octave></pitch><duration>\(grid ? 18 : 23)</duration><voice>2</voice><type>eighth</type><staff>2</staff>
                   <notations><technical><fingering>5</fingering></technical></notations></note>
-                <backup><duration>23</duration></backup><forward><duration>8</duration></forward>
+                <backup><duration>\(grid ? 18 : 23)</duration></backup><forward><duration>\(grid ? 6 : 8)</duration></forward>
                 <note release="\(eRelease)">
                   <pitch><step>E</step>\(block == "foreignHarmony" ? "<alter>1</alter>" : "")<octave>4</octave></pitch>
-                  <duration>\(writtenRest ? 5 : 23)</duration><voice>1</voice><type>eighth</type><staff>1</staff>
+                  <duration>\(grid ? 19 : writtenRest ? 5 : 23)</duration><voice>1</voice><type>eighth</type><staff>1</staff>
                   <notations><technical><fingering>2</fingering></technical></notations></note>
                 \(writtenRest ? "<note><rest/><duration>18</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>" : "")
-                <note release="\(block == "hastyTransfer" ? -19 : -10)"><pitch><step>G</step><octave>4</octave></pitch><duration>30</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
-                <note><pitch><step>A</step><octave>4</octave></pitch><duration>22</duration><voice>1</voice><type>eighth</type><staff>1</staff>
+                <note release="\(grid ? -8 : block == "hastyTransfer" ? -19 : -10)"><pitch><step>G</step><octave>4</octave></pitch><duration>\(grid ? 24 : 30)</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+                \(authoredLift)
+                <note><pitch><step>A</step><octave>4</octave></pitch><duration>\(grid ? 18 : 22)</duration><voice>1</voice><type>eighth</type><staff>1</staff>
                   <notations><technical><fingering>3</fingering></technical></notations></note>
-                \(authored ? "<direction><sound damper-pedal=\"no\"/></direction>" : "")
-                <forward><duration>\(block == "priorDetached" ? 7 : 17)</duration></forward>
+                \(authored && authoredLift.isEmpty ? "<direction><sound damper-pedal=\"no\"/></direction>" : "")
+                <forward><duration>\(grid ? 13 : block == "priorDetached" ? 7 : 17)</duration></forward>
                 \(interleaving)
                 \(repeated ? "<barline location=\"right\"><repeat direction=\"backward\" times=\"2\"/></barline>" : "")
               </measure></part>
