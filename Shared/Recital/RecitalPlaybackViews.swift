@@ -89,10 +89,10 @@ struct RecitalPlaybackSpeed: View {
     let session: RecitalSession
 
     var body: some View {
-        Picker("播放速度", selection: Binding(get: { session.playbackSpeedStep },
-                                              set: { session.setPlaybackSpeed(step: $0) })) {
-            ForEach(1...10, id: \.self) { step in
-                Text(title(step)).tag(step)
+        Picker("播放速度", selection: Binding(get: { session.playbackRate },
+                                              set: { session.setPlaybackRate($0) })) {
+            ForEach(RecitalPlaybackRate.allCases, id: \.self) { rate in
+                Text(title(rate)).tag(rate)
             }
         }
         .pickerStyle(.menu)
@@ -102,12 +102,12 @@ struct RecitalPlaybackSpeed: View {
         .frame(minWidth: 60, minHeight: 60)
         #endif
         .accessibilityLabel("播放速度")
-        .accessibilityValue(title(session.playbackSpeedStep))
+        .accessibilityValue(title(session.playbackRate))
         .accessibilityIdentifier("recital.playbackSpeed")
         .help("播放速度")
     }
 
-    private func title(_ step: Int) -> String { "\(step / 10).\(step % 10)×" }
+    private func title(_ rate: RecitalPlaybackRate) -> String { "\(rate.multiplier)×" }
 }
 
 struct RecitalPlaybackProgress: View {

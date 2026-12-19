@@ -25,7 +25,7 @@ final class RecitalSession {
     #endif
     private(set) var isLoading = false
     private(set) var isPlaying = false
-    private(set) var playbackSpeedStep = 10
+    private(set) var playbackRate = RecitalPlaybackRate.normal
     private(set) var isBusy = false
     private(set) var positionSeconds = 0.0
     private(set) var durationSeconds = 0.0
@@ -223,7 +223,7 @@ final class RecitalSession {
             guard let self else { return }
             let loaded = try await loader.load(entry, reusing: previousPreparation)
             try Task.checkCancellation()
-            let nextAudio = RecitalAudioPlayer(playbackSpeedStep: playbackSpeedStep)
+            let nextAudio = RecitalAudioPlayer(playbackRate: playbackRate)
             let format: PianoAudioFormat
             let playbackRange: ClosedRange<Double>
             do {
@@ -281,7 +281,7 @@ final class RecitalSession {
             let stage = try await loader.loadStage()
             let loaded = try await MacUnravelReplay.load(index: url, stage: stage)
             try Task.checkCancellation()
-            let nextAudio = RecitalAudioPlayer(playbackSpeedStep: playbackSpeedStep)
+            let nextAudio = RecitalAudioPlayer(playbackRate: playbackRate)
             let range: ClosedRange<Double>
             do {
                 _ = try await nextAudio.prepare(midiData: loaded.midiData, minimumDuration: MacUnravelReplay.duration,
@@ -320,14 +320,14 @@ final class RecitalSession {
         }
     }
 
-    func setPlaybackSpeed(step: Int) {
-        guard let audio, canPlay, (1...10).contains(step), step != playbackSpeedStep else { return }
+    func setPlaybackRate(_ rate: RecitalPlaybackRate) {
+        guard let audio, canPlay, rate != playbackRate else { return }
         enqueue { [weak self] in
             guard let self else { return }
             defer {
-                if self.audio === audio { playbackSpeedStep = step }
+                if self.audio === audio { playbackRate = rate }
             }
-            try await audio.setPlaybackSpeed(step: step)
+            try await audio.setPlaybackRate(rate)
             try await refresh(audio)
         }
     }

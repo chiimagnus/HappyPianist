@@ -2,6 +2,14 @@ import AVFAudio
 import Dispatch
 import Foundation
 
+enum RecitalPlaybackRate: Int, CaseIterable {
+    case half = 5
+    case reduced = 7
+    case normal = 10
+
+    var multiplier: Double { Double(rawValue) / 10 }
+}
+
 struct RecitalAudioSnapshot: Sendable {
     let seconds: Double
     let renderedSeconds: Double
@@ -57,7 +65,7 @@ actor RecitalAudioPlayer {
     private var pausedPresentationSeconds = 0.0
     private var isPlaying = false
     private var isFinished = false
-    private var playbackSpeedStep: Int
+    private var playbackRate: RecitalPlaybackRate
     private var volume: Float = 1
     private var generation = 0
     private var issue: String?
@@ -67,8 +75,8 @@ actor RecitalAudioPlayer {
     private var ownsAudioSession = false
     #endif
 
-    init(playbackSpeedStep: Int = 10, makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }) {
-        self.playbackSpeedStep = playbackSpeedStep
+    init(playbackRate: RecitalPlaybackRate = .normal, makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }) {
+        self.playbackRate = playbackRate
         self.makeEngine = makeEngine
     }
 
@@ -219,13 +227,13 @@ actor RecitalAudioPlayer {
         }
     }
 
-    func setPlaybackSpeed(step: Int) throws {
-        guard (1...10).contains(step), step != playbackSpeedStep else { return }
+    func setPlaybackRate(_ rate: RecitalPlaybackRate) throws {
+        guard rate != playbackRate else { return }
         let wasPlaying = isPlaying
         // The downstream buffer was rendered at the old speed. Re-anchor to
         // its audible source position before building the new-rate graph.
         if wasPlaying { pause() }
-        playbackSpeedStep = step
+        playbackRate = rate
         if wasPlaying { try play() }
     }
 
@@ -290,11 +298,11 @@ actor RecitalAudioPlayer {
         let player = AVAudioPlayerNode()
         engine.attach(player)
         // The player stays on source samples. At normal speed the graph remains direct.
-        if playbackSpeedStep == 10 {
+        if playbackRate == .normal {
             engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
         } else {
             let timePitch = AVAudioUnitTimePitch()
-            timePitch.rate = Float(playbackSpeedStep) / 10
+            timePitch.rate = Float(playbackRate.multiplier)
             engine.attach(timePitch)
             engine.connect(player, to: timePitch, format: file.processingFormat)
             engine.connect(timePitch, to: engine.mainMixerNode, format: file.processingFormat)
@@ -326,7 +334,7 @@ actor RecitalAudioPlayer {
 
     private func presentationSeconds(for renderedFrame: Int64, outputLatency: Double) -> Double {
         guard let format else { return 0 }
-        let sourceLatency = outputLatency * Double(playbackSpeedStep) / 10
+        let sourceLatency = outputLatency * playbackRate.multiplier
         return max(Double(segmentStart), Double(renderedFrame) - sourceLatency * format.sampleRate)
             / format.sampleRate
     }
