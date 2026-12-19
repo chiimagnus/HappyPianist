@@ -86,6 +86,9 @@ Mac 与 visionOS 共用曲谱资源库。导入 MusicXML 或 MXL 后即可看谱
 
 ## 资源与权限
 
+- App 图标在 `Resources/App/`。Mac 由 Xcode 编译 `MacAppIcon.icon`；
+  它沿用 visionOS 图标中的钢琴线稿和水彩，在 Icon Composer 中使用方形画布和纸色底。
+  visionOS 继续使用 `Assets.xcassets` 中的三层 `AppIcon`。
 - `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。
   Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
   自己的曲谱和演奏资料通过资源库导入，不随 App 打包。

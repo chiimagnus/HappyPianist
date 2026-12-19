@@ -30,6 +30,7 @@
 		FC4D00000000000000000010 /* PianoNotation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D0000000000000000000F /* PianoNotation */; };
 		FC4D00000000000000000012 /* ScorePreparation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000011 /* ScorePreparation */; };
 		FC4D00000000000000000013 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
+		FC4D0000000000000000001B /* MacAppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = FC4D0000000000000000001C /* MacAppIcon.icon */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,6 +67,7 @@
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F70100000000000000000002 /* HappyPianistAVPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC4D00000000000000000002 /* HappyPianistMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FC4D0000000000000000001C /* MacAppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = MacAppIcon.icon; path = Resources/App/MacAppIcon.icon; sourceTree = SOURCE_ROOT; };
 		FC4E00000000000000000002 /* HappyPianistMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -74,6 +76,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				MacAppIcon.icon,
 			);
 			target = D85596A82F83FF72005BE7FE /* HappyPianistAVP */;
 		};
@@ -209,6 +212,7 @@
 				A11800000000000000000003 /* Native Test Support */,
 				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
+				FC4D0000000000000000001C /* MacAppIcon.icon */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
 				B20500000000000000000004 /* piano.usdz */,
@@ -487,6 +491,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FC4D00000000000000000013 /* Audio in Resources */,
+				FC4D0000000000000000001B /* MacAppIcon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -879,6 +884,7 @@
 		FC4D00000000000000000019 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = MacAppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
@@ -903,6 +909,7 @@
 		FC4D0000000000000000001A /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = MacAppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
