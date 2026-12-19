@@ -59,10 +59,8 @@ final class RecitalUITests: XCTestCase {
         XCTAssertFalse(element(app, "recital.scale").exists)
     }
 
-    private let referenceTitle = "Gymnopédie n° 1"
-    // The archived performance lasts 199.6166569 s. The native sampler renders
-    // through one second of silence, with a 30 s tail limit; the UI truncates seconds.
-    private let referenceRenderedDuration = 200 ... 229
+    private let referenceTitle = ProcessInfo.processInfo.environment["HAPPYPIANIST_UI_RECITAL_TITLE"] ?? ""
+    private let referenceRenderedDuration = ProcessInfo.processInfo.environment["HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS"].flatMap(Int.init)
 
     @MainActor
     private func tap(_ item: XCUIElement, timeout: TimeInterval = 30) {
@@ -86,6 +84,7 @@ final class RecitalUITests: XCTestCase {
 
     @MainActor
     private func selectReference(_ app: XCUIApplication) {
+        XCTAssertFalse(referenceTitle.isEmpty, "Pass the title of the test-local imported score.")
         selectSong(app, title: referenceTitle)
     }
 
@@ -95,8 +94,8 @@ final class RecitalUITests: XCTestCase {
         XCTAssertEqual(openRecital(app), referenceTitle)
         ready(element(app, "recital.playPause"), timeout: 90)
         let duration = element(app, "recital.duration").label
-        XCTAssertTrue(referenceRenderedDuration.contains(seconds(from: duration) ?? -1),
-                      "Unexpected rendered duration: \(duration)")
+        XCTAssertNotNil(referenceRenderedDuration, "Pass the expected whole-second duration for the test archive.")
+        XCTAssertEqual(seconds(from: duration), referenceRenderedDuration)
         XCTAssertEqual(element(app, "recital.position").label, "0:00")
         XCTAssertTrue(element(app, "recital.staticPreview").label.contains("人物动作尚未完成"))
         XCTAssertFalse(element(app, "recital.noArchive").exists)
@@ -702,8 +701,9 @@ final class RecitalUITests: XCTestCase {
         let app = launch()
         openReference(app)
         play(app)
-        // Exercise the entire real recording at its normal rate.
-        assertLabel(element(app, "recital.playbackStatus"), "演奏结束", timeout: 225)
+        // Exercise the whole native performance at its normal rate.
+        let expected = try XCTUnwrap(referenceRenderedDuration)
+        assertLabel(element(app, "recital.playbackStatus"), "演奏结束", timeout: Double(expected + 20))
         assertLabel(element(app, "recital.playPause"), "播放")
         XCTAssertEqual(try position(app), try XCTUnwrap(seconds(from: element(app, "recital.duration").label)))
         play(app)

@@ -175,7 +175,7 @@ struct RecitalPerformerHostTests {
 
     private func developerSession(_ performer: StaticRecitalPerformer) -> RecitalSession {
         RecitalSession(loader: RecitalArchiveLoader(
-            rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
+            rootURL: nil,
             preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
             performerOverride: performer), initiallyMuted: true)
     }

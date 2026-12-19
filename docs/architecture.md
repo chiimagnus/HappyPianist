@@ -113,7 +113,7 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 | RecitalArchiveLoader | 归档与独立可信舞台合同 |
 | RecitalAudioPlayer | 临时 CAF、输出图、样本时钟及 AVP 音频会话 |
 | RecitalSpatialRuntime | 同一舞台、机构及姿态发布 |
-| HappyPianistMacApp / MacRecitalView | 内置曲目、Mac 窗口及相机 |
+| HappyPianistMacApp / MacRecitalView | 个人曲库的演奏版本、Mac 窗口及相机 |
 
 [Shared/PianoStage](../Shared/PianoStage/) 独占钢琴几何、绑定及机构，不处理曲目。
 Shared/Recital 管会话、舞台、乐谱、动作和离线触点；Shared/Audio 管采样与音频 I/O。
@@ -150,7 +150,7 @@ Mac 与 visionOS 共用舞台加载；正式版本只读取包内舞台配置，
 
 每个 App 只读写自己的 sandbox。曲库在 `Documents/SongLibrary/` 保存导入谱面、相对文件名、fingerprint、索引与事务；
 已验证演奏版本按曲谱 ID、曲谱原始字节摘要及演奏归档摘要归属。曲谱换版不沿用旧归档。
-显示偏好由 UserDefaults 持有。内置演出不自动入库；退役功能不删除既有用户数据。
+显示偏好由 UserDefaults 持有。曲谱从个人资源库导入；退役功能不删除既有用户数据。
 
 - 导入验证授权文件，以同卷暂存、冲突确认和原子索引提交完成事务；不保存外部 URL、绝对路径或 security-scoped bookmark。
 - 启动恢复由稳定曲库所有者协调，并发启动合并；恢复失败保留 journal、明确提示并允许重试，不把非空损坏存档覆盖为空库。

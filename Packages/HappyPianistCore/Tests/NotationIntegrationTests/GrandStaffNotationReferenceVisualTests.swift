@@ -12,11 +12,10 @@ import NotationRasterTestSupport
 import SwiftUI
 import Testing
 
-// Public Satie is frozen below; private inputs remain outside the repository fixtures.
+// Private reference inputs stay outside the repository fixtures.
 private let frozenScoreDigests = [
     "04f98b09eb01f58e6a1c11401404a2dba7c943c9b4a21121975a8eb3a6999716",
     "387a7a9f2b5d1b05bf42ba3720cdec33bae477e4d7edcdd526887029f969ddbe",
-    "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085",
     "e610f8eab451d943d218ae890ad82724da786aa9090df143ed522f7b43998839",
     "eb40e0f61405bb86f3d0f316aad4a7bc833e857103374ffa952138d7396fbd32",
 ]
@@ -69,7 +68,7 @@ private enum ReferenceScoreInput: Sendable, CustomStringConvertible {
     }
 
     static let all: [Self] = frozenScoreDigests.map(Self.frozen) + [
-        "satie-gymnopedie-1.original.musicxml", "bach-invention-8.mxl",
+        "bach-invention-8.mxl",
         "chopin-nocturne-b49.mxl", "chopin-fantaisie-impromptu-op66.mxl", "debussy-arabesque-1.mxl",
         "extreme.musicxml", "note-semantics.musicxml", "direction-semantics.musicxml",
     ].map(Self.fixture)
@@ -96,9 +95,6 @@ private func notationProfessionalReferenceProbe(_ input: ReferenceScoreInput) as
     if case .frozen(let expected) = input {
         try #require(digest == expected)
     }
-    if case .fixture("satie-gymnopedie-1.original.musicxml") = input {
-        #expect(digest == "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60")
-    }
     let output: URL
     if let directory = ProcessInfo.processInfo.environment["NOTATION_REFERENCE_OUTPUT_DIRECTORY"] {
         try #require(directory.hasPrefix("/"), "Reference output directory must be absolute")
@@ -114,11 +110,6 @@ private func notationProfessionalReferenceProbe(_ input: ReferenceScoreInput) as
     do {
         let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(fileURL: url)
         let parseMS = elapsedMilliseconds(since: parserStart)
-        if digest == "d589f95df335932a9e2db54d7ca9cd68110c60beaaa4a55aa23b0745bd6a6f60" {
-            verifySatieWedgeIdentity(score, original: true)
-        } else if digest == "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085" {
-            verifySatieWedgeIdentity(score, original: false)
-        }
         print("NOTATION_REFERENCE_SOURCE|\(digest)|notes=\(score.notes.count)|wedges=\(score.wedgeEvents.count)|pedals=\(score.pedalEvents.count)|octaves=\(score.octaveShiftEvents.count)|parse_ms=\(parseMS)")
         let prepareStart = DispatchTime.now().uptimeNanoseconds
         let projection: ScoreNotationProjection
@@ -197,30 +188,6 @@ private func elapsedMilliseconds(since start: UInt64) -> Double {
     Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
 }
 
-// Independently transcribed from the two frozen MusicXML documents: source
-// measure, direction ordinal, and kind, in document order.
-private func verifySatieWedgeIdentity(_ score: MusicXMLScore, original: Bool) {
-    let measures = [5, 7, 7, 9, 13, 15, 16, 19, 22, 24, 25, 26,
-                    26, 28, 29, 30, 32, 33, 36, 38, 40, 41, 44, 47]
-    let ordinals = original
-        ? [1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        : [3, 3, 4, 4, 4, 3, 2, 3, 2, 3, 2, 3, 4, 3, 2, 3, 3, 3, 2, 4, 3, 3, 2, 5]
-    let starts: [MusicXMLWedgeKind] = [.crescendoStart, .diminuendoStart,
-        .crescendoStart, .diminuendoStart, .crescendoStart, .diminuendoStart,
-        .crescendoStart, .diminuendoStart, .crescendoStart, .diminuendoStart,
-        .crescendoStart, .diminuendoStart]
-    #expect(score.wedgeEvents.count == measures.count)
-    for (index, event) in score.wedgeEvents.enumerated() where index < measures.count {
-        #expect(event.sourceID?.sourceMeasureNumberToken == String(measures[index]))
-        #expect(event.sourceID?.sourceMeasureIndex == measures[index])
-        #expect(event.sourceID?.sourceOrdinal == ordinals[index])
-        #expect(event.kind == (index.isMultiple(of: 2) ? starts[index / 2] : .stop))
-        #expect(event.scope.staff == 1)
-        #expect(event.normalizedNumberToken == "1")
-        #expect(event.performedID?.sourceID == event.sourceID)
-    }
-    #expect(Set(score.wedgeEvents.compactMap(\.sourceID)).count == measures.count)
-}
 private let wedgeVisualRuleProbe = NotationVisualRuleProbe(rule: "T2 wedge span and clipping", file: "extreme", source: "<direction placement=\"above\"><direction-type><wedge type=\"crescendo\" number=\"1\" spread=\"0\" niente=\"yes\" line-type=\"solid\" default-y=\"18\"/></direction-type><voice>1</voice><staff>1</staff></direction>", control: "", additionalRemovals: ["<direction placement=\"above\"><direction-type><wedge type=\"continue\" number=\"1\" spread=\"12\"/></direction-type><voice>1</voice><staff>1</staff></direction>", "<direction placement=\"above\"><direction-type><wedge type=\"stop\" number=\"1\" spread=\"15\"/></direction-type><voice>1</voice><staff>1</staff></direction>"])
 @MainActor
 @Test
@@ -236,58 +203,59 @@ func notationExtremeWedgesRetainSourceIdentityAndVisibleInk() throws {
     try compareNotationSourceRulePixels(wedgeVisualRuleProbe)
 }
 @MainActor
-@Test(.enabled(if: ProcessInfo.processInfo.environment["NOTATION_SEMANTIC_RED"] == "1"))
-func notationSatieWedgeSpansChangePixels() throws {
-    let performedDigest = "9afe4269324911fbfafa691633b8cb7f99aa43bc6aa4b82ece5be582bd4ab085"
-    let frozen = try baselineScoreURLs(expected: [performedDigest])
-    let performed = try #require(frozen[performedDigest])
-    let original = testFixtureURL("NotationFidelity/ReferenceScores/satie-gymnopedie-1.original.musicxml")
-    let pattern = #"<direction\b[^>]*>\s*<direction-type>\s*<wedge\b[^>]*/>\s*</direction-type>\s*(?:<staff>\s*\d+\s*</staff>\s*)?</direction>"#
-    let regex = try NSRegularExpression(pattern: pattern)
-    for (url, isOriginal) in [(original, true), (performed, false)] {
-        let bytes = try Data(contentsOf: url)
-        let digest = baselineDigest(bytes)
-        let source = try #require(String(data: bytes, encoding: .utf8))
-        let range = NSRange(source.startIndex..<source.endIndex, in: source)
-        try #require(regex.numberOfMatches(in: source, range: range) == 24)
-        let control = regex.stringByReplacingMatches(in: source, range: range, withTemplate: "")
-        let score = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: bytes)
-        let controlScore = try MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter).parse(data: Data(control.utf8))
-        verifySatieWedgeIdentity(score, original: isOriginal)
-        try #require(score.wedgeEvents.count == 24)
-        #expect(controlScore.wedgeEvents.isEmpty)
-        #expect(score.notes == controlScore.notes)
+@Test
+func notationWedgesRetainIdentityAndInkAcrossAnEditedPerformanceVersion() throws {
+    let wedge: (String) -> String = { kind in
+        "<direction placement=\"below\"><direction-type><wedge type=\"\(kind)\" number=\"1\"/></direction-type><staff>1</staff></direction>"
+    }
+    let note: (String) -> String = { step in
+        "<note><pitch><step>\(step)</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><staff>1</staff></note>"
+    }
+    let introduction = """
+    <score-partwise version="4.0">
+    <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+    <clef><sign>G</sign><line>2</line></clef></attributes>
+    """
+    let end = "</measure></part></score-partwise>"
+    // Keep the original element paths on notes when suppressing only the wedges.
+    let placeholder = "<direction><direction-type><words/></direction-type><staff>1</staff></direction>"
+    let melody = placeholder + note("C") + note("D") + placeholder
+        + placeholder + note("E") + note("F") + placeholder
+    let expressed = wedge("crescendo") + note("C") + note("D") + wedge("stop")
+        + wedge("diminuendo") + note("E") + note("F") + wedge("stop")
+    let parser = MusicXMLParser(ticksPerQuarter: ScoreTimebase.ticksPerQuarter)
+    for edit in ["", #"<direction><direction-type><words>Edited tempo</words></direction-type><sound tempo="88"/></direction>"#] {
+        let source = introduction + edit + expressed + end
+        let control = introduction + edit + melody + end
+        let score = try parser.parse(data: Data(source.utf8))
+        let withoutWedges = try parser.parse(data: Data(control.utf8))
+        #expect(score.notes == withoutWedges.notes)
+        #expect(withoutWedges.wedgeEvents.isEmpty)
+        try #require(score.wedgeEvents.map(\.kind) == [.crescendoStart, .stop, .diminuendoStart, .stop])
+        let expectedOrdinals = edit.isEmpty ? [0, 1, 2, 3] : [1, 2, 3, 4]
+        #expect(score.wedgeEvents.compactMap { $0.sourceID?.sourceOrdinal } == expectedOrdinals)
+        #expect(score.wedgeEvents.allSatisfy { $0.scope.staff == 1 && $0.performedID?.sourceID == $0.sourceID })
         let pairing = MusicXMLWedgePairing(events: score.wedgeEvents)
         #expect(pairing.issues.isEmpty)
-        #expect(pairing.spans.count == 12)
-        let projectedModel = try ruleVisualModel(xml: source, tick: 0)
-        let mappedWedges = score.wedgeEvents.map(MusicXMLCoreMapping.wedge)
-        #expect(projectedModel.projection.wedgeEndpoints.map(\.source) == mappedWedges)
-        let prepared = projectedModel.prepared
-        #expect(prepared.wedges.count == 12)
-        #expect(Set(prepared.wedges.compactMap(\.startID) + prepared.wedges.compactMap(\.endID))
-            == Set(mappedWedges.compactMap(\.endpointID)))
+        try #require(pairing.spans.count == 2)
+        let projected = try ruleVisualModel(xml: source, tick: 0)
+        let mapped = score.wedgeEvents.map(MusicXMLCoreMapping.wedge)
+        #expect(projected.projection.wedgeEndpoints.map(\.source) == mapped)
+        #expect(projected.prepared.wedges.count == 2)
         for span in pairing.spans {
-            let start = mappedWedges[span.startIndex]
-            let stop = mappedWedges[span.stopIndex]
-            let geometry = try #require(prepared.wedges.first { $0.startID == start.endpointID })
+            let start = mapped[span.startIndex], stop = mapped[span.stopIndex]
+            let geometry = try #require(projected.prepared.wedges.first { $0.startID == start.endpointID })
             #expect(geometry.endID == stop.endpointID)
             #expect(geometry.startTick == start.writtenTick && geometry.endTick == stop.writtenTick)
             #expect(geometry.start.x < geometry.end.x)
             #expect((geometry.start.spread < geometry.end.spread) == (start.kind == .crescendoStart))
-        }
-        for index in stride(from: 0, to: score.wedgeEvents.count, by: 2) {
-            let start = score.wedgeEvents[index]
-            let stop = score.wedgeEvents[index + 1]
-            try #require(start.kind != .stop && stop.kind == .stop && start.tick < stop.tick)
-            let tick = start.tick + (stop.tick - start.tick) / 2
-            let model = try ruleVisualModel(xml: source, tick: tick)
-            let comparison = try ruleVisualModel(xml: control, tick: tick)
-            let actual = try visualSnapshot(model: model, scrollTick: Double(tick), fullCanvas: true)
-            let withoutWedges = try visualSnapshot(model: comparison, scrollTick: Double(tick), fullCanvas: true)
-            print("NOTATION_SATIE_WEDGE_RED|\(digest)|pair=\(index / 2)|start=\(start.tick)|stop=\(stop.tick)|source=\(actual.hash)|control=\(withoutWedges.hash)")
-            #expect(actual.sampledInkPixelCount > 100 && withoutWedges.sampledInkPixelCount > 100)
-            #expect(actual.hash != withoutWedges.hash, "Missing visible wedge at span \(index / 2), \(digest)")
+            let tick = start.writtenTick + (stop.writtenTick - start.writtenTick) / 2
+            let snapshot = try visualSnapshot(model: try ruleVisualModel(xml: source, tick: tick), scrollTick: Double(tick), fullCanvas: true)
+            let plain = try visualSnapshot(model: try ruleVisualModel(xml: control, tick: tick), scrollTick: Double(tick), fullCanvas: true)
+            #expect(snapshot.sampledInkPixelCount > 100 && plain.sampledInkPixelCount > 100)
+            #expect(snapshot.hash != plain.hash)
         }
     }
 }

@@ -22,7 +22,8 @@ struct RecitalStageHandoffTests {
             "\($0)=\(ProcessInfo.processInfo.environment[$0] == nil ? "unset" : "set")"
         }.joined(separator: ",")
         print("RECITAL_REPLAY_ENV \(switchState)")
-        let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let bundle = try await makeStageTestCatalog()
+        defer { try? FileManager.default.removeItem(at: bundle) }
         let loader = RecitalArchiveLoader(rootURL: bundle,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)

@@ -16,9 +16,10 @@
 | 变量 | 用途 |
 | --- | --- |
 | `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断；`replay`、`source-export`：旧检查点复验与导出 |
-| `HAPPYPIANIST_RAIN_MOTION_MANIFEST` | 曲库唯一的相对 manifest 路径，默认 `SeedScores/R1Reference/manifest.json`。不读外部路径 |
+| `HAPPYPIANIST_TEST_RECITAL_ROOT` | 测试专用归档目录，含 `catalog.json`。App 不预载曲目。 |
+| `HAPPYPIANIST_RAIN_MOTION_MANIFEST` | 多曲归档时指定相对 manifest 路径；单曲时可省略。 |
 | `HAPPYPIANIST_RAIN_MOTION_THROUGH` | 完全松开即截止的物理音 ID。默认取首手、另一手、首手首次返回；无此结构时指定实际 ID |
-| `HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT` | 可选，局部改指的独立档案根目录（绝对路径），不与 App 资源或输出目录重叠 |
+| `HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT` | 可选，局部改指的独立档案根目录（绝对路径），以计划摘要为子目录；不与原始归档或输出目录重叠 |
 | `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 仅旧求解器每次 0–200 次迭代；不控制事件求解 |
 | `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
 | `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | replay／source-export：已停止追加的原 checkpoint.jsonl 绝对路径 |

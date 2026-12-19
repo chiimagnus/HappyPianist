@@ -16,6 +16,12 @@ case "$mode" in
     notation) methods=(testScoreFollowsPlaybackAndCanBeClosedDuringPlayback) ;;
     *) echo "Unknown test mode: $mode" >&2; exit 2 ;;
 esac
+export TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_TITLE="${HAPPYPIANIST_UI_RECITAL_TITLE:?Provide the test-local imported score title}"
+export TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS="${HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS:?Provide the expected whole-second duration}"
+if [ "$mode" = recording ]; then
+    reference_archive="${HAPPYPIANIST_UI_RECITAL_ARCHIVE:?Provide the exact imported recital archive}"
+    reference_archive="$(cd "$reference_archive" && pwd)"
+fi
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 roamer="$(cd "$root/../Roamer" && pwd)"
 cd "$root"
@@ -129,7 +135,7 @@ PY
 }
 trap finish_workflow EXIT
 git rev-parse HEAD > "$out/happypianist-revision.txt"
-git diff --binary HEAD -- Shared HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj HappyPianistRoamerTests.xcodeproj Packages Tools Resources/Music/satie-gymnopedie-1/recital > "$out/happypianist-working.diff"
+git diff --binary HEAD -- Shared HappyPianistAVP HappyPianistAVPUITests HappyPianist.xcodeproj HappyPianistRoamerTests.xcodeproj Packages Tools > "$out/happypianist-working.diff"
 project="$root/HappyPianistRoamerTests.xcodeproj"
 host_source="$roamer"
 # A fixed Git revision can be verified before any release is published.
@@ -216,7 +222,7 @@ if [ "$mode" = recording ]; then
     reference_pid=""
     app="$derived/Build/Products/Debug-xrsimulator/HappyPianistAVP.app"
     python3 Tools/Testing/verify-roamer-recordings.py "$run" \
-        "$app/R1Recitals.bundle/SeedScores/R1Reference" "$out/reference.caf" "$app/Audio/YDP-GrandPiano.sf2"
+        "$reference_archive" "$out/reference.caf" "$app/Audio/YDP-GrandPiano.sf2"
     verification_status=$?
     printf '%s\n' "$verification_status" > "$out/media-verification.exit"
     exit "$verification_status"

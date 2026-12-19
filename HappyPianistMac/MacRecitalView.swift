@@ -8,11 +8,11 @@ struct MacRecitalView: View {
     let owner: UUID
     let library: SongLibraryServices
 
+    @Environment(\.openWindow) private var openWindow
     private var loader: RecitalArchiveLoader { session.loader }
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
-    @State private var catalog: [RecitalCatalog.Entry] = []
     @State private var importedChoices: [ScoreChoice] = []
     @State private var retry = 0
     @State private var showsScore = false
@@ -27,7 +27,7 @@ struct MacRecitalView: View {
             recitalStageContent
         }
         .overlay(alignment: .bottom) {
-            if !catalog.isEmpty {
+            if stage != nil {
                 controls
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
@@ -84,20 +84,14 @@ struct MacRecitalView: View {
         session.present(owner)
         session.spatialError = nil
         do {
-            let entries = try await loader.catalog()
-            guard let first = entries.first else { throw RecitalArchiveError.invalidCatalog }
-            try Task.checkCancellation()
             let loaded = try await session.acquireStage(owner: owner)
             try Task.checkCancellation()
             guard let performer = loaded.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
             headCamera = RecitalHeadCamera(performer: performer)
             if headCamera == nil { viewpoint = .audience }
             stage = loaded
-            catalog = entries
             if session.hasSelection {
                 bindCurrentProgram()
-            } else if !session.isLoading {
-                session.select(session.requestedArchive ?? first)
             }
         } catch is CancellationError {
             return
@@ -177,11 +171,10 @@ struct MacRecitalView: View {
         VStack(spacing: 6) {
             HStack(spacing: 16) {
                 Menu {
-                    ForEach(catalog.filter { entry in
-                        !importedChoices.contains { choice in choice.archives.contains(entry) }
-                    }) { entry in
-                        versionToggle(entry)
+                    Button("曲谱资源库…", systemImage: "music.note.list") {
+                        openWindow(id: HappyPianistMacApp.libraryWindowID)
                     }
+                    if !importedChoices.isEmpty { Divider() }
                     ForEach(importedChoices) { choice in
                         if choice.archives.count == 1, let first = choice.archives.first {
                             versionToggle(first, title: choice.title)

@@ -11,7 +11,8 @@ import Testing
 @MainActor
 struct RecitalScorePaperTests {
     @Test func selectedScoreProvidesIndependentNativePaper() async throws {
-        let archive = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let archive = try await makeStageTestCatalog()
+        defer { try? FileManager.default.removeItem(at: archive) }
         let loader = RecitalArchiveLoader(rootURL: archive,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
@@ -19,7 +20,7 @@ struct RecitalScorePaperTests {
         let entry = try #require(entries.first)
         let program = try await loader.load(entry)
         let content = try #require(program.scorePaper)
-        #expect(content.measureSpans.count == 47)
+        #expect(content.measureSpans.count == 1)
         #expect(content.projection.performedOccurrences.count == content.projection.sourceNotes.count)
         #expect(content.projection.performedOccurrences.allSatisfy { $0.performanceEventIDs.isEmpty })
         let stage = try await RecitalStaticStage.load()
@@ -29,7 +30,7 @@ struct RecitalScorePaperTests {
         let paper = try await RecitalScorePaper.make(content)
         #expect(paper.parent == nil)
         desk.addChild(paper)
-        #expect(paper.children.count == 2)
+        #expect(paper.children.count == 1)
         for (index, child) in paper.children.enumerated() {
             let page = try #require(child as? ModelEntity)
             let model = try #require(page.model)

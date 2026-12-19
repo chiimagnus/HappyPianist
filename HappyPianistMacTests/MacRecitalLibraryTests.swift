@@ -5,6 +5,21 @@ import Testing
 @testable import HappyPianistMac
 
 struct MacRecitalLibraryTests {
+    @MainActor @Test func personalLibraryStartsWithAStageWithoutABundledPiece() async throws {
+        let session = RecitalSession()
+        #expect(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle") == nil)
+        #expect(Bundle.main.url(forResource: "RecitalTestCorpus", withExtension: "bundle") == nil)
+        #expect(try await session.loader.catalog().isEmpty)
+        let owner = UUID()
+        session.present(owner)
+        defer { session.releaseStage(owner: owner, transferring: false) }
+        let stage = try await session.acquireStage(owner: owner)
+        #expect(stage.performer != nil)
+        #expect(session.requestedArchive == nil)
+        #expect(!session.hasSelection)
+        #expect(!session.canPlay)
+    }
+
     @Test func resourceLibraryDoesNotSeedTheWritableIndex() async throws {
         let paths = try isolatedPaths()
         defer { try? FileManager.default.removeItem(at: paths.directory) }
@@ -13,8 +28,8 @@ struct MacRecitalLibraryTests {
         let bootstrap = LiveSongLibraryBootstrapLoader(transactionRecovery: transactions,
             indexStore: index, bundledProvider: BundledSongLibraryProvider(seedRootURLs: []))
         #expect(try await bootstrap.load() == SongLibraryBootstrapSnapshot(index: .empty, bundledEntries: []))
-        let loader = try stageLoader(local: paths.value.rootDirectoryURL())
-        #expect(try await loader.catalog().count == 4)
+        let loader = try await stageLoader(local: paths.value.rootDirectoryURL())
+        #expect(try await loader.catalog().count == 2)
     }
 
     @Test func importedRealScoreUsesTheSameWrittenNotationPreparationAndIsNotPlayedAutomatically() async throws {
@@ -25,7 +40,7 @@ struct MacRecitalLibraryTests {
         let transactions = SongLibraryImportTransactionService(indexStore: index, paths: fixturePaths(paths.directory))
         let resolver = SongLibraryEntryResolver(indexStore: index,
             bundledProvider: BundledSongLibraryProvider(seedRootURLs: []), fileStore: storage)
-        let loader = try stageLoader(local: paths.value.rootDirectoryURL())
+        let loader = try await stageLoader(local: paths.value.rootDirectoryURL())
         let entry = try #require(try await loader.catalog().first)
         let source = try scoreFile(in: await archiveFolder(entry, loader: loader))
         let batch = await transactions.stageImports(from: [source])
@@ -53,7 +68,7 @@ struct MacRecitalLibraryTests {
     @Test func versionReceiptsKeepDistinctArchivePlansAndAttachToOneBookRevision() async throws {
         let paths = try isolatedPaths()
         defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let loader = try stageLoader(local: paths.value.rootDirectoryURL())
+        let loader = try await stageLoader(local: paths.value.rootDirectoryURL())
         let entries = try await loader.catalog()
         let base = try #require(entries.first)
         let other = try #require(entries.first { $0.id != base.id })
@@ -78,10 +93,10 @@ struct MacRecitalLibraryTests {
         }
         #expect(try await loader.importVersion(from: sameScore, for: book, ownerScoreURL: originalScore).id == first.id)
 
-        let reopened = try stageLoader(local: paths.value.rootDirectoryURL())
+        let reopened = try await stageLoader(local: paths.value.rootDirectoryURL())
         let versions = try await reopened.catalog(matching: originalScore, songID: book)
         #expect(Set(versions.map(\.id)) == [base.id, first.id])
-        #expect(try await reopened.catalog().count == 4)
+        #expect(try await reopened.catalog().count == 2)
         #expect(try await reopened.catalog(matching: originalScore, songID: UUID()).map(\.id) == [base.id])
         #expect(try await reopened.catalog(matching: changedScore, songID: book).map(\.id).contains(first.id) == false)
         let prepared = try await reopened.readVersionScore(first, songID: book)
@@ -120,8 +135,9 @@ struct MacRecitalLibraryTests {
         return folder.appending(path: manifest.score.file)
     }
 
-    private func stageLoader(local: URL) throws -> RecitalArchiveLoader {
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+    private func stageLoader(local: URL) async throws -> RecitalArchiveLoader {
+        let root = local.appending(path: "test-archives", directoryHint: .isDirectory)
+        try await makeStageTestCatalog(at: root)
         return RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, localRootURL: local)
     }
@@ -130,8 +146,7 @@ struct MacRecitalLibraryTests {
         try await loader.archiveRoot(for: entry).appending(path: entry.manifest).deletingLastPathComponent()
     }
 
-    /// Copy the real reference facts and give the performance a new variant ID.
-    /// The repository's old Study directories are neither touched nor read.
+    /// Copy the generated source facts and give the performance a new variant ID.
     private func prepareArchive(_ source: URL, id: String, into root: URL) throws -> URL {
         let folder = root.appending(path: id, directoryHint: .isDirectory)
         try FileManager.default.copyItem(at: source, to: folder)
@@ -150,35 +165,6 @@ struct MacRecitalLibraryTests {
         return folder
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HP_K2_NATIVE_VERSION_FIXTURES"] != nil))
-    func knownMozartStudiesKeepSameScoreAndDifferentWrittenFingerings() async throws {
-        let old = try #require(ProcessInfo.processInfo.environment["HP_K2_NATIVE_VERSION_FIXTURES"])
-        let oldRoot = URL(fileURLWithPath: old, isDirectory: true)
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let loader = try stageLoader(local: paths.value.rootDirectoryURL())
-        let archive = try #require(try await loader.catalog().first { $0.manifest.contains("mozart-menuet-k2") })
-        let score = try scoreFile(in: await archiveFolder(archive, loader: loader))
-        let ownerHash = try await loader.scoreDigest(score)
-        let book = UUID()
-        var expected = Set([archive.id])
-        for (folder, title) in [("sophie-bars-1-8", "Sophie · 第 1–8 小节"), ("trinity-full", "Trinity · 整曲指法"), ("v3-repeat-m2", "5–2–4–3 研究版")] {
-            let candidate = paths.directory.appending(path: folder)
-            try FileManager.default.copyItem(at: oldRoot.appending(path: folder), to: candidate)
-            let versionHash = try await loader.scoreDigest(scoreFile(in: candidate))
-            if folder == "v3-repeat-m2" { #expect(versionHash == ownerHash) }
-            else { #expect(versionHash != ownerHash) }
-            if versionHash != ownerHash {
-                try JSONSerialization.data(withJSONObject: ["ownerScoreSHA256": ownerHash, "versionScoreSHA256": versionHash])
-                    .write(to: candidate.appending(path: "owner-score.json"))
-            }
-            let entry = try await loader.importVersion(from: candidate, for: book, ownerScoreURL: score, title: title)
-            expected.insert(entry.id)
-        }
-        let versions = try await loader.catalog(matching: score, songID: book)
-        #expect(Set(versions.map(\.id)) == expected)
-        #expect(versions.count == 4)
-    }
 
     private func fixturePaths(_ directory: URL) -> SongLibraryPaths {
         SongLibraryPaths(fileManager: LibraryFixtureFileManager(root: directory))

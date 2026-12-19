@@ -4,8 +4,7 @@ extension SongLibraryEntry {
     var resourceTitle: String { displayName.replacing("_", with: " ") }
 }
 
-/// Compose the only writable score library in both hosts. Shipped reference
-/// scores remain available to the stage and are not added automatically.
+/// Compose the personal score library shared by both hosts. No score is seeded.
 @MainActor
 struct SongLibraryServices {
     let viewModel: SongLibraryViewModel
