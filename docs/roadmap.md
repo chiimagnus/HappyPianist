@@ -5,8 +5,7 @@ HappyPianist 面向 Apple Vision Pro，目标是让虚拟演奏者正确、自�
 <a id="current-scope"></a>
 ## 当前工作范围
 
-先把指法和踏板作为一次联合规划，在 Mac 上[整曲验收](testing.md#fingering-pedal-review)。
-人物动作细节与整曲动作求解暂停；只有用户明确要求才恢复。
+指法和踏板作为一次联合规划，在 Mac 上[整曲验收](testing.md#fingering-pedal-review)。
 
 ## 原生欣赏
 
