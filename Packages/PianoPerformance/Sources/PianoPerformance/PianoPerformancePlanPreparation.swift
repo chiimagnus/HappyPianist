@@ -90,6 +90,76 @@ public enum PianoPerformancePlanPreparation {
         try selected(source, request: request, writtenVoices: writtenVoices, all: false)[0]
     }
 
+    /// Validates an already chosen performance without searching for, ranking, or replacing its fingers.
+    /// The authored score preparation still owns the original logical and physical facts.
+    public static func validateFrozen(_ plan: ScorePerformancePlan, against source: ScorePerformancePlan,
+                                      request: PianoPerformancePlanningRequest) throws {
+        guard request.isValid, let original = source.physicalKeyPlan, original.planning == nil,
+              let saved = plan.physicalKeyPlan, saved.planning?.configuration == request.configuration,
+              saved.strokes.count == original.strokes.count else { throw PianoPerformancePlanningFailure.invalidInput }
+        let suffix = "|" + original.interpretationProfileID
+        let identityPrefix = String(source.id.rawValue.dropLast(suffix.count)) + "|" + request.configuration.algorithmID + ":"
+        let inputIdentity = plan.id.rawValue.dropFirst(identityPrefix.count).dropLast(suffix.count)
+        guard source.id.rawValue.hasSuffix(suffix), plan.id.rawValue.hasPrefix(identityPrefix),
+              plan.id.rawValue.hasSuffix(suffix), inputIdentity.utf8.count == 64,
+              inputIdentity.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { throw PianoPerformancePlanningFailure.invalidInput }
+
+        let mechanical = try mechanicalTimeline(for: source, configuration: request.configuration)
+        let gates = Dictionary(uniqueKeysWithValues: mechanical.gates.map { ($0.occurrenceID, $0) })
+        let contacts = Dictionary(uniqueKeysWithValues: mechanical.contacts.contacts.map { ($0.occurrenceID, $0) })
+        let planner = PianoFingeringPlanner(motionLimits: request.configuration.motionLimits)
+        var assigned: [PianoFingeringPlanner.ResolvedContact] = []
+        for (initial, frozen) in zip(original.strokes, saved.strokes) {
+            try Task.checkCancellation()
+            let occurrence = initial.id.description
+            let hand = frozen.handAssignment.hand
+            guard let performance = frozen.performance, let gate = gates[occurrence],
+                  let contact = contacts[occurrence], let key = request.keyboardLayout.key(forMIDINote: initial.midiNote),
+                  hand == .left || hand == .right, (1...5).contains(performance.finger),
+                  case let .finger(writtenFinger) = planner.manualFingering(for: contact, hand: hand),
+                  writtenFinger == nil || writtenFinger == performance.finger,
+                  frozen == chosenStroke(initial, hand: hand, finger: performance.finger,
+                    fingeringSource: writtenFinger == nil ? .planned : .score, gate: gate,
+                    configuration: request.configuration)
+            else { throw PianoPerformancePlanningFailure.invalidInput }
+            assigned.append(.init(contact: contact, hand: hand, key: key, onsetSeconds: gate.attackStart,
+                                  releaseSeconds: gate.releaseEnd, manualFinger: performance.finger))
+        }
+        try planner.validateFrozenContacts(assigned)
+    }
+
+    private static func mechanicalTimeline(for source: ScorePerformancePlan,
+        configuration: PianoPerformancePlanningConfiguration) throws -> PianoMechanicalContactTimeline {
+        let tempo = ScoreTempoMap(performanceEvents: source.tempoEvents)
+        let timeline = ScorePerformanceTimeline.build(plan: source, tempoMap: tempo, handSelection: .both)
+        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
+            tickToSeconds: tempo.timeSeconds(atTick:), startTick: 0)
+        let native = PianoKeyContactTimeline(plan: source, timeline: timeline, schedule: schedule)
+        guard native.contacts.count == source.physicalKeyPlan?.strokes.count else {
+            throw PianoPerformancePlanningFailure.invalidInput
+        }
+        return try PianoMechanicalContactTimeline(nativeContacts: native,
+            leadInSeconds: configuration.leadInSeconds, timing: configuration.mechanicalTiming)
+    }
+
+    private static func chosenStroke(_ stroke: ScorePhysicalKeyStroke, hand: ScoreHand, finger: Int,
+                                     fingeringSource: PianoFingeringSource, gate: PianoMechanicalGate,
+                                     configuration: PianoPerformancePlanningConfiguration) -> ScorePhysicalKeyStroke {
+        let assignment = hand == stroke.handAssignment.hand ? stroke.handAssignment
+            : ScoreHandAssignment(hand: hand, provenance: .heuristic)
+        return .init(id: stroke.id, attackEventIDs: stroke.attackEventIDs,
+            midiNote: stroke.midiNote, velocity: stroke.velocity, onTick: stroke.onTick,
+            physicalReleaseTick: stroke.physicalReleaseTick, owners: stroke.owners,
+            handAssignment: assignment, handSourceEventID: stroke.handSourceEventID,
+            fingerings: stroke.fingerings, rearmForEventID: stroke.rearmForEventID,
+            provenance: stroke.provenance + [.init(kind: .interpretationProfile,
+                sourceIdentity: stroke.id.description,
+                detail: "joint-hand-fingering:" + configuration.basisAlgorithmID)],
+            sourceHandAssignment: stroke.sourceHandAssignment,
+            performance: .init(finger: finger, fingeringSource: fingeringSource, mechanicalGate: gate))
+    }
+
     /// Revisit inferred digits only. Rebuild the same basis on replay; no per-note overrides.
     public static func retainedPlans(source: ScorePerformancePlan, keyboard: PianoFingeringKeyboardLayout,
                                      basis: ScorePerformancePlan, focus: [String],
@@ -155,14 +225,7 @@ public enum PianoPerformancePlanPreparation {
             else { throw PianoPerformancePlanningFailure.invalidInput }
             retained = previous
         }
-        let tempo = ScoreTempoMap(performanceEvents: source.tempoEvents)
-        let timeline = ScorePerformanceTimeline.build(plan: source, tempoMap: tempo, handSelection: .both)
-        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
-            tickToSeconds: tempo.timeSeconds(atTick:), startTick: 0)
-        let native = PianoKeyContactTimeline(plan: source, timeline: timeline, schedule: schedule)
-        guard native.contacts.count == physical.strokes.count else { throw PianoPerformancePlanningFailure.invalidInput }
-        let mechanical = try PianoMechanicalContactTimeline(nativeContacts: native,
-            leadInSeconds: configuration.leadInSeconds, timing: configuration.mechanicalTiming)
+        let mechanical = try mechanicalTimeline(for: source, configuration: configuration)
         let notes = Dictionary(uniqueKeysWithValues: source.noteEvents.map { ($0.id, $0) })
         let hardOwners = Dictionary(uniqueKeysWithValues: physical.strokes.map { stroke in
             let hands = stroke.owners.compactMap { owner -> ScoreHand? in
@@ -235,18 +298,8 @@ public enum PianoPerformancePlanPreparation {
             let strokes = try physical.strokes.map { stroke -> ScorePhysicalKeyStroke in
                 guard case let .planned(hand, finger, fingeringSource) = chosen[stroke.id.description],
                       let gate = gates[stroke.id.description] else { throw PianoPerformancePlanningFailure.invalidInput }
-                let assignment = hand == stroke.handAssignment.hand ? stroke.handAssignment
-                    : ScoreHandAssignment(hand: hand, provenance: .heuristic)
-                return .init(id: stroke.id, attackEventIDs: stroke.attackEventIDs,
-                    midiNote: stroke.midiNote, velocity: stroke.velocity, onTick: stroke.onTick,
-                    physicalReleaseTick: stroke.physicalReleaseTick, owners: stroke.owners,
-                    handAssignment: assignment, handSourceEventID: stroke.handSourceEventID,
-                    fingerings: stroke.fingerings, rearmForEventID: stroke.rearmForEventID,
-                    provenance: stroke.provenance + [.init(kind: .interpretationProfile,
-                        sourceIdentity: stroke.id.description,
-                        detail: "joint-hand-fingering:" + configuration.basisAlgorithmID)],
-                    sourceHandAssignment: stroke.sourceHandAssignment,
-                    performance: .init(finger: finger, fingeringSource: fingeringSource, mechanicalGate: gate))
+                return chosenStroke(stroke, hand: hand, finger: finger, fingeringSource: fingeringSource,
+                                    gate: gate, configuration: configuration)
             }
             if configuration.revisitsInferredHands {
                 guard let retained, retained.strokes.count == strokes.count,
@@ -276,6 +329,34 @@ public enum PianoPerformancePlanPreparation {
             let issues = plan.physicalKeyValidationIssues
             guard issues.isEmpty else { throw PianoPerformancePlanningFailure.invalidPlan(issues) }
             return plan
+        }
+    }
+}
+
+
+private extension PianoFingeringPlanner {
+    func validateFrozenContacts(_ contacts: [ResolvedContact]) throws {
+        for hand in [ScoreHand.left, .right] {
+            let byOnset = Dictionary(grouping: contacts.filter { $0.hand == hand }, by: \.onsetSeconds)
+            var active: [ResolvedContact] = []
+            var lastByDigit: [Int: ResolvedContact] = [:]
+            for onset in byOnset.keys.sorted() {
+                try Task.checkCancellation()
+                let next = byOnset[onset] ?? []
+                active.removeAll { $0.releaseSeconds <= onset }
+                for contact in next {
+                    guard let finger = contact.manualFinger else { throw PianoPerformancePlanningFailure.invalidInput }
+                    if let prior = lastByDigit[finger],
+                       !PianoMechanicalGate.permitsFingerTransfer(from: prior.contact.midiNote,
+                         at: prior.releaseSeconds, to: contact.contact.midiNote, at: onset) {
+                        throw PianoPerformancePlanningFailure.invalidInput
+                    }
+                    lastByDigit[finger] = contact
+                }
+                active.append(contentsOf: next)
+                guard case .candidate = candidateGroup(from: .init(onsetSeconds: onset, contacts: active), hand: hand)
+                else { throw PianoPerformancePlanningFailure.invalidInput }
+            }
         }
     }
 }

@@ -178,7 +178,7 @@ swift run --package-path Tools/PerformanceExport PerformanceExport --validate-pe
 
 App 不预装曲谱或演奏版本。每个曲目只需两类文件：原始 MusicXML/MXL，及选用时的一份 `.hpperformance`。
 演奏文件内含标题、原样 UTF-8 演奏计划（`planJSON`）及可选动作，格式见 [RecitalPerformanceFile](../Shared/Library/RecitalVersionImport.swift)。
-选中曲谱与计划的原始 SHA-256 必须一致；演奏计划可从同谱精确重建。新增或替换动作不修改该计划的字节身份。
+选中曲谱和同版动作必须匹配演奏计划的原始身份；导入时从同版实谱精确复算，重开只核验已有指法，不重新挑选。新增或替换动作不改变演奏计划的字节身份。
 「按谱播放」按曲谱的音符、速度、停顿和踏板回放，不推算指法，也不另存时间表或音频。
 
 谱架由同版 MusicXML 生成原生谱纸和内存纹理，不打包 PDF/PNG；目前最多呈现开篇两页。
