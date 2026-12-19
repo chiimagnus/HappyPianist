@@ -315,8 +315,10 @@ struct RecitalNativeImportContract: Codable, Sendable {
         for model in models { try model.requireGeometryIdentity() }
     }
 
-    func validate(assets: RecitalSpatialAssets) throws {
-        try assets.validate(keyboardHash: assets.geometry.sha256)
+    @discardableResult
+    func validate(assets: RecitalSpatialAssets, keyboardHash: String? = nil) throws
+        -> (binding: RecitalCompleteMotionDocument.Binding, paths: [String]) {
+        let skeleton = try assets.validate(keyboardHash: keyboardHash ?? assets.geometry.sha256)
         try validateGeometryEvidence()
         guard version == 3, performerSHA256 == assets.performer.sha256,
               performerSourceSha256 == assets.performerSourceSha256, rigSourceSha256 == assets.rigSourceSha256,
@@ -328,13 +330,12 @@ struct RecitalNativeImportContract: Codable, Sendable {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
         let specs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.native, $0) })
-        let binding = try skeletonBinding()
-        let paths = try binding.jointPaths()
+        let pathSet = Set(skeleton.paths)
         var seen = Set<RecitalNativePartID>()
         for model in models {
             guard !model.entityName.isEmpty, model.materialCount > 0,
                   model.expectedMaterialCount == model.materialCount,
-                  model.jointPaths.count == paths.count, Set(model.jointPaths) == Set(paths),
+                  model.jointPaths.count == skeleton.paths.count, Set(model.jointPaths) == pathSet,
                   !model.parts.isEmpty, Set(model.groups.map(\.id)).count == model.groups.count else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
@@ -367,14 +368,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
             }
         }
         guard seen == Set(specs.keys) else { throw RecitalArchiveError.inconsistentSpatialAssets }
-    }
-
-    private func skeletonBinding() throws -> RecitalCompleteMotionDocument.Binding {
-        .init(joints: sourceJoints.map {
-            .init(name: $0.name, parent: $0.parent,
-                  rest: .init(position: $0.translation.map(Double.init), rotation: $0.rotation.map(Double.init),
-                              scale: $0.scale.map(Double.init)), anatomicalParent: $0.anatomicalParent)
-        }, morphs: [])
+        return skeleton
     }
 
     @MainActor
@@ -396,7 +390,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
     /// Metadata-only historical fixtures cannot authorize a native publisher.
     @MainActor
     func prepare(_ performer: Entity, assets: RecitalSpatialAssets) throws -> Prepared {
-        try validate(assets: assets)
+        let (binding, paths) = try validate(assets: assets)
         var queue = [performer], imported: [ModelEntity] = []
         while let entity = queue.popLast() {
             if let model = entity as? ModelEntity { imported.append(model) }
@@ -406,8 +400,6 @@ struct RecitalNativeImportContract: Codable, Sendable {
               Set(imported.map(\.name)) == Set(models.map(\.entityName)) else {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
-        let binding = try skeletonBinding()
-        let paths = try binding.jointPaths()
         let sourceIndexes = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
         let restWorlds = binding.worldMatrices(binding.joints.map(\.rest))
         var maximumError = 0.0
