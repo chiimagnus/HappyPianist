@@ -89,6 +89,29 @@ struct MacRecitalLibraryTests {
         let stored = try await reopened.load(first)
         #expect(stored.entry == first)
         #expect(!stored.audioSequence.midiData.isEmpty)
+
+        let secondFixtureRoot = paths.directory.appending(path: "second-fixture", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: secondFixtureRoot, withIntermediateDirectories: true)
+        let sameIDElsewhere = try prepareArchive(otherURL, id: first.id, into: secondFixtureRoot)
+        let second = try await reopened.importVersion(from: sameIDElsewhere, for: UUID(),
+            ownerScoreURL: changedScore, title: "Different work, same local ID")
+        #expect(second.id == first.id)
+        #expect(second.manifest != first.manifest)
+
+        let session = await RecitalSession(loader: reopened, initiallyMuted: true)
+        await session.select(first)?.value
+        #expect(await session.requests(first))
+        #expect(await !session.requests(second))
+        #expect(await session.program?.entry == first)
+        let firstProgramID = await session.spatialProgramID
+        await session.select(second)?.value
+        #expect(await session.requests(second))
+        #expect(await !session.requests(first))
+        #expect(await session.program?.entry == second)
+        #expect(await session.program?.audioSequence.midiData != stored.audioSequence.midiData)
+        #expect(await session.spatialProgramID != firstProgramID)
+        #expect(await session.positionSeconds == 0)
+        await session.retire()
     }
 
     private func scoreFile(in folder: URL) throws -> URL {

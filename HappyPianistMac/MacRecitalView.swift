@@ -77,7 +77,9 @@ struct MacRecitalView: View {
 
     private func selectProgram(_ entry: RecitalCatalog.Entry) {
         showsScore = false
-        if session.program?.entry.id != entry.id { session.select(entry) }
+        if !session.requests(entry) || (!session.hasSelection && !session.isLoading) {
+            session.select(entry)
+        }
     }
 
     private func load() async {
@@ -96,8 +98,8 @@ struct MacRecitalView: View {
             catalog = entries
             if session.hasSelection {
                 bindCurrentProgram()
-            } else if session.selectedID == nil {
-                session.select(initialArchive ?? first)
+            } else if !session.isLoading {
+                session.select(session.requestedArchive ?? initialArchive ?? first)
             }
         } catch is CancellationError {
             return
@@ -167,7 +169,7 @@ struct MacRecitalView: View {
     }
 
     private func versionToggle(_ entry: RecitalCatalog.Entry, title: String? = nil) -> some View {
-        Toggle(isOn: Binding(get: { session.selectedID == entry.id },
+        Toggle(isOn: Binding(get: { session.requests(entry) },
                     set: { if $0 { selectProgram(entry) } })) {
             Text(verbatim: title ?? entry.title)
         }
@@ -181,7 +183,7 @@ struct MacRecitalView: View {
             HStack(spacing: 16) {
                 Menu {
                     ForEach(catalog.filter { entry in
-                        !importedChoices.contains { choice in choice.archives.contains(where: { $0.id == entry.id }) }
+                        !importedChoices.contains { choice in choice.archives.contains(entry) }
                     }) { entry in
                         versionToggle(entry)
                     }
@@ -192,7 +194,7 @@ struct MacRecitalView: View {
                             Menu {
                                 ForEach(choice.archives) { version in versionToggle(version) }
                             } label: {
-                                if choice.archives.contains(where: { $0.id == session.selectedID }) {
+                                if choice.archives.contains(where: session.requests) {
                                     Label(choice.title, systemImage: "checkmark").accessibilityAddTraits(.isSelected)
                                 } else {
                                     Text(verbatim: choice.title)
@@ -272,6 +274,6 @@ struct MacRecitalView: View {
 
     private var selectionTitle: String {
         if session.referenceReplay != nil { return MacUnravelReplay.title }
-        return session.program?.entry.title ?? catalog.first { $0.id == session.selectedID }?.title ?? "曲目"
+        return session.requestedArchive?.title ?? "曲目"
     }
 }

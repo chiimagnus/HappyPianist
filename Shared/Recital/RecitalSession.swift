@@ -17,7 +17,6 @@ final class RecitalSession {
         defaults.set(enabled, forKey: Self.touchesKey)
         sharedStage?.updateTouches(at: positionSeconds)
     }
-    private(set) var selectedID: String?
     private(set) var requestedArchive: RecitalCatalog.Entry?
     private(set) var program: LoadedRecital?
     #if os(macOS)
@@ -216,12 +215,17 @@ final class RecitalSession {
         return true
     }
 
+    /// Archive IDs are local to a work. The manifest path is part of the
+    /// selected archive identity, including while loading.
+    func requests(_ entry: RecitalCatalog.Entry) -> Bool {
+        requestedArchive == entry
+    }
+
     @discardableResult
     func select(_ entry: RecitalCatalog.Entry) -> Task<Void, Never>? {
         let previousPreparation = reusablePreparation
         incomingPreparation = nil
-        let oldAudio = beginSelection(entry.id)
-        requestedArchive = entry
+        let oldAudio = beginSelection(entry)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             var loaded = try await loader.load(entry, reusing: previousPreparation)
@@ -269,13 +273,13 @@ final class RecitalSession {
         return operationTask
     }
 
-    private func beginSelection(_ id: String?) -> RecitalAudioPlayer? {
+    private func beginSelection(_ entry: RecitalCatalog.Entry?) -> RecitalAudioPlayer? {
         cancelMotion()
         motionMessage = nil
         spatialProgramID = UUID()
         sharedStage?.clearProgram()
         spatialError = nil
-        selectedID = id
+        requestedArchive = entry
         isLoading = true
         program = nil
         #if os(macOS)
@@ -295,7 +299,6 @@ final class RecitalSession {
     #if os(macOS)
     func selectReference(_ url: URL) {
         let oldAudio = beginSelection(nil)
-        requestedArchive = nil
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             let stage = try await loader.loadStage()
@@ -500,7 +503,6 @@ final class RecitalSession {
         #if os(macOS)
         referenceReplay = nil
         #endif
-        selectedID = nil
         requestedArchive = nil
         isPlaying = false
         isLoading = false

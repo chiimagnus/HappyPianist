@@ -66,7 +66,7 @@ struct RecitalArchiveIntegrationTests {
         session.select(fixture.entry)
         await session.close()
         #expect(session.program == nil)
-        #expect(session.selectedID == nil)
+        #expect(session.requestedArchive == nil)
         #expect(!session.isLoading)
         #expect(!session.isPlaying)
         #expect(!session.isBusy)
@@ -135,7 +135,7 @@ struct RecitalArchiveIntegrationTests {
         let second = try #require(graph.libraryRequest)
         #expect(first.id != second.id)
         #expect(session.program == nil)
-        #expect(session.selectedID == nil)
+        #expect(session.requestedArchive == nil)
         #expect(!session.canPlay)
         #expect(session.isLoading && session.presentationID == second.id)
         #expect(!graph.returnToLibrary(presentationID: first.id))
@@ -731,7 +731,7 @@ struct RecitalArchiveIntegrationTests {
         await graph.loadLibrarySong(request)
         #expect(session.errorMessage == RecitalArchiveError.invalidCatalog.localizedDescription)
         #expect(session.requiresReloadAfterError)
-        #expect(session.selectedID == nil && session.program == nil && !session.isLoading && !session.isBusy)
+        #expect(session.requestedArchive == nil && session.program == nil && !session.isLoading && !session.isBusy)
         #expect(graph.libraryRequest == request && session.presentationID == request.id)
         try catalogBytes.write(to: catalogURL)
 
@@ -740,7 +740,7 @@ struct RecitalArchiveIntegrationTests {
         try Data("invalid".utf8).write(to: performanceURL)
         await graph.loadLibrarySong(request)
         try await waitForRecitalState { !session.isBusy && session.errorMessage != nil }
-        #expect(session.selectedID == fixture.entry.id)
+        #expect(session.requests(fixture.entry))
         #expect(session.program == nil && !session.canPlay)
         #expect(session.errorMessage == RecitalArchiveError.hashMismatch("performance.json").localizedDescription)
         #expect(session.requiresReloadAfterError)
@@ -765,7 +765,7 @@ struct RecitalArchiveIntegrationTests {
         let unmatchedRequest = try #require(graph.libraryRequest)
         await graph.loadLibrarySong(unmatchedRequest)
         #expect(graph.libraryRequest == unmatchedRequest)
-        #expect(session.selectedID == nil && session.program == nil)
+        #expect(session.requestedArchive == nil && session.program == nil)
         #expect(!session.isLoading && !session.isBusy && !session.canPlay)
         #expect(session.errorMessage == nil)
         await session.close()
@@ -818,13 +818,13 @@ struct RecitalArchiveIntegrationTests {
 
         await resolver.finish(0)
         await first.value
-        #expect(session.isLoading && session.selectedID == nil && session.program == nil)
+        #expect(session.isLoading && session.requestedArchive == nil && session.program == nil)
         #expect(session.errorMessage == nil)
 
         await resolver.finish(1)
         await second.value
         #expect(graph.libraryRequest == request && !session.isLoading && !session.isBusy)
-        #expect(session.selectedID == nil && session.program == nil && session.errorMessage != nil)
+        #expect(session.requestedArchive == nil && session.program == nil && session.errorMessage != nil)
         #expect(session.errorMessage == "无法读取所选曲谱，请返回曲库重试。")
         #expect(await resolver.requestedSongIDs == [entry.id, entry.id])
         await session.close()
@@ -883,10 +883,10 @@ struct RecitalArchiveIntegrationTests {
             #expect(graph.libraryRequest == secondRequest && session.presentationID == secondRequest.id)
             #expect(session.spatialProgramID == currentProgramID && session.errorMessage == nil)
             if completeNewRequest {
-                #expect(session.program?.entry == alternate && session.selectedID == alternate.id)
+                #expect(session.program?.entry == alternate && session.requests(alternate))
                 #expect(!session.isLoading && session.canPlay)
             } else {
-                #expect(session.isLoading && session.selectedID == nil && session.program == nil)
+                #expect(session.isLoading && session.requestedArchive == nil && session.program == nil)
                 await resolver.finish(1)
                 await second?.value
                 try await waitForRecitalState { session.canPlay }
@@ -1047,14 +1047,14 @@ struct RecitalArchiveIntegrationTests {
                 await preparation.enteredCount == 1
             }
             try #require(await preparation.enteredCount == 1)
-            #expect(session.isLoading && session.program == nil && session.selectedID == fixture.entry.id)
+            #expect(session.isLoading && session.program == nil && session.requests(fixture.entry))
             if transition != "replace" {
                 closing = Task { await session.close(presentation: first) }
                 await TestAsyncWait.until("close to claim the presentation before cleanup") {
                     session.presentationID == nil
                 }
                 try #require(session.presentationID == nil)
-                #expect(session.program == nil && session.selectedID == nil && !session.isLoading)
+                #expect(session.program == nil && session.requestedArchive == nil && !session.isLoading)
             }
             if transition != "close" {
                 session.prepareSelection(presentation: replacement)
@@ -1066,7 +1066,7 @@ struct RecitalArchiveIntegrationTests {
             if let closing { #expect(await closing.value) }
             if transition == "close" {
                 #expect(await preparation.cancelledCalls == [0])
-                #expect(session.presentationID == nil && session.program == nil && session.selectedID == nil)
+                #expect(session.presentationID == nil && session.program == nil && session.requestedArchive == nil)
                 #expect(!session.isLoading && !session.isPlaying && !session.isBusy)
             } else {
                 await TestAsyncWait.until("replacement to enter real score preparation") { @Sendable in
@@ -1129,7 +1129,7 @@ struct RecitalArchiveIntegrationTests {
         try await waitForRecitalState { session.isPlaying }
         session.select(fixture.entry)
         await session.close()
-        #expect(session.program == nil && session.selectedID == nil)
+        #expect(session.program == nil && session.requestedArchive == nil)
         #expect(!session.isPlaying && !session.isLoading && !session.isBusy)
         session.select(fixture.entry)
         try await waitForRecitalState { session.canPlay }
