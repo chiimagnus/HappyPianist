@@ -14,9 +14,13 @@ final class ScoreLibraryUITests: XCTestCase {
         isolatedApp.typeKey("l", modifierFlags: [.command, .shift])
         let window = isolatedApp.windows["曲谱资源库"]
         XCTAssertTrue(window.waitForExistence(timeout: 15))
-        let importButton = window.buttons["library.import"]
-        XCTAssertTrue(importButton.wait(for: \.isEnabled, toEqual: true, timeout: 15))
-        importButton.click()
+        let addMenu = window.descendants(matching: .any).matching(identifier: "library.import").firstMatch
+        XCTAssertTrue(addMenu.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+        addMenu.click()
+        let importScore = isolatedApp.menuItems["导入曲谱…"].firstMatch
+        XCTAssertTrue(importScore.waitForExistence(timeout: 10))
+        XCTAssertFalse(isolatedApp.menuItems["添加演奏版本…"].firstMatch.isEnabled)
+        importScore.click()
         let sheet = window.sheets.firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10))
         isolatedApp.typeKey(.escape, modifierFlags: [])

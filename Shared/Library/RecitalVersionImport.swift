@@ -73,8 +73,7 @@ extension RecitalArchiveLoader {
         let title = try header.checkedTitle()
         let scoreHash = try scoreDigest(ownerScoreURL)
         let digest = RecitalStageResources.digest(bytes)
-        let relative = Self.performancePath(songID: songID, scoreHash: scoreHash) + "/" + digest
-            + "." + RecitalPerformanceFile.fileExtension
+        let relative = Self.performanceFilePath(songID: songID, scoreHash: scoreHash, versionID: digest)
         let entry = RecitalCatalog.Entry(id: digest, title: title, composer: "", manifest: "",
             source: .init(songID: songID, scoreURL: ownerScoreURL, scoreHash: scoreHash, performanceFile: relative))
         _ = try await loadPerformance(bytes, for: entry)
@@ -91,6 +90,30 @@ extension RecitalArchiveLoader {
             try bytes.write(to: destination, options: [.atomic])
         }
         return entry
+    }
+
+    func deleteVersion(_ version: RecitalCatalog.Entry, for songID: UUID, ownerScoreURL: URL) throws {
+        guard let localRootURL, let source = version.source, let storedPath = source.performanceFile else {
+            throw RecitalArchiveError.invalidCatalog
+        }
+        guard source.songID == songID, RecitalSpatialAssets.isDigest(version.id),
+              try scoreDigest(ownerScoreURL) == source.scoreHash,
+              storedPath == Self.performanceFilePath(songID: songID, scoreHash: source.scoreHash, versionID: version.id)
+        else { throw RecitalArchiveError.inconsistentPerformance }
+
+        let url = try Self.containedURL(storedPath, relativeTo: localRootURL, root: localRootURL)
+        let exactURL = localRootURL.resolvingSymlinksInPath().appendingPathComponent(storedPath).standardizedFileURL
+        guard url.path == exactURL.path else { throw RecitalArchiveError.unsafePath }
+        let files = FileManager.default
+        let attributes = try files.attributesOfItem(atPath: url.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw RecitalArchiveError.inconsistentPerformance
+        }
+        try files.removeItem(at: url)
+    }
+
+    private static func performanceFilePath(songID: UUID, scoreHash: String, versionID: String) -> String {
+        performancePath(songID: songID, scoreHash: scoreHash) + "/" + versionID + "." + RecitalPerformanceFile.fileExtension
     }
 
     private static func performancePath(songID: UUID, scoreHash: String) -> String {

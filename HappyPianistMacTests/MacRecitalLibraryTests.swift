@@ -223,6 +223,85 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
+    @Test func deletingOneVersionPreservesTheScoreOtherVersionsAndAnotherSongsCopy() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let local = try paths.value.rootDirectoryURL()
+        let loader = stageLoader(local: local)
+        let archive = try await makeRecitalArchiveFixture(parent: paths.directory)
+        let score = archive.directory.appending(path: "score.musicxml")
+        let originalScore = try Data(contentsOf: score)
+        let source = try performanceFile(archive, title: "One", root: paths.directory)
+        let remainingSource = try performanceFile(archive, title: "Two", root: paths.directory)
+        let songID = UUID()
+        let otherSongID = UUID()
+        let removed = try await loader.importVersion(from: source, for: songID, ownerScoreURL: score)
+        let remaining = try await loader.importVersion(from: remainingSource, for: songID, ownerScoreURL: score)
+        let otherCopy = try await loader.importVersion(from: source, for: otherSongID, ownerScoreURL: score)
+        #expect(otherCopy.id == removed.id)
+
+        let choices = try await loader.libraryChoices(for: score, songID: songID, title: "Score")
+        let base = try #require(choices.first)
+        await #expect(throws: RecitalArchiveError.invalidCatalog) {
+            try await loader.deleteVersion(base, for: songID, ownerScoreURL: score)
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            try await loader.deleteVersion(removed, for: otherSongID, ownerScoreURL: score)
+        }
+
+        let relative = try #require(removed.source?.performanceFile)
+        try await loader.deleteVersion(removed, for: songID, ownerScoreURL: score)
+        #expect(!FileManager.default.fileExists(atPath: local.appending(path: relative).path))
+        #expect(try Data(contentsOf: score) == originalScore)
+        #expect(FileManager.default.fileExists(atPath: source.path))
+
+        let reopened = stageLoader(local: local)
+        #expect(try await reopened.libraryChoices(for: score, songID: songID, title: "Score") == [base, remaining])
+        #expect(try await reopened.libraryChoices(for: score, songID: otherSongID, title: "Other copy").last == otherCopy)
+        #expect(try await reopened.load(base).planHash == nil)
+        #expect(try await reopened.load(remaining).planHash != nil)
+        #expect(try await reopened.load(otherCopy).planHash != nil)
+    }
+
+    @Test func versionDeletionRejectsAChangedScoreAnAliasedVersionAndADirectory() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let local = try paths.value.rootDirectoryURL()
+        let loader = stageLoader(local: local)
+        let archive = try await makeRecitalArchiveFixture(parent: paths.directory)
+        let score = archive.directory.appending(path: "score.musicxml")
+        let original = try Data(contentsOf: score)
+        let source = try performanceFile(archive, title: "Version", root: paths.directory)
+        let songID = UUID()
+        let version = try await loader.importVersion(from: source, for: songID, ownerScoreURL: score)
+        let relative = try #require(version.source?.performanceFile)
+        let stored = local.appending(path: relative)
+        try (original + Data("\n".utf8)).write(to: score)
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            try await loader.deleteVersion(version, for: songID, ownerScoreURL: score)
+        }
+        #expect(try Data(contentsOf: stored) == Data(contentsOf: source))
+
+        try original.write(to: score)
+        let otherVersion = try await loader.importVersion(from: source, for: UUID(), ownerScoreURL: score)
+        let otherRelative = try #require(otherVersion.source?.performanceFile)
+        let other = local.appending(path: otherRelative)
+        let files = FileManager.default
+        try files.removeItem(at: stored)
+        try files.createSymbolicLink(at: stored, withDestinationURL: other)
+        await #expect(throws: RecitalArchiveError.unsafePath) {
+            try await loader.deleteVersion(version, for: songID, ownerScoreURL: score)
+        }
+        #expect(try Data(contentsOf: other) == Data(contentsOf: source))
+
+        try files.removeItem(at: stored)
+        try files.createDirectory(at: stored, withIntermediateDirectories: false)
+        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+            try await loader.deleteVersion(version, for: songID, ownerScoreURL: score)
+        }
+        #expect(try files.attributesOfItem(atPath: stored.path)[.type] as? FileAttributeType == .typeDirectory)
+    }
+
     @Test func anArchiveCannotOverrideTheStageKeyboard() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
