@@ -109,7 +109,6 @@ final class RecitalSpatialRuntime {
     private var noteBeams: RecitalNoteBeams?
     private var touchMarkers: RecitalTouchMarkers?
     private(set) var performer: Entity?
-    private(set) var seatWarning: RecitalSeatFit.Failure?
     private var imported: RecitalNativeImportContract.Prepared?
     private var restTransforms: [[Transform]] = []
     private var performerPose: RecitalPerformerPose?
@@ -170,7 +169,7 @@ final class RecitalSpatialRuntime {
         }
         performer.stopAllAnimations(recursive: true)
         self.performer = performer
-        seatWarning = try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
+        try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
         keyHighlights = try RecitalKeyHighlights(root: root)
         if let initialProgram, let initialID {

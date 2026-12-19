@@ -57,29 +57,25 @@ struct RecitalStageConfigurationTests {
     }
 
     @Test(arguments: [0, 393])
-    func importedStaticPerformerKeepsPianoAndDropsBundledMotion(jointCount: Int) throws {
-        let hash = String(repeating: "a", count: 64)
-        let physical = try configuration().physicalIdentity
-        let bundled = try configuration { value in
-            value["scope"] = "localResearch"
-            value["researchMotions"] = [["id": "old", "title": "Old motion", "identities": [
-                "score": hash, "plan": hash, "performance": hash, "physicalConfiguration": physical
-            ], "motion": ["file": "Motion/old.json", "sha256": hash]]]
+    func authoredStaticStageHasIndependentPhysicalIdentity(jointCount: Int) throws {
+        let reference = try configuration()
+        let hash = String(repeating: "b", count: 64)
+        let preview = try configuration { value in
+            var performer = value["performer"] as! [String: Any]
+            performer["model"] = ["file": "static.usda", "sha256": hash]
+            performer["sourceSHA256"] = hash
+            performer["rig"] = nil
+            performer["calibration"] = nil
+            performer["nativeImportContract"] = nil
+            performer["binding"] = "staticPreview"
+            performer["jointCount"] = jointCount
+            value["performer"] = performer
         }
-        try bundled.validate(allowResearchMotions: true)
-        let seating = try #require(withBench(depth: -170, height: 440).performer.seating)
-        let model = RecitalStageConfiguration.File(file: "performer.usdz", sha256: String(repeating: "b", count: 64))
-        let preview = try bundled.replacingWithStaticPerformer(id: "custom", title: "Custom", model: model,
-            jointCount: jointCount, license: "CC0", seating: seating)
-        #expect(preview.piano == bundled.piano)
-        #expect(preview.presentation == bundled.presentation)
-        #expect(preview.performer.seating == seating)
-        #expect(preview.performer.jointCount == jointCount)
+        try preview.validate(allowResearchMotions: false)
+        #expect(preview.piano == reference.piano)
+        #expect(preview.presentation == reference.presentation)
         #expect(preview.performer.binding == .staticPreview)
-        #expect(preview.performer.rig == nil)
-        #expect(preview.performer.nativeImportContract == nil)
-        #expect(preview.researchMotions == nil)
-        #expect(preview.physicalIdentity != bundled.physicalIdentity)
+        #expect(preview.physicalIdentity != reference.physicalIdentity)
     }
 
     @Test func zeroJointsCannotClaimVerifiedBinding() throws {

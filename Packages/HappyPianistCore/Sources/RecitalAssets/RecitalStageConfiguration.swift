@@ -147,21 +147,6 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
          }
     }
 
-    public func replacingWithStaticPerformer(id: String, title: String, model: File,
-        jointCount: Int, license: String, seating: Performer.Seating?) throws -> Self {
-        let performer = Performer(id: id, title: title, model: model, sourceSHA256: model.sha256,
-            rig: nil, calibration: nil, nativeImportContract: nil, binding: .staticPreview,
-            jointCount: jointCount, license: license, seating: seating)
-        return try replacingPerformer(performer)
-    }
-
-    public func replacingPerformer(_ performer: Performer) throws -> Self {
-        let stage = Self(version: version, id: performer.id, scope: scope, performer: performer,
-            piano: piano, presentation: presentation, researchMotions: nil)
-        try stage.validate(allowResearchMotions: true)
-        return stage
-    }
-
     public func validate(allowResearchMotions: Bool) throws {
         guard version == 1, !id.isEmpty, !performer.id.isEmpty, !performer.title.isEmpty,
               !piano.id.isEmpty, !performer.license.isEmpty, !piano.license.isEmpty,

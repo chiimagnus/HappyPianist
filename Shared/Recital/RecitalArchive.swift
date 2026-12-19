@@ -169,17 +169,15 @@ actor RecitalArchiveLoader {
     let localRootURL: URL?
     private let preparation: any ScorePreparationServiceProtocol
     let stageConfigurationURL: URL?
-    let performerOverride: StaticRecitalPerformer?
     var loadedStage: LoadedRecitalStage?
 
     init(rootURL: URL?, preparation: any ScorePreparationServiceProtocol,
-         stageConfigurationURL: URL? = nil, performerOverride: StaticRecitalPerformer? = nil,
+         stageConfigurationURL: URL? = nil,
          localRootURL: URL? = nil) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
         self.localRootURL = localRootURL?.resolvingSymlinksInPath()
         self.preparation = preparation
         self.stageConfigurationURL = stageConfigurationURL
-        self.performerOverride = performerOverride
     }
 
     func catalog() throws -> [RecitalCatalog.Entry] {
@@ -336,7 +334,7 @@ actor RecitalArchiveLoader {
         } else {
             scorePaper = nil
         }
-        let spatial = try (performerOverride == nil ? manifest.spatial : nil).map {
+        let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
                             performance: performance, performanceHash: manifest.performance.sha256,
                             keyboardHash: keyboardHash, stage: stage)

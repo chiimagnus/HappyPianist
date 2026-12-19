@@ -99,19 +99,13 @@ struct RecitalPerformerMotionHostTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_MOTION_FILE"] != nil))
     func persistsExternalMotionAndPlaysItOnTheSessionAudioClock() async throws {
         let environment = ProcessInfo.processInfo.environment
-        let roleFolder = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_DIRECTORY"]))
         let motionFile = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_MOTION_FILE"]))
         let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let performers = RecitalPerformerLibrary(directory: temporary.appending(path: "people"))
-        let actor = try await performers.prepareImport(from: roleFolder, requiresBinding: true)
-        try await performers.commit(actor)
-        let restored = try #require(try await performers.load().roles.first)
-        #expect(restored.verified?.performer.jointCount == actor.jointCount)
         let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
         let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
-            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, performerOverride: restored.performer)
+            stageConfigurationURL: URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"])))
         let entries = try await loader.catalog()
         try #require(entries.count == 1)
         let song = try #require(entries.first)
@@ -135,7 +129,6 @@ struct RecitalPerformerMotionHostTests {
             let program = try #require(session.program)
             let clip = try #require(program.researchMotion)
             #expect(clip.title == importedTitle)
-            #expect(program.stage?.configuration.performer.jointCount == 437)
             let note = try #require(program.performance.notes.first {
                 guard let start = $0.attackStart, let end = $0.releaseEnd else { return false }
                 return clip.window.contains(start) && clip.window.contains(end)
@@ -187,14 +180,12 @@ struct RecitalPerformerMotionHostTests {
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_VERIFY_WHOLE_RECITAL"] != nil))
     func wholeRecitalPreparationOnlyPublishesVerifiedFullCoverage() async throws {
-        let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_DIRECTORY"]))
+        let environment = ProcessInfo.processInfo.environment
         let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let library = RecitalPerformerLibrary(directory: temporary.appending(path: "people"))
-        let role = try await library.prepareImport(from: folder, requiresBinding: true)
         let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
         let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
-            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, performerOverride: role.performer)
+            stageConfigurationURL: URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"])))
         let entries = try await loader.catalog()
         try #require(entries.count == 1)
         let song = try #require(entries.first)
