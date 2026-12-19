@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Rebuild the reviewed music corpus through the single native performance exporter."""
+"""Rebuild explicitly selected external studies through the native performance exporter."""
 from pathlib import Path
 import argparse
 import collections
 import hashlib
-import importlib.util
 import json
 import shutil
 import subprocess
@@ -187,22 +186,17 @@ def benchmark(piece, plan, geometry):
             "motionProvided": False, "windows": windows}
 
 
-# The build and exporter use the same source-to-product mapping.
-spec = importlib.util.spec_from_file_location("recital_installer", REPO / "Tools/Build/install-recital-music.py")
-installer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(installer)
-
-
-def selected_archives(music_root, study_root, pieces):
-    manifests = installer.archive_sources(music_root)
-    if study_root:
-        manifests.extend(sorted(study_root.resolve(strict=True).glob("*/research-recital/manifest.json")))
-    selected = [path for path in manifests if not pieces or path.parent.parent.name in pieces]
+def selected_archives(study_root, pieces):
+    root = study_root.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Study root must be a directory")
+    selected = [path for path in sorted(root.glob("*/research-recital/manifest.json"))
+                if not pieces or path.parent.parent.name in pieces]
     names = {path.parent.parent.name for path in selected}
     if not names or (pieces and set(pieces) != names):
-        raise ValueError("Every requested piece must have a reviewed recital directory")
-    if len(names) != len(selected):
-        raise ValueError("Selected archives must have distinct song directories")
+        raise ValueError("Every requested piece must have an external research-recital manifest")
+    if any(not path.resolve().is_relative_to(root) for path in selected):
+        raise ValueError("Study manifest escapes its study root")
     return selected
 
 
@@ -210,7 +204,7 @@ def export(args):
     output = args.output.resolve()
     if output.exists() or (output.is_relative_to(REPO) and not output.is_relative_to(REPO / ".build")):
         raise ValueError("Use a new output directory outside the repository or within .build")
-    selected = selected_archives(REPO / "Resources/Music", args.study_root, args.piece)
+    selected = selected_archives(args.study_root, args.piece)
     stage_options = []
     stage_selection = None
     stage_hash = None
@@ -230,28 +224,31 @@ def export(args):
     output.mkdir(parents=True)
     reports = []
     for manifest in selected:
-        spec = json.loads(manifest.read_text())
         song = manifest.parent.parent
         folder = output / song.name
         folder.mkdir()
-        source = contained(song, spec["score"])
-        result = {"piece": song.name, "source": str(source.relative_to(REPO) if source.is_relative_to(REPO) else source)}
+        result = {"piece": song.name}
         try:
+            spec = json.loads(manifest.read_text())
+            if not isinstance(spec, dict) or not isinstance(spec.get("score"), str):
+                raise ValueError("Study manifest must declare a relative score path")
+            source = contained(song, spec["score"])
+            result["source"] = str(source.relative_to(REPO) if source.is_relative_to(REPO) else source)
             source_hash = digest(source)
             result["sourceSHA256"] = source_hash
             performance = folder / "performance.json"
-            reviewed_performance = manifest.with_name("performance.json")
-            if spec["archive"] == "SeedScores/R1Reference":
-                shutil.copyfile(reviewed_performance, performance)
-            else:
-                run(args.binary, ["--source-candidate", source, performance,
-                    "--interpretation-profile", "r1-piano-physical-ownership-v6",
-                    *candidate_options], folder / "candidate")
-                piece = json.loads(performance.read_text())
-                provenance = json.loads(reviewed_performance.read_text())["source"]
-                piece["source"].update({key: provenance[key] for key in
-                    ("url", "scoreURL", "license", "edition", "changes") if key in provenance})
-                save(performance, piece)
+            run(args.binary, ["--source-candidate", source, performance,
+                "--interpretation-profile", "r1-piano-physical-ownership-v6",
+                *candidate_options], folder / "candidate")
+            prior_performance = contained(song, "research-recital/performance.json")
+            if prior_performance.is_file():
+                previous = json.loads(prior_performance.read_bytes())
+                prior = previous.get("source") if isinstance(previous, dict) else None
+                if isinstance(prior, dict) and prior.get("sha256") == source_hash:
+                    candidate = json.loads(performance.read_bytes())
+                    candidate["source"].update({key: prior[key] for key in
+                        ("url", "scoreURL", "license", "edition", "changes") if key in prior})
+                    save(performance, candidate)
             plan_path = folder / "plan.json"
             exported = run(args.binary, ["--recital-plan", source, performance, geometry, plan_path,
                 *stage_options], folder / "plan-export")
@@ -263,16 +260,21 @@ def export(args):
                 selection = {"id": stage["id"], "configurationSHA256": stage_hash,
                              "physicalIdentity": receipts[0]}
                 if stage_selection is not None and stage_selection != selection:
-                    raise ValueError("Stage selection changed within the corpus")
+                    raise ValueError("Stage selection changed during batch export")
                 stage_selection = selection
             piece, plan = json.loads(performance.read_text()), json.loads(plan_path.read_text())
             if piece["source"]["jointPlanning"]["keyboardSHA256"] != keyboard_hash:
                 raise ValueError("Archive planning geometry differs from selected keyboard")
             if digest(source) != source_hash or digest(geometry) != keyboard_hash:
                 raise ValueError("Source or selected geometry changed during export")
-            # Export the same per-song layout that the resource builder consumes.
-            archive_path = folder / manifest.parent.name / "manifest.json"
-            archive_path.parent.mkdir()
+            # Keep the rebuilt study self-contained without touching the source.
+            archive_path = folder / "research-recital/manifest.json"
+            exported_score = contained(folder, spec["score"])
+            exported_score.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, exported_score)
+            if digest(exported_score) != source_hash:
+                raise ValueError("Copied score differs from the native plan's source")
+            archive_path.parent.mkdir(exist_ok=True)
             shutil.move(performance, archive_path.parent / "performance.json")
             shutil.move(plan_path, archive_path.parent / "plan.json")
             performance = archive_path.parent / "performance.json"
@@ -306,7 +308,8 @@ def main():
     selection.add_argument("--stage-configuration",type=Path)
     parser.add_argument("--stage-asset-root",type=Path)
     parser.add_argument("--piece",action="append")
-    parser.add_argument("--study-root", type=Path, help="Opt in to local research-recital archives in this directory.")
+    parser.add_argument("--study-root", required=True, type=Path,
+                        help="Directory containing explicit piece/research-recital/manifest.json inputs.")
     args=parser.parse_args()
     if args.keyboard_geometry and args.stage_asset_root:
         parser.error("--stage-asset-root requires a stage configuration")

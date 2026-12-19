@@ -184,7 +184,7 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(output.read_bytes(), b'existing output')
         repository = base.REPO
-        for directory in (repository / 'Resources/Music', repository / 'Resources/Piano',
+        for directory in (repository / 'Resources/Piano',
                           repository / 'Resources/Performer', repository / 'Resources/App',
                           repository / 'Packages/RealityKitContent', repository / 'docs'):
             with self.subTest(production=directory):
@@ -346,27 +346,24 @@ class RecitalPlanContracts(base.ExportContracts):
         self.assertFalse(output.exists())
 
 
-    def test_v6_real_satie_requires_complete_logical_ownership_and_declared_gaps(self):
-        initial = self.root / 'actual-satie-physical.json'
-        result = self.run_tool(['--source-candidate', base.SATIE_SOURCE, initial,
-                                '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        original = json.loads(initial.read_text())
-        self.assertEqual(len(original['notes']), 455)
-        self.assertEqual(len(original['logicalNotes']), 455)
+    def test_v6_repeated_tie_requires_complete_logical_ownership_and_declared_gaps(self):
+        source, initial = self.tied_ownership_fixture()
+        original = json.loads(initial.read_bytes())
+        self.assertEqual(len(original['notes']), 6)
+        self.assertEqual(len(original['logicalNotes']), 6)
         rearmed = [n['id'] for n in original['notes'] if 'rearmForEventID' in n]
         continued = sorted({o['noteEventID'] for n in original['notes'] for o in n['owners']
                             if o['noteEventID'] != n['id']})
-        self.assertEqual(len(rearmed), 8)
+        self.assertEqual(len(rearmed), 4)
         self.assertEqual(len(continued), 2)
-        plan = self.root / 'real-satie-plan.json'
-        result = self.run_tool(['--recital-plan', base.SATIE_SOURCE, initial, base.GEOMETRY, plan])
+        plan = self.root / 'repeat-tie-plan.json'
+        result = self.run_tool(['--recital-plan', source, initial, base.GEOMETRY, plan])
         self.assertEqual(result.returncode, 0, result.stderr)
         variants = []
         for identity in rearmed:
             value = copy.deepcopy(original)
             next(n for n in value['notes'] if n['id'] == identity).pop('rearmForEventID')
-            variants.append(('missing-rearm-' + identity, value, 'Canonical logical ownership has an unexplained gap'))
+            variants.append(('missing-rearm-' + identity, value))
         for identity in continued:
             value = copy.deepcopy(original)
             tail = max((n for n in value['notes'] if any(o['noteEventID'] == identity for o in n['owners'])),
@@ -374,13 +371,12 @@ class RecitalPlanContracts(base.ExportContracts):
             tail['offTick'] -= 1
             for owner in tail['owners']:
                 owner['endTick'] = min(owner['endTick'], tail['offTick'])
-            # Every per-stroke intersection remains exact; the logical end still loses one tick.
-            variants.append(('truncated-owner-tail-' + identity, value, 'Canonical logical owner endpoints are incomplete'))
-        for index, (label, value, reason) in enumerate(variants):
+            # Per-stroke intersections stay exact; the logical end loses a tick.
+            variants.append(('truncated-owner-tail-' + identity, value))
+        for index, (label, value) in enumerate(variants):
             with self.subTest(mutation=label):
                 changed = base.save(self.root / f'incomplete-ownership-{index}.json', value)
-                self.reject_plan(base.SATIE_SOURCE, changed, f'incomplete-ownership-plan-{index}')
-
+                self.reject_plan(source, changed, f'incomplete-ownership-plan-{index}')
 
     def test_v6_canonical_ownership_rejects_exporter_hand_and_release_rewriting(self):
         source, piece = self.candidate_fixture()

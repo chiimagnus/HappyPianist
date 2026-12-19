@@ -11,10 +11,17 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
-SOURCE = REPO / "Resources/Music/mozart-menuet-k2/mozart-menuet-k2.musicxml"
-ARCHIVE = REPO / "Resources/Music/mozart-menuet-k2/recital"
 GEOMETRY = REPO / "Resources/Piano/piano-geometry.json"
 STAGE = REPO / "Tools/Build/stage-rain-v4.json"
+STAGE_SCORE = """<score-partwise version="4.0">
+<work><work-title>Stage contract</work-title></work>
+<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+<part id="P1"><measure number="1">
+<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+<note><rest/><duration>8</duration><type>half</type></note>
+</measure></part></score-partwise>"""
 
 
 class StageSelectionTests(unittest.TestCase):
@@ -22,10 +29,17 @@ class StageSelectionTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="r1-stage-export-")
         self.root = Path(self.temp.name)
         self.configuration = json.loads(STAGE.read_text())
-        self.source_hash = hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+        self.source = self.root / "stage-score.musicxml"
+        self.source.write_text(STAGE_SCORE)
+        self.source_hash = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        self.performance = self.root / "unstaged-performance.json"
+        generated = self.run_command(["--source-candidate", self.source, self.performance,
+            "--interpretation-profile", "r1-piano-physical-ownership-v6",
+            "--keyboard-geometry", GEOMETRY])
+        self.assertEqual(generated.returncode, 0, generated.stderr)
 
     def tearDown(self):
-        self.assertEqual(hashlib.sha256(SOURCE.read_bytes()).hexdigest(), self.source_hash)
+        self.assertEqual(hashlib.sha256(self.source.read_bytes()).hexdigest(), self.source_hash)
         self.temp.cleanup()
 
     def stage(self, value, name="stage.json"):
@@ -33,16 +47,18 @@ class StageSelectionTests(unittest.TestCase):
         path.write_text(json.dumps(value))
         return path
 
+    def run_command(self, arguments):
+        return subprocess.run([str(BINARY), *map(str, arguments)], cwd=self.root,
+                              capture_output=True, text=True, timeout=300)
+
     def run_export(self, options, name="performance.json", recital=False, geometry=GEOMETRY):
         output = self.root / name
         if recital:
-            arguments = ["--recital-plan", SOURCE, ARCHIVE/"performance.json", geometry, output]
+            arguments = ["--recital-plan", self.source, self.performance, geometry, output]
         else:
-            arguments = ["--source-candidate", SOURCE, output,
+            arguments = ["--source-candidate", self.source, output,
                          "--interpretation-profile", "r1-piano-physical-ownership-v6"]
-        result = subprocess.run([str(BINARY), *map(str, arguments + options)], cwd=self.root,
-                                capture_output=True, text=True, timeout=300)
-        return output, result
+        return output, self.run_command(arguments + options)
 
     def assert_rejected(self, options, name="rejected.json", **kwargs):
         output, result = self.run_export(options, name=name, **kwargs)
@@ -54,9 +70,61 @@ class StageSelectionTests(unittest.TestCase):
         output, result = self.run_export(["--stage-configuration", STAGE, "--stage-asset-root", REPO],
                                          name="plan.json", recital=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(output.read_bytes(), (ARCHIVE/"plan.json").read_bytes())
+        baseline, unstaged = self.run_export([], name="unstaged-plan.json", recital=True)
+        self.assertEqual(unstaged.returncode, 0, unstaged.stderr)
+        self.assertEqual(output.read_bytes(), baseline.read_bytes())
         self.assertIn(f'Stage configuration: {self.configuration["id"]}; physicalIdentity:', result.stdout)
         self.assertIn("does not verify character reachability or motion", result.stdout)
+
+    def test_external_batch_uses_original_score_and_continues_after_an_invalid_study(self):
+        study = self.root / "study"
+        folder = study / "valid"
+        (folder / "research-recital").mkdir(parents=True)
+        source = folder / "score.musicxml"
+        source.write_bytes(self.source.read_bytes())
+        (folder / "research-recital/manifest.json").write_text('{"title":"Study fixture","score":"score.musicxml"}')
+        invalid = study / "invalid/research-recital"
+        invalid.mkdir(parents=True)
+        (invalid / "manifest.json").write_text('{"score":"../escape.musicxml"}')
+        output = self.root / "rebuilt"
+        process = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_recital_assets.py")),
+            "--study-root", str(study), "--binary", str(BINARY), "--output", str(output)],
+            cwd=self.root, capture_output=True, text=True, timeout=120)
+        self.assertNotEqual(process.returncode, 0)
+        report = json.loads((output / "report.json").read_text())
+        self.assertEqual([(r["piece"], r["status"]) for r in report["pieces"]],
+                         [("invalid", "failed"), ("valid", "exported")], process.stderr)
+        rebuilt = output / "valid"
+        self.assertEqual((rebuilt / "score.musicxml").read_bytes(), source.read_bytes())
+        self.assertTrue((rebuilt / "research-recital/plan.json").is_file())
+        self.assertTrue((rebuilt / "research-recital/performance.json").is_file())
+        self.assertFalse((folder / "research-recital/performance.json").exists())
+        self.assertFalse(json.loads((rebuilt / "benchmark.json").read_text())["motionProvided"])
+
+    def test_external_batch_preserves_source_attribution_but_not_old_performance(self):
+        study = self.root / "study"
+        folder = study / "piece"
+        archive = folder / "research-recital"
+        archive.mkdir(parents=True)
+        score = folder / "score.musicxml"
+        score.write_bytes(self.source.read_bytes())
+        (archive / "manifest.json").write_text('{"score":"score.musicxml"}')
+        prior = archive / "performance.json"
+        for identity, expected in ((self.source_hash, "Author-approved test edition"), ("0" * 64, None)):
+            with self.subTest(matching=expected is not None):
+                prior.write_text(json.dumps({"source": {"sha256": identity, "license": "Author-approved test edition"},
+                                             "notes": []}))
+                frozen = prior.read_bytes()
+                output = self.root / ("matching" if expected else "different")
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_recital_assets.py")),
+                    "--study-root", str(study), "--binary", str(BINARY), "--output", str(output)],
+                    cwd=self.root, capture_output=True, text=True, timeout=120)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                rebuilt = json.loads((output / "piece/research-recital/performance.json").read_bytes())
+                canonical_license = json.loads(self.performance.read_bytes())["source"]["license"]
+                self.assertEqual(rebuilt["source"]["license"], expected or canonical_license)
+                self.assertEqual(len(rebuilt["notes"]), 2)
+                self.assertEqual(prior.read_bytes(), frozen)
 
     def test_presentation_changes_preserve_same_musical_candidate(self):
         original, result = self.run_export(["--stage-configuration", STAGE, "--stage-asset-root", REPO],

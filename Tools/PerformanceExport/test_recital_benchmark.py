@@ -88,34 +88,34 @@ class RecitalBenchmarkTests(unittest.TestCase):
         result = windows(key("a", 1, 1.2, 48), key("b", 2, 2.2, 48, "right"), key("c", 3, 3.2, 48))
         self.assertNotIn("repeated-key", result)
 
-    def test_research_export_needs_an_explicit_study_root(self):
+    def test_selection_only_scans_the_explicit_study_root(self):
         with tempfile.TemporaryDirectory() as directory:
             study = Path(directory)
             archive = study / "private-piece/research-recital/manifest.json"
             archive.parent.mkdir(parents=True)
             archive.write_text("{}")
-            with self.assertRaisesRegex(ValueError, "reviewed recital"):
-                selected_archives(REPO / "Resources/Music", None, ["private-piece"])
-            self.assertEqual(selected_archives(REPO / "Resources/Music", study, ["private-piece"]), [archive])
-            self.assertEqual(len(selected_archives(REPO / "Resources/Music", None, [])), 4)
-            self.assertEqual(len(selected_archives(REPO / "Resources/Music", study, [])), 5)
+            unrelated = study / "unrelated/recital/manifest.json"
+            unrelated.parent.mkdir(parents=True)
+            unrelated.write_text("{}")
+            with self.assertRaisesRegex(ValueError, "external research-recital"):
+                selected_archives(study, ["unrelated"])
+            self.assertEqual(selected_archives(study, ["private-piece"]), [archive.resolve()])
+            self.assertEqual(selected_archives(study, []), [archive.resolve()])
 
-    def test_public_corpus_uses_native_attacks_and_never_claims_motion(self):
-        for directory in ("satie-gymnopedie-1", "bach-prelude-bwv846",
-                          "burgmuller-op100-2", "mozart-menuet-k2"):
-            with self.subTest(directory=directory):
-                root = REPO / "Resources/Music" / directory / "recital"
-                piece = json.loads((root / "performance.json").read_text())
-                plan = json.loads((root / "plan.json").read_text())
-                result = benchmark(piece, plan, GEOMETRY)
-                by_id = {n["id"]: n for n in piece["notes"]}
-                self.assertFalse(result["motionProvided"])
-                self.assertTrue({"one-hand-rest", "repeated-key", "same-finger-transfer"} <=
-                                {w["kind"] for w in result["windows"]})
-                for w in result["windows"]:
-                    selected = [by_id[event] for event in w["physicalEventIDs"]]
-                    self.assertEqual(w["startSeconds"], min(n["attackStart"] for n in selected))
-                    self.assertEqual(w["endSeconds"], max(n["releaseEnd"] for n in selected))
+    def test_window_bounds_are_native_mechanical_gates_and_not_motion_claims(self):
+        notes = [key("a",1,1.5,48), key("b",2,2.3,48), key("other",3,4,60,"right"),
+                 key("c",5,5.5,55)]
+        piece = dict(notes=notes,logicalNotes=notes,leadInSeconds=1,duration=6,measures=[],pedals=[])
+        plan = dict(physicalKeyPlan=dict(strokes=notes),noteEvents=notes)
+        result = benchmark(piece, plan, GEOMETRY)
+        by_id = {n["id"]: n for n in notes}
+        self.assertFalse(result["motionProvided"])
+        self.assertTrue({"one-hand-rest","repeated-key","same-finger-transfer"} <=
+                        {w["kind"] for w in result["windows"]})
+        for window in result["windows"]:
+            selected = [by_id[n] for n in window["physicalEventIDs"]]
+            self.assertEqual(window["startSeconds"], min(n["attackStart"] for n in selected))
+            self.assertEqual(window["endSeconds"], max(n["releaseEnd"] for n in selected))
 
 
 if __name__ == "__main__":

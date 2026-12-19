@@ -83,14 +83,8 @@ ends any sustained voice at that release time.
 An exporter-only shortened physical release cannot become a canonical native plan input,
 even when a legacy sustain calculation would preserve the audible duration.
 
-The source edition matters. The original Satie MusicXML contains no pedal events;
-the existing `performance.musicxml` is an explicitly edited performance edition.
-Its pedal/tempo/release edits are documented in [the Satie score notes](../../Resources/Music/satie-gymnopedie-1/README.md).
-Those edits must not be described as markings in the original score.
-The generated edition keeps internal editorial labels in hidden `other-direction`
-elements; they are not visible performance instructions. Declared dynamics remain
-musical markings, and copyright credits follow MusicXML identification order.
-Current diagnostic candidates with further exporter-only release changes remain diagnostic.
+Use the exact MusicXML/MXL edition intended for playback. Editorial tempo, pedal
+or release directions do not become markings in an earlier source edition.
 
 ## Prepare a private source candidate
 
@@ -224,76 +218,33 @@ An unaccepted candidate remains an unaccepted candidate after serialization.
 The command neither rewrites performance metadata nor creates another round
 of wrist evidence or musical interpretation.
 
-## Rebuild the reviewed music corpus
+## Batch rebuild external studies
 
-[Resources/Music](../../Resources/Music/README.md) contains the four bundled pieces.
-Each reviewed `recital/` contains the actual plan and performance plus the selected score,
-display title and installation path. Local `research-recital/` archives are never bundled.
-The generator uses the existing Swift commands; it does not implement separate
-MusicXML interpretation, planning or playback.
+The exporter has no built-in repertoire. Choose a study directory containing
+`<piece>/research-recital/manifest.json` with a `score` path relative to the piece
+directory, for example `{"score":"score.musicxml"}`. Paths cannot escape that
+directory. The input needs no pre-generated plan or performance.
 
 ```sh
-swift build --package-path Tools/PerformanceExport \
-  --scratch-path .build/r1-export --triple arm64-apple-macosx15.0 -c release
-HP_EXPORT_BINARY="$(swift build --package-path Tools/PerformanceExport \
-  --scratch-path .build/r1-export --triple arm64-apple-macosx15.0 \
-  -c release --show-bin-path)/PerformanceExport"
 python3 Tools/PerformanceExport/prepare_recital_assets.py \
-  --binary "$HP_EXPORT_BINARY" --output .build/r1-music-review \
-  --stage-configuration Tools/Build/stage-rain-v4.json --stage-asset-root .
+  --binary "$HP_EXPORT_BINARY" --study-root /path/to/private-studies \
+  --piece piece-name --output .build/recital-study-review
 ```
 
-Use a new output directory. The default stage is `Tools/Build/stage-rain-v4.json`;
-`--piece <music-directory-name>` can select one or several reviewed pieces.
-Local research needs an explicit `--study-root <directory>`, e.g. the Git-ignored
-`.github/features/r1-recital-performer/research/local/music`.
-An explicit `--keyboard-geometry` remains available for a geometry-only experiment.
-The generator writes candidate/plan logs and a report, with each song's accepted
-candidate in its own `recital/` or `research-recital/` directory.
-It continues independent pieces after a failure and returns a failing exit status
-if any selected piece failed.
+Omit `--piece` to process every study in the chosen directory; repeat it to
+select several. The default is the current Rain stage. For keyboard-only
+research, pass `--keyboard-geometry` instead of `--stage-configuration`.
+The destination must be new and private. Each completed study contains an
+unchanged copy of the score, its regenerated plan and performance, and
+diagnostic logs. If an earlier external performance identifies the same score,
+its source attribution is retained, but its note events are never reused.
+An invalid study is reported without stopping the others.
 
-The source archive retains native physical performance, full `ScorePerformancePlan` and its manifest. The build assembles the unchanged MusicXML and shared geometry from their canonical locations. Satie reuses the frozen
-candidate 7 performance and reconstructs its exact plan; it is never silently replaced
-by the CLI's default candidate 0. Other pieces receive only reviewed provenance
-metadata after candidate generation, followed by full native-plan reconstruction.
-The App generates music-desk textures from the selected written score. The exporter does not generate or copy pre-rendered score images.
-
-Each experiment's `benchmark.json` stays outside the App. It records piece and
-keyboard identities, optional stage metadata, score counts and event-ID anchors.
-In addition to chords, octaves, held-note overlap, register changes and adjacent
-onsets, it selects the fastest consecutive same-hand restrike, the most urgent
-same-finger key change (nominal key-edge gap per free second), and the longest
-one-hand rest overlapping play by the other hand. Free time runs from release end
-to the next attack start, independent of pedal resonance. Replay **all** events
-inside each window, not just its anchors. These are comparison windows, not
-verified motion, thumb crossings or playing-speed requirements.
-
-The generator never overwrites source resources. Review the output, then copy
-accepted per-song recital directories back into their matching music directories.
-Retain the reviewed Satie candidate. Refresh the Xcode file lists with:
-
-```sh
-python3 Tools/Build/install-recital-music.py --source-root "$PWD" --write-xcode-inputs
-```
-
-The build scans the actual score directories, assembles the runtime catalog and
-manifests, and excludes local research from Release. Xcode uses the generated
-input/output lists for its sandbox. No separate repertoire registry is required.
-
-```sh
-python3 Tools/Build/test-install-recital-music.py
-python3 Tools/PerformanceExport/test_stage_selection.py "$HP_EXPORT_BINARY"
-```
-
-The native `RecitalCorpusTests` additionally resolve every installed catalog entry
-from exactly one actual library source, rebuild the full plan, check every key/notation
-attack, and render every complete piece through YDP with audible opening and ending.
-Each generated audio file is then reused by the native player to check bounded
-play/pause, source-sample seek, natural completion, replay and close. No second
-render is needed. Run it in the visionOS Simulator test host described in
-[testing](../../docs/testing.md), separately from suites that simulate global audio
-interruptions. These checks supplement actual App transport and stage inspection.
+The optional comparison windows in `benchmark.json` are defined by real
+mechanical attack and release boundaries. They select representative chords,
+octaves, held-note overlaps, same-hand restrikes, key-edge transfers, and
+one-hand rests during the other hand's play. Replay all events inside a window.
+The report is neither verified motion nor a playing-speed requirement.
 
 ## Play an external motion candidate
 
@@ -362,6 +313,7 @@ HP_EXPORT_BIN="$(swift build --package-path Tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 --show-bin-path)/PerformanceExport"
 python3 Tools/PerformanceExport/test_recital_plan.py "$HP_EXPORT_BIN"
 python3 Tools/PerformanceExport/test_recital_benchmark.py
+python3 Tools/PerformanceExport/test_stage_selection.py "$HP_EXPORT_BIN"
 ```
 
-The suite runs the real Swift executable against authored fixtures, exact source/keyboard hashes, complete canonical ownership, protected output paths and real score reconstruction. The historical 469-note Satie JSON is retained solely as a negative regression fixture; it is not a default performance.
+The suite runs the real Swift executable against synthetic MusicXML and exact source/keyboard identities. It checks complete canonical ownership, protected output paths and reproducible plan reconstruction without a bundled repertoire.
