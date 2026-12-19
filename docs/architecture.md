@@ -84,7 +84,7 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 布局、滚动与纸面共用实际墨迹、字形尺寸、默认值及全局 tenths；固定谱首与正文分别裁切。
 谱架上的实体纸页若没有源谱页尺寸，按实际纸宽换算 1.75 毫米的默认谱线间距；有源谱页尺寸时仍使用原谱比例。
 静态几何在主 Actor 外一次准备，播放仅动态投影锚点、属性及高亮。
-具体语义范围和专业分页进度见[记谱引擎计划](../.github/features/piano-notation-engine/idea.md)。
+专业记谱的原谱与渲染对照见[验证与测试](testing.md#notation-engine-acceptance)。
 
 ### R1 欣赏归档与播放
 

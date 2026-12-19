@@ -124,8 +124,7 @@ python3 Tools/Testing/test-notation-shards.py \
 
 ### 专业记谱对照
 
-依据 [P1 语义范围与验收](../.github/features/piano-notation-engine/plan-p1.md#remaining-semantics)
-和各阶段计划核销规范、真实输入、源属性、实际几何、墨迹及演奏不变性。
+按本次变更核对适用记谱规范、真实输入、源谱属性、排版几何、实际墨迹及演奏不变性。
 成熟制谱引擎仅作独立对照；专业可读性仍需人工审图，几何测试不证明出版级排版。
 
 | 环境变量 | 专项 |
@@ -226,11 +225,17 @@ xcresult、原始附件、取证和构建身份。
 PCM、音视频身份及同乐段对齐。
 缺失或损坏的结果包如实记录，以实际日志区分已执行和未到达条件。
 
-<a id="r1-quality"></a>
-## R1 演奏质量与原生验证
+<a id="fingering-pedal-review"></a>
+## 指法与踏板的整曲验收
 
-[指法与踏板的整曲验收](../.github/features/r1-recital-performer/plan-p1.md#p1-t25)只核对音乐计划、实际声音和琴键，
-不计作人物动作或正式演出通过。以下是完整演出的验收要求，不是启动动作研究的指令。
+以同一曲谱对照原版和候选，核对整曲两手用指、机械按松、踏板、实际声音及琴键。
+保留原谱明确指法、踏板与音符时值，不为推断出的踏板提前松键或新增重击；没有合适位置可不新增踏板。
+验证指法与踏板是否一起参与选择，而非先锁定指法再补踏板。此项通过不代表人物动作通过。
+
+<a id="r1-quality"></a>
+## 完整演出验收
+
+这不是动作续跑指令；是否启动动作工作以[当前范围](roadmap.md#current-scope)为准。
 
 | 质量门 | 必需证据 |
 | --- | --- |
@@ -268,8 +273,8 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 
 以同版实际变形后的指腹和有限键帽为准，不以骨点替代。十指区域由未形变绑定、掌侧几何及静态材料邻接确定，
 保留原部件／面／顶点身份，不因求解失败换验收区域。
-正式放行以 [手键与身体动作验收](../.github/features/r1-recital-performer/plan-p1.md#r1-contact-acceptance) 为准；
-下表的固定接触距离及穿深保留用于数值研究、诊断和历史复算，不是产品阈值。
+正式演出按正常速度看整曲的双手、琴键与身体：动作自然、没有明显错键，手掌或身体不大面积穿模。
+允许手指与目标琴键小范围交叠；下表的固定接触距离和穿深仅用于诊断，不作产品阈值。
 
 | 项目 | 取证或诊断 |
 | --- | --- |
@@ -299,12 +304,11 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 `RecitalNativeImportContractTests` 验证实际原生资产、完整网格、绑定及异常输入。
 键面验证覆盖全部 88 键的零、半、满键深及非法几何；原生姿态核对固定通道、解剖补偿、实际蒙皮及坏端点拒绝。
 可将 `HAPPYPIANIST_NATIVE_PAD_OUTPUT` 指向新 JSON 路径取固定材料区域证据。
-`Rain` 的专项生成与检查点复验见[研究运行手册](../Tools/Testing/rain-research.md)，暂停及恢复范围由
-[R1 当前工作范围](../.github/features/r1-recital-performer/idea.md#r1-current-scope)管理。
+`Rain` 的专项生成与检查点复验见[研究运行手册](../Tools/Testing/rain-research.md)。
 
 ### 离线指腹测量
 
-仅在[获准恢复动作验收](../.github/features/r1-recital-performer/idea.md#r1-current-scope)后执行。
+仅用于动作已获准恢复后的诊断。
 使用同版外部动作及 Rain 研究舞台，定向运行 `RecitalTouchExportTests`。
 测试进程设置 `HP_TOUCH_MOTION=<测试沙盒中的动作 JSON 路径>`；整轨设置 `HP_TOUCH_FULL=1`。
 日志 `TOUCH_OUTPUT` 指向离线测量文件，保留在研究证据中，不加入 App 构建资源。
@@ -331,8 +335,7 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 - 资产与动作：88 键、制音器和踏板、同版绑定、真实几何、研究区间、错配拒绝及非空候选回放；
   候选回放核对 `RECITAL_HANDOFF_CANDIDATES`／`RECITAL_HANDOFF_BOUND`；触点另核 `RECITAL_TOUCH_BOUND` 的非空帧及标记。
   空循环、静态预览与音乐通过不等于人物演出通过。
-- 正式质量：完整双手、持键与松键、连续动作、声音和真实空间体验，
-  按 [R1 计划](../.github/features/r1-recital-performer/plan-p1.md) 及[上述质量门](#r1-quality)验收。
+- 正式质量：[完整演出验收](#r1-quality)同时核对音乐、动作与播放。
 
 独立钢琴消费者验证实际模型、几何及机构，不链接 Recital、产品包或 App。
 先按 [Mac 欣赏](configuration.md#mac-recital) 组装完整本机包：
@@ -389,6 +392,4 @@ Simulator 仅证明同环境表现，真机帧时间、延迟、功耗和舒适�
 ## 结果与记录
 
 每次记录源码／二进制／依赖、OS／设备、输入身份、命令与退出、执行范围、失败、未测及补验条件。
-产品阶段与任务状态归 Feature；历史数字、实验日志、失败原件及复现结果归对应 `research/` 和 Git，不写进长期指南。
-当前记谱任务见 [P1](../.github/features/piano-notation-engine/plan-p1.md)，
-R1 见[交付计划](../.github/features/r1-recital-performer/plan-p1.md)。
+单轮数字、原始证据和失败记录留在本次验证结果中，不写进长期指南。

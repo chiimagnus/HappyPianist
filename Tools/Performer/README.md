@@ -153,5 +153,5 @@ xcrun --sdk macosx swiftc -parse-as-library \
 visionOS 测试直接装配上述同一份合同，不维护第二份夹具。
 绑定复验覆盖真实导入、蒙皮槽、逆绑定和原生静止／采样写出，不证明触键、解剖关节域或完整演奏。
 模型、rig 或验证 SDK 改变后须重新捕获与复验。
-补偿平移与共享采样语义见[演奏质量](../../docs/testing.md#原生绑定与入场)；
-曲目动作的生成与注册见 [PerformanceExport](../PerformanceExport/README.md#register-a-research-motion-candidate)。
+补偿平移与共享采样见[原生绑定验证](../../docs/testing.md#原生绑定与入场)；
+已有曲目动作如何回放见 [PerformanceExport](../PerformanceExport/README.md#play-an-external-motion-candidate)。

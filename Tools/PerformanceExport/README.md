@@ -4,8 +4,7 @@ This offline developer tool uses MusicXML, ScorePreparation, ScorePerformance an
 It exports shared musical facts for native R1 candidates and archives.
 It does not add a macOS application target.
 Run the commands below from the repository root.
-The explicit macOS 15 triple belongs to this tool; native tests still use the
-visionOS Simulator package suite in [docs/testing.md](../../docs/testing.md).
+The explicit macOS 15 triple belongs to this tool. See [Testing](../../docs/testing.md) for current app and package validation.
 
 A complete native music plan, an actual native motion candidate, and same-version full-performance review are separate requirements. A successful export does not promote a file into the product.
 
@@ -282,7 +281,8 @@ identities are unchanged by this module migration.
 
 The former TypeScript/Three.js solver, wrist snapshot commands and their output formats were retired together. Their implementation and research fixtures remain recoverable in Git at `b6531d27`. They are not inputs or acceptance gates for new native candidates.
 
-The Swift commands above validate musical facts, physical key ownership, hand/finger selection and discrete timing. They do not solve actual skin contact or certify continuous movement. The current native research and same-version performance gates remain in the [R1 plan](../../.github/features/r1-recital-performer/plan-p1.md).
+The Swift commands above validate musical facts, physical key ownership, hand/finger selection and discrete timing.
+They do not prove fingertip contact or continuous movement. See [native performance acceptance](../../docs/testing.md#r1-quality).
 
 ## Verify the tool contract
 

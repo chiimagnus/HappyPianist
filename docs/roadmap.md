@@ -2,27 +2,19 @@
 
 HappyPianist 面向 Apple Vision Pro，目标是让虚拟演奏者正确、自然、有表现力地演奏钢琴。
 
-[专业记谱引擎](../.github/features/piano-notation-engine/idea.md)独立推进。
-R1 的当前研发范围和暂停项见[当前工作范围](../.github/features/r1-recital-performer/idea.md#r1-current-scope)。
+<a id="current-scope"></a>
+## 当前工作范围
 
-## R1 · 原生欣赏
+先把指法和踏板作为一次联合规划，在 Mac 上[整曲验收](testing.md#fingering-pedal-review)。
+人物动作细节与整曲动作求解暂停；只有用户明确要求才恢复。
 
-| 优先级 | 交付结果 |
-| --- | --- |
-| P0 | 固定 Rain 与钢琴，重新选型；多曲目短段与整曲验证，萨蒂作为首个产品曲目 |
-| P1 | 同一人物和算法在多种技法、难度和速度曲目完成整曲，以独立留出曲验证泛化 |
-| P2 | 改善人物动作、表现力、材质、照明、音色及空间观感 |
-| P3 | 完善选曲、看谱、播放、空间交互、恢复及性能 |
+## 原生欣赏
 
-正式演奏先验收 Rain。其他人物仅供内部开发替换，不继承 Rain 的动作或质量验收；
-数据与舞台契约见[角色与演奏能力分离](architecture.md#角色与演奏能力分离)。
-原生产品开发贯穿各阶段；曲谱来源增强不阻塞已有曲目，不建设网络服务或房间布景。
-
-当前在 Mac App 验收同版人物、钢琴、曲谱、动作及声音的完整演出，并检查[适用质量门](testing.md#r1-quality)；
-不安排 Vision Pro 真机或 Simulator，不把 Mac 结果当作空间专属能力的验收。
-需求、方案及实时任务分别见 [R1 Feature](../.github/features/r1-recital-performer/idea.md) 及其计划、Todo。
+从真实曲谱播放音乐、琴键与乐谱，并让同版人物演出自然、同步。
+正式人物演出须通过[完整演出验收](testing.md#r1-quality)。现用 Rain；其他人物只供内部替换，不继承其验收。
+[记谱引擎](architecture.md#曲谱与参考演奏)是独立能力，不随演出任务自动启动。
 
 ## 范围
 
 旧练习、录制、评价、AI 陪伴已退役，[历史归档](https://github.com/chiimagnus/HappyPianist/tree/archive/practice-and-ai-2026-12-12)保留原实现。
-R2/R3 待演奏能力成熟后重新决定，不将旧功能视为交付前提。当前不做音游、聊天室、猜歌、无关音乐制作或旧空间书册设计。
+不将旧功能视为交付前提。当前不做网络服务、房间布景、音游、聊天室、猜歌、无关音乐制作或旧空间书册设计。
