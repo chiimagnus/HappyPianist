@@ -683,16 +683,17 @@ struct RecitalArchiveIntegrationTests {
         try JSONEncoder().encode(RecitalCatalog(version: 1, pieces: [alternate, fixture.entry]))
             .write(to: fixture.directory.appendingPathComponent("catalog.json"))
 
-        let seedDirectory = fixture.directory.appendingPathComponent("SeedScores", isDirectory: true)
-        try FileManager.default.createDirectory(at: seedDirectory, withIntermediateDirectories: false)
-        let scoreBytes = try Data(contentsOf: fixture.directory.appendingPathComponent("score.musicxml"))
-        try scoreBytes.write(to: seedDirectory.appendingPathComponent("Selected.musicxml"))
-        try (scoreBytes + Data(" ".utf8)).write(to: seedDirectory.appendingPathComponent("Unarchived.musicxml"))
-        let bundledProvider = BundledSongLibraryProvider(seedRootURLs: [seedDirectory])
-        let resolver = SongLibraryEntryResolver(indexStore: SongLibraryIndexStore(),
-            bundledProvider: bundledProvider, fileStore: SongFileStore())
-        let selected = try #require(bundledProvider.bundledEntries().first { $0.displayName == "Selected" })
-        let unarchived = try #require(bundledProvider.bundledEntries().first { $0.displayName == "Unarchived" })
+        let selectedURL = fixture.directory.appending(path: "score.musicxml")
+        let unarchivedURL = fixture.directory.appending(path: "Unarchived.musicxml")
+        try (Data(contentsOf: selectedURL) + Data(" ".utf8)).write(to: unarchivedURL)
+        let selected = SongLibraryEntry(id: UUID(), displayName: "Selected", musicXMLFileName: selectedURL.lastPathComponent,
+                                        scoreFileVersionID: UUID(), importedAt: .now)
+        let unarchived = SongLibraryEntry(id: UUID(), displayName: "Unarchived", musicXMLFileName: unarchivedURL.lastPathComponent,
+                                          scoreFileVersionID: UUID(), importedAt: .now)
+        let resolver = RecitalGatedLibraryResolver(
+            results: Array(repeating: .success(.init(entry: selected, scoreURL: selectedURL)), count: 3)
+                + [.success(.init(entry: unarchived, scoreURL: unarchivedURL))])
+        await resolver.finishAll()
 
         let session = RecitalSession(
             loader: fixture.loader, initiallyMuted: true

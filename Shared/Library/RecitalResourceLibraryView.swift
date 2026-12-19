@@ -103,7 +103,7 @@ struct RecitalResourceLibraryView: View {
                 RecitalResourceDetail(entry: selectedEntry, resolver: resolver, session: session,
                     canModifyLibrary: library.canModifyLibrary, onImportScore: { pickerOpen = true },
                     onVersionsChanged: library.didChangeRecitalVersions, onPlay: onPlay,
-                    onDelete: canDelete(selectedEntry) ? { deletion = selectedEntry } : nil)
+                    onDelete: { deletion = selectedEntry })
                     .id(selectedEntry.scoreFileVersionID)
             } else {
                 ContentUnavailableView("选择一份曲谱", systemImage: "music.note.list",
@@ -126,18 +126,14 @@ struct RecitalResourceLibraryView: View {
 
     #if os(macOS)
     private func deleteCommand(for entry: SongLibraryEntry?) -> (() -> Void)? {
-        guard let entry, canDelete(entry) else { return nil }
+        guard let entry, library.canModifyLibrary else { return nil }
         return { deletion = entry }
     }
     #endif
 
-    private func canDelete(_ entry: SongLibraryEntry) -> Bool {
-        library.canModifyLibrary && entry.isBundled != true
-    }
-
     private func deleteButton(for entry: SongLibraryEntry) -> some View {
         Button("删除曲谱…", systemImage: "trash", role: .destructive) { deletion = entry }
-            .disabled(!canDelete(entry))
+            .disabled(!library.canModifyLibrary)
     }
 
     private var pendingImport: SongLibraryPendingImport? {
@@ -206,7 +202,7 @@ private struct RecitalResourceDetail: View {
     let onImportScore: () -> Void
     let onVersionsChanged: @MainActor () -> Void
     let onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
-    let onDelete: (() -> Void)?
+    let onDelete: () -> Void
 
     @State private var written: PreparedWrittenScore?
     @State private var showAdditionalPicker = false
@@ -236,8 +232,8 @@ private struct RecitalResourceDetail: View {
                         versionDeletion = selectedVersion
                     }
                     .disabled(!canModifyLibrary || editInFlight || selectedVersion?.source?.performanceFile == nil)
-                    Button("删除曲谱…", systemImage: "trash", role: .destructive) { onDelete?() }
-                        .disabled(onDelete == nil || editInFlight)
+                    Button("删除曲谱…", systemImage: "trash", role: .destructive) { onDelete() }
+                        .disabled(!canModifyLibrary || editInFlight)
                 }
                 .accessibilityIdentifier("library.scoreActions")
             }

@@ -8,7 +8,6 @@ public struct SongLibraryEntry: Codable, Equatable, Identifiable, Sendable {
     public var importedAt: Date
     // Preserve previously saved user metadata; no new audio attachments are created.
     public var audioFileName: String?
-    public var isBundled: Bool?
 
     public init(
         id: UUID,
@@ -16,8 +15,7 @@ public struct SongLibraryEntry: Codable, Equatable, Identifiable, Sendable {
         musicXMLFileName: String,
         scoreFileVersionID: UUID,
         importedAt: Date,
-        audioFileName: String? = nil,
-        isBundled: Bool? = nil
+        audioFileName: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -25,7 +23,6 @@ public struct SongLibraryEntry: Codable, Equatable, Identifiable, Sendable {
         self.scoreFileVersionID = scoreFileVersionID
         self.importedAt = importedAt
         self.audioFileName = audioFileName
-        self.isBundled = isBundled
     }
 }
 

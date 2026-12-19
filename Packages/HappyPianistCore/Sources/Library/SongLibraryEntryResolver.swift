@@ -24,38 +24,17 @@ public protocol SongLibraryEntryResolving: Sendable {
 
 public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
     private let indexStore: any SongLibraryIndexStoreProtocol
-    private let bundledProvider: any BundledSongLibraryProviderProtocol
     private let fileStore: any SongFileStoreProtocol
-    private let fileManager: FileManager
 
     public init(
         indexStore: any SongLibraryIndexStoreProtocol,
-        bundledProvider: any BundledSongLibraryProviderProtocol,
-        fileStore: any SongFileStoreProtocol,
-        fileManager: FileManager = .default
+        fileStore: any SongFileStoreProtocol
     ) {
         self.indexStore = indexStore
-        self.bundledProvider = bundledProvider
         self.fileStore = fileStore
-        self.fileManager = fileManager
     }
 
     public func resolve(songID: UUID) async -> Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError> {
-        if let entry = bundledProvider.bundledEntries().first(where: { $0.id == songID }) {
-            guard let scoreURL = bundledProvider.musicXMLURL(fileName: entry.musicXMLFileName) else {
-                return .failure(.scoreFileNotFound)
-            }
-            do {
-                try validateBundledScore(at: scoreURL)
-            } catch {
-                return .failure(mapFileAccessError(error))
-            }
-            return .success(ResolvedSongLibraryEntry(
-                entry: entry,
-                scoreURL: scoreURL
-            ))
-        }
-
         let index: SongLibraryIndex
         do {
             index = try await indexStore.load()
@@ -74,15 +53,6 @@ public actor SongLibraryEntryResolver: SongLibraryEntryResolving {
             ))
         } catch {
             return .failure(mapFileAccessError(error))
-        }
-    }
-
-    private func validateBundledScore(at scoreURL: URL) throws {
-        let attributes = try fileManager.attributesOfItem(atPath: scoreURL.path(percentEncoded: false))
-        guard attributes[.type] as? FileAttributeType == .typeRegular,
-              fileManager.isReadableFile(atPath: scoreURL.path(percentEncoded: false))
-        else {
-            throw SongFileStoreError.unreadableScoreFile
         }
     }
 

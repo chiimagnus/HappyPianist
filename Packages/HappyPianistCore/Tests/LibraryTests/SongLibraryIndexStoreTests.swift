@@ -135,7 +135,6 @@ func songLibraryScoreReplacementPreservesEntryAndIndexConcerns() async throws {
     #expect(index.entries.map(\.id) == [first.id, replaced.id, third.id])
     #expect(updated.displayName == replaced.displayName)
     #expect(updated.audioFileName == "replaced.m4a")
-    #expect(updated.isBundled == replaced.isBundled)
     #expect(updated.musicXMLFileName == "replacement.musicxml")
     #expect(updated.importedAt == newDate)
     #expect(updated.scoreFileVersionID == newToken)

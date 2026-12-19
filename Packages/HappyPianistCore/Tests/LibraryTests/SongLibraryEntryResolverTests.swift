@@ -3,31 +3,6 @@ import Foundation
 import Testing
 
 @Test
-func entryResolverResolvesBundledEntryByIDWithSafeReference() async throws {
-    let scoreURL = FileManager.default.temporaryDirectory.appending(
-        path: "resolver-bundled-\(UUID().uuidString).musicxml"
-    )
-    try Data("score".utf8).write(to: scoreURL)
-    defer { try? FileManager.default.removeItem(at: scoreURL) }
-    let bundled = resolverEntry(name: "Shared", fileName: scoreURL.lastPathComponent, isBundled: true)
-    let user = resolverEntry(name: "Shared", fileName: "user.musicxml")
-    let indexStore = ResolverIndexStore(index: SongLibraryIndex(entries: [user]))
-    let resolver = SongLibraryEntryResolver(
-        indexStore: indexStore,
-        bundledProvider: ResolverBundledProvider(entries: [bundled], scoreURL: scoreURL),
-        fileStore: ResolverFileStore(result: .url(URL(fileURLWithPath: "/tmp/user.musicxml")))
-    )
-
-    let resolved = try (await resolver.resolve(songID: bundled.id)).get()
-
-    #expect(resolved.entry == bundled)
-    #expect(resolved.scoreURL == scoreURL)
-
-    let resolvedUser = try (await resolver.resolve(songID: user.id)).get()
-    #expect(resolvedUser.entry == user)
-}
-
-@Test
 func entryResolverReadsLatestUserEntryWithoutCaching() async throws {
     let documentsURL = try resolverTemporaryDirectory(prefix: "resolver-latest")
     defer { try? FileManager.default.removeItem(at: documentsURL) }
@@ -58,7 +33,6 @@ func entryResolverReadsLatestUserEntryWithoutCaching() async throws {
     let indexStore = ResolverIndexStore(index: SongLibraryIndex(entries: [firstEntry]))
     let resolver = SongLibraryEntryResolver(
         indexStore: indexStore,
-        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
         fileStore: SongFileStore(fileManager: fileManager, paths: paths)
     )
 
@@ -72,31 +46,20 @@ func entryResolverReadsLatestUserEntryWithoutCaching() async throws {
 }
 
 @Test
-func entryResolverMapsMissingEntryAndBundledResource() async {
+func entryResolverMapsMissingEntryAndFile() async {
     let missingID = UUID()
     let indexStore = ResolverIndexStore(index: .empty)
     let emptyResolver = SongLibraryEntryResolver(
         indexStore: indexStore,
-        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
         fileStore: ResolverFileStore(result: .missing)
     )
     let missingEntryError = resolutionError(await emptyResolver.resolve(songID: missingID))
     #expect(missingEntryError == .scoreFileNotFound)
 
-    let bundled = resolverEntry(name: "Missing", fileName: "missing.musicxml", isBundled: true)
-    let bundledResolver = SongLibraryEntryResolver(
-        indexStore: indexStore,
-        bundledProvider: ResolverBundledProvider(entries: [bundled], scoreURL: nil),
-        fileStore: ResolverFileStore(result: .missing)
-    )
-    let missingFileError = resolutionError(await bundledResolver.resolve(songID: bundled.id))
-    #expect(missingFileError == .scoreFileNotFound)
-
     let user = resolverEntry(name: "Missing User", fileName: "missing-user.musicxml")
     await indexStore.replace(entries: [user])
     let userResolver = SongLibraryEntryResolver(
         indexStore: indexStore,
-        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
         fileStore: ResolverFileStore(result: .missing)
     )
     let missingUserFileError = resolutionError(await userResolver.resolve(songID: user.id))
@@ -104,30 +67,10 @@ func entryResolverMapsMissingEntryAndBundledResource() async {
 }
 
 @Test
-func entryResolverRejectsBundledNonRegularResource() async throws {
-    let directoryURL = try resolverTemporaryDirectory(prefix: "resolver-bundled-directory")
-    defer { try? FileManager.default.removeItem(at: directoryURL) }
-    let bundled = resolverEntry(name: "Directory", fileName: "directory.musicxml", isBundled: true)
-    let resolver = SongLibraryEntryResolver(
-        indexStore: ResolverIndexStore(index: .empty),
-        bundledProvider: ResolverBundledProvider(entries: [bundled], scoreURL: directoryURL),
-        fileStore: ResolverFileStore(result: .missing)
-    )
-
-    let error = resolutionError(await resolver.resolve(songID: bundled.id))
-
-    guard case .scoreFileUnreadable = error else {
-        Issue.record("Expected a non-regular bundled resource to be rejected")
-        return
-    }
-}
-
-@Test
 func entryResolverRejectsUnsafeUserFileNameWithoutLeakingPath() async {
     let entry = resolverEntry(name: "Unsafe", fileName: "../private.musicxml")
     let resolver = SongLibraryEntryResolver(
         indexStore: ResolverIndexStore(index: SongLibraryIndex(entries: [entry])),
-        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
         fileStore: ResolverFileStore(result: .error(.invalidFileName("../private.musicxml")))
     )
 
@@ -145,7 +88,6 @@ func entryResolverPreservesFileErrorClassificationAndSafeReason(_ code: CocoaErr
     let entry = resolverEntry(name: "Error", fileName: "error.musicxml")
     let resolver = SongLibraryEntryResolver(
         indexStore: ResolverIndexStore(index: SongLibraryIndex(entries: [entry])),
-        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
         fileStore: ResolverFileStore(result: .cocoa(code))
     )
     let error = resolutionError(await resolver.resolve(songID: entry.id))
@@ -171,7 +113,6 @@ func entryResolverKeepsCorruptIndexUnreadableAndPreservesItsBytes() async throws
     try bytes.write(to: indexURL)
     let resolver = SongLibraryEntryResolver(
         indexStore: SongLibraryIndexStore(fileManager: fileManager, paths: paths),
-        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
         fileStore: ResolverFileStore(result: .missing)
     )
     let error = resolutionError(await resolver.resolve(songID: UUID()))
@@ -202,7 +143,6 @@ func songFileStoreRejectsSymbolicLinkScore() async throws {
     let entry = resolverEntry(name: "Link", fileName: linkURL.lastPathComponent)
     let resolver = SongLibraryEntryResolver(
         indexStore: ResolverIndexStore(index: SongLibraryIndex(entries: [entry])),
-        bundledProvider: ResolverBundledProvider(entries: [], scoreURL: nil),
         fileStore: SongFileStore(fileManager: fileManager, paths: paths)
     )
 
@@ -226,8 +166,7 @@ private func resolutionError(
 
 private func resolverEntry(
     name: String,
-    fileName: String,
-    isBundled: Bool = false
+    fileName: String
 ) -> SongLibraryEntry {
     SongLibraryEntry(
         id: UUID(),
@@ -235,8 +174,7 @@ private func resolverEntry(
         musicXMLFileName: fileName,
         scoreFileVersionID: UUID(),
         importedAt: .now,
-        audioFileName: nil,
-        isBundled: isBundled
+        audioFileName: nil
     )
 }
 
@@ -296,19 +234,6 @@ private enum ResolverFileStoreResult {
     case error(SongFileStoreError)
 }
 
-private struct ResolverBundledProvider: BundledSongLibraryProviderProtocol {
-    let entries: [SongLibraryEntry]
-    let scoreURL: URL?
-
-    func bundledEntries() -> [SongLibraryEntry] {
-        entries
-    }
-
-    func musicXMLURL(fileName _: String) -> URL? {
-        scoreURL
-    }
-
-}
 
 private func resolverTemporaryDirectory(prefix: String) throws -> URL {
     let directoryURL = FileManager.default.temporaryDirectory.appending(

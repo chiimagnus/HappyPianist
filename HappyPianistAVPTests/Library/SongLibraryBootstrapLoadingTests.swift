@@ -8,15 +8,14 @@ import Testing
 func songLibraryBootstrapAppliesLoadedSnapshot() async {
     let entry = SongLibraryEntry(
         id: UUID(),
-        displayName: "Bundled",
-        musicXMLFileName: "Bundled.musicxml",
+        displayName: "Imported",
+        musicXMLFileName: "Imported.musicxml",
         scoreFileVersionID: UUID(),
         importedAt: .now,
-        audioFileName: nil,
-        isBundled: true
+        audioFileName: nil
     )
     let viewModel = SongLibraryViewModelTestHarness.make(
-        bundledEntries: [entry],
+        index: SongLibraryIndex(entries: [entry]),
         deferInitialLoad: true
     )
 
@@ -28,7 +27,7 @@ func songLibraryBootstrapAppliesLoadedSnapshot() async {
 }
 
 @Test
-func liveBootstrapUsesInjectedStoreAndProvider() async throws {
+func liveBootstrapRecoversBeforeLoadingTheUserIndex() async throws {
     let recorder = BootstrapEventRecorder()
     let storedEntry = SongLibraryEntry(
         id: UUID(),
@@ -38,34 +37,20 @@ func liveBootstrapUsesInjectedStoreAndProvider() async throws {
         importedAt: .distantPast,
         audioFileName: nil
     )
-    let bundledEntry = SongLibraryEntry(
-        id: UUID(),
-        displayName: "Bundled",
-        musicXMLFileName: "bundled.musicxml",
-        scoreFileVersionID: UUID(),
-        importedAt: .distantPast,
-        audioFileName: nil,
-        isBundled: true
-    )
     let store = BootstrapRecordingIndexStore(
         index: SongLibraryIndex(entries: [storedEntry]),
         recorder: recorder
     )
-    let provider = BootstrapBundledProvider(entries: [bundledEntry])
     let recovery = BootstrapRecordingRecovery(result: .recovered, recorder: recorder)
     let loader = LiveSongLibraryBootstrapLoader(
         transactionRecovery: recovery,
-        indexStore: store,
-        bundledProvider: provider
+        indexStore: store
     )
 
     let result = try await loader.load()
 
     #expect(
-        result == SongLibraryBootstrapSnapshot(
-            index: SongLibraryIndex(entries: [storedEntry]),
-            bundledEntries: [bundledEntry]
-        )
+        result == SongLibraryIndex(entries: [storedEntry])
     )
     #expect(await store.loadCount == 1)
     #expect(recorder.events == ["recover", "load"])
@@ -83,8 +68,7 @@ func blockedTransactionRecoveryPreventsIndexSnapshotPublication() async {
     )
     let loader = LiveSongLibraryBootstrapLoader(
         transactionRecovery: recovery,
-        indexStore: store,
-        bundledProvider: BootstrapBundledProvider(entries: [])
+        indexStore: store
     )
 
     await #expect(throws: SongLibraryBlockedImport.self) {
@@ -155,18 +139,6 @@ private final class BootstrapEventRecorder: @unchecked Sendable {
     }
 }
 
-private struct BootstrapBundledProvider: BundledSongLibraryProviderProtocol {
-    let entries: [SongLibraryEntry]
-
-    func bundledEntries() -> [SongLibraryEntry] {
-        entries
-    }
-
-    func musicXMLURL(fileName _: String) -> URL? {
-        nil
-    }
-
-}
 
 @MainActor
 @Test
@@ -174,7 +146,7 @@ func concurrentLibraryAppearancesShareOneBootstrap() async {
     let recorder = BootstrapEventRecorder()
     let store = BootstrapRecordingIndexStore(index: .empty, recorder: recorder)
     let recovery = BootstrapRecordingRecovery(result: .recovered, recorder: recorder)
-    let loader = LiveSongLibraryBootstrapLoader(transactionRecovery: recovery, indexStore: store, bundledProvider: BootstrapBundledProvider(entries: []))
+    let loader = LiveSongLibraryBootstrapLoader(transactionRecovery: recovery, indexStore: store)
     let model = SongLibraryViewModelTestHarness.make(indexStore: store, bootstrapLoader: loader, deferInitialLoad: true)
     async let first: Void = model.loadLibrary()
     async let second: Void = model.loadLibrary()
@@ -188,7 +160,7 @@ func failedLibraryBootstrapBlocksImportAndCanRetry() async {
     let recorder = BootstrapEventRecorder()
     let store = BootstrapRecordingIndexStore(index: .empty, recorder: recorder)
     let recovery = BootstrapRecordingRecovery(result: .blocked(.init(operationID: nil, message: "recovery blocked")), recorder: recorder)
-    let loader = LiveSongLibraryBootstrapLoader(transactionRecovery: recovery, indexStore: store, bundledProvider: BootstrapBundledProvider(entries: []))
+    let loader = LiveSongLibraryBootstrapLoader(transactionRecovery: recovery, indexStore: store)
     let model = SongLibraryViewModelTestHarness.make(indexStore: store, bootstrapLoader: loader, deferInitialLoad: true)
     #expect(!model.canModifyLibrary)
     await model.importMusicXML(from: [URL(fileURLWithPath: "/tmp/blocked-bootstrap.musicxml")])
@@ -235,7 +207,7 @@ private actor GatedBootstrapLoader: SongLibraryBootstrapLoading {
 
     init(entered: @escaping @Sendable () -> Void) { self.entered = entered }
 
-    func load() async throws -> SongLibraryBootstrapSnapshot {
+    func load() async throws -> SongLibraryIndex {
         calls += 1
         await withCheckedContinuation { continuation in
             self.continuation = continuation
@@ -243,7 +215,7 @@ private actor GatedBootstrapLoader: SongLibraryBootstrapLoading {
         }
         wasCancelled = Task.isCancelled
         try Task.checkCancellation()
-        return .init(index: .empty, bundledEntries: [])
+        return .empty
     }
 
     func finish() {

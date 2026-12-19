@@ -64,19 +64,9 @@ func importConflictClassifierDoesNotGuessUnicodeNormalization() {
 func importConflictClassifierDistinguishesMissingOrphanAndAmbiguousTargets() {
     let first = conflictEntry(fileName: "same.musicxml")
     let second = conflictEntry(fileName: "alias.musicxml")
-    let bundled = SongLibraryEntry(
-        id: UUID(),
-        displayName: "Bundled",
-        musicXMLFileName: "same.musicxml",
-        scoreFileVersionID: UUID(),
-        importedAt: .now,
-        audioFileName: nil,
-        isBundled: true
-    )
-
     #expect(
         SongLibraryImportConflictClassifier.classify(
-            userEntries: [bundled, first],
+            userEntries: [first],
             candidateFileName: "same.musicxml",
             targetFacts: SongLibraryImportTargetVolumeFacts(
                 candidateExists: false,

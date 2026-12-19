@@ -16,13 +16,12 @@ enum SongLibraryImportConflictClassifier {
             ? []
             : targetFacts.fileNamesWithCandidateResourceIdentifier
         let matchingEntries = userEntries.filter { entry in
-            entry.isBundled != true
-                && (SongLibraryFileNameIdentity.isExact(
+            SongLibraryFileNameIdentity.isExact(
                     entry.musicXMLFileName,
                     candidateFileName
-                ) || provenSameResourceNames.contains(where: {
-                    SongLibraryFileNameIdentity.isExact($0, entry.musicXMLFileName)
-                }))
+            ) || provenSameResourceNames.contains {
+                SongLibraryFileNameIdentity.isExact($0, entry.musicXMLFileName)
+            }
         }
 
         if matchingEntries.count > 1 {

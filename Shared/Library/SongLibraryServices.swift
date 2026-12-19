@@ -14,11 +14,10 @@ struct SongLibraryServices {
         let index = SongLibraryIndexStore(paths: paths())
         let files = SongFileStore(paths: paths())
         let transactions = SongLibraryImportTransactionService(indexStore: index, paths: paths())
-        let empty = BundledSongLibraryProvider(seedRootURLs: [])
         return Self(viewModel: SongLibraryViewModel(
             indexStore: index, importTransactionService: transactions, fileStore: files,
             bootstrapLoader: LiveSongLibraryBootstrapLoader(transactionRecovery: transactions,
-                indexStore: index, bundledProvider: empty)),
-            resolver: SongLibraryEntryResolver(indexStore: index, bundledProvider: empty, fileStore: files))
+                indexStore: index)),
+            resolver: SongLibraryEntryResolver(indexStore: index, fileStore: files))
     }
 }

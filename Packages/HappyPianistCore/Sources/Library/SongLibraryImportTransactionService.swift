@@ -767,7 +767,6 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
                 guard let payload = journal.newEntry,
                       let entry = index.entries.first(where: {
                           $0.id == payload.songID
-                              && $0.isBundled != true
                               && SongLibraryFileNameIdentity.isExact(
                                   $0.musicXMLFileName,
                                   payload.musicXMLFileName
@@ -1092,7 +1091,7 @@ public actor SongLibraryImportTransactionService: SongLibraryImportTransactionSe
         case .filesystemOrphan, .none:
             break
         }
-        let matchingEntries = index.entries.filter { $0.id == payload.songID && $0.isBundled != true }
+        let matchingEntries = index.entries.filter { $0.id == payload.songID }
         guard matchingEntries.count <= 1 else { return .conflicting }
         guard let actual = matchingEntries.first else { return .neither }
         if SongLibraryFileNameIdentity.isExact(

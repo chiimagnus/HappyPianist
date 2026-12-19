@@ -9,7 +9,6 @@ enum SongLibraryViewModelTestHarness {
         indexStore: (any SongLibraryIndexStoreProtocol)? = nil,
         importTransactionService: (any SongLibraryImportTransactionServicing)? = nil,
         fileStore: (any SongFileStoreProtocol)? = nil,
-        bundledEntries: [SongLibraryEntry] = [],
         bootstrapLoader: (any SongLibraryBootstrapLoading)? = nil,
         deferInitialLoad: Bool = false
     ) -> SongLibraryViewModel {
@@ -17,32 +16,25 @@ enum SongLibraryViewModelTestHarness {
         let resolvedIndexStore = indexStore ?? InMemorySongLibraryIndexStore(index: resolvedIndex)
         let resolvedFileStore = fileStore ?? InMemorySongFileStore()
         let resolvedBootstrapLoader = bootstrapLoader ?? FixedSongLibraryBootstrapLoader(
-            snapshot: SongLibraryBootstrapSnapshot(index: resolvedIndex, bundledEntries: bundledEntries)
+            index: resolvedIndex
         )
         return SongLibraryViewModel(
             indexStore: resolvedIndexStore,
             importTransactionService: importTransactionService ?? NoopSongLibraryImportTransactionService(),
             fileStore: resolvedFileStore,
             bootstrapLoader: resolvedBootstrapLoader,
-            initialSnapshot: deferInitialLoad
-                ? nil
-                : SongLibraryBootstrapSnapshot(index: resolvedIndex, bundledEntries: bundledEntries)
+            initialIndex: deferInitialLoad ? nil : resolvedIndex
         )
     }
 }
 
 private actor FixedSongLibraryBootstrapLoader: SongLibraryBootstrapLoading {
-    let snapshot: SongLibraryBootstrapSnapshot
+    let index: SongLibraryIndex
 
-    init(snapshot: SongLibraryBootstrapSnapshot) {
-        self.snapshot = snapshot
-    }
+    init(index: SongLibraryIndex) { self.index = index }
 
-    func load() -> SongLibraryBootstrapSnapshot {
-        snapshot
-    }
+    func load() -> SongLibraryIndex { index }
 }
-
 
 private actor InMemorySongLibraryIndexStore: SongLibraryIndexStoreProtocol {
     private var index: SongLibraryIndex

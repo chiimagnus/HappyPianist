@@ -1138,7 +1138,7 @@ private actor PersistThenThrowImportIndexStore: SongLibraryImportIndexStoreProto
         with replacement: SongLibraryScoreReplacement
     ) throws -> SongLibraryScoreReplacementResult {
         let matchingIndices = index.entries.indices.filter {
-            index.entries[$0].id == expectedSongID && index.entries[$0].isBundled != true
+            index.entries[$0].id == expectedSongID
         }
         guard matchingIndices.count == 1,
               let entryIndex = matchingIndices.first,

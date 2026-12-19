@@ -5,16 +5,15 @@ import Testing
 
 @Test
 @MainActor
-func libraryKeepsUserEntryThatSharesBundledDisplayName() {
+func libraryKeepsTwoUserEntriesWithTheSameDisplayName() {
     let sharedName = "Same Title"
-    let bundled = SongLibraryEntry(
+    let first = SongLibraryEntry(
         id: UUID(),
         displayName: sharedName,
-        musicXMLFileName: "bundled.musicxml",
+        musicXMLFileName: "first.musicxml",
         scoreFileVersionID: UUID(),
         importedAt: .distantPast,
-        audioFileName: nil,
-        isBundled: true
+        audioFileName: nil
     )
     let imported = SongLibraryEntry(
         id: UUID(),
@@ -25,25 +24,23 @@ func libraryKeepsUserEntryThatSharesBundledDisplayName() {
         audioFileName: nil
     )
     let viewModel = SongLibraryViewModelTestHarness.make(
-        index: SongLibraryIndex(entries: [imported]),
-        bundledEntries: [bundled]
+        index: SongLibraryIndex(entries: [first, imported])
     )
 
-    #expect(viewModel.entries.map(\.id) == [bundled.id, imported.id])
+    #expect(viewModel.entries.map(\.id) == [first.id, imported.id])
 }
 
 @Test
 @MainActor
 func libraryDeduplicatesOnlyIdenticalEntryIDs() {
     let id = UUID()
-    let bundled = SongLibraryEntry(
+    let first = SongLibraryEntry(
         id: id,
-        displayName: "Bundled",
-        musicXMLFileName: "bundled.musicxml",
+        displayName: "First",
+        musicXMLFileName: "first.musicxml",
         scoreFileVersionID: UUID(),
         importedAt: .distantPast,
-        audioFileName: nil,
-        isBundled: true
+        audioFileName: nil
     )
     let duplicateID = SongLibraryEntry(
         id: id,
@@ -54,9 +51,8 @@ func libraryDeduplicatesOnlyIdenticalEntryIDs() {
         audioFileName: nil
     )
     let viewModel = SongLibraryViewModelTestHarness.make(
-        index: SongLibraryIndex(entries: [duplicateID]),
-        bundledEntries: [bundled]
+        index: SongLibraryIndex(entries: [first, duplicateID])
     )
 
-    #expect(viewModel.entries == [bundled])
+    #expect(viewModel.entries == [first])
 }

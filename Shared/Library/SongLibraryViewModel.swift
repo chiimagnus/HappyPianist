@@ -9,7 +9,6 @@ final class SongLibraryViewModel {
     private let importTransactionService: any SongLibraryImportTransactionServicing
     private let fileStore: SongFileStoreProtocol
     private let bootstrapLoader: any SongLibraryBootstrapLoading
-    private var bundledEntries: [SongLibraryEntry]
     @ObservationIgnored private var bootstrapTask: Task<Void, Never>?
     enum BootstrapState { case pending, loading, ready, failed }
     private(set) var bootstrapState = BootstrapState.pending
@@ -35,22 +34,21 @@ final class SongLibraryViewModel {
         importTransactionService: any SongLibraryImportTransactionServicing,
         fileStore: SongFileStoreProtocol,
         bootstrapLoader: any SongLibraryBootstrapLoading,
-        initialSnapshot: SongLibraryBootstrapSnapshot? = nil
+        initialIndex: SongLibraryIndex? = nil
     ) {
         self.indexStore = indexStore
         self.importTransactionService = importTransactionService
         self.fileStore = fileStore
         self.bootstrapLoader = bootstrapLoader
-        index = initialSnapshot?.index ?? .empty
-        bundledEntries = initialSnapshot?.bundledEntries ?? []
-        if initialSnapshot != nil {
+        index = initialIndex ?? .empty
+        if initialIndex != nil {
             bootstrapState = .ready
         }
     }
 
     var entries: [SongLibraryEntry] {
         var seenEntryIDs: Set<UUID> = []
-        return (bundledEntries + index.entries).filter { entry in
+        return index.entries.filter { entry in
             seenEntryIDs.insert(entry.id).inserted
         }
     }
@@ -68,9 +66,7 @@ final class SongLibraryViewModel {
             guard let self else { return }
             defer { bootstrapTask = nil }
             do {
-                let snapshot = try await bootstrapLoader.load()
-                index = snapshot.index
-                bundledEntries = snapshot.bundledEntries
+                index = try await bootstrapLoader.load()
                 bootstrapState = .ready
             } catch {
                 bootstrapState = .failed
@@ -315,10 +311,6 @@ final class SongLibraryViewModel {
             if importState.isActive {
                 errorMessage = "曲谱导入完成或取消后才能删除曲目。"
             }
-            return
-        }
-        if bundledEntries.contains(where: { $0.id == entryID }) {
-            errorMessage = "内置曲目无法删除。"
             return
         }
         guard index.entries.contains(where: { $0.id == entryID }) else {
