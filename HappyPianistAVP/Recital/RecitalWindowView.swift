@@ -296,6 +296,15 @@ private struct RecitalStageControls: View {
                     heightControls(height)
                 }
             }
+            Toggle(isOn: $settings.handsFront) {
+                Label("正面看手", systemImage: "hand.point.up.left").labelStyle(.iconOnly)
+                    .frame(minWidth: 60, minHeight: 60)
+            }
+            .toggleStyle(.button)
+            .buttonBorderShape(.circle)
+            .controlSize(.extraLarge)
+            .accessibilityIdentifier("recital.handsFront")
+            .accessibilityHint("从琴对面看双手，暂时透视挡住琴键的琴身")
             Group {
                 Toggle(isOn: $settings.illuminateKeys) {
                     Label("琴键提示", systemImage: "pianokeys").labelStyle(.iconOnly)

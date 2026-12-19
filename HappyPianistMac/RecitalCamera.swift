@@ -6,12 +6,14 @@ struct RecitalCamera: View {
     enum Viewpoint: String, CaseIterable {
         case firstPerson = "第一人称"
         case audience = "观众视角"
+        case handsFront = "正面看手"
     }
 
     let root: Entity
     let stage: Entity
     let head: RecitalHeadCamera?
     let viewpoint: Viewpoint
+    let handsFraming: RecitalHandsFraming?
     let togglePlayback: () -> Void
     @State private var rig = RecitalCameraRig()
 
@@ -20,7 +22,7 @@ struct RecitalCamera: View {
             content.camera = .virtual
             content.add(root)
             content.add(rig.camera)
-            rig.connect(head: head, stage: stage, viewpoint: viewpoint)
+            rig.connect(head: head, stage: stage, handsFraming: handsFraming, viewpoint: viewpoint)
             rig.subscription = content.subscribe(to: SceneEvents.Update.self) { [weak cameraRig = rig] event in
                 cameraRig?.advance(seconds: Float(event.deltaTime))
             }
@@ -40,6 +42,8 @@ final class RecitalCameraRig {
     var flight = RecitalFlight()
 
     private let freeNear: Float
+    private let freeFieldOfViewOrientation: CameraFieldOfViewOrientation
+    private var handsFraming: RecitalHandsFraming?
     private var head: RecitalHeadCamera?
     private var audience = Transform.identity
     private var viewpoint = RecitalCamera.Viewpoint.firstPerson
@@ -50,11 +54,13 @@ final class RecitalCameraRig {
         let camera = PerspectiveCamera()
         self.camera = camera
         freeNear = camera.camera.near
+        freeFieldOfViewOrientation = camera.camera.fieldOfViewOrientation
     }
 
-    func connect(head: RecitalHeadCamera?, stage: Entity, viewpoint: RecitalCamera.Viewpoint = .firstPerson) {
+    func connect(head: RecitalHeadCamera?, stage: Entity, handsFraming: RecitalHandsFraming?, viewpoint: RecitalCamera.Viewpoint = .firstPerson) {
         self.head = head
-        self.viewpoint = head == nil ? .audience : viewpoint
+        self.handsFraming = handsFraming
+        self.viewpoint = viewpoint == .firstPerson && head == nil ? .audience : viewpoint
         let keyboard = stage.findEntity(named: "key_60")?.visualBounds(relativeTo: stage).center
             ?? stage.visualBounds(relativeTo: stage).center
         let target = keyboard + [0, 0.23, 0.10]
@@ -72,7 +78,7 @@ final class RecitalCameraRig {
 
     func setZoom(_ zoom: Float) {
         self.zoom = min(3.5, max(0.75, zoom))
-        let halfFieldOfView: Float = viewpoint == .firstPerson ? 36 : 21
+        let halfFieldOfView: Float = viewpoint == .firstPerson ? 36 : (viewpoint == .handsFront ? 24 : 21)
         camera.camera.fieldOfViewInDegrees = 2 * atan(tan(halfFieldOfView * .pi / 180) / self.zoom) * 180 / .pi
     }
 
@@ -107,9 +113,12 @@ final class RecitalCameraRig {
         flight.held.removeAll()
         followsHead = viewpoint == .firstPerson
         camera.camera.near = followsHead ? 0.055 : freeNear
+        camera.camera.fieldOfViewOrientation = viewpoint == .handsFront ? .horizontal : freeFieldOfViewOrientation
         setZoom(1)
         if followsHead {
             if let head { camera.transform = head.worldTransform }
+        } else if viewpoint == .handsFront, let handsFraming {
+            camera.look(at: handsFraming.target, from: handsFraming.eye, relativeTo: nil)
         } else {
             camera.transform = audience
         }

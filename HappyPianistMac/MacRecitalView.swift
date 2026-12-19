@@ -57,6 +57,9 @@ struct MacRecitalView: View {
                 }
             }
         }
+        .onChange(of: viewpoint) {
+            if session.ownsStage(owner) { stage?.setHandsFront(viewpoint == .handsFront) }
+        }
         .onChange(of: programID) { bindCurrentProgram() }
         .task(id: session.program?.scoreHash) { await updatePaper() }
         .onDisappear {
@@ -70,6 +73,7 @@ struct MacRecitalView: View {
     private var recitalStageContent: some View {
         if let stage, let content = stage.performer?.parent {
             RecitalCamera(root: stage.root, stage: content, head: headCamera, viewpoint: viewpoint,
+                          handsFraming: stage.handsFraming,
                           togglePlayback: togglePlayback)
                 .ignoresSafeArea()
         }
@@ -105,7 +109,8 @@ struct MacRecitalView: View {
             try Task.checkCancellation()
             guard let performer = loaded.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
             headCamera = RecitalHeadCamera(performer: performer)
-            if headCamera == nil { viewpoint = .audience }
+            if headCamera == nil, viewpoint == .firstPerson { viewpoint = .audience }
+            loaded.setHandsFront(viewpoint == .handsFront)
             stage = loaded
             if session.hasSelection {
                 bindCurrentProgram()
@@ -233,14 +238,16 @@ struct MacRecitalView: View {
                                 .frame(width: 600, height: 300).padding()
                         }
                 }
-                if headCamera != nil {
+                if stage != nil {
                     Picker("视角", selection: $viewpoint) {
-                        ForEach(RecitalCamera.Viewpoint.allCases, id: \.self) { option in
+                        ForEach(RecitalCamera.Viewpoint.allCases.filter { $0 != .firstPerson || headCamera != nil },
+                                id: \.self) { option in
                             Text(option.rawValue).tag(option)
                         }
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
+                    .accessibilityIdentifier("recital.viewpoint")
                     .fixedSize()
                 }
             }

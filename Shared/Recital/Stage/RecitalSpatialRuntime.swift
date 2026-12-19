@@ -80,6 +80,12 @@ struct RecitalPianoMotion: Sendable {
     }
 }
 
+/// Front study view uses the calibrated keyboard, looking from the piano's far side.
+struct RecitalHandsFraming {
+    let eye: SIMD3<Float>
+    let target: SIMD3<Float>
+}
+
 @MainActor
 final class RecitalSpatialRuntime {
     struct Metrics: Sendable {
@@ -111,6 +117,53 @@ final class RecitalSpatialRuntime {
     var presentationScale: Float { stage.configuration.presentation.scale }
     var performerTitle: String? { stage.configuration.performer.title }
     var performerLicense: String? { stage.configuration.performer.license }
+    var handsFrontRotation: simd_quatf {
+        // Put the far side (local −Z) toward the front of the volume after authored yaw.
+        simd_quatf(angle: .pi - stage.configuration.presentation.yawRadians, axis: [0, 1, 0])
+    }
+
+    var handsFraming: RecitalHandsFraming? {
+        guard let piano, let low = piano.geometry.keys.first, let high = piano.geometry.keys.last,
+              let white = piano.geometry.keys.first(where: { $0.midi == 60 }) else { return nil }
+        let left = low.x - low.width / 2, right = high.x + high.width / 2
+        let width = right - left
+        let keyboard = SIMD3<Float>((left + right) / 2, white.top, (white.front + white.back) / 2)
+        return RecitalHandsFraming(
+            eye: piano.entity.convert(position: keyboard + [0, 0.83 * width, -1.56 * width], to: nil),
+            target: piano.entity.convert(position: keyboard + [0, 0.09 * width, 0.09 * width], to: nil))
+    }
+
+    private var savedPianoOpacity: [(entity: Entity, original: OpacityComponent?)] = []
+
+    func setHandsFront(_ enabled: Bool) {
+        if !enabled {
+            for (entity, original) in savedPianoOpacity {
+                if let original { entity.components.set(original) }
+                else { entity.components.remove(OpacityComponent.self) }
+            }
+            savedPianoOpacity.removeAll()
+            return
+        }
+        guard savedPianoOpacity.isEmpty, let piano else { return }
+        // Fade only visual siblings of the keyboard; never fade piano's ancestor,
+        // which also owns the keys and their overlays.
+        let translucent = ["lid", "donor_Piano_Outer_Body", "donor_Piano_Base", "donor_Key_Slip",
+                           "donor_Fall_Board", "donor_Inside_Rim_Case"]
+        let clear = ["music_desk", "donor_Music_Shelf", "donor_Soundboard", "dampers",
+                     "donor_Brass_Sound_Works_001", "donor_Brass_Sound_Works_002",
+                     "stringwork_BassCopper", "stringwork_Brass", "stringwork_Steel",
+                     "donor_Lid_Support_Prop", "donor_Lid_Prop_Hinge_Rod", "donor_Lid_Prop_Hinge_Bolt_Heads",
+                     "donor_Lid_Prop_Hinge_Screws", "donor_Lip_Prop_Hinge"]
+        for (names, opacity): ([String], Float) in [(translucent, 0.12), (clear, 0)] {
+            for name in names {
+                guard let entity = piano.entity.findEntity(named: name) else { continue }
+                let original = entity.components[OpacityComponent.self]
+                savedPianoOpacity.append((entity, original))
+                entity.components.set(OpacityComponent(opacity: opacity * (original?.opacity ?? 1)))
+            }
+        }
+    }
+
     private(set) var keyHighlights: RecitalKeyHighlights?
 
     init(stage: LoadedRecitalStage, session: RecitalSession) {
@@ -231,6 +284,7 @@ final class RecitalSpatialRuntime {
     }
 
     func detachPresentation() {
+        setHandsFront(false)
         clearProgram()
         root.findEntity(named: RecitalScorePaper.entityName)?.removeFromParent()
         root.removeFromParent()
@@ -262,6 +316,7 @@ final class RecitalSpatialRuntime {
     func stop() {
         guard !stopped else { return }
         stopped = true
+        setHandsFront(false)
         clearProgram()
         performer?.stopAllAnimations(recursive: true)
         root.children.removeAll()

@@ -5,6 +5,7 @@ import SwiftUI
 struct RecitalVolumeSettings: Equatable {
     var lifeSize = false
     var illuminateKeys = false
+    var handsFront = false
     var heightAdjustment: Double = 0 // Physical metres, relative to the recommended placement.
 }
 
@@ -160,6 +161,7 @@ struct RecitalVolumeStageView: View {
     @State private var runtime: RecitalSpatialRuntime?
     @State private var owner = UUID()
     @State private var stageBounds: RecitalVolumeLayout.Bounds?
+    @State private var frontBounds: RecitalVolumeLayout.Bounds?
     @State private var stagePresentationScale: Float = 1
 
     private struct StageIdentity: Equatable {
@@ -185,9 +187,12 @@ struct RecitalVolumeStageView: View {
         let paperIdentity = PaperIdentity(stage: runtime.map(ObjectIdentifier.init),
             score: session.program?.scoreHash, request: requestID)
         let identity = StageIdentity(requestID: requestID, attempt: attempt)
-        PianoVolumeStage(container: container, stageBounds: stageBounds, stagePresentationScale: stagePresentationScale,
-                         settings: settings, rotation: RecitalVolumeLayout.stageRotation,
+        PianoVolumeStage(container: container, stageBounds: settings.handsFront ? frontBounds : stageBounds,
+                         stagePresentationScale: stagePresentationScale, settings: settings,
+                         rotation: settings.handsFront ? runtime?.handsFrontRotation ?? RecitalVolumeLayout.stageRotation
+                             : RecitalVolumeLayout.stageRotation,
                          renderedPlacement: $renderedPlacement, ownsStage: { session.ownsStage(owner) }) {
+            runtime?.setHandsFront(settings.handsFront)
             let activeKeys = settings.illuminateKeys
                 ? session.program?.activeKeys(at: session.positionSeconds) ?? []
                 : []
@@ -209,6 +214,8 @@ struct RecitalVolumeStageView: View {
                 stagePresentationScale = stage.presentationScale
                 stageBounds = try RecitalVolumeLayout.measure(stage.root, in: container,
                     presentationScale: stage.presentationScale)
+                frontBounds = try RecitalVolumeLayout.measure(stage.root, in: container,
+                    presentationScale: stage.presentationScale, rotation: stage.handsFrontRotation)
                 runtime = stage
                 bindProgram(to: stage)
             } catch is CancellationError {

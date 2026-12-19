@@ -34,6 +34,71 @@ struct RecitalPerformerMotionHostTests {
         #expect(RecitalEventMotion.heldSupport(frames[...], events: [held, arrival]) == nil)
     }
 
+    @Test func handsFrontKeepsTheWholeKeyboardAndRestoresTheStageAppearance() async throws {
+        let session = RecitalSession()
+        let owner = UUID()
+        let stage = try await session.acquireStage(owner: owner)
+        defer { session.releaseStage(owner: owner, transferring: false) }
+        let content = try #require(stage.performer?.parent)
+        let framing = try #require(stage.handsFraming)
+        let lid = try #require(stage.root.findEntity(named: "lid"))
+        let desk = try #require(stage.root.findEntity(named: "music_desk"))
+        let lowKey = try #require(stage.root.findEntity(named: "key_21"))
+        let highKey = try #require(stage.root.findEntity(named: "key_108"))
+        let initialLid = lid.components[OpacityComponent.self]
+        defer {
+            if let initialLid { lid.components.set(initialLid) }
+            else { lid.components.remove(OpacityComponent.self) }
+        }
+        let originalOpacity = OpacityComponent(opacity: 0.8)
+        lid.components.set(originalOpacity)
+
+        let rig = RecitalCameraRig()
+        rig.connect(head: nil, stage: content, handsFraming: framing, viewpoint: .audience)
+        let audience = rig.camera.transform.matrix
+        #expect(rig.select(.handsFront))
+        let front = rig.camera.transform.matrix
+        #expect(rig.camera.position.z < framing.target.z)
+        #expect(abs(rig.camera.position.x - framing.target.x) < 0.001)
+        let halfHorizontal = tan(rig.camera.camera.fieldOfViewInDegrees * .pi / 360)
+        for key in [lowKey, highKey] {
+            let bounds = key.visualBounds(relativeTo: nil)
+            for x in [bounds.min.x, bounds.max.x] {
+                for z in [bounds.min.z, bounds.max.z] {
+                    let view = front.inverse * SIMD4(x, bounds.max.y, z, 1)
+                    #expect(view.z < 0 && abs(view.x / view.z) < halfHorizontal)
+                    // At the minimum window size, reserve the lower quarter for controls.
+                    let depth = -view.z
+                    let verticalLimit = halfHorizontal * 480 / 720
+                    #expect((-0.5 * verticalLimit...verticalLimit).contains(view.y / depth))
+                }
+            }
+        }
+
+        for _ in 1...3 {
+            stage.setHandsFront(true)
+            stage.setHandsFront(true)
+            #expect(abs((lid.components[OpacityComponent.self]?.opacity ?? 0) - 0.096) < 0.0001)
+            #expect(desk.components[OpacityComponent.self]?.opacity == 0)
+            #expect(lowKey.components[OpacityComponent.self] == nil)
+            #expect(highKey.components[OpacityComponent.self] == nil)
+            #expect(stage.performer?.components[OpacityComponent.self] == nil)
+            stage.setHandsFront(false)
+            #expect(lid.components[OpacityComponent.self] == originalOpacity)
+            #expect(desk.components[OpacityComponent.self] == nil)
+        }
+        #expect(rig.select(.audience))
+        #expect(rig.camera.transform.matrix == audience)
+        #expect(rig.select(.handsFront))
+        #expect(rig.camera.transform.matrix == front)
+        stage.setHandsFront(true)
+        stage.clearProgram()
+        #expect(desk.components[OpacityComponent.self]?.opacity == 0)
+        stage.detachPresentation()
+        #expect(lid.components[OpacityComponent.self] == originalOpacity)
+        #expect(desk.components[OpacityComponent.self] == nil)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_MOTION_OUTPUT"] != nil))
     func publishesAndPlaysTheOpeningStrokeOnTheNativeStage() async throws {
         typealias Generation = RecitalNativeMotionGeneration
@@ -114,7 +179,12 @@ struct RecitalPerformerMotionHostTests {
         let choices = try await loader.libraryChoices(for: scoreFixture, songID: UUID(), title: "Reference")
         #expect(choices.count == 2)
         let version = try #require(choices.first(where: { $0.source?.performanceFile == performanceFixture }))
-        let session = RecitalSession(loader: loader, initiallyMuted: true)
+        let suite = "recital-hands-test." + UUID().uuidString
+        let settings = try #require(UserDefaults(suiteName: suite))
+        defer { settings.removePersistentDomain(forName: suite) }
+        let session = RecitalSession(loader: loader, initiallyMuted: true, defaults: settings)
+        session.setNoteBeamsEnabled(true)
+        session.setTouchesEnabled(true)
         await session.select(version)?.value
         let program = try #require(session.program)
         let clip = try #require(program.researchMotion)
@@ -152,6 +222,32 @@ struct RecitalPerformerMotionHostTests {
         do {
             try await seekAndSample((inside.time + inside.release) / 2)
             #expect(model.jointTransforms.map(\.matrix) != restPose)
+            let original = session.positionSeconds
+            session.setPlaybackRate(.half)
+            let clock = ContinuousClock()
+            let rateDeadline = clock.now + .seconds(3)
+            while session.isBusy, clock.now < rateDeadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(!session.isBusy && session.playbackRate == .half)
+            let framing = try #require(runtime.handsFraming)
+            let content = try #require(runtime.performer?.parent)
+            let rig = RecitalCameraRig()
+            rig.connect(head: nil, stage: content, handsFraming: framing, viewpoint: .audience)
+            for _ in 1...2 {
+                #expect(rig.select(.handsFront))
+                runtime.setHandsFront(true)
+                #expect(session.positionSeconds == original)
+                let beams = try #require(runtime.root.findEntity(named: "RecitalNoteBeams"))
+                #expect(beams.components[OpacityComponent.self] == nil)
+                if clip.touches != nil {
+                    let markers = try #require(runtime.root.findEntity(named: "RecitalTouchMarkers"))
+                    #expect(markers.components[OpacityComponent.self] == nil)
+                }
+                #expect(rig.select(.audience))
+                runtime.setHandsFront(false)
+                #expect(session.positionSeconds == original && session.playbackRate == .half)
+            }
             try await seekAndSample((after.time + after.release) / 2)
             #expect(model.jointTransforms.map(\.matrix) == restPose)
             #expect(abs(key.orientation.angle - restAngle - spec.maxAngle) < 0.00001)
