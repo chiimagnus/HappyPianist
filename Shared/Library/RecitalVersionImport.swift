@@ -108,7 +108,7 @@ extension RecitalArchiveLoader {
         let relative = Self.performanceFilePath(songID: songID, scoreHash: scoreHash, versionID: digest)
         let entry = RecitalCatalog.Entry(id: digest, title: title, composer: "", manifest: "",
             source: .init(songID: songID, scoreURL: ownerScoreURL, scoreHash: scoreHash, performanceFile: relative))
-        _ = try await loadPerformance(bytes, for: entry)
+        _ = try await loadPerformance(bytes, for: entry, rebuild: true)
         try Task.checkCancellation()
         guard try scoreDigest(ownerScoreURL) == scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
         let destination = try Self.containedURL(relative, relativeTo: localRootURL, root: localRootURL)

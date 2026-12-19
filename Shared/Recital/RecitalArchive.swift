@@ -209,7 +209,7 @@ actor RecitalArchiveLoader {
         let plan: String
         let stage: String
     }
-    // A process-local shortcut for plans this loader has already replayed.
+    // A process-local shortcut for plans this loader has already checked.
     // Never owns open files, animation objects or a proof from another launch.
     private var verifiedPlans: [(VerifiedPlanIdentity, PreparedScorePerformance)] = []
     let stageConfigurationURL: URL?
@@ -298,7 +298,7 @@ actor RecitalArchiveLoader {
             throw RecitalArchiveError.hashMismatch(planURL.lastPathComponent)
         }
         var program = try await loadPlanned(entry, scoreURL: scoreURL, scoreHash: manifest.score.sha256,
-            planBytes: planBytes, reusing: previous)
+            planBytes: planBytes, reusing: previous, rebuild: true)
         if let spatial = manifest.spatial, let stage = program.stage {
             program.spatial = try loadSpatial(spatial, relativeTo: directory, root: rootURL,
                 performance: program.performance, planHash: manifest.plan.sha256,
@@ -311,7 +311,7 @@ actor RecitalArchiveLoader {
     }
 
     func loadPerformance(_ bytes: Data, for entry: RecitalCatalog.Entry,
-                         reusing previous: ReusablePreparation? = nil) async throws -> LoadedRecital {
+                         reusing previous: ReusablePreparation? = nil, rebuild: Bool = false) async throws -> LoadedRecital {
         guard let source = entry.source, try scoreDigest(source.scoreURL) == source.scoreHash else {
             throw RecitalArchiveError.inconsistentPerformance
         }
@@ -321,7 +321,7 @@ actor RecitalArchiveLoader {
             throw RecitalArchiveError.inconsistentPerformance
         }
         var program = try await loadPlanned(entry, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
-            planBytes: Data(envelope.planJSON.utf8), reusing: previous)
+            planBytes: Data(envelope.planJSON.utf8), reusing: previous, rebuild: rebuild)
         if let document = envelope.motion {
             guard let stage = program.stage else { throw RecitalCompleteMotionError.identity }
             program.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
@@ -343,7 +343,7 @@ actor RecitalArchiveLoader {
     }
 
     private func loadPlanned(_ entry: RecitalCatalog.Entry, scoreURL: URL, scoreHash: String,
-                             planBytes: Data, reusing previous: ReusablePreparation?) async throws -> LoadedRecital {
+                             planBytes: Data, reusing previous: ReusablePreparation?, rebuild: Bool) async throws -> LoadedRecital {
         let plan = try JSONDecoder().decode(ScorePerformancePlan.self, from: planBytes)
         guard plan.sourceScoreIdentity.scoreRevision == scoreHash,
               let physical = plan.physicalKeyPlan,
@@ -370,7 +370,7 @@ actor RecitalArchiveLoader {
         let identity = VerifiedPlanIdentity(score: scoreHash, plan: planHash, stage: stage.configurationSHA256)
         let isLibraryPerformance = entry.source?.performanceFile != nil
         let prepared: PreparedScorePerformance
-        if isLibraryPerformance, let saved = verifiedPlans.first(where: { $0.0 == identity }) {
+        if isLibraryPerformance, !rebuild, let saved = verifiedPlans.first(where: { $0.0 == identity }) {
             prepared = saved.1
         } else if !isLibraryPerformance, !handTicket, let previous, previous.options == options,
            previous.prepared.identity.songID == plan.sourceScoreIdentity.songID,
@@ -384,9 +384,21 @@ actor RecitalArchiveLoader {
                 songID: plan.sourceScoreIdentity.songID, from: scoreURL, options: options)
             let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
             let facts = try input.preparePerformance(handAssignments: handAssignments)
-            let planned = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: planningRequest,
-                writtenVoices: facts.writtenPlanningVoices)
-            prepared = try facts.project(performancePlan: planned)
+            if rebuild {
+                let planned = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: planningRequest,
+                    writtenVoices: facts.writtenPlanningVoices)
+                prepared = try facts.project(performancePlan: planned)
+            } else {
+                do {
+                    try PianoPerformancePlanPreparation.validateFrozen(plan, against: facts.performancePlan,
+                                                                     request: planningRequest)
+                    prepared = try facts.project(performancePlan: plan)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    throw RecitalArchiveError.inconsistentPerformance
+                }
+            }
         }
         try Task.checkCancellation()
         guard prepared.performancePlan == plan else { throw RecitalArchiveError.inconsistentPerformance }
