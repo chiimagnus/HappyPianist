@@ -23,11 +23,10 @@ SwiftPM 与 App Host 使用 Swift Testing；独立 UI target 使用 XCTest/XCUIA
 visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与已核对的 27.2 Simulator。
 按实际改动选最低可证明最终结果的层级，权限、窗口、设备及真实空间行为才使用原生 UI 或真机。
 
-人物宿主测试在隔离目录验证：旧人物选择不再覆盖 Rain；显式内部替换用真实 RealityKit 舞台核对琴凳、琴键及绑定。
-验证自有资产时，可把测试副本放在 `HostAcceptance` 宿主的沙盒中，
-以 `TEST_RUNNER_HAPPYPIANIST_EXTERNAL_PERFORMER_USDZ` 传入文件路径；
-有同版坐姿配置时，另以 `TEST_RUNNER_HAPPYPIANIST_SEATED_PERFORMER_DIRECTORY` 传入配置目录，仅用于宿主测试。
-不把外部资产提交为夹具。该专项验证导入与静态呈现，不证明已有合适的坐姿或动作。
+人物宿主测试验证正式装配的 Rain，也用隔离目录的舞台配置验证静态人物、琴凳与琴键。
+验证自有资产时，将构建装配的 `R1Stage.bundle` 放入宿主沙盒，以
+`TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入其中的 `configuration.json`。
+不把外部资产提交为夹具。成功装配不证明坐姿或动作已通过验收。
 
 Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解器。
 以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入宿主沙盒中已装配的
@@ -36,7 +35,7 @@ Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解�
 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
 也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
 报告和拒绝原因会保留；只有覆盖所请求的完整演奏区间，才导出动作并回放首音的按、持、松。
-运行时验收使用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_DIRECTORY` 指向演奏人物目录，
+运行时验收沿用上述舞台配置；
 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FILE` 指向同版外部动作。宿主导入并在独立目录保存动作，
 确认错误文件不替换已保存动作，再重建会话，从真实曲库冷载、按 App 音频时钟回放并检查琴键及角色。
 设置 `TEST_RUNNER_HAPPYPIANIST_VERIFY_WHOLE_RECITAL=1` 另验整曲请求和失败恢复。

@@ -75,22 +75,20 @@ struct RecitalPerformerHostTests {
             try? FileManager.default.removeItem(at: directory)
         }
 
-        let product = RecitalSession()
-        let bundled = try await product.loader.loadStage()
-        let libraryRoot = directory.appending(path: "Performers")
-        let library = RecitalPerformerLibrary(directory: libraryRoot)
-        let source = try makeSeatedFixture(in: directory, stage: bundled, title: "Peppermint")
-        let previousRole = try await library.prepareImport(from: source)
-        try await library.commit(previousRole)
-        let modelURL = previousRole.directory.appending(path: previousRole.modelName)
-        let receiptURL = previousRole.directory.appending(path: "role.json")
+        let previousID = UUID().uuidString
+        let library = directory.appending(path: "Performers/\(previousID)")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        let modelURL = library.appending(path: "performer.usdz")
+        let receiptURL = library.appending(path: "role.json")
         let motions = directory.appending(path: "motion.json")
+        let oldModel = Data("unchanged previous model".utf8)
+        let oldReceipt = Data(#"{"title":"Peppermint"}"#.utf8)
         let oldMotion = Data("unchanged previous motion".utf8)
+        try oldModel.write(to: modelURL)
+        try oldReceipt.write(to: receiptURL)
         try oldMotion.write(to: motions)
-        let oldModel = try Data(contentsOf: modelURL)
-        let oldReceipt = try Data(contentsOf: receiptURL)
         let selectionKey = "recital.performerID"
-        defaults.set(previousRole.id.uuidString, forKey: selectionKey)
+        defaults.set(previousID, forKey: selectionKey)
 
         let reopened = RecitalSession(defaults: defaults)
         let owner = UUID()
@@ -98,86 +96,88 @@ struct RecitalPerformerHostTests {
         let runtime = try await reopened.acquireStage(owner: owner)
         #expect(staged.configuration.performer.id == "rain-v4")
         #expect(runtime.performerTitle == "Rain")
-        #expect(defaults.string(forKey: selectionKey) == previousRole.id.uuidString)
+        #expect(defaults.string(forKey: selectionKey) == previousID)
         #expect(try Data(contentsOf: modelURL) == oldModel)
         #expect(try Data(contentsOf: receiptURL) == oldReceipt)
         #expect(try Data(contentsOf: motions) == oldMotion)
         await reopened.retire()
     }
 
-    @Test func anExplicitInternalOverridePreservesThePianoAndInvalidatesOldMotion() async throws {
+    @Test func configuredInternalStageReplacesOnlyTheAuthoredPerformerAndBench() async throws {
         let directory = try scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
         let product = RecitalSession()
         let stage = try await product.loader.loadStage()
-        let owner = UUID()
-        let runtime = try await product.acquireStage(owner: owner)
+        let runtime = try await product.acquireStage(owner: UUID())
         let keyPositionsBefore = try keyPositions(in: runtime.root, geometry: stage.geometry)
-        let source = try makeSeatedFixture(in: directory, stage: stage)
-        let store = RecitalPerformerLibrary(directory: directory.appending(path: "Library"))
-        let role = try await store.prepareImport(from: source)
-        let internalSession = developerSession(role.performer)
-        let internalOwner = UUID()
+        let configuration = try makeStage(in: directory, replacing: stage)
+        let internalSession = developerSession(configuration)
         let staged = try await internalSession.loader.loadStage()
-        let smaller = try await internalSession.acquireStage(owner: internalOwner)
-        #expect(smaller.performerTitle == "Seat fixture")
-        #expect(smaller.seatWarning == nil)
+        let preview = try await internalSession.acquireStage(owner: UUID())
+        #expect(preview.performerTitle == "Seat fixture")
         #expect(staged.configuration.piano == stage.configuration.piano)
         #expect(staged.configuration.researchMotions == nil)
         #expect(staged.configuration.performer.binding == .staticPreview)
-        #expect(try keyPositions(in: smaller.root, geometry: staged.geometry) == keyPositionsBefore)
-        #expect(staged.configurationSHA256 != stage.configurationSHA256)
-        let bench = try #require(smaller.root.findEntity(named: "bench"))
-        #expect(abs(bench.visualBounds(relativeTo: smaller.root).max.y - 0.44) < 0.001)
-        try await store.commit(role)
-        #expect(try await store.load().roles.map(\.id) == [role.id])
+        #expect(staged.configuration.physicalIdentity != stage.configuration.physicalIdentity)
+        #expect(try keyPositions(in: preview.root, geometry: staged.geometry) == keyPositionsBefore)
+        let bench = try #require(preview.root.findEntity(named: "bench"))
+        #expect(abs(bench.visualBounds(relativeTo: preview.root).max.y - 0.44) < 0.001)
         #expect(runtime.performerTitle == "Rain")
         await internalSession.retire()
         await product.retire()
     }
 
-    @Test func rejectsAnInvalidInternalModelWithoutChangingBundledRain() async throws {
+    @Test func stageConfigurationRejectsStaleBytesInvalidSeatingAndUnreadableModels() async throws {
         let directory = try scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
         let product = RecitalSession()
         let stage = try await product.loader.loadStage()
-        let store = RecitalPerformerLibrary(directory: directory.appending(path: "Library"))
-        let badSeat = try makeSource(in: directory, stage: stage, title: "Bad seat",
-                                    jointCount: stage.configuration.performer.jointCount, height: 601)
-        let invalidModel = directory.appending(path: "Broken.usda")
-        try Data("not a USD scene".utf8).write(to: invalidModel)
-        for url in [badSeat, invalidModel] {
-            await #expect(throws: (any Error).self) { _ = try await store.prepareImport(from: url) }
+        let configuration = try makeStage(in: directory, replacing: stage)
+        let model = directory.appending(path: "performer.usda")
+        let invalid = Data("not a USD scene".utf8)
+        try invalid.write(to: model)
+
+        let stale = developerSession(configuration)
+        await #expect(throws: RecitalArchiveError.hashMismatch("performer.usda")) {
+            _ = try await stale.loader.loadStage()
         }
-        #expect(try await store.load().roles.isEmpty)
+
+        let original = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: configuration)) as? [String: Any])
+        var performer = try #require(original["performer"] as? [String: Any])
+        let sha = RecitalStageResources.digest(invalid)
+        performer["model"] = ["file": "performer.usda", "sha256": sha]
+        performer["sourceSHA256"] = sha
+        var changed = original
+        changed["performer"] = performer
+        try JSONSerialization.data(withJSONObject: changed).write(to: configuration)
+        let broken = developerSession(configuration)
+        _ = try await broken.loader.loadStage()
+        await #expect(throws: (any Error).self) { _ = try await broken.acquireStage(owner: UUID()) }
+
+        performer["seating"] = ["depthOffsetMM": -170, "seatHeightMM": 601]
+        changed["performer"] = performer
+        try JSONSerialization.data(withJSONObject: changed).write(to: configuration)
+        let badSeat = developerSession(configuration)
+        await #expect(throws: RecitalStageConfiguration.Failure.self) { _ = try await badSeat.loader.loadStage() }
         #expect(try await product.loader.loadStage().configuration.performer.title == "Rain")
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_EXTERNAL_PERFORMER_USDZ"] != nil))
-    func anAuthorizedExternalModelCanBeProbedWithoutAssumingItsPosture() async throws {
-        let path = try #require(ProcessInfo.processInfo.environment["HAPPYPIANIST_EXTERNAL_PERFORMER_USDZ"])
-        let model = try await Entity(contentsOf: URL(fileURLWithPath: path))
-        let contents = RecitalStaticStage.inspectPerformer(model)
-        #expect(contents.modelCount > 0)
-        let directory = try scratch()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = RecitalPerformerLibrary(directory: directory.appending(path: "Library"))
-        let effectiveSource = ProcessInfo.processInfo.environment["HAPPYPIANIST_SEATED_PERFORMER_DIRECTORY"] ?? path
-        let role = try await store.prepareImport(from: URL(fileURLWithPath: effectiveSource))
-        let session = developerSession(role.performer)
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"] != nil))
+    func independentlyConfiguredStageLoadsTheDeclaredModel() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"])
+        let session = developerSession(URL(fileURLWithPath: path))
+        let stage = try await session.loader.loadStage()
         let runtime = try await session.acquireStage(owner: UUID())
         let performer = try #require(runtime.performer)
-        #expect(RecitalStaticStage.inspectPerformer(performer).jointCount == role.jointCount)
+        #expect(RecitalStaticStage.inspectPerformer(performer).jointCount == stage.configuration.performer.jointCount)
         #expect(performer.parent?.name == "RecitalStageContent")
-        if effectiveSource == path { #expect(runtime.seatWarning == .unprepared) }
         await session.retire()
     }
 
-    private func developerSession(_ performer: StaticRecitalPerformer) -> RecitalSession {
+    private func developerSession(_ configuration: URL) -> RecitalSession {
         RecitalSession(loader: RecitalArchiveLoader(
-            rootURL: nil,
-            preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
-            performerOverride: performer), initiallyMuted: true)
+            rootURL: nil, preparation: ScorePreparationService(), stageConfigurationURL: configuration),
+            initiallyMuted: true)
     }
 
     private func scratch() throws -> URL {
@@ -186,13 +186,15 @@ struct RecitalPerformerHostTests {
         return directory
     }
 
-    private func makeSeatedFixture(in directory: URL, stage: LoadedRecitalStage, title: String = "Seat fixture",
-                                   contactHeight: Double = 0.442, contactDepth: Double = 0.52,
-                                   modelHash: String? = nil, pianoHash: String? = nil) throws -> URL {
-        let source = directory.appending(path: title)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
-        let modelURL = source.appending(path: "performer.usda")
-        try Data("""
+    private func makeStage(in directory: URL, replacing stage: LoadedRecitalStage) throws -> URL {
+        for (reference, source) in [(stage.configuration.piano.model, stage.pianoURL),
+                                    (stage.configuration.piano.geometry, stage.geometryURL)] {
+            let target = try reference.resolvedURL(relativeTo: directory)
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: target)
+        }
+        let modelURL = directory.appending(path: "performer.usda")
+        let model = Data("""
         #usda 1.0
         (
             defaultPrim = "Fixture"
@@ -207,39 +209,22 @@ struct RecitalPerformerHostTests {
                 uniform token subdivisionScheme = "none"
             }
         }
-        """.utf8).write(to: modelURL)
-        let modelDigest = try modelHash ?? RecitalStageResources.fileDigest(modelURL, limit: 256 << 20)
-        try JSONSerialization.data(withJSONObject: [
-            "version": 1, "title": title, "jointCount": 0, "license": "Synthetic test fixture",
-            "seating": ["depthOffsetMM": -170, "seatHeightMM": 440],
-            "seatFit": [
-                "performerSHA256": modelDigest,
-                "pianoModelSHA256": pianoHash ?? stage.configuration.piano.model.sha256,
-                "pianoGeometrySHA256": stage.configuration.piano.geometry.sha256,
-                "leftSupport": [-0.1, contactHeight, contactDepth],
-                "rightSupport": [0.1, contactHeight, contactDepth]
-            ]
-        ]).write(to: source.appending(path: "performer.json"))
-        return source
-    }
-
-    private func makeSource(in directory: URL, stage: LoadedRecitalStage, title: String,
-                            jointCount: Int, height: Int = 440) throws -> URL {
-        try makeSource(in: directory, modelURL: stage.performerURL, license: stage.configuration.performer.license,
-                       title: title, jointCount: jointCount, height: height)
-    }
-
-    private func makeSource(in directory: URL, modelURL: URL, license: String, title: String,
-                            jointCount: Int, height: Int = 440) throws -> URL {
-        let source = directory.appending(path: title)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
-        try FileManager.default.copyItem(at: modelURL, to: source.appending(path: "performer.usdz"))
-        try JSONSerialization.data(withJSONObject: [
-            "version": 1, "title": title, "jointCount": jointCount,
-            "license": license,
-            "seating": ["depthOffsetMM": -170, "seatHeightMM": height]
-        ]).write(to: source.appending(path: "performer.json"))
-        return source
+        """.utf8)
+        try model.write(to: modelURL)
+        let hash = RecitalStageResources.digest(model)
+        var configuration = try #require(JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(stage.configuration)) as? [String: Any])
+        configuration["id"] = "seat-fixture"
+        configuration["performer"] = [
+            "id": "seat-fixture", "title": "Seat fixture", "jointCount": 0,
+            "sourceSHA256": hash, "license": "Synthetic test fixture", "binding": "staticPreview",
+            "model": ["file": "performer.usda", "sha256": hash],
+            "seating": ["depthOffsetMM": -80, "seatHeightMM": 440]
+        ]
+        configuration["researchMotions"] = nil
+        let url = directory.appending(path: "configuration.json")
+        try JSONSerialization.data(withJSONObject: configuration).write(to: url)
+        return url
     }
 
     private func keyPositions(in root: Entity, geometry: PianoGeometry) throws -> [SIMD3<Float>] {

@@ -100,7 +100,7 @@ extension RecitalArchiveLoader {
         let entry = RecitalCatalog.Entry(id: manifest.id, title: displayName, composer: "",
             manifest: relative + "/manifest.json")
         let verifier = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
-            stageConfigurationURL: stageConfigurationURL, performerOverride: performerOverride, localRootURL: stageRoot)
+            stageConfigurationURL: stageConfigurationURL, localRootURL: stageRoot)
         _ = try await verifier.load(entry)
         try Task.checkCancellation()
         guard try scoreDigest(ownerScoreURL) == ownerHash else { throw RecitalArchiveError.inconsistentPerformance }

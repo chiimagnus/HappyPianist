@@ -13,42 +13,6 @@ struct LoadedRecitalStage: Sendable {
     let assets: RecitalSpatialAssets?
     let nativeImportContract: RecitalNativeImportContract?
     var rigURL: URL? = nil
-    var isImportedPerformer = false
-    var seatFit: RecitalSeatFit? = nil
-}
-
-struct StaticRecitalPerformer: Sendable {
-    let id: String
-    let title: String
-    let model: RecitalStageConfiguration.File
-    let rootURL: URL
-    let jointCount: Int
-    let license: String
-    let seating: RecitalStageConfiguration.Performer.Seating?
-    let seatFit: RecitalSeatFit?
-    var verified: RecitalPerformerPackage? = nil
-
-    func installed(on stage: LoadedRecitalStage) throws -> LoadedRecitalStage {
-        let performerURL = try RecitalStageResources.validated(model, root: rootURL, limit: 256 * 1_048_576)
-        let configuration: RecitalStageConfiguration
-        if let verified {
-            guard verified.pianoSHA256 == stage.configuration.piano.model.sha256,
-                  verified.geometrySHA256 == stage.configuration.piano.geometry.sha256,
-                  verified.performer.model == model else { throw RecitalArchiveError.inconsistentSpatialAssets }
-            configuration = try stage.configuration.replacingPerformer(verified.performer)
-        } else {
-            configuration = try stage.configuration.replacingWithStaticPerformer(
-                id: id, title: title, model: model, jointCount: jointCount, license: license, seating: seating)
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        let binding = try RecitalStageResources.binding(configuration: configuration, performerRoot: rootURL)
-        return LoadedRecitalStage(configuration: configuration,
-            configurationSHA256: RecitalStageResources.digest(try encoder.encode(configuration)),
-            performerURL: performerURL, pianoURL: stage.pianoURL, geometryURL: stage.geometryURL,
-            geometry: stage.geometry, assets: binding.assets, nativeImportContract: binding.contract,
-            rigURL: binding.rigURL, isImportedPerformer: true, seatFit: seatFit)
-    }
 }
 
 enum RecitalStageResources {
@@ -171,9 +135,8 @@ extension RecitalArchiveLoader {
     func loadStage(revalidating: Bool = false) throws -> LoadedRecitalStage {
         guard let stageConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
         if let loadedStage, !revalidating { return loadedStage }
-        let bundled = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
+        let stage = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
             allowResearchMotions: stageConfigurationURL != RecitalStageResources.bundledConfigurationURL)
-        let stage = try performerOverride?.installed(on: bundled) ?? bundled
         if revalidating {
             guard loadedStage.map({ $0.configurationSHA256 == stage.configurationSHA256 }) ?? true else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
