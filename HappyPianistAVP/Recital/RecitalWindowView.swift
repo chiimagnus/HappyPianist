@@ -109,9 +109,6 @@ struct RecitalWindowView: View {
                 .controlSize(.extraLarge)
                 .accessibilityIdentifier("recital.close")
             }
-            if let warning = graph.performers.poseWarning {
-                RecitalSeatNotice(message: warning)
-            }
             if let error = session.spatialError ?? session.errorMessage, session.requiresReloadAfterError {
                 HStack {
                     Text(error)

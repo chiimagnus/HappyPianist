@@ -4,13 +4,11 @@ import RecitalAssets
 import SwiftUI
 
 struct MacRecitalView: View {
-    let loader: RecitalArchiveLoader
     let session: RecitalSession
     let owner: UUID
-    let initialArchive: RecitalCatalog.Entry?
     let library: SongLibraryServices
-    let usesBundledPerformer: Bool
-    let poseWarning: String?
+
+    private var loader: RecitalArchiveLoader { session.loader }
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
@@ -92,14 +90,14 @@ struct MacRecitalView: View {
             let loaded = try await session.acquireStage(owner: owner)
             try Task.checkCancellation()
             guard let performer = loaded.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
-            headCamera = usesBundledPerformer ? RecitalHeadCamera(performer: performer) : nil
+            headCamera = RecitalHeadCamera(performer: performer)
             if headCamera == nil { viewpoint = .audience }
             stage = loaded
             catalog = entries
             if session.hasSelection {
                 bindCurrentProgram()
             } else if !session.isLoading {
-                session.select(session.requestedArchive ?? initialArchive ?? first)
+                session.select(session.requestedArchive ?? first)
             }
         } catch is CancellationError {
             return
@@ -177,9 +175,6 @@ struct MacRecitalView: View {
 
     private var controls: some View {
         VStack(spacing: 6) {
-            if let poseWarning {
-                RecitalSeatNotice(message: poseWarning)
-            }
             HStack(spacing: 16) {
                 Menu {
                     ForEach(catalog.filter { entry in
@@ -202,7 +197,7 @@ struct MacRecitalView: View {
                             }
                         }
                     }
-                    if usesBundledPerformer, let reference = MacUnravelReplay.local {
+                    if let reference = MacUnravelReplay.local {
                         Toggle(MacUnravelReplay.title, isOn: Binding(
                             get: { session.referenceReplay != nil },
                             set: { selected in
