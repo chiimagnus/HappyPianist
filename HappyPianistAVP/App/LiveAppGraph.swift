@@ -15,7 +15,7 @@ final class LiveAppGraph {
     let songLibraryViewModel: SongLibraryViewModel
     let recitalSession: RecitalSession
     let songLibraryEntryResolver: any SongLibraryEntryResolving
-    var libraryPath: [UUID] = []
+    var librarySelection: UUID?
     private(set) var libraryRequest: LibraryRequest?
     private var pendingRecitalActivationID: UUID?
     private(set) var pendingLibraryActivationID: UUID?
