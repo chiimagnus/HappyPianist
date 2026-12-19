@@ -1,6 +1,7 @@
 import Foundation
 import RealityKit
 import RecitalAssets
+@testable import HappyPianistMac
 
 struct RecitalPerformerLibrary: Sendable {
     struct Profile: Codable, Sendable {
@@ -92,7 +93,7 @@ struct RecitalPerformerLibrary: Sendable {
     private static let receiptName = "role.json"
     private let directory: URL
 
-    init(directory: URL = URL.applicationSupportDirectory.appending(path: "HappyPianist/Performers")) {
+    init(directory: URL) {
         self.directory = directory
     }
 

@@ -65,10 +65,8 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
   --python Tools/Performer/native/export_peppermint_seated.py -- "$new_performer_directory"
 ```
 
-选择生成目录[导入人物](../../docs/configuration.md#performer-import)，不要只选 USDZ 文件，
-否则不会带入同版琴凳标定。目录旁的 Blender 文件可编辑骨架，原件不改。
-只导入预览不需要独立绑定；需要演奏时按[演奏人物目录](../../docs/configuration.md#演奏人物目录)组织完整文件。
-仅数出骨骼或观察手靠近键盘不算演奏。
+生成目录与模型、坐姿标定一起用于[内部舞台配置](../../docs/configuration.md#performer-import)。
+目录旁的 Blender 文件可编辑骨架，原件不改。仅数出骨骼或观察手靠近键盘不算演奏。
 
 动态研究沿用下方的 RealityKit 捕获和独立 USD 对照。
 用同版导出模型、`rig.json`、坐姿配置和当前钢琴建立离线研究舞台，
@@ -77,9 +75,9 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
 随后用[Mac 宿主动作测试](../../docs/testing.md#运行入口)生成并检查真实音乐窗口。
 未经同角色的触键及连续性检查，不发布动作、不复用 Rain 的候选。
 
-### 检查导入人物的静态坐姿
+### 检查候选人物的静态坐姿
 
-对已烘焙成最终三角表面的坐姿，在 Blender 中检查[人物导入配置目录](../../docs/configuration.md#performer-import)。
+对已烘焙成最终三角表面的坐姿，在 Blender 中检查[内部人物配置目录](../../docs/configuration.md#performer-import)。
 允许同一坐姿作为静止绑定姿态；检查器会核对原生蒙皮定义在静止态不会改变待测表面。
 先从实际模型标定左右后坐测点，再把本次模型及钢琴的文件身份写入坐姿配置；不要从人物外接盒推算测点。
 

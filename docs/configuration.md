@@ -82,12 +82,11 @@ Mac App 从自己的 Application Support 中读取 `HappyPianist/UnravelReferenc
 
 Mac 与 visionOS 共用原生曲谱视图。新曲库不自动加入曲目：
 点「导入曲谱」可多选 MusicXML／MXL，打开封面可看实际谱面。
-选择预览人物不会换舞台；只在点「欣赏」后按选定版本和人物准备演出。没有匹配演出时仍可看谱。
+点「欣赏」才按选定版本打开舞台。没有匹配演出时仍可看谱。
 
-- **人物**：从资源库「导入人物」选合规目录。通过校验后进入共用人物列表，不替换当前角色。见[人物目录](#performer-import)。
 - **演奏版本**：在目标曲谱内选「添加到此曲谱 → 导入演奏版本」。目录包含 `manifest.json` 及清单引用的曲谱、演奏计划、演奏数据和钢琴几何，不包含内嵌动作。
   不同谱文件须附 `owner-score.json`，写入 `ownerScoreSHA256` （目标曲谱）和 `versionScoreSHA256` （版本曲谱），并核对开篇音符；同谱多计划无需此文件。
-- **动作**：选定版本和人物后，从同一个「添加到此曲谱」菜单导入动作 JSON。只有同版曲谱、计划及人物与琴匹配的文件才可用；动作片段不是整曲。
+- **动作**：选定版本后，从同一个「添加到此曲谱」菜单导入动作 JSON。只有同版曲谱、计划及人物与琴匹配的文件才可用；动作片段不是整曲。
 
 ## 资源与权限
 
@@ -127,7 +126,7 @@ python3 Tools/Build/install-recital-stage.py --source-root "$PWD" \
 ```
 
 构建工具仅安装所选配置到 App 的 `R1Stage.bundle`，替换旧的构建产物并重写包内相对引用。
-产品构建默认装配同一仓库舞台；其他演奏人物通过运行时导入，不改安装包。离线研究可显式选择独立舞台，不作为产品构建配置。
+正式 Mac 与 visionOS 构建都装配 Rain，不提供导入或切换人物的入口；旧人物和动作文件保留，但不读回旧人物选择。
 
 | 配置内容 | 行为与边界 |
 | --- | --- |
@@ -149,63 +148,28 @@ python3 Tools/Build/install-recital-stage.py --source-root "$PWD" \
 音乐导出使用同样的配置选择入口，见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
 
 <a id="performer-import"></a>
-### 人物选择与导入
+### 内部替换演奏人物
 
-Mac 从系统菜单栏的「人物」切换；Vision Pro 在曲库的「人物」菜单切换，再进入欣赏。
-选「导入人物预览…」，直接选 USD、USDA、USDC 或 USDZ 文件即可预览；直接导入沿用琴凳的原始位置和座高。
-原生模型成功加载后立即替换当前人物；站姿或坐姿不符时仍可预览，只提示「坐姿未验证」。
-真正的文件或模型加载失败才保留旧人物。重开 App 保留上次选择。
-要为人物指定琴凳位置、座高与署名，选择包含以下文件的配置目录。
-Mac 切换时保留所选曲目、重新开始播放；同一来源和谱面计划不必重算。
-导入人物在 Mac 使用观众视角；不继承上一位人物的姿态或动作。
-
-- `performer.usdz`、`performer.usd`、`performer.usda` 或 `performer.usdc`，四选一。
-  模型需要自包含；使用外部纹理或子层时先打包成 USDZ。
-  舞台使用米、+Y 朝上、+Z 朝演奏者；需要坐姿时，模型须已相对于钢琴坐好。
-  App 不自动绑骨、缩放、摆坐姿或修整模型。
-- `performer.json`：名称、许可与琴凳标定。可省略 `jointCount`，由 RealityKit 读取；不填 `seating` 则维持琴凳原位。
-
-```json
-{
-  "version": 1,
-  "title": "我的演奏者",
-  "license": "模型的许可或署名",
-  "seating": { "depthOffsetMM": -170, "seatHeightMM": 440 }
-}
-```
-
-琴凳范围与单位沿用[舞台配置](#选择研发舞台)，琴键和踏板保持原位。
-模型最多 256 MiB。可选的 `seatFit` 包含同版模型的 `performerSHA256`、
-同版钢琴的 `pianoModelSHA256` 与 `pianoGeometrySHA256`，以及按米记录的三维 `leftSupport`、`rightSupport`。
-App 核对测点在实际模型表面和凳面前缘 1/3–1/2；制作及整面穿模检查见[人物资产制作](../Tools/Performer/README.md)。
-没有证明或读回核对不符，只影响坐姿告警，不阻止预览，不授予动作。
-
-#### 演奏人物目录
-
-「导入演奏人物…」要求一个目录，包含自包含的 `performer.usdz`、上述 `performer.json`（必须有 `seating`）、
-`rig.json` 和 `native-import-contract.json`；有同版标定时可附 `calibration.json`。
-`rig.json` 版本为 1，填写实际 `modelSHA256`、`left`、`right` 两侧的 `arm`（上臂、前臂、腕）和 `digits`
-（拇指至小指，每条链至少三节，从掌骨侧开始）。用原生完整关节路径，不必改成 Rain 的名称。
-绑定证明版本为 3，须由同版 USDZ 的原生读回和独立 USD 对照工具生成；不要让 AI 猜测骨数、权重或摘要。
-制作和导出见[人物资产制作](../Tools/Performer/README.md#rain-研究绑定)。
+只在开发构建中显式指定 `R1_STAGE_CONFIGURATION`，不要改正式构建基线。
+用同版 USDZ、rig、原生导入合同及个体标定更新配置，再按上文刷新 Xcode 输入清单。
+可先对包含 `performer.usdz`、`performer.json`、`rig.json`、`native-import-contract.json` 的目录做预检（可附 `calibration.json`）：
 
 ```sh
 swift run --package-path Tools/PerformanceExport PerformanceExport --validate-performer /path/to/performer
 ```
 
-CLI 在标准输出返回 JSON：`package-valid` 表示文件、坐姿参数、版本、身份及手指路径预检通过；
-失败返回应修改的 `file`、`problem` 和非零退出码，可交给外部建模工具后再做预检。
-App 还要在实际 RealityKit 舞台读回原生骨架、蒙皮与对应钢琴；文件预检不等于动作或整曲通过。
+`package-valid` 只证明文件和绑定元数据通过预检；还须用宿主测试验证 RealityKit 读回、坐姿和同版动作。
+资产制作见[人物资产制作](../Tools/Performer/README.md)。
 
 ### 运行时动作
 
-在选定演奏人物和曲目后，用「演奏动作」菜单准备整曲或导入匹配的外部动作 JSON。
+选定曲目后，用「演奏动作」菜单准备整曲或导入匹配的外部动作 JSON。
 准备在本机执行，可以取消；已经可播放的音乐与琴键不必等候。模型通过不保证某首曲子一定求解成功。
 整曲生成只接收覆盖所选整曲并通过原生逐样本及插值检查的输出；失败不替换原动作。
 外部文件核对曲谱、演奏计划、演奏事实和舞台的同版身份与文件覆盖，片段按自身范围播放，不补尾、不冒充正式整曲验收。
 也可先在系统下载文件，再从菜单选入；App 不依赖网络服务。
 
-本机可播放动作保存在 App 自身的 Application Support。重新打开同版人物和曲目可直接载入；
+本机可播放动作保存在 App 自身的 Application Support。重新打开同一曲目时可直接载入与当前舞台匹配的动作；
 整曲与片段分开保存，冷载优先整曲，导入片段不覆盖整曲。
 改换模型、琴凳或曲谱后不会复用旧结果。Debug 和 Release 都不扫描或打包动作，不需要 Xcode 注册或重装。
 

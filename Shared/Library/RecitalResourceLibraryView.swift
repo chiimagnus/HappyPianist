@@ -10,21 +10,12 @@ import UniformTypeIdentifiers
 struct RecitalResourceLibraryView: View {
     let library: SongLibraryViewModel
     let resolver: any SongLibraryEntryResolving
-    let performers: RecitalPerformerSelection
+    let session: RecitalSession
     @Binding var path: [UUID]
-    var onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry, UUID?) -> Void)?
+    var onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
     @State private var conflictID: UUID?
     @State private var deletion: SongLibraryEntry?
-    @State private var picker = PickerTarget.score
     @State private var pickerOpen = false
-    @State private var performerPickerError: String?
-
-    private enum PickerTarget: Equatable {
-        case score, performer
-        var types: [UTType] {
-            switch self { case .score: [.xml, .musicXML, .compressedMusicXML]; case .performer: [.folder] }
-        }
-    }
     private let columns = [GridItem(.adaptive(minimum: 130), spacing: 20, alignment: .top)]
 
     var body: some View {
@@ -33,20 +24,15 @@ struct RecitalResourceLibraryView: View {
                 .navigationTitle("曲谱")
                 .navigationDestination(for: UUID.self) { id in
                     if let entry = library.entries.first(where: { $0.id == id }) {
-                        RecitalResourceDetail(entry: entry, resolver: resolver, performers: performers,
+                        RecitalResourceDetail(entry: entry, resolver: resolver, session: session,
                             onVersionImported: library.didImportRecitalVersion, onPlay: onPlay)
                     } else {
                         ContentUnavailableView("曲谱已移除", systemImage: "music.note")
                     }
                 }
                 .toolbar {
-                    ToolbarItemGroup {
-                        Button("导入人物…", systemImage: "person.crop.circle.badge.plus") {
-                            openPicker(.performer)
-                        }
-                        .disabled(!performers.isReady || performers.isChanging)
-                        .accessibilityIdentifier("library.importPerformer")
-                        Button("导入曲谱…", systemImage: "plus") { openPicker(.score) }
+                    ToolbarItem {
+                        Button("导入曲谱…", systemImage: "plus") { pickerOpen = true }
                             .disabled(!library.canModifyLibrary)
                             .accessibilityIdentifier("library.import")
                     }
@@ -61,28 +47,19 @@ struct RecitalResourceLibraryView: View {
                     .padding()
             }
         }
-        .fileImporter(isPresented: $pickerOpen, allowedContentTypes: picker.types, allowsMultipleSelection: picker == .score) { result in
-            switch (picker, result) {
-            case let (.score, .success(urls)):
-                Task { await library.importMusicXML(from: urls) }
-            case let (.performer, .success(urls)):
-                guard let url = urls.first else { return }
-                performers.importRole(from: url, requiresBinding: true, activateOnSuccess: false) {
-                    performerPickerError = $0
-                }
-            case let (_, .failure(error)):
-                library.errorMessage = error.localizedDescription
+        .fileImporter(isPresented: $pickerOpen, allowedContentTypes: [.xml, .musicXML, .compressedMusicXML],
+                      allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): Task { await library.importMusicXML(from: urls) }
+            case .failure(let error): library.errorMessage = error.localizedDescription
             }
         }
         .alert("无法完成操作", isPresented: Binding(
-            get: { library.errorMessage != nil || performerPickerError != nil || performers.errorMessage != nil },
-            set: { presented in
-                if !presented { library.dismissError(); performerPickerError = nil; performers.errorMessage = nil }
-            }
+            get: { library.errorMessage != nil }, set: { if !$0 { library.dismissError() } }
         )) {
             Button("好", role: .cancel) {}
         } message: {
-            Text(library.errorMessage ?? performerPickerError ?? performers.errorMessage ?? "")
+            Text(library.errorMessage ?? "")
         }
         .confirmationDialog("处理同名曲谱", isPresented: Binding(
             get: { pendingImport != nil }, set: { if !$0 { conflictID = nil } }
@@ -108,18 +85,12 @@ struct RecitalResourceLibraryView: View {
             Text("将从资源库删除“\(entry.displayName)”。")
         }
         .task { await library.loadLibrary() }
-        .task { await performers.restore() }
         .onDisappear {
             Task { @MainActor in
                 await library.cancelAllImports()
                 await library.flushPendingSelectionPersistence()
             }
         }
-    }
-
-    private func openPicker(_ target: PickerTarget) {
-        picker = target
-        pickerOpen = true
     }
 
     private var pendingImport: SongLibraryPendingImport? {
@@ -145,7 +116,7 @@ struct RecitalResourceLibraryView: View {
                 } description: {
                     Text("导入 MusicXML 或 MXL。")
                 } actions: {
-                    Button("导入曲谱…") { openPicker(.score) }
+                    Button("导入曲谱…") { pickerOpen = true }
                         .disabled(!library.canModifyLibrary)
                         .buttonStyle(.borderedProminent)
                 }
@@ -202,9 +173,9 @@ private struct RecitalScoreCover: View {
 private struct RecitalResourceDetail: View {
     let entry: SongLibraryEntry
     let resolver: any SongLibraryEntryResolving
-    let performers: RecitalPerformerSelection
+    let session: RecitalSession
     let onVersionImported: @MainActor () -> Void
-    let onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry, UUID?) -> Void)?
+    let onPlay: (@MainActor (SongLibraryEntry, RecitalCatalog.Entry) -> Void)?
 
     @State private var baseWritten: PreparedWrittenScore?
     @State private var written: PreparedWrittenScore?
@@ -215,7 +186,6 @@ private struct RecitalResourceDetail: View {
     @State private var refresh = 0
     @State private var versions: [RecitalCatalog.Entry] = []
     @State private var choice: String?
-    @State private var performerID: UUID?
     @State private var motion: RecitalResourceMotion?
     @State private var scoreError: String?
     @State private var versionError: String?
@@ -231,23 +201,14 @@ private struct RecitalResourceDetail: View {
                     Text(creators.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            HStack(alignment: .top, spacing: 20) {
-                if versions.count > 1 {
-                    Picker("演奏版本", selection: $choice) {
-                        ForEach(versions) { version in Text(verbatim: version.title).tag(Optional(version.id)) }
-                    }
-                    .accessibilityIdentifier("library.version")
+            if versions.count > 1 {
+                Picker("演奏版本", selection: $choice) {
+                    ForEach(versions) { version in Text(verbatim: version.title).tag(Optional(version.id)) }
                 }
-                Picker("预览人物", selection: $performerID) {
-                    Text(verbatim: performers.bundledTitle).tag(nil as UUID?)
-                    ForEach(performers.roles) { role in
-                        Text(verbatim: role.profile.title).tag(Optional(role.id))
-                    }
-                }
-                .accessibilityIdentifier("library.previewPerformer")
+                .pickerStyle(.menu)
+                .disabled(editInFlight)
+                .accessibilityIdentifier("library.version")
             }
-            .pickerStyle(.menu)
-            .disabled(editInFlight)
             if let selectedVersion, versions.count <= 1 {
                 Text(verbatim: selectedVersion.title).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -275,9 +236,9 @@ private struct RecitalResourceDetail: View {
                 ProgressView("正在读取曲谱…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let onPlay, let selectedVersion {
-                Button("欣赏", systemImage: "pianokeys") { onPlay(entry, selectedVersion, performerID) }
+                Button("欣赏", systemImage: "pianokeys") { onPlay(entry, selectedVersion) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!performers.isReady || performers.isChanging || motion?.hasPreparedMusic != true)
+                    .disabled(motion?.hasPreparedMusic != true)
                     .accessibilityIdentifier("library.recital")
             }
         }
@@ -297,8 +258,7 @@ private struct RecitalResourceDetail: View {
         .fileImporter(isPresented: $showAdditionalPicker, allowedContentTypes: [additionalResourceIsMotion ? .json : .folder]) { result in
             let isMotion = additionalResourceIsMotion
             let archive = selectedVersion
-            let roleID = performerID
-            Task { await importResource(result, isMotion: isMotion, archive: archive, roleID: roleID) }
+            Task { await importResource(result, isMotion: isMotion, archive: archive) }
         }
         .alert("导入未完成", isPresented: Binding(get: { editError != nil }, set: { if !$0 { editError = nil } })) {
             Button("好", role: .cancel) {}
@@ -306,14 +266,13 @@ private struct RecitalResourceDetail: View {
             Text(editError ?? "")
         }
         .task(id: entry.scoreFileVersionID) { await loadScore() }
-        .task(id: LoadKey(versionID: choice, roleID: performerID, motionRevision: performers.presentation.session.motionLibraryRevision, refresh: refresh)) {
+        .task(id: LoadKey(versionID: choice, motionRevision: session.motionLibraryRevision, refresh: refresh)) {
             await inspectMotion()
         }
     }
 
     private struct LoadKey: Equatable {
         let versionID: String?
-        let roleID: UUID?
         let motionRevision: UInt
         let refresh: Int
     }
@@ -332,7 +291,7 @@ private struct RecitalResourceDetail: View {
             try Task.checkCancellation()
             baseWritten = score
             written = score
-            let loader = try performers.previewLoader(roleID: nil)
+            let loader = session.loader
             do {
                 let matches = try await loader.catalog(matching: resolved.scoreURL, songID: entry.id)
                 try Task.checkCancellation()
@@ -358,7 +317,7 @@ private struct RecitalResourceDetail: View {
         }
         motion = nil
         do {
-            let loader = try performers.previewLoader(roleID: performerID)
+            let loader = session.loader
             let score = try await loader.readVersionScore(selectedVersion, songID: entry.id)
             try Task.checkCancellation()
             written = score
@@ -378,7 +337,7 @@ private struct RecitalResourceDetail: View {
     }
 
     private func importResource(_ result: Result<URL, any Error>, isMotion: Bool,
-                                archive: RecitalCatalog.Entry?, roleID: UUID?) async {
+                                archive: RecitalCatalog.Entry?) async {
         guard !editInFlight else { return }
         editInFlight = true
         defer { editInFlight = false }
@@ -386,13 +345,13 @@ private struct RecitalResourceDetail: View {
             let url = try result.get()
             if isMotion {
                 guard let archive else { return }
-                let loader = try performers.previewLoader(roleID: roleID)
+                let loader = session.loader
                 let program = try await loader.load(archive)
                 _ = try await RecitalMotionLibrary().importMotion(from: url, for: program)
                 refresh += 1
             } else {
                 let owner = try await resolver.resolve(songID: entry.id).get()
-                let loader = try performers.previewLoader(roleID: nil)
+                let loader = session.loader
                 let imported = try await loader.importVersion(from: url, for: entry.id, ownerScoreURL: owner.scoreURL)
                 versions = try await loader.catalog(matching: owner.scoreURL, songID: entry.id)
                 choice = imported.id

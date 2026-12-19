@@ -1,4 +1,5 @@
 import RecitalAssets
+import Library
 import Foundation
 import Observation
 import ScorePreparation
@@ -41,7 +42,6 @@ final class RecitalSession {
 
     @ObservationIgnored let loader: RecitalArchiveLoader
     @ObservationIgnored private let initiallyMuted: Bool
-    @ObservationIgnored private var incomingPreparation: RecitalArchiveLoader.ReusablePreparation?
     @ObservationIgnored private var audio: RecitalAudioPlayer?
     @ObservationIgnored private var operationTask: Task<Void, Never>?
     @ObservationIgnored private var observationTask: Task<Void, Never>?
@@ -52,6 +52,14 @@ final class RecitalSession {
     @ObservationIgnored private let motionLibrary: RecitalMotionLibrary
     @ObservationIgnored private var motionTask: Task<Void, Never>?
 
+    /// Both apps use only the stage installed by the selected build configuration.
+    convenience init(defaults: UserDefaults = .standard) {
+        self.init(loader: RecitalArchiveLoader(
+            rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
+            preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
+            localRootURL: try? SongLibraryPaths().rootDirectoryURL()), defaults: defaults)
+    }
+
     init(loader: RecitalArchiveLoader, initiallyMuted: Bool = false,
          defaults: UserDefaults = .standard, motionLibrary: RecitalMotionLibrary = .init()) {
         self.defaults = defaults
@@ -60,14 +68,6 @@ final class RecitalSession {
         self.loader = loader
         self.initiallyMuted = initiallyMuted
         self.motionLibrary = motionLibrary
-    }
-
-    var reusablePreparation: RecitalArchiveLoader.ReusablePreparation? {
-        program.map { (prepared: $0.prepared, options: $0.preparationOptions) } ?? incomingPreparation
-    }
-
-    func acceptPreparation(from session: RecitalSession) {
-        incomingPreparation = session.reusablePreparation
     }
 
     func setNoteBeamsEnabled(_ enabled: Bool) {
@@ -223,8 +223,7 @@ final class RecitalSession {
 
     @discardableResult
     func select(_ entry: RecitalCatalog.Entry) -> Task<Void, Never>? {
-        let previousPreparation = reusablePreparation
-        incomingPreparation = nil
+        let previousPreparation = program.map { (prepared: $0.prepared, options: $0.preparationOptions) }
         let oldAudio = beginSelection(entry)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
@@ -481,7 +480,6 @@ final class RecitalSession {
     }
 
     func retire() async {
-        incomingPreparation = nil
         if let stageOwner { releaseStage(owner: stageOwner, transferring: false) }
         if let presentationID {
             await close(presentation: presentationID)
