@@ -40,15 +40,11 @@ struct MacRecitalView: View {
         .onChange(of: programID) {
             guard let stage, session.ownsStage(owner), let programID else { return }
             do {
-                #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
                 if let replay = session.referenceReplay {
                     try stage.bind(replay, id: programID, at: session.positionSeconds)
                 } else {
                     try stage.bind(session.program, id: programID, at: session.positionSeconds)
                 }
-                #else
-                try stage.bind(session.program, id: programID, at: session.positionSeconds)
-                #endif
                 session.spatialState = .open
             } catch {
                 session.spatialError = error.localizedDescription
@@ -98,7 +94,7 @@ struct MacRecitalView: View {
         do {
             let entries = try await loader.catalog()
             guard let first = entries.first else { throw RecitalArchiveError.invalidCatalog }
-            let bundledVariants = try await Self.bundledVariants()
+            let localVariants = try await Self.localVariants()
             try Task.checkCancellation()
             let loaded = try await session.acquireStage(owner: owner)
             try Task.checkCancellation()
@@ -106,7 +102,7 @@ struct MacRecitalView: View {
             headCamera = usesBundledPerformer ? RecitalHeadCamera(performer: performer) : nil
             if headCamera == nil { viewpoint = .audience }
             stage = loaded
-            variants = bundledVariants
+            variants = localVariants
             catalog = entries
             let initial = entries.first { $0.id == (session.selectedID ?? initialSongID) } ?? first
             session.select(initial)
@@ -119,8 +115,9 @@ struct MacRecitalView: View {
     }
 
     @concurrent
-    private nonisolated static func bundledVariants() async throws -> [String: String] {
-        guard let url = Bundle.main.url(forResource: "MacRecitalVariants", withExtension: "json") else { return [:] }
+    private nonisolated static func localVariants() async throws -> [String: String] {
+        let url = MacRecitalLibrary.directory.appending(path: "variants.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
         return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
     }
 
@@ -168,7 +165,6 @@ struct MacRecitalView: View {
                             .labelStyle(.titleAndIcon)
                         }
                     }
-                    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
                     if usesBundledPerformer, let reference = MacUnravelReplay.local {
                         Toggle(MacUnravelReplay.title, isOn: Binding(
                             get: { session.referenceReplay != nil },
@@ -180,7 +176,6 @@ struct MacRecitalView: View {
                             }
                         ))
                     }
-                    #endif
                 } label: {
                     Text(selectionTitle).font(.headline).lineLimit(1)
                 }
@@ -188,11 +183,9 @@ struct MacRecitalView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("曲目与版本")
                 Spacer(minLength: 0)
-                #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
                 if session.referenceReplay != nil {
                     Text("动作重演 · 触键未核验").foregroundStyle(.secondary)
                 }
-                #endif
                 if let program = session.program {
                     RecitalMotionControls(session: session)
                     Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
@@ -202,9 +195,7 @@ struct MacRecitalView: View {
                     .labelStyle(.iconOnly)
                     .help("音符光柱")
                     .accessibilityIdentifier("recital.noteBeams")
-                    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
                     RecitalTouchToggle(session: session)
-                    #endif
                     Button("乐谱", systemImage: "music.note.list") { showsScore.toggle() }
                         .labelStyle(.iconOnly)
                         .popover(isPresented: $showsScore) {
@@ -232,9 +223,7 @@ struct MacRecitalView: View {
             }
             .labelStyle(.iconOnly)
             .disabled(!playbackReady)
-            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             RecitalTouchStatus(session: session)
-            #endif
         }
         .buttonStyle(.borderless)
         .controlSize(.large)
@@ -247,9 +236,7 @@ struct MacRecitalView: View {
     }
 
     private var selectionTitle: String {
-        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
         if session.referenceReplay != nil { return MacUnravelReplay.title }
-        #endif
         return catalog.first { $0.id == session.selectedID }?.title ?? "曲目"
     }
 

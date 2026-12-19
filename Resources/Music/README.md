@@ -20,11 +20,11 @@ Music/<曲目>/
 
 | 曲目 | 写定 / 展开小节 | 含音高 XML 节点 | 逻辑音 / 物理音 | CC64 事件 | 时长 | 发布范围 |
 |---|---:|---:|---:|---:|---:|---|
-| [Satie · Gymnopédie n° 1](satie-gymnopedie-1/README.md) | 47 / 78 | 289 | 455 / 455 | 157 | 199.617 s | Release / Debug |
-| [Bach · Prelude BWV 846](bach-prelude-bwv846/bach-prelude-bwv846.musicxml) | 35 / 35 | 617 | 549 / 549 | 0 | 131.136 s | Release / Debug |
-| [Burgmüller · Arabesque Op. 100 No. 2](burgmuller-op100-2/burgmuller-op100-2.musicxml) | 33 / 55 | 285 | 480 / 480 | 0 | 61.509 s | Release / Debug |
-| [Mozart · Minuet K. 2](mozart-menuet-k2/mozart-menuet-k2.musicxml) | 24 / 32 | 130 | 176 / 176 | 0 | 54.545 s | Release / Debug |
-| The Awesome Piano (Acoustic Version) · 用户提供谱 | 28 / 28 | 309 | 291 / 291 | 0 | 69.200 s | 仅 Debug |
+| [Satie · Gymnopédie n° 1](satie-gymnopedie-1/README.md) | 47 / 78 | 289 | 455 / 455 | 157 | 199.617 s | 内置 |
+| [Bach · Prelude BWV 846](bach-prelude-bwv846/bach-prelude-bwv846.musicxml) | 35 / 35 | 617 | 549 / 549 | 0 | 131.136 s | 内置 |
+| [Burgmüller · Arabesque Op. 100 No. 2](burgmuller-op100-2/burgmuller-op100-2.musicxml) | 33 / 55 | 285 | 480 / 480 | 0 | 61.509 s | 内置 |
+| [Mozart · Minuet K. 2](mozart-menuet-k2/mozart-menuet-k2.musicxml) | 24 / 32 | 130 | 176 / 176 | 0 | 54.545 s | 内置 |
+| The Awesome Piano (Acoustic Version) · 用户提供谱 | 28 / 28 | 309 | 291 / 291 | 0 | 69.200 s | 本机 Study |
 
 Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商业编曲的所有版本。该文件没有文档级作曲者元数据，原生归档保留空值。萨蒂继续使用已经验证的 candidate 7 和完整探索配置，performance / plan SHA 保持不变。其 157 个 CC64 事件来自已说明的演奏编辑，不能称为原出版谱上的踏板标记。其余四份演出源均没有踏板指令，不自动补踏板。
 
@@ -57,7 +57,7 @@ Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商�
 
 ## 保留的完整源与未通过原因
 
-原有四首用户资料及 Petzold 原谱按原相对路径进入 Debug 曲库，维持稳定曲库身份；只有完整原生规划通过的 Awesome 进入演出 catalog。其余曲目保留原字节及诊断，不通过改变谱面规避问题：
+未完成演奏规划的用户资料及 Petzold 原谱保留原字节和诊断，不作为可播放归档装入 App。通过原生规划的 Awesome 可作为本机 Study 读取。其它曲目不通过改变谱面规避问题：
 
 - Bohemian Rhapsody：132 小节；部分同键持续 owner 与重击回弹窗口无法同时满足完整覆盖。
 - Despacito：81 小节；同键 owner 覆盖与回弹间隔验证失败。
@@ -83,7 +83,7 @@ Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商�
 python3 Tools/Build/install-recital-music.py --source-root "$PWD" --write-xcode-inputs
 ```
 
-Debug 自动发现曲目，并装配四个公开演出、一个研究演出；Release 只装配获准发布的完整演出。切换配置不残留私谱或研究归档。萨蒂保持首位，每个可播放归档只有一个实际曲库来源。Xcode 资源脚本沙盒继续启用。
+所有构建均只装配四个已审核的内置曲目。萨蒂保持首位；Mac 运行时可读取 [本机 Study](../../docs/configuration.md#mac-recital)，私有曲谱不进入 App 包。
 
 谱架五线谱由 App 从当前同版 MusicXML 原生生成，不再保存或分发静态谱页。呈现范围与几何契约见[配置](../../docs/configuration.md#音乐与空间归档)。
 

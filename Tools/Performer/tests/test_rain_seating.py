@@ -21,7 +21,7 @@ class RainSeatingTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="rain-seating-")
         cls.addClassCleanup(temporary.cleanup)
         root = Path(temporary.name) / "HappyPianist.app"
-        installer.install(ROOT, root, "Release")
+        installer.install(ROOT, root)
         stage = root / "R1Stage.bundle"
         config = json.loads((stage / "configuration.json").read_text())
         cls.model = stage / config["performer"]["model"]["file"]

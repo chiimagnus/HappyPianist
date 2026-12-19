@@ -18,10 +18,15 @@ final class RecitalPerformerSelection {
 
         init(role: RecitalPerformerLibrary.Role? = nil) {
             roleID = role?.id
+            #if os(macOS)
+            let localRoot = MacRecitalLibrary.directory
+            #else
+            let localRoot: URL? = nil
+            #endif
             let loader = RecitalArchiveLoader(
                 rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
                 preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
-                performerOverride: role?.performer)
+                performerOverride: role?.performer, localRootURL: localRoot)
             session = RecitalSession(loader: loader)
         }
 

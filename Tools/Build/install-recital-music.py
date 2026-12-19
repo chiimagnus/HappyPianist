@@ -30,37 +30,25 @@ def save_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def archive_sources(music_root, configuration):
-    """Only an explicitly reviewed recital directory authorizes Release."""
+def archive_sources(music_root, include_study=False):
     public = sorted(music_root.glob("*/recital/manifest.json"))
-    local = sorted(music_root.glob("*/research-recital/manifest.json")) if configuration == "Debug" else []
+    local = sorted(music_root.glob("*/research-recital/manifest.json")) if include_study else []
     # Preserve the reference score's selection priority, then sort by song.
     return sorted(public, key=lambda path: (read_json(path)["archive"] != "SeedScores/R1Reference", path)) + local
 
 
-def library_scores(music_root):
-    for score in sorted(music_root.glob("*/*.musicxml")):
-        if score.name.endswith(".original.musicxml") and score.with_name(
-                score.name.removesuffix(".original.musicxml") + ".performance.musicxml").is_file():
-            continue
-        yield score
-
-
-def assembly(source_root, configuration):
+def assembly(source_root):
     music_root = source_root / MUSIC
     files = [(MUSIC / "ATTRIBUTION.md", BUNDLE / "ATTRIBUTION.md")]
     inputs = {SCRIPT, MUSIC}
     generated = {}
     pieces = []
-    public_scores = set()
     geometry_hash = hashlib.sha256((source_root / GEOMETRY).read_bytes()).hexdigest()
-    for manifest_path in archive_sources(music_root, configuration):
+    for manifest_path in archive_sources(music_root):
         relative = manifest_path.relative_to(source_root)
         spec = read_json(manifest_path)
-        public = manifest_path.parent.name == "recital"
         archive = Path(spec["archive"])
-        expected_root = "SeedScores" if public else "ResearchMusic"
-        if len(archive.parts) < 2 or archive.parts[0] != expected_root or ".." in archive.parts:
+        if len(archive.parts) < 2 or archive.parts[0] != "SeedScores" or ".." in archive.parts:
             raise ValueError("Recital archive path does not match its publication scope")
         folder = manifest_path.parent.parent
         if Path(spec["score"]).name != spec["score"] or Path(spec["title"]).name != spec["title"]:
@@ -73,8 +61,7 @@ def assembly(source_root, configuration):
         digests["keyboard"] = geometry_hash
         performance, plan = json.loads(contents["performance"]), json.loads(contents["plan"])
         facts = performance["source"]
-        if configuration != "Debug" and (
-                facts["jointPlanning"].get("retaining") is not None
+        if (facts["jointPlanning"].get("retaining") is not None
                 or plan["physicalKeyPlan"]["planning"]["configuration"].get("retaining") is not None):
             raise ValueError("Focused plan is research-only: " + str(folder))
         if (facts["sha256"] != digests["score"]
@@ -83,12 +70,10 @@ def assembly(source_root, configuration):
                 or facts["jointPlanning"]["keyboardSHA256"] != geometry_hash
                 or plan["physicalKeyPlan"]["planning"]["configuration"]["keyboardSHA256"] != geometry_hash):
             raise ValueError("Recital input differs from its reviewed musical facts: " + str(folder))
-        if public:
-            public_scores.add(source_files["score"])
         target = BUNDLE / archive
         manifest = {"version": 3, "id": performance["id"], "leadInSeconds": performance["leadInSeconds"]}
         for key, path in source_files.items():
-            name = spec["title"] + ".musicxml" if key == "score" and public else path.name
+            name = spec["title"] + ".musicxml" if key == "score" else path.name
             manifest[key] = {"file": name, "sha256": digests[key]}
             files.append((path, target / name))
         generated[target / "manifest.json"] = manifest
@@ -97,13 +82,6 @@ def assembly(source_root, configuration):
         inputs.update((relative, relative.parent, relative.parent.parent))
     if len({entry["id"] for entry in pieces}) != len(pieces):
         raise ValueError("Duplicate recital identity")
-    if configuration == "Debug":
-        # Debug can discover unplanned scores too, with no registration metadata.
-        inputs.update(p.relative_to(source_root) for p in music_root.iterdir() if p.is_dir())
-        for score in library_scores(music_root):
-            source = score.relative_to(source_root)
-            if source not in public_scores:
-                files.append((source, Path("SeedScores") / score.relative_to(music_root)))
     generated[BUNDLE / "catalog.json"] = {"version": 1, "pieces": pieces}
     targets = [target for _, target in files] + list(generated)
     if len(set(targets)) != len(targets):
@@ -114,31 +92,27 @@ def assembly(source_root, configuration):
 
 def write_build_file_lists(source_root, destination):
     destination.mkdir(parents=True, exist_ok=True)
-    outputs = {Path("SeedScores")}
-    for configuration in ("Debug", "Release"):
-        files, generated, inputs = assembly(source_root, configuration)
-        outputs.update(target for _, target in files)
-        outputs.update(generated)
-        (destination / f"recital-music-{configuration}.inputs.xcfilelist").write_text(
-            "".join("$(SRCROOT)/" + path.as_posix() + "\n" for path in sorted(inputs)))
+    files, generated, inputs = assembly(source_root)
+    outputs = {target for _, target in files} | generated.keys()
+    (destination / "recital-music.inputs.xcfilelist").write_text(
+        "".join("$(SRCROOT)/" + path.as_posix() + "\n" for path in sorted(inputs)))
     outputs.update(parent for path in tuple(outputs) for parent in path.parents if parent != Path("."))
     prefix = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/"
     (destination / "recital-music.outputs.xcfilelist").write_text(
         "".join(prefix + path.as_posix() + "\n" for path in sorted(outputs)))
 
 
-def install(source_root, resources_root, configuration):
+def install(source_root, resources_root):
     source_root, resources_root = source_root.resolve(), resources_root.resolve()
     if not any(path.suffix == ".app" for path in (resources_root, *resources_root.parents)) or resources_root.is_relative_to(source_root / "Resources"):
         raise ValueError("Destination must be a built .app resource directory")
-    files, generated, _ = assembly(source_root, configuration)
+    files, generated, _ = assembly(source_root)
     prepared = [(contained(source_root, source), contained(resources_root, target)) for source, target in files]
     for source, _ in prepared:
         if not source.is_file():
             raise FileNotFoundError(source)
     private_root = resources_root / "SeedScores"
-    private = {target for _, target in prepared if target.is_relative_to(private_root)}
-    obsolete = set(private_root.glob("*/*.musicxml")) - private
+    obsolete = set(private_root.glob("*/*.musicxml"))
     # Check destination ownership before touching the disposable build product.
     output = contained(resources_root, BUNDLE)
     if output.is_symlink():
@@ -154,23 +128,21 @@ def install(source_root, resources_root, configuration):
         shutil.copyfile(source, target)
     for target, value in generated.items():
         save_json(contained(resources_root, target), value)
-    print(f"{configuration}: {len(generated[BUNDLE / 'catalog.json']['pieces'])} recital archives; "
-          f"{len(private)} local library scores")
+    print(f"{len(generated[BUNDLE / 'catalog.json']['pieces'])} bundled recital archives")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", required=True, type=Path)
     parser.add_argument("--resources-root", type=Path)
-    parser.add_argument("--configuration", choices=("Debug", "Release"))
     parser.add_argument("--write-xcode-inputs", action="store_true")
     args = parser.parse_args()
     if args.write_xcode_inputs:
         write_build_file_lists(args.source_root.resolve(), args.source_root / TOOLS)
     else:
-        if args.resources_root is None or args.configuration is None:
-            parser.error("installation requires --resources-root and --configuration")
-        install(args.source_root, args.resources_root, args.configuration)
+        if args.resources_root is None:
+            parser.error("installation requires --resources-root")
+        install(args.source_root, args.resources_root)
 
 
 if __name__ == "__main__":

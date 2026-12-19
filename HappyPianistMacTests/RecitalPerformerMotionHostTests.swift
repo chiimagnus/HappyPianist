@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 import RealityKit
 import ScorePreparation
@@ -218,4 +217,3 @@ struct RecitalPerformerMotionHostTests {
         await session.retire()
     }
 }
-#endif

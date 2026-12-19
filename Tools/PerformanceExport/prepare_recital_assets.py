@@ -198,7 +198,7 @@ def export(args):
     if output.exists() or (output.is_relative_to(REPO) and not output.is_relative_to(REPO / ".build")):
         raise ValueError("Use a new output directory outside the repository or within .build")
     music_root = REPO / "Resources/Music"
-    selected = [path for path in installer.archive_sources(music_root, "Debug")
+    selected = [path for path in installer.archive_sources(music_root, include_study=True)
                 if not args.piece or path.parent.parent.name in args.piece]
     if not selected or (args.piece and set(args.piece) != {path.parent.parent.name for path in selected}):
         raise ValueError("Every requested piece must have a reviewed recital directory")

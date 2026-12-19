@@ -410,7 +410,7 @@
 			buildActionMask = 2147483647;
 			files = ();
 			inputFileListPaths = (
-				"$(SRCROOT)/Tools/Build/recital-music-$(CONFIGURATION).inputs.xcfilelist",
+				"$(SRCROOT)/Tools/Build/recital-music.inputs.xcfilelist",
 			);
 			inputPaths = ();
 			name = "Assemble recital music";
@@ -420,7 +420,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";
 		};
 		B20900000000000000000001 /* Stage configured recital assets */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -442,7 +442,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
 		};
 		FC4D00000000000000000017 /* Assemble recital music */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -450,7 +450,7 @@
 			buildActionMask = 2147483647;
 			files = ();
 			inputFileListPaths = (
-				"$(SRCROOT)/Tools/Build/recital-music-$(CONFIGURATION).inputs.xcfilelist",
+				"$(SRCROOT)/Tools/Build/recital-music.inputs.xcfilelist",
 			);
 			inputPaths = ();
 			name = "Assemble recital music";
@@ -460,7 +460,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";
 		};
 		FC4D00000000000000000018 /* Stage configured recital assets */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -482,7 +482,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --configuration \"$CONFIGURATION\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -918,7 +918,6 @@
 				HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-rain-research.json";
 				SDKROOT = macosx;
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -944,7 +943,6 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
 				SUPPORTED_PLATFORMS = macosx;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(HAPPYPIANIST_MAC_LOCAL_RESEARCH_CONDITION)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;

@@ -9,7 +9,6 @@ final class RecitalSession {
     private static let noteBeamsKey = "recital.noteBeamsEnabled"
     @ObservationIgnored private let defaults: UserDefaults
     private(set) var noteBeamsEnabled: Bool
-    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     private static let touchesKey = "recital.touchesEnabled"
     private(set) var touchesEnabled: Bool
 
@@ -18,10 +17,9 @@ final class RecitalSession {
         defaults.set(enabled, forKey: Self.touchesKey)
         sharedStage?.updateTouches(at: positionSeconds)
     }
-    #endif
     private(set) var selectedID: String?
     private(set) var program: LoadedRecital?
-    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+    #if os(macOS)
     private(set) var referenceReplay: MacUnravelReplay?
     #endif
     private(set) var isLoading = false
@@ -57,9 +55,7 @@ final class RecitalSession {
          defaults: UserDefaults = .standard, motionLibrary: RecitalMotionLibrary = .init()) {
         self.defaults = defaults
         noteBeamsEnabled = defaults.bool(forKey: Self.noteBeamsKey)
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         touchesEnabled = defaults.bool(forKey: Self.touchesKey)
-        #endif
         self.loader = loader
         self.initiallyMuted = initiallyMuted
         self.motionLibrary = motionLibrary
@@ -80,7 +76,7 @@ final class RecitalSession {
     }
 
     var hasSelection: Bool {
-        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        #if os(macOS)
         return program != nil || referenceReplay != nil
         #else
         return program != nil
@@ -272,7 +268,7 @@ final class RecitalSession {
         selectedID = id
         isLoading = true
         program = nil
-        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        #if os(macOS)
         referenceReplay = nil
         #endif
         positionSeconds = 0
@@ -286,7 +282,7 @@ final class RecitalSession {
         return oldAudio
     }
 
-    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+    #if os(macOS)
     func selectReference(_ url: URL) {
         let oldAudio = beginSelection(nil)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
@@ -489,7 +485,7 @@ final class RecitalSession {
         let oldAudio = audio
         audio = nil
         program = nil
-        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        #if os(macOS)
         referenceReplay = nil
         #endif
         selectedID = nil
