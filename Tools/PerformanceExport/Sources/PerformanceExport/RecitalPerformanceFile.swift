@@ -1,13 +1,15 @@
 import Foundation
+import ScorePerformance
 
 /// The plan string binds the exact UTF-8 that existing reviewed motions name.
 enum RecitalPerformanceFile {
     private static let maximumBytes = 64 * 1_048_576
 
     private struct Header: Encodable {
-        let version = 1
+        let version: Int
         let title: String
         let planJSON: String
+        let damperInterpretation: PianoDamperInterpretation?
     }
 
     private struct ResearchMotionIdentity: Decodable {
@@ -37,11 +39,13 @@ enum RecitalPerformanceFile {
         return bytes
     }
 
-    static func encode(title: String, plan: Data, motion: Data?, using encoder: JSONEncoder) throws -> Data {
+    static func encode(title: String, plan: Data, motion: Data?,
+                       damperInterpretation: PianoDamperInterpretation?, using encoder: JSONEncoder) throws -> Data {
         guard let planJSON = String(data: plan, encoding: .utf8) else {
             throw PerformancePreparation.failure("The native plan is not UTF-8")
         }
-        let header = try encoder.encode(Header(title: title, planJSON: planJSON))
+        let header = try encoder.encode(Header(version: damperInterpretation == nil ? 1 : 2,
+            title: title, planJSON: planJSON, damperInterpretation: damperInterpretation))
         var result = header
         if let motion {
             // It is an already parsed JSON object. Embedding the original bytes

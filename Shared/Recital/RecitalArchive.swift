@@ -74,7 +74,7 @@ extension RecitalPerformance {
     /// every scheduled event and the mechanical release envelopes, then retain one second of room.
     init(prepared: PreparedScorePerformance, physical: ScorePhysicalKeyPlan?,
          schedule: ScorePerformanceTimeSchedule, contacts: PianoKeyContactTimeline,
-         tickTime: (Int) -> Double) throws {
+         channelEvents: [ScorePerformanceChannelEvent], tickTime: (Int) -> Double) throws {
         if let physical {
             guard !physical.strokes.isEmpty, physical.strokes.count == contacts.contacts.count else {
                 throw RecitalArchiveError.inconsistentPerformance
@@ -105,8 +105,8 @@ extension RecitalPerformance {
             }
             guard !notes.isEmpty else { throw RecitalArchiveError.inconsistentPerformance }
         }
-        pedals = schedule.orderedScheduledEvents.compactMap { item in
-            guard case let .controlChange(controller, value) = item.event.kind, controller == 64 else { return nil }
+        pedals = channelEvents.compactMap { item in
+            guard case let .controlChange(controller, value) = item.kind, controller == 64 else { return nil }
             return Pedal(time: item.timeSeconds, value: Double(value) / 127)
         }
         measures = try prepared.measureSpans.enumerated().map { index, span in
@@ -212,7 +212,8 @@ actor RecitalArchiveLoader {
     }
     // A process-local shortcut for plans this loader has already checked.
     // Never owns open files, animation objects or a proof from another launch.
-    private var verifiedPlans: [(VerifiedPlanIdentity, PreparedScorePerformance)] = []
+    private var verifiedPlans: [(id: VerifiedPlanIdentity, score: PreparedScorePerformance,
+                                 damperBridges: [String: PianoFingerDamperBridge])] = []
     let stageConfigurationURL: URL?
     var loadedStage: LoadedRecitalStage?
 
@@ -273,7 +274,8 @@ actor RecitalArchiveLoader {
                     throw RecitalArchiveError.hashMismatch(performanceFile.lastPathComponent)
                 }
                 let envelope = try JSONDecoder().decode(RecitalPerformanceFile.self, from: bytes)
-                guard try RecitalPerformanceFile.checkedTitle(envelope.title, version: envelope.version) == entry.title else {
+                guard try RecitalPerformanceFile.checkedTitle(envelope.title, version: envelope.version,
+                    damperInterpretation: envelope.damperInterpretation) == entry.title else {
                     throw RecitalArchiveError.inconsistentPerformance
                 }
                 return try await loadPerformance(envelope, for: entry, source: source)
@@ -309,11 +311,13 @@ actor RecitalArchiveLoader {
 
     private func loadPerformance(_ envelope: RecitalPerformanceFile, for entry: RecitalCatalog.Entry,
                                  source: RecitalCatalog.Entry.Source) async throws -> LoadedRecital {
-        guard !envelope.planJSON.isEmpty, envelope.planJSON.utf8.count <= 64 * 1_048_576 else {
+        guard !envelope.planJSON.isEmpty, envelope.planJSON.utf8.count <= 64 * 1_048_576,
+              envelope.damperInterpretation == nil || envelope.motion == nil else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         var program = try await loadPlanned(entry, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
-            planBytes: Data(envelope.planJSON.utf8), reusing: nil, rebuild: false)
+            planBytes: Data(envelope.planJSON.utf8), reusing: nil, rebuild: false,
+            damperInterpretation: envelope.damperInterpretation)
         if let document = envelope.motion {
             guard let stage = program.stage else { throw RecitalCompleteMotionError.identity }
             program.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
@@ -335,12 +339,14 @@ actor RecitalArchiveLoader {
     }
 
     private func loadPlanned(_ entry: RecitalCatalog.Entry, scoreURL: URL, scoreHash: String,
-                             planBytes: Data, reusing previous: ReusablePreparation?, rebuild: Bool) async throws -> LoadedRecital {
+                             planBytes: Data, reusing previous: ReusablePreparation?, rebuild: Bool,
+                             damperInterpretation: PianoDamperInterpretation? = nil) async throws -> LoadedRecital {
         let plan = try JSONDecoder().decode(ScorePerformancePlan.self, from: planBytes)
         guard plan.sourceScoreIdentity.scoreRevision == scoreHash,
               let physical = plan.physicalKeyPlan,
               physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
               let configuration = physical.planning?.configuration, configuration.isValid,
+              configuration.couplesFingeringAndDamper == (damperInterpretation == .jointFingeringV1),
               plan.physicalKeyValidationIssues.isEmpty else {
             throw RecitalArchiveError.inconsistentPerformance
         }
@@ -362,18 +368,21 @@ actor RecitalArchiveLoader {
         let identity = VerifiedPlanIdentity(score: scoreHash, plan: planHash, stage: stage.configurationSHA256)
         let isLibraryPerformance = entry.source?.performanceFile != nil
         let prepared: PreparedScorePerformance
+        let bridges: [String: PianoFingerDamperBridge]
         if let source = entry.source, isLibraryPerformance, !rebuild,
-           let saved = verifiedPlans.first(where: { $0.0 == identity }) {
+           let saved = verifiedPlans.first(where: { $0.id == identity }) {
             // Cache hits don't parse the original, so verify its current bytes directly.
             guard try Self.readLinkedFile(source.scoreURL, under: source.folderURL, scoreDigest) == scoreHash else {
                 throw RecitalArchiveError.inconsistentPerformance
             }
-            prepared = saved.1
+            prepared = saved.score
+            bridges = saved.damperBridges
         } else if !isLibraryPerformance, !handTicket, let previous, previous.options == options,
            previous.prepared.identity.songID == plan.sourceScoreIdentity.songID,
            previous.prepared.identity.scoreRevision == scoreHash,
            previous.prepared.performancePlan == plan {
             prepared = previous.prepared
+            bridges = [:]
         } else {
             let planningRequest = try PianoPerformancePlanningRequest(
                 configuration: configuration, keyboardGeometryBytes: stage.geometryBytes)
@@ -382,14 +391,16 @@ actor RecitalArchiveLoader {
             guard input.identity.scoreRevision == scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
             let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
             let facts = try input.preparePerformance(handAssignments: handAssignments)
+            bridges = configuration.couplesFingeringAndDamper
+                ? facts.fingerDamperBridges(keyCenters: planningRequest.keyboardLayout.centersByMIDI) : [:]
             if rebuild {
                 let planned = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: planningRequest,
-                    writtenVoices: facts.writtenPlanningVoices)
+                    writtenVoices: facts.writtenPlanningVoices, damperBridges: bridges)
                 prepared = try facts.project(performancePlan: planned)
             } else {
                 do {
                     try PianoPerformancePlanPreparation.validateFrozen(plan, against: facts.performancePlan,
-                                                                     request: planningRequest)
+                                                                     request: planningRequest, damperBridges: bridges)
                     prepared = try facts.project(performancePlan: plan)
                 } catch is CancellationError {
                     throw CancellationError()
@@ -401,10 +412,10 @@ actor RecitalArchiveLoader {
         try Task.checkCancellation()
         guard prepared.performancePlan == plan else { throw RecitalArchiveError.inconsistentPerformance }
         let loaded = try assemble(entry, prepared: prepared, options: options, configuration: configuration,
-            planHash: planHash, physical: physical, stage: stage)
+            planHash: planHash, physical: physical, stage: stage, damperBridges: bridges)
         if isLibraryPerformance {
-            verifiedPlans.removeAll { $0.0 == identity }
-            verifiedPlans.append((identity, prepared))
+            verifiedPlans.removeAll { $0.id == identity }
+            verifiedPlans.append((identity, prepared, bridges))
             if verifiedPlans.count > 3 { verifiedPlans.removeFirst() }
         }
         return loaded
@@ -422,7 +433,8 @@ actor RecitalArchiveLoader {
 
     private func assemble(_ entry: RecitalCatalog.Entry, prepared: PreparedScorePerformance,
                           options: ScorePreparationOptions, configuration: PianoPerformancePlanningConfiguration?,
-                          planHash: String?, physical: ScorePhysicalKeyPlan?, stage: LoadedRecitalStage) throws -> LoadedRecital {
+                          planHash: String?, physical: ScorePhysicalKeyPlan?, stage: LoadedRecitalStage,
+                          damperBridges: [String: PianoFingerDamperBridge] = [:]) throws -> LoadedRecital {
         let plan = prepared.performancePlan
         let leadInSeconds = configuration?.leadInSeconds ?? 1
         let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
@@ -433,10 +445,14 @@ actor RecitalArchiveLoader {
         func time(at tick: Int) -> Double {
             schedule.timeSeconds(atTick: tick, tickToSeconds: tempo.timeSeconds(atTick:))
         }
+        var channelEvents = schedule.channelEvents(tickToSeconds: tempo.timeSeconds(atTick:))
+        if !damperBridges.isEmpty {
+            let predicted = prepared.coupledDamperEvents(bridges: damperBridges, leadInSeconds: leadInSeconds)
+            channelEvents = ScorePerformanceChannelEvent.playbackOrdered(channelEvents + predicted)
+        }
         let performance = try RecitalPerformance(prepared: prepared, physical: physical,
-            schedule: schedule, contacts: contacts, tickTime: time)
-        let audioSequence = try RecitalMIDISequenceBuilder().buildSequence(
-            from: schedule.channelEvents(tickToSeconds: tempo.timeSeconds(atTick:)))
+            schedule: schedule, contacts: contacts, channelEvents: channelEvents, tickTime: time)
+        let audioSequence = try RecitalMIDISequenceBuilder().buildSequence(from: channelEvents)
         guard audioSequence.durationSeconds <= performance.duration else {
             throw RecitalArchiveError.inconsistentPerformance
         }

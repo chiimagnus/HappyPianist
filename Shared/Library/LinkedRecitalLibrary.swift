@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Library
 import MusicXML
+import ScorePerformance
 import ScorePreparation
 
 /// The score is its own file. This envelope carries the exact native plan bytes
@@ -12,6 +13,7 @@ struct RecitalPerformanceFile: Decodable, Sendable {
     let version: Int
     let title: String
     let planJSON: String
+    let damperInterpretation: PianoDamperInterpretation?
     let motion: RecitalResearchMotion.Document?
 
     private static let chunkBytes = 64 * 1_024
@@ -23,6 +25,7 @@ struct RecitalPerformanceFile: Decodable, Sendable {
         let version: Int
         let title: String
         let planJSON: String
+        let damperInterpretation: PianoDamperInterpretation?
 
         private struct ScoreIdentity: Decodable {
             struct SourceIdentity: Decodable { let scoreRevision: String }
@@ -33,7 +36,7 @@ struct RecitalPerformanceFile: Decodable, Sendable {
             guard !planJSON.isEmpty, planJSON.utf8.count <= 64 * 1_048_576 else { return nil }
             let plan = try JSONDecoder().decode(ScoreIdentity.self, from: Data(planJSON.utf8))
             guard plan.sourceScoreIdentity.scoreRevision == scoreHash else { return nil }
-            return try RecitalPerformanceFile.checkedTitle(title, version: version)
+            return try RecitalPerformanceFile.checkedTitle(title, version: version, damperInterpretation: damperInterpretation)
         }
     }
 
@@ -89,9 +92,14 @@ struct RecitalPerformanceFile: Decodable, Sendable {
         return digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    static func checkedTitle(_ title: String, version: Int) throws -> String {
+    static func checkedTitle(_ title: String, version: Int,
+                             damperInterpretation: PianoDamperInterpretation?) throws -> String {
         let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard version == 1, !text.isEmpty, text.utf8.count <= 500 else {
+        let recognized = switch (version, damperInterpretation) {
+        case (1, nil), (2, .jointFingeringV1?): true
+        default: false
+        }
+        guard recognized, !text.isEmpty, text.utf8.count <= 500 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         return text

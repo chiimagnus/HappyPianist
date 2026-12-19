@@ -180,10 +180,10 @@ interpretation or failed mechanical checks produce no candidate.
 ## Export a recital version
 
 Keep the original MusicXML/MXL score and one `.hpperformance` file.
-The performance file holds the title, the exact native plan text and, if
-provided, one matching research motion object. The plan supplies the identity
-of the score and geometry, the lead-in, the fingering, and the playback clock.
-There is no manifest or separate motion file to distribute.
+The performance file holds the title and the exact native plan text. The plan
+binds the score and geometry, lead-in, fingering, and playback clock.
+See the [recital file contract](../../docs/configuration.md#音乐与空间归档);
+there is no manifest or separate motion file to distribute.
 
 ```sh
 swift run --package-path Tools/PerformanceExport \
@@ -197,6 +197,12 @@ plan and stage. The exporter does not alter the motion or certify its quality.
 A research clip does not shorten the music. For different native planning
 parameters, pass `--planning-configuration`; for a selected stage, pass
 `--stage-configuration` and `--stage-asset-root`.
+
+For a fingering-and-damper rendition, use
+`--damper-interpretation joint-fingering-pedal-v1` instead of `--motion`.
+For a delivery comparison, export the reference and joint plans against the same score.
+Written fingerings, authored pedals and mechanical key timing are unchanged.
+Zero predicted pedal intervals is valid.
 
 Raw `--recital-plan <score> <plan.json>` and the separate optional
 `--research-projection <projection.json>` are for analysis, not import.

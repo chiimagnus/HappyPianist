@@ -86,14 +86,17 @@ public enum PianoPerformancePlanPreparation {
     }
 
     public static func prepare(_ source: ScorePerformancePlan, request: PianoPerformancePlanningRequest,
-                               writtenVoices: [ScoreSourceNoteID: String] = [:]) throws -> ScorePerformancePlan {
-        try selected(source, request: request, writtenVoices: writtenVoices, all: false)[0]
+                               writtenVoices: [ScoreSourceNoteID: String] = [:],
+                               damperBridges: [String: PianoFingerDamperBridge] = [:]) throws -> ScorePerformancePlan {
+        try selected(source, request: request, writtenVoices: writtenVoices, all: false,
+                     damperBridges: damperBridges)[0]
     }
 
     /// Validates an already chosen performance without searching for, ranking, or replacing its fingers.
     /// The authored score preparation still owns the original logical and physical facts.
     public static func validateFrozen(_ plan: ScorePerformancePlan, against source: ScorePerformancePlan,
-                                      request: PianoPerformancePlanningRequest) throws {
+                                      request: PianoPerformancePlanningRequest,
+                                      damperBridges: [String: PianoFingerDamperBridge] = [:]) throws {
         guard request.isValid, let original = source.physicalKeyPlan, original.planning == nil,
               let saved = plan.physicalKeyPlan, saved.planning?.configuration == request.configuration,
               saved.strokes.count == original.strokes.count else { throw PianoPerformancePlanningFailure.invalidInput }
@@ -127,6 +130,28 @@ public enum PianoPerformancePlanPreparation {
                                   releaseSeconds: gate.releaseEnd, manualFinger: performance.finger))
         }
         try planner.validateFrozenContacts(assigned)
+        if request.configuration.couplesFingeringAndDamper {
+            guard try coupledIdentity(configuration: request.configuration, strokes: saved.strokes,
+                                      bridges: damperBridges) == inputIdentity else {
+                throw PianoPerformancePlanningFailure.invalidInput
+            }
+        } else if !damperBridges.isEmpty {
+            throw PianoPerformancePlanningFailure.invalidInput
+        }
+    }
+
+    private static func coupledIdentity(configuration: PianoPerformancePlanningConfiguration,
+                                        strokes: [ScorePhysicalKeyStroke],
+                                        bridges: [String: PianoFingerDamperBridge]) throws -> String {
+        struct Input: Encodable {
+            let configuration: PianoPerformancePlanningConfiguration
+            let strokes: [ScorePhysicalKeyStroke]
+            let bridges: [String: PianoFingerDamperBridge]
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let bytes = try encoder.encode(Input(configuration: configuration, strokes: strokes, bridges: bridges))
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func mechanicalTimeline(for source: ScorePerformancePlan,
@@ -204,11 +229,15 @@ public enum PianoPerformancePlanPreparation {
 
     private static func selected(_ source: ScorePerformancePlan,
                                  request: PianoPerformancePlanningRequest, writtenVoices: [ScoreSourceNoteID: String],
-                                 all: Bool) throws -> [ScorePerformancePlan] {
+                                 all: Bool,
+                                 damperBridges: [String: PianoFingerDamperBridge] = [:]) throws -> [ScorePerformancePlan] {
         try Task.checkCancellation()
         guard request.isValid, let physical = source.physicalKeyPlan, physical.planning == nil,
               source.physicalKeyValidationIssues.isEmpty else { throw PianoPerformancePlanningFailure.invalidInput }
         let configuration = request.configuration
+        guard configuration.couplesFingeringAndDamper || damperBridges.isEmpty else {
+            throw PianoPerformancePlanningFailure.invalidInput
+        }
         var retained: ScorePhysicalKeyPlan?
         if let origin = configuration.retaining {
             let search = configuration.search
@@ -267,7 +296,7 @@ public enum PianoPerformancePlanPreparation {
             contacts: mechanical.contacts, keyboardLayout: request.keyboardLayout,
             hardOwnerHands: hardOwners, options: configuration.search, retaining: retained,
             retainedHandScope: retainedHandScope, voiceByOccurrence: voices,
-            usesTransitionContext: configuration.usesTransitionContext)
+            usesTransitionContext: configuration.usesTransitionContext, damperBridges: damperBridges)
         guard result.status == .complete else {
             let failed = Set(result.failedOccurrenceIDs)
             let witnessStrokes = physical.strokes.filter { failed.contains($0.id.description) }
@@ -313,7 +342,9 @@ public enum PianoPerformancePlanPreparation {
                 identityInput.append(0x0A)
                 identityInput.append(voiceIdentity)
             }
-            let inputIdentity = SHA256.hash(data: identityInput).map { String(format: "%02x", $0) }.joined()
+            let inputIdentity = configuration.couplesFingeringAndDamper
+                ? try coupledIdentity(configuration: configuration, strokes: strokes, bridges: damperBridges)
+                : SHA256.hash(data: identityInput).map { String(format: "%02x", $0) }.joined()
             let suffix = "|" + physical.interpretationProfileID
             guard source.id.rawValue.hasSuffix(suffix) else { throw PianoPerformancePlanningFailure.invalidInput }
             let planID = String(source.id.rawValue.dropLast(suffix.count))

@@ -36,6 +36,12 @@ public struct PianoFingeringKeyboardLayout: Equatable, Sendable {
         }
     }
 
+    public var centersByMIDI: [Int: Double] {
+        Dictionary(grouping: keys, by: \.midiNote).compactMapValues {
+            $0.count == 1 && $0[0].isValid ? $0[0].localX : nil
+        }
+    }
+
     /// Returns nil for absent, duplicated, or non-finite calibrated keys.
     public func key(forMIDINote midiNote: Int) -> Key? {
         let matches = keys.filter { $0.midiNote == midiNote }

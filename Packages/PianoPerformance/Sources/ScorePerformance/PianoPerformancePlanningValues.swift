@@ -3,6 +3,9 @@ import Foundation
 public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendable {
     public static let currentAlgorithmID = "r1-bimanual-fingering-v3"
     public static let retainedHandAlgorithmID = "r1-retained-hand-fingering-v2"
+    public static let coupledDamperAlgorithmID = "r1-fingering-damper-v1"
+
+    public var couplesFingeringAndDamper: Bool { algorithmID == Self.coupledDamperAlgorithmID }
     // 旧归档会从原谱重算并逐值比对；只保留仍在读取的规划身份。
     private static let archivedAlgorithmID = "r1-bimanual-fingering-v2"
     private static let archivedRetainedHandAlgorithmID = "r1-retained-hand-fingering-v1"
@@ -12,11 +15,12 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
     }
 
     package var usesTransitionContext: Bool {
-        algorithmID == Self.currentAlgorithmID || algorithmID == Self.retainedHandAlgorithmID
+        algorithmID == Self.currentAlgorithmID || algorithmID == Self.retainedHandAlgorithmID || couplesFingeringAndDamper
     }
 
     package var basisAlgorithmID: String {
-        usesTransitionContext ? Self.currentAlgorithmID : Self.archivedAlgorithmID
+        couplesFingeringAndDamper ? Self.coupledDamperAlgorithmID
+            : (usesTransitionContext ? Self.currentAlgorithmID : Self.archivedAlgorithmID)
     }
     public let algorithmID: String
     public let keyboardSHA256: String
@@ -72,6 +76,12 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
         self.retaining = retaining
     }
 
+    public func couplingFingeringAndDamper() -> Self {
+        Self(algorithmID: Self.coupledDamperAlgorithmID, keyboardSHA256: keyboardSHA256,
+             leadInSeconds: leadInSeconds, mechanicalTiming: mechanicalTiming, motionLimits: motionLimits,
+             search: search, candidateIndex: candidateIndex, retaining: retaining)
+    }
+
     package func selecting(_ index: Int) -> Self {
         Self(algorithmID: algorithmID, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
              mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
@@ -99,7 +109,8 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
             value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
         }
         return (algorithmID == Self.currentAlgorithmID || algorithmID == Self.archivedAlgorithmID
-                || (revisitsInferredHands && retaining != nil))
+                || (revisitsInferredHands && retaining != nil)
+                || (couplesFingeringAndDamper && retaining == nil && search.explorationOccurrenceIDs.isEmpty))
             && digest(keyboardSHA256)
             && leadInSeconds.isFinite && leadInSeconds >= mechanicalTiming.attackSeconds
             && mechanicalTiming == .r1 && motionLimits == .init()

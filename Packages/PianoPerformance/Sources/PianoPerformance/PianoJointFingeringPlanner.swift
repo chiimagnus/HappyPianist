@@ -79,7 +79,8 @@ public extension PianoFingeringPlanner {
                              hardOwnerHands: [String: [ScoreHand]], options: PianoFingeringSearchOptions,
                              retaining: ScorePhysicalKeyPlan?, retainedHandScope: Set<String> = [],
                              voiceByOccurrence: [String: [JointVoiceAttack]] = [:],
-                             usesTransitionContext: Bool = true) throws -> JointSearchResult {
+                             usesTransitionContext: Bool = true,
+                             damperBridges: [String: PianoFingerDamperBridge] = [:]) throws -> JointSearchResult {
         try Task.checkCancellation()
         guard options.isValid else {
             return .init(status: .invalidInput, candidates: [], issues: [],
@@ -267,13 +268,13 @@ public extension PianoFingeringPlanner {
                     let left = try jointShapes(contacts: allocation.left, newCount: allocation.newLeft,
                         previous: state.left, onset: onset, hand: .left,
                         retainedDigits: required, context: links, remembered: state.remembered,
-                        handSwitchCost: options.changedHeuristicHandCost,
+                        damperBridges: damperBridges, handSwitchCost: options.changedHeuristicHandCost,
                         limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &leftGroups)
                     guard !left.isEmpty else { continue }
                     let right = try jointShapes(contacts: allocation.right, newCount: allocation.newRight,
                         previous: state.right, onset: onset, hand: .right,
                         retainedDigits: required, context: links, remembered: state.remembered,
-                        handSwitchCost: options.changedHeuristicHandCost,
+                        damperBridges: damperBridges, handSwitchCost: options.changedHeuristicHandCost,
                         limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &rightGroups)
                     for l in left {
                         for r in right {
@@ -610,7 +611,8 @@ private extension PianoFingeringPlanner {
 
     func jointShapes(contacts: [ResolvedContact], newCount: Int, previous: Shape?, onset: Double,
                      hand: ScoreHand, retainedDigits: [String: Int], context: JointContext,
-                     remembered: [String: JointChoice], handSwitchCost: Double,
+                     remembered: [String: JointChoice], damperBridges: [String: PianoFingerDamperBridge],
+                     handSwitchCost: Double,
                      limit: Int, pruned: inout Int,
                      groups: inout [[String]: [JointCandidateShape]]) throws -> [JointShape] {
         guard newCount > 0 else {
@@ -644,7 +646,7 @@ private extension PianoFingeringPlanner {
             let transition: Double
             if let previous {
                 guard let value = transitionCost(from: previous, to: shape, hand: hand,
-                                                 contextualReattacks: context.repeatedIDs) else { continue }
+                    contextualReattacks: context.repeatedIDs, damperBridges: damperBridges) else { continue }
                 guard !previous.assignments.contains(where: { before in
                     before.contact.releaseSeconds == onset && shape.assignments.contains { after in
                         after.contact.onsetSeconds == onset && before.finger == after.finger

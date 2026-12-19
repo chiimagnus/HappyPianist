@@ -18,7 +18,8 @@ func exportKeyboardLayout(from data: Data? = nil) throws -> PianoFingeringKeyboa
 }
 
 func prepareExportSource(at input: URL,
-                         pianoPerformancePlanning: PianoPerformancePlanningRequest) async throws -> PreparedScorePerformance {
+                         pianoPerformancePlanning: PianoPerformancePlanningRequest) async throws
+        -> (PreparedScorePerformance, [String: PianoFingerDamperBridge]) {
     let preparation = ScorePreparationService()
     let score = try await preparation.readScore(from: input)
     try SourceCandidate.validateSourceTimingSupport(in: score)
@@ -27,9 +28,12 @@ func prepareExportSource(at input: URL,
         parsedScore: score, options: .r1ReferencePlayback)
     let hands = PianoHandRouter().assignments(for: source.handRoutingInput)
     let facts = try source.preparePerformance(handAssignments: hands)
+    let bridges = pianoPerformancePlanning.configuration.couplesFingeringAndDamper
+        ? facts.fingerDamperBridges(keyCenters: pianoPerformancePlanning.keyboardLayout.centersByMIDI) : [:]
     let plan = try PianoPerformancePlanPreparation.prepare(
-        facts.performancePlan, request: pianoPerformancePlanning, writtenVoices: facts.writtenPlanningVoices)
-    return try facts.project(performancePlan: plan)
+        facts.performancePlan, request: pianoPerformancePlanning, writtenVoices: facts.writtenPlanningVoices,
+        damperBridges: bridges)
+    return (try facts.project(performancePlan: plan), bridges)
 }
 
 /// Logical notation facts are retained once; schema 2 notes are physical key strokes.

@@ -53,8 +53,8 @@ enum SourceCandidate {
             allowed = sharedOptions.union(["--research-projection"])
             usage = "--recital-plan source.musicxml private-plan.json"
         case .performance:
-            allowed = sharedOptions.union(["--research-projection", "--title", "--motion"])
-            usage = "--recital-performance source.musicxml title.hpperformance [--title title] [--motion verified-v2.json]"
+            allowed = sharedOptions.union(["--research-projection", "--title", "--motion", "--damper-interpretation"])
+            usage = "--recital-performance source.musicxml title.hpperformance [--title title] [--motion verified-v2.json | --damper-interpretation joint-fingering-pedal-v1]"
         }
         guard arguments.count >= (mode == .projection ? 4 : 2), arguments.count.isMultiple(of: 2) else {
             throw PerformancePreparation.failure("Usage: PerformanceExport " + usage)
@@ -65,6 +65,16 @@ enum SourceCandidate {
             throw PerformancePreparation.failure("Invalid or duplicate recital planning option")
         }
         let options = Dictionary(uniqueKeysWithValues: pairs)
+        let damperInterpretation: PianoDamperInterpretation?
+        if let requested = options["--damper-interpretation"] {
+            guard let mode = PianoDamperInterpretation(rawValue: requested),
+                  options["--motion"] == nil, options["--research-projection"] == nil else {
+                throw PerformancePreparation.failure("Choose joint-fingering-pedal-v1 without a motion or research-projection override")
+            }
+            damperInterpretation = mode
+        } else {
+            damperInterpretation = nil
+        }
         let profile = MusicXMLInterpretationProfile.r1PianoReference.id
         guard mode != .projection || options["--interpretation-profile"] == profile else {
             throw PerformancePreparation.failure("Unsupported interpretation profile for a native recital candidate")
@@ -110,15 +120,17 @@ enum SourceCandidate {
             URL(fileURLWithPath: $0).standardizedFileURL
         }
         let configurationBytes = try configurationURL.map { try Data(contentsOf: $0) }
-        let configuration = try configurationBytes.map {
+        let baseConfiguration = try configurationBytes.map {
             try JSONDecoder().decode(PianoPerformancePlanningConfiguration.self, from: $0)
         } ?? PianoPerformancePlanningConfiguration(keyboardSHA256: PerformancePreparation.hash(keyboardBytes),
             candidateIndex: candidateIndex)
-        guard configuration.isValid, configuration.keyboardSHA256 == PerformancePreparation.hash(keyboardBytes) else {
+        let configuration = damperInterpretation == nil ? baseConfiguration : baseConfiguration.couplingFingeringAndDamper()
+        guard configuration.isValid, configuration.keyboardSHA256 == PerformancePreparation.hash(keyboardBytes),
+              configuration.couplesFingeringAndDamper == (damperInterpretation != nil) else {
             throw PerformancePreparation.failure("Planning configuration does not identify the supplied keyboard and current mechanical constraints")
         }
         let planning = try PianoPerformancePlanningRequest(configuration: configuration, keyboardGeometryBytes: keyboardBytes)
-        let prepared = try await prepareExportSource(at: input, pianoPerformancePlanning: planning)
+        let (prepared, bridges) = try await prepareExportSource(at: input, pianoPerformancePlanning: planning)
         let plan = prepared.performancePlan
         guard let physical = plan.physicalKeyPlan, physical.planning != nil, !physical.strokes.isEmpty else {
             throw PerformancePreparation.failure("R1 candidate is missing the native physical ownership and joint performance decisions")
@@ -126,6 +138,10 @@ enum SourceCandidate {
         let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
         try PerformancePreparation.validateMechanicalSourceTiming(prepared, timeline: timeline)
+        var predictedDamperEventCount: Int?
+        if damperInterpretation == .jointFingeringV1 {
+            predictedDamperEventCount = prepared.coupledDamperEvents(bridges: bridges, leadInSeconds: configuration.leadInSeconds).count
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         guard let sourceBytes = prepared.scoreContext.sourceScore.source?.originalData else {
@@ -152,7 +168,7 @@ enum SourceCandidate {
             }
             performanceBytes = try RecitalPerformanceFile.encode(
                 title: title ?? sourceTitle ?? input.deletingPathExtension().lastPathComponent,
-                plan: planBytes, motion: motion, using: encoder)
+                plan: planBytes, motion: motion, damperInterpretation: damperInterpretation, using: encoder)
         } else {
             performanceBytes = nil
         }
@@ -171,6 +187,9 @@ enum SourceCandidate {
             let kind = mode == .performance ? "recital performance file" : "native plan"
             print("Wrote the \(kind): \(plan.noteEvents.count) logical notes; not motion or performance acceptance.")
             print("Source SHA256: \(PerformancePreparation.hash(sourceBytes)); plan SHA256: \(planHash)")
+            if let predictedDamperEventCount {
+                print("Damper prediction: \(predictedDamperEventCount / 2) release-bounded intervals; original score and key timing unchanged.")
+            }
         } else if let researchBytes {
             try write(researchBytes, to: output)
             stage?.printReceipt()

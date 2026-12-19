@@ -373,7 +373,8 @@ public struct PianoFingeringPlanner: Sendable {
     }
 
     func transitionCost(from previous: Shape, to current: Shape, hand: ScoreHand,
-                        contextualReattacks: Set<String> = []) -> Double? {
+                        contextualReattacks: Set<String> = [],
+                        damperBridges: [String: PianoFingerDamperBridge] = [:]) -> Double? {
         for held in previous.assignments where held.contact.releaseSeconds > current.onsetSeconds {
             guard let continuation = current.assignments.first(where: {
                 $0.contact.contact.occurrenceID == held.contact.contact.occurrenceID
@@ -419,6 +420,15 @@ public struct PianoFingeringPlanner: Sendable {
         let overThumb = previousAssignment.finger == 1 && [3, 4].contains(currentAssignment.finger)
         let movingOutward = hand == .right ? interval > 0 : interval < 0
         let preferredCrossover = movingOutward ? thumbUnder : overThumb
+        let next = currentAssignment.contact.contact.occurrenceID
+        let previousID = previousAssignment.contact.contact.occurrenceID
+        // 有踏板的候选仍走上方同一机械约束；只比较可听接续下的同指重新落键。
+        // 代价包含一次踩板的清晰度开销，不能把湿的同指横移当成无代价。
+        let mayUseDamper = damperBridges[next].map {
+            $0.from == previousID && $0.usesPedal(fromHand: hand, fromFinger: previousAssignment.finger,
+                                                 toHand: hand, toFinger: currentAssignment.finger)
+        } ?? false
+        let inversionCost = mayUseDamper ? 0.035 : 0.08
         cost += Double(abs(currentFinger - previousFinger)) * 0.015
         if interval > 0 {
             if currentFinger == previousFinger + 1 {
@@ -427,7 +437,7 @@ public struct PianoFingeringPlanner: Sendable {
                 // A crossing receives a smaller bonus than a sequential finger.
                 cost -= 0.14
             } else if currentFinger <= previousFinger {
-                cost += 0.08
+                cost += inversionCost
             } else {
                 cost += Double(currentFinger - previousFinger - 1) * 0.04
             }
@@ -438,7 +448,7 @@ public struct PianoFingeringPlanner: Sendable {
                 // A crossing receives a smaller bonus than a sequential finger.
                 cost -= 0.14
             } else if currentFinger >= previousFinger {
-                cost += 0.08
+                cost += inversionCost
             } else {
                 cost += Double(previousFinger - currentFinger - 1) * 0.04
             }

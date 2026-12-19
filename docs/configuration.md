@@ -173,9 +173,12 @@ swift run --package-path Tools/PerformanceExport PerformanceExport --validate-pe
 ### 音乐与空间归档
 
 App 不预装曲谱或演奏版本。每个曲目只需两类文件：原始 MusicXML/MXL 和可选的 `.hpperformance`。
-每份演奏文件内含标题、原样 UTF-8 演奏计划（`planJSON`）及可选动作，生成方法见[演奏导出](../Tools/PerformanceExport/README.md#export-a-recital-version)。
-新增或替换动作不改变演奏计划的字节身份；关联和播放校验见[曲库存储与隐私](architecture.md#曲库存储与隐私)。
-「按谱播放」按曲谱的音符、速度、停顿和踏板回放，不推算指法，也不另存时间表或音频。
+每份演奏文件内含标题与原样 UTF-8 演奏计划（`planJSON`）。v1 可带同版人物动作；v2 的
+`damperInterpretation: "joint-fingering-pedal-v1"` 表示指法与踏板来自同一次规划。无合适段时可不踩，
+不接受另写的踏板事件或人物动作。对照只用于交付验收，走已有曲库入口。
+生成方法见[演奏导出](../Tools/PerformanceExport/README.md#export-a-recital-version)，
+关联和播放校验见[曲库存储与隐私](architecture.md#曲库存储与隐私)。
+「按谱播放」按曲谱的音符、速度、停顿和踏板回放，不预测踏板或指法，也不另存时间表或音频。
 
 谱架由同版 MusicXML 生成原生谱纸和内存纹理，不打包 PDF/PNG；目前最多呈现开篇两页。
 音频由统一音源生成临时 CAF，不随曲谱分发。运行中若音频中断或输出设备变化，会暂停并提示恢复。
