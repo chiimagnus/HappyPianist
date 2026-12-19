@@ -40,10 +40,12 @@ struct RecitalPerformerMotionHostTests {
         let environment = ProcessInfo.processInfo.environment
         let output = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_MOTION_OUTPUT"]))
         let configuration = try #require(environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"])
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
         let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
             stageConfigurationURL: URL(fileURLWithPath: configuration))
-        let song = try #require(await loader.catalog().first(where: { $0.manifest == "SeedScores/R1Reference/manifest.json" }))
+        let entries = try await loader.catalog()
+        try #require(entries.count == 1)
+        let song = try #require(entries.first)
         var program = try await loader.load(song)
         let stage = try #require(program.stage)
         let opening = try #require(program.performance.notes.min(by: { $0.time < $1.time }))
@@ -107,10 +109,12 @@ struct RecitalPerformerMotionHostTests {
         try await performers.commit(actor)
         let restored = try #require(try await performers.load().roles.first)
         #expect(restored.verified?.performer.jointCount == actor.jointCount)
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
         let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, performerOverride: restored.performer)
-        let song = try #require(await loader.catalog().first(where: { $0.manifest == "SeedScores/R1Reference/manifest.json" }))
+        let entries = try await loader.catalog()
+        try #require(entries.count == 1)
+        let song = try #require(entries.first)
         let library = RecitalMotionLibrary(directory: temporary.appending(path: "motions"))
         let original = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: library)
         await original.select(song)?.value
@@ -188,10 +192,12 @@ struct RecitalPerformerMotionHostTests {
         defer { try? FileManager.default.removeItem(at: temporary) }
         let library = RecitalPerformerLibrary(directory: temporary.appending(path: "people"))
         let role = try await library.prepareImport(from: folder, requiresBinding: true)
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
         let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, performerOverride: role.performer)
-        let song = try #require(await loader.catalog().first(where: { $0.manifest == "SeedScores/R1Reference/manifest.json" }))
+        let entries = try await loader.catalog()
+        try #require(entries.count == 1)
+        let song = try #require(entries.first)
         let motions = RecitalMotionLibrary(directory: temporary.appending(path: "motions"))
         let session = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: motions)
         await session.select(song)?.value

@@ -23,7 +23,7 @@ struct RecitalTouchExportTests {
         let identities = RecitalStageConfiguration.ResearchMotion.Identities(score: document.identities.score,
             plan: document.identities.plan, performance: document.identities.performance,
             physicalConfiguration: document.identities.physicalConfiguration)
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let root = try testResearchArchiveRoot(environment: env)
         let loader = RecitalArchiveLoader(rootURL: root,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)

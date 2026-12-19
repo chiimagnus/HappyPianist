@@ -60,7 +60,8 @@ struct RecitalFoundationTests {
 
     @MainActor
     @Test func configuredMusicMovesActualKeysAtTheSampleClockAndReleasesItsStage() async throws {
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let root = try await makeStageTestCatalog()
+        defer { try? FileManager.default.removeItem(at: root) }
         let loader = RecitalArchiveLoader(rootURL: root,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
@@ -95,7 +96,8 @@ struct RecitalFoundationTests {
         weak var pedal = try #require(runtime?.root.findEntity(named: stage.geometry.sustain.node))
         let damperSpec = try #require(stage.geometry.dampers.action.first { $0.midi == 21 })
         weak var silentDamper = try #require(runtime?.root.findEntity(named: damperSpec.node))
-        for event in program.performance.pedals.prefix(3) where event.time + 0.0305 <= session.durationSeconds {
+        try #require(program.performance.pedals.count == 2)
+        for event in program.performance.pedals where event.time + 0.0305 <= session.durationSeconds {
             session.seek(to: event.time + 0.0305)
             try await waitForRecitalState { !session.isBusy }
             let previous = runtime!.metrics.frames

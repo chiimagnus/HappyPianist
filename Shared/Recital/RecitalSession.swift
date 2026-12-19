@@ -55,7 +55,7 @@ final class RecitalSession {
     /// Both apps use only the stage installed by the selected build configuration.
     convenience init(defaults: UserDefaults = .standard) {
         self.init(loader: RecitalArchiveLoader(
-            rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
+            rootURL: nil,
             preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
             localRootURL: try? SongLibraryPaths().rootDirectoryURL()), defaults: defaults)
     }

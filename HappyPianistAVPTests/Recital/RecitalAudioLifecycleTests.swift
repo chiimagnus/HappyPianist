@@ -1,63 +1,27 @@
 import AVFAudio
 import Foundation
-import Library
 import MusicCore
 import ScorePerformance
 import ScorePreparation
 import Testing
 @testable import HappyPianistAVP
 
-/// Runs against the resources actually installed in the native visionOS test host.
+/// Exercises the complete audio pipeline with a small native score.
 @Suite(.serialized)
-struct RecitalCorpusTests {
-    struct Piece: Sendable {
-        let id: String
-        let notes: Int
-        let measures: Int
-        let pedals: Int
-        let duration: Double
-    }
-
-    static var pieces: [Piece] {
-        var values = [
-            Piece(id: "local-9afe4269324911fb", notes: 455, measures: 78, pedals: 157, duration: 199.61665689362002),
-            Piece(id: "local-69da25df5759cfd1", notes: 549, measures: 35, pedals: 0, duration: 131.13590909090908),
-            Piece(id: "local-415c7e0d025d0c8f", notes: 480, measures: 55, pedals: 0, duration: 61.50928571428572),
-            Piece(id: "local-b832a20d007c94a8", notes: 176, measures: 32, pedals: 0, duration: 54.545)
-        ]
-        #if DEBUG
-        values.append(Piece(id: "local-387a7a9f2b5d1b05", notes: 291, measures: 28, pedals: 0, duration: 69.2))
-        #endif
-        return values
-    }
-
-    @Test(arguments: pieces)
-    func completeNativeMusicHasOneLibrarySourceAndAudibleOpeningAndEnding(expected: Piece) async throws {
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
-        let resources = try #require(Bundle.main.resourceURL)
-        let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: ScorePreparationService())
-        let catalog = try await loader.catalog()
-        #expect(Set(catalog.map(\.id)) == Set(Self.pieces.map(\.id)))
-        let entry = try #require(catalog.first { $0.id == expected.id })
-        let library = BundledSongLibraryProvider(seedRootURLs: [
-            root.appending(path: "SeedScores"), resources.appending(path: "SeedScores")
-        ])
-        var sourceMatches = 0
-        for item in library.bundledEntries() {
-            let source = try #require(library.musicXMLURL(fileName: item.musicXMLFileName))
-            if try await loader.catalog(matching: source).contains(where: { $0.id == expected.id }) {
-                sourceMatches += 1
-                #expect(item.audioFileName == nil)
-            }
-        }
-        #expect(sourceMatches == 1, "Each complete archive must resolve from exactly one library source")
+struct RecitalAudioLifecycleTests {
+    @Test func nativeMusicHasOneSourceAndAudibleOpeningAndEnding() async throws {
+        let root = try await makeStageTestCatalog()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService())
+        let entry = try #require(try await loader.catalog().first)
         let program = try await loader.load(entry)
-        #expect(program.prepared.performancePlan.noteEvents.count == expected.notes)
-        #expect(program.performance.notes.count == expected.notes)
-        #expect(program.performance.measures.count == expected.measures)
-        #expect(program.performance.pedals.count == expected.pedals)
-        #expect(abs(program.duration - expected.duration) < 0.000001)
+        let score = root.appending(path: entry.manifest).deletingLastPathComponent().appending(path: program.manifest.score.file)
+        #expect(try await loader.catalog(matching: score) == [entry])
+        #expect(program.prepared.performancePlan.noteEvents.count == 2)
+        #expect(program.performance.notes.count == 2)
+        #expect(program.performance.measures.count == 1)
+        #expect(program.performance.pedals.count == 2)
+        #expect(program.duration == 4)
         #expect(program.activeKeys(at: 0).isEmpty)
         #expect(program.notationOverlay(at: 0).activeEventIDs.isEmpty)
         for note in program.performance.notes {
@@ -72,7 +36,7 @@ struct RecitalCorpusTests {
 
         let soundFont = try #require(PianoSamplerGraph.soundFontURL())
         let waveform = FileManager.default.temporaryDirectory
-            .appendingPathComponent("r1-corpus-\(expected.id)-\(UUID()).caf")
+            .appendingPathComponent("r1-corpus-\(entry.id)-\(UUID()).caf")
         defer { try? FileManager.default.removeItem(at: waveform) }
         let rendered = try PianoOfflineRenderer.render(midiData: program.audioSequence.midiData,
             minimumDuration: program.duration, soundFontURL: soundFont, outputURL: waveform)
@@ -148,7 +112,7 @@ struct RecitalCorpusTests {
             await player.close()
             throw error
         }
-        print("R1 corpus \(expected.id): \(expected.notes) complete notes; \(rendered.frameCount) frames; opening peak \(openingPeak); ending peak \(endingPeak); full peak \(peak); native transport checks completed")
+        print("R1 corpus \(entry.id): \(program.performance.notes.count) complete notes; \(rendered.frameCount) frames; opening peak \(openingPeak); ending peak \(endingPeak); full peak \(peak); native transport checks completed")
     }
 
     private func playback(_ player: RecitalAudioPlayer, until predicate: (RecitalAudioSnapshot) -> Bool)

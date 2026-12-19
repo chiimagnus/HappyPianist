@@ -127,6 +127,12 @@
 			path = HappyPianistMac;
 			sourceTree = "<group>";
 		};
+		A11800000000000000000003 /* Native Test Support */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = "Native Test Support";
+			path = Tools/Testing/NativeSupport;
+			sourceTree = SOURCE_ROOT;
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -200,6 +206,7 @@
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
 				FC4D00000000000000000003 /* HappyPianistMac */,
 				FC4E00000000000000000003 /* HappyPianistMacTests */,
+				A11800000000000000000003 /* Native Test Support */,
 				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
@@ -227,6 +234,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				FC4E00000000000000000003 /* HappyPianistMacTests */,
+				A11800000000000000000003 /* Native Test Support */,
 			);
 			name = HappyPianistMacTests;
 			productName = HappyPianistMacTests;
@@ -240,7 +248,6 @@
 				D85596A52F83FF72005BE7FE /* Sources */,
 				D85596A62F83FF72005BE7FE /* Frameworks */,
 				D85596A72F83FF72005BE7FE /* Resources */,
-				B2060000000000000000000C /* Assemble recital music */,
 				B20900000000000000000001 /* Stage configured recital assets */,
 			);
 			buildRules = (
@@ -283,6 +290,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
+				A11800000000000000000003 /* Native Test Support */,
 			);
 			name = HappyPianistAVPTests;
 			packageProductDependencies = (
@@ -323,7 +331,6 @@
 				FC4D00000000000000000014 /* Sources */,
 				FC4D00000000000000000015 /* Frameworks */,
 				FC4D00000000000000000016 /* Resources */,
-				FC4D00000000000000000017 /* Assemble recital music */,
 				FC4D00000000000000000018 /* Stage configured recital assets */,
 			);
 			buildRules = ();
@@ -407,24 +414,6 @@
 /* End PBXProject section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		B2060000000000000000000C /* Assemble recital music */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = ();
-			inputFileListPaths = (
-				"$(SRCROOT)/Tools/Build/recital-music.inputs.xcfilelist",
-			);
-			inputPaths = ();
-			name = "Assemble recital music";
-			outputFileListPaths = (
-				"$(SRCROOT)/Tools/Build/recital-music.outputs.xcfilelist",
-			);
-			outputPaths = ();
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";
-		};
 		B20900000000000000000001 /* Stage configured recital assets */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -435,7 +424,6 @@
 			);
 			inputPaths = (
 				"$(SRCROOT)/Tools/Build/install-recital-stage.py",
-				"$(SRCROOT)/Resources/Music",
 				"$(R1_STAGE_CONFIGURATION)",
 			);
 			name = "Stage configured recital assets";
@@ -447,24 +435,6 @@
 			shellPath = /bin/sh;
 			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
 		};
-		FC4D00000000000000000017 /* Assemble recital music */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = ();
-			inputFileListPaths = (
-				"$(SRCROOT)/Tools/Build/recital-music.inputs.xcfilelist",
-			);
-			inputPaths = ();
-			name = "Assemble recital music";
-			outputFileListPaths = (
-				"$(SRCROOT)/Tools/Build/recital-music.outputs.xcfilelist",
-			);
-			outputPaths = ();
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-music.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";
-		};
 		FC4D00000000000000000018 /* Stage configured recital assets */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -475,7 +445,6 @@
 			);
 			inputPaths = (
 				"$(SRCROOT)/Tools/Build/install-recital-stage.py",
-				"$(SRCROOT)/Resources/Music",
 				"$(R1_STAGE_CONFIGURATION)",
 			);
 			name = "Stage configured recital assets";

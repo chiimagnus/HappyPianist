@@ -46,7 +46,8 @@ struct RecitalTouchTrackTests {
         let suite = "RecitalTouchTrackTests.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let environment = ProcessInfo.processInfo.environment
+        let bundle = try environment["HAPPYPIANIST_TEST_RECITAL_ROOT"].map { _ in try testResearchArchiveRoot(environment: environment) }
 
         let loader = RecitalArchiveLoader(rootURL: bundle,
             preparation: ScorePreparationService(),

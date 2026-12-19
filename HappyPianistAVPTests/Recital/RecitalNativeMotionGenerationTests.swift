@@ -1731,7 +1731,7 @@ struct RecitalNativeMotionGenerationTests {
     }
 
     /// Read a private, independently exported archive only if this run selected its exact plan.
-    /// Never add it to the catalog of the bundled reference, even when their entry IDs coincide.
+    /// Never add it to the catalog of the original recital, even when their entry IDs coincide.
     private static func reviewFocused(
         engine: Generation.Engine, original: LoadedRecital, root: URL, studies: URL, directory: URL,
         opening: Generation.Report, started: ContinuousClock.Instant, configurationURL: URL
@@ -1766,7 +1766,7 @@ struct RecitalNativeMotionGenerationTests {
                     let encoder = JSONEncoder()
                     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
                     let digest = RecitalStageResources.digest(try encoder.encode(plan))
-                    let relative = digest + "/Study.app/Contents/Resources/R1Recitals.bundle"
+                    let relative = digest
                     let bundle = try RecitalArchiveLoader.containedURL(relative, relativeTo: studies, root: studies)
                     guard bundle.path == studies.appendingPathComponent(relative).path,
                           digest != original.manifest.plan.sha256 else { throw RecitalArchiveError.unsafePath }
@@ -1894,13 +1894,17 @@ struct RecitalNativeMotionGenerationTests {
             sourceExportInput = nil
         }
 
-        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let root = try testResearchArchiveRoot(environment: environment)
         let loader = RecitalArchiveLoader(rootURL: root,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let catalog = try await loader.catalog()
-        let manifest = environment["HAPPYPIANIST_RAIN_MOTION_MANIFEST"] ?? "SeedScores/R1Reference/manifest.json"
-        let references = catalog.filter { $0.manifest == manifest }
+        let references: [RecitalCatalog.Entry]
+        if let manifest = environment["HAPPYPIANIST_RAIN_MOTION_MANIFEST"] {
+            references = catalog.filter { $0.manifest == manifest }
+        } else {
+            references = catalog
+        }
         try #require(references.count == 1)
         let entry = try #require(references.first)
         let program = try await loader.load(entry)

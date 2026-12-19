@@ -32,7 +32,7 @@ visionOS 共享逻辑可在 Xcode 选择 `HappyPianistCore-Package` scheme 与�
 Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解器。
 以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入宿主沙盒中已装配的
 `R1Stage.bundle/configuration.json`，以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_OUTPUT`
-指定沙盒中的空输出目录。默认验证内置萨蒂的第一个完整机械音；可用
+指定沙盒中的空输出目录；用 `TEST_RUNNER_HAPPYPIANIST_TEST_RECITAL_ROOT` 指定包含 `catalog.json` 与一首同版归档的独立目录。默认验证第一个完整机械音；可用
 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
 也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
 报告和拒绝原因会保留；只有覆盖所请求的完整演奏区间，才导出动作并回放首音的按、持、松。
@@ -138,8 +138,7 @@ python3 Tools/Testing/test-notation-shards.py \
 阶段 Gate 开启全部适用条件，固定合法输入及环境，对受影响的独立包与共享核心执行 Debug 和 Release 完整测试。
 缺失的私有曲目不补造、不提交；不能将未启用专项计作通过。
 参考曲目公开夹具见 [ReferenceScores](../Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures/NotationFidelity/ReferenceScores/README.md)。
-原 visionOS 标准图及 Host `notationRealScoreBaseline()` 的真实 MIDI 序列参考（Xcode 测试进程
-`NOTATION_BASELINE_PROBE=1`）归 R1，保留原有判据。
+独立记谱对照仍使用记谱夹具；已退役的内置曲库性能快照不再运行。
 
 ### 纸面栅格的迁移对照
 
@@ -162,7 +161,10 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
   SIMULATOR_RESULT_BUNDLE=.build/TestResults/HappyPianistAVPUITests.xcresult
 ```
 
-曲库默认空白。欣赏套件应先在专用测试容器中通过原生文件选择器导入实际萨蒂基准谱（文件名 `Gymnopédie n° 1.musicxml`）及[仅预览的 Petzold 夹具](../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)。Petzold 采用 [Noctave／Mutopia 的 CC0 版本](https://noctavepiano.com/partitions/petzold-menuet-bwv-anh114/)。沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
+曲库默认空白。先在独立测试容器导入一份测试专用乐谱及同版演奏归档，不用真实用户曲库。
+以 `TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_TITLE` 传入测试曲谱的库内标题，以
+`TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS` 传入该归档的预期音频时长（整数秒）。
+测试曲至少有两小节，录制专项需要实际覆盖 16–24 秒。另导入[仅预览的 Petzold 夹具](../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)。沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
 核对入口、选择、播放／暂停／seek／重播、谱面与琴键、窗口进出、恢复及资源释放；
 不能用虚构演出状态、固定坐标或底层断言代替真实导航。无归档夹具按实际 SHA 与 catalog 核对，
 直接选择其稳定身份，不遍历用户曲库。
@@ -171,7 +173,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
 
 使用可丢弃的真实 MusicXML 经产品文件选择器导入，直接按身份选择该条目。
 取消删除保留谱面；确认后核对重启后的文件和索引。打开普通谱面不创建舞台或开始播放。
-内置曲目、虚构索引及只验证确认弹窗的旧测试不代替完整链路；不得遍历真实用户曲库寻找测试数据。
+测试之外的曲目、虚构索引及只验证确认弹窗的旧测试不代替完整链路；不得遍历真实用户曲库寻找测试数据。
 
 ## 证据选择与录像
 

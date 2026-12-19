@@ -74,7 +74,8 @@ struct RecitalNoteBeamsTests {
         let suite = "RecitalNoteBeamsTests.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let bundle = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let bundle = try await makeStageTestCatalog()
+        defer { try? FileManager.default.removeItem(at: bundle) }
 
         let loader = RecitalArchiveLoader(rootURL: bundle,
             preparation: ScorePreparationService(),

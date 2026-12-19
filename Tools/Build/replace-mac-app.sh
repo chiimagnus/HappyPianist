@@ -14,9 +14,9 @@ verify_app() {
 
 verify_app "$candidate"
 resources="$candidate/Contents/Resources"
-test -f "$resources/R1Recitals.bundle/catalog.json"
 test -f "$resources/R1Stage.bundle/configuration.json"
-test ! -e "$resources/R1Recitals.bundle/ResearchMusic"
+test ! -e "$resources/R1Recitals.bundle"
+test ! -e "$resources/RecitalTestCorpus.bundle"
 test ! -e "$resources/R1Stage.bundle/Motion"
 
 if test -e "$installed" || test -L "$installed"; then
