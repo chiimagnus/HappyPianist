@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
-from rain_skin_finish import FINISHES, skin_finish
+from rain_skin_finish import FINISHES, skin_finish, skin_noise
 
 
 class RainSkinFinish(unittest.TestCase):
@@ -49,6 +49,18 @@ class RainSkinFinish(unittest.TestCase):
         self.assertGreater(lips[1,1]-lips[0,1], .16)
         self.assertGreater(joints[1,1]-joints[0,1], .036)
         self.assertGreater(joints[0,0]-joints[0,1], joints[1,0]-joints[1,1])
+
+    def test_reference_finish_avoids_yellow_tint_and_periodic_pattern(self):
+        color = np.tile([.27,.13,.05], (2,1))
+        point = np.array([(0,-.43,1.201),(0,-.43001,1.201)])
+        ivory, _, _ = skin_finish(point, color, "ivory-warm", head=True)
+        original, _, _ = skin_finish(point, color, "warm-neutral", head=True)
+        for finish in ("reference-neutral", "reference-soft"):
+            skin, roughness, _ = skin_finish(point, color, finish, head=True)
+            self.assertLess(skin[0,1] - skin[0,2], ivory[0,1] - ivory[0,2] - .08)
+            self.assertGreater(skin[0,1] - original[0,1], .25)
+            self.assertAlmostEqual(roughness[0], roughness[1], delta=.004)
+        np.testing.assert_allclose(skin_noise(point, 560), skin_noise(point.copy(), 560))
 
     def test_surface_channels_are_bounded_without_painting_over_lips(self):
         points = np.array([(0, -.425, 1.064), (.068, -.426, 1.112), (.05, -.52, 1.14)])

@@ -10,11 +10,68 @@ FINISHES = {
     "warm-neutral": ((.99, .98, .97), (.080, .058, .052), .665, .14, 1.0),
     "soft-matte": ((.79, .82, .82), (.047, .028, .022), .64, .16, .66),
     "ivory-warm": (None, (.84, .71, .49), .665, .14, .69),
+    "reference-neutral": (None, (.742, .602, .585), .604, .19, .62),
+    "reference-soft": (None, (.769, .639, .595), .648, .16, .54),
 }
 
 
 def gaussian(value, center, sigma):
     return np.exp(-0.5 * ((value-center)/sigma)**2)
+
+
+def skin_noise(points, frequency):
+    """Stationary 3D value noise: no UV seam, grid lines, or repeating sine."""
+    lattice = points*frequency
+    cell = np.floor(lattice).astype(np.int32)
+    frac = lattice-cell
+    frac = frac**2*(3-2*frac)
+    result = np.zeros(len(points), dtype=np.float32)
+    for x in (0,1):
+        for y in (0,1):
+            for z in (0,1):
+                corner = (cell+(x,y,z)).astype(np.uint32)
+                key = corner[:,0]*np.uint32(0x8da6b343) ^ corner[:,1]*np.uint32(0xd8163841) ^ corner[:,2]*np.uint32(0xcb1ab31f)
+                key = (key ^ (key>>16))*np.uint32(0x7feb352d)
+                key = (key ^ (key>>15))*np.uint32(0x846ca68b)
+                weights = np.prod(np.where((x,y,z),frac,1-frac), axis=1)
+                result += weights*(((key ^ (key>>16))>>8)*(1.0/8388608.0)-1)
+    return result
+
+
+def reference_detail(points, color, surface, shade, detail, *, head):
+    """Pick up the reference contrast without using image color or lighting."""
+    x, depth, height = points.T
+    side = np.abs(x)
+    cloud = skin_noise(points, 41)
+    pores = skin_noise(points, 560)
+    tone = surface*(1 + .016*cloud + .009*pores)[:, None]
+    if head:
+        front, cheek, ears, nose, lips = detail
+        vascular = np.maximum.reduce((.48*cheek, .67*ears, .46*nose))
+        cool = front*(.76*gaussian(side,.057,.028)*gaussian(height,1.139,.012)
+                      + .24*gaussian(side,.087,.014)*gaussian(height,1.072,.024))
+        tone += vascular[:,None]*np.array([.035,-.039,-.037], dtype=np.float32)
+        tone += cool[:,None]*np.array([-.034,-.033,-.019], dtype=np.float32)
+        # Thin skin at the jaw/temple is slightly cooler than cheek and ear.
+        edges = front*gaussian(side,.086,.017)*(gaussian(height,1.063,.022)+.4*gaussian(height,1.182,.020))
+        tone += edges[:,None]*np.array([-.022,-.011,-.004], dtype=np.float32)
+        lip = shade[:,None]*np.array([.704,.427,.452], dtype=np.float32)
+        tone += (.69*lips**.81)[:,None]*(lip-tone)
+    else:
+        hands = detail
+        joint = hands*gaussian(depth,-.098,.012)*gaussian(height,.786,.013)
+        tips = hands*gaussian(depth,-.048,.020)*gaussian(height,.777,.015)
+        nail = np.clip((color[:,2]-.53*color[:,1])/.045,0,1)*tips
+        # Less vascular on the high hand back than the creases and nail bed;
+        # the modifier fades at the wrist so the actor uses one base pigment.
+        back = hands*gaussian(depth,-.145,.044)*gaussian(height,.795,.018)
+        tone += back[:,None]*np.array([-.021,-.008,.006], dtype=np.float32)
+        throat = gaussian(side,.048,.023)*gaussian(height,.970,.026)
+        tone += throat[:,None]*np.array([.009,.011,.012], dtype=np.float32)
+        tone += joint[:,None]*np.array([.015,-.056,-.038], dtype=np.float32)
+        tone += nail[:,None]*np.array([.018,-.052,-.026], dtype=np.float32)
+        tone *= (1-.026*hands)[:,None]
+    return tone, .022*cloud+.027*pores
 
 
 def skin_finish(points, color, finish, *, head):
@@ -50,13 +107,19 @@ def skin_finish(points, color, finish, *, head):
         masks = {"neck": neck, "leftHand": (hands>.55)&(x>0),
                  "rightHand": (hands>.55)&(x<0)}
     pigment = np.asarray(pigment, dtype=np.float32)
+    reference = finish.startswith("reference-")
+    relief = 0.
     if scale is None:
         # The donor skin has a dark warm-brown base texture. Regrade its
         # relative detail around a new ivory palette, rather than add a tint.
         luminance = color @ np.array([.2126, .7152, .0722], dtype=np.float32)
         shade = np.clip((luminance/.155)**.69, 0, 1.12)
         mix = shade[:, None]*pigment + .10*(color-luminance[:, None])
-        if head:
+        if reference:
+            zones = (front, cheek, ears, nose, lips) if head else hands
+            mix, relief = reference_detail(points, color, mix, shade, zones, head=head)
+            preserve *= .65
+        elif head:
             # A warm undertone concentrated under the cheeks and ear rims,
             # plus a clearly separate, subdued lip tint over the donor detail.
             mix += pink[:, None]*np.array([.027, -.080, -.042], dtype=np.float32)
@@ -75,7 +138,7 @@ def skin_finish(points, color, finish, *, head):
     mix += warmth*pink[:, None]*np.array([.035, -.010, -.018], dtype=np.float32)
     mix *= (1 + .009*soft)[:, None]
     mix = mix + (color-mix)*np.asarray(preserve)[..., None]
-    return np.clip(mix, 0, 1), np.clip(roughness+.010*soft, .40, .82), masks
+    return np.clip(mix, 0, 1), np.clip(roughness+.010*soft+relief, .38, .82), masks
 
 
 def bake_skin_finish(obj, image, bake_uv, finish, out, *, bpy):
