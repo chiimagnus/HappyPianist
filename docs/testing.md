@@ -162,7 +162,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
   SIMULATOR_RESULT_BUNDLE=.build/TestResults/HappyPianistAVPUITests.xcresult
 ```
 
-曲库默认空白。欣赏套件应先在专用测试容器中通过原生文件选择器导入实际萨蒂基准谱（文件名 `Gymnopédie n° 1.musicxml`）及谱面专用 Petzold 夹具（`petzold-menuet-bwv-anh114.musicxml`）。沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
+曲库默认空白。欣赏套件应先在专用测试容器中通过原生文件选择器导入实际萨蒂基准谱（文件名 `Gymnopédie n° 1.musicxml`）及[仅预览的 Petzold 夹具](../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)。Petzold 采用 [Noctave／Mutopia 的 CC0 版本](https://noctavepiano.com/partitions/petzold-menuet-bwv-anh114/)。沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
 核对入口、选择、播放／暂停／seek／重播、谱面与琴键、窗口进出、恢复及资源释放；
 不能用虚构演出状态、固定坐标或底层断言代替真实导航。无归档夹具按实际 SHA 与 catalog 核对，
 直接选择其稳定身份，不遍历用户曲库。

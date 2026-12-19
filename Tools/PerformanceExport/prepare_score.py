@@ -7,9 +7,11 @@ import hashlib
 import json
 import xml.etree.ElementTree as ET
 
-ROOT = Path(__file__).resolve().parents[2] / 'Resources/Music/satie-gymnopedie-1'
-SOURCE = ROOT / 'satie-gymnopedie-1.original.musicxml'
-OUTPUT = ROOT / 'satie-gymnopedie-1.performance.musicxml'
+REPO = Path(__file__).resolve().parents[2]
+ORIGINAL = (Path('Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures')
+            / 'NotationFidelity/ReferenceScores/satie-gymnopedie-1.original.musicxml')
+SOURCE = REPO / ORIGINAL
+OUTPUT = REPO / 'Resources/Music/satie-gymnopedie-1/satie-gymnopedie-1.performance.musicxml'
 DIVISIONS = 480
 # Gentle phrase breathing is editorial, not a claim about Satie's tempo markings.
 TEMPOS = {8: 70, 9: 72, 12: 68, 13: 72, 20: 68, 21: 72,
@@ -170,7 +172,7 @@ if identification is not None:
     identification.insert(rights_index, rights)
 ET.indent(tree, space='  ')
 tree.write(OUTPUT, encoding='utf-8', xml_declaration=True)
-print(json.dumps({'output': str(OUTPUT.relative_to(ROOT)), 'writtenFactsUnchanged': True,
+print(json.dumps({'output': OUTPUT.name, 'writtenFactsUnchanged': True,
                   'releaseOffsets': release_count, 'phraseHandoverReleaseOffsets': phrase_handover_count,
                   'tempoEdits': len(TEMPOS),
                   'sha256': hashlib.sha256(OUTPUT.read_bytes()).hexdigest()}, indent=2))

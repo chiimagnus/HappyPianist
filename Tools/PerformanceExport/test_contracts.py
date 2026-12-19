@@ -425,8 +425,11 @@ class ExportContracts(unittest.TestCase):
         scores.mkdir(parents=True)
         script = tools / 'prepare_score.py'
         script.write_bytes(Path(__file__).with_name('prepare_score.py').read_bytes())
-        source = scores / 'satie-gymnopedie-1.original.musicxml'
-        original = (SCORES / 'satie-gymnopedie-1.original.musicxml').read_bytes()
+        fixture = Path('Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures'
+                       '/NotationFidelity/ReferenceScores/satie-gymnopedie-1.original.musicxml')
+        source = copied / fixture
+        source.parent.mkdir(parents=True)
+        original = (REPO / fixture).read_bytes()
         source.write_bytes(original)
         output = scores / 'satie-gymnopedie-1.performance.musicxml'
         def generate():

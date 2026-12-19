@@ -90,12 +90,11 @@ Mac 与 visionOS 共用原生曲谱视图。新曲库不自动加入曲目：
 
 ## 资源与权限
 
-- `Resources/Music/` 按曲目保存 MusicXML、原谱、MIDI、录音及谱页；媒体与谱面数据使用 Git LFS，
-  来源说明和元数据使用普通 Git。
+- `Resources/Music/` 只保存[正式内置的 MusicXML、演奏归档和署名](../Resources/Music/README.md)。
+  正式谱面使用 Git LFS，来源说明和元数据使用普通 Git。
   `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。
   Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
-  App 包只装配已审核的内置曲谱；本机 Study 在运行时从 App Support 加载。具体曲目以乐曲资源清单为准。
-  原始 MP3、MIDI、PDF 不参与常规 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
+  自己的曲谱和演奏资料通过资源库导入，不随 App 打包。
 - 部分本地研究素材不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
 - `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部建模素材)使用。
@@ -176,9 +175,8 @@ swift run --package-path Tools/PerformanceExport PerformanceExport --validate-pe
 ### 音乐与空间归档
 
 原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。
-内置与本机多曲目清单、尚未通过原生规划的曲目限制统一见[乐曲资源](../Resources/Music/README.md)。
-仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的
-`SeedScores/R1Reference/`，优先于 Debug 构建的本地研究曲目，不覆盖用户已保存的选曲。
+两端内置曲目一致，详见[乐曲资源](../Resources/Music/README.md)。
+萨蒂《第一号吉姆诺佩蒂》是内置默认曲目，位于 `SeedScores/R1Reference/`；本机的研究材料既不随包分发，也不自动加入用户曲库。
 曲库仅读取 MusicXML，欣赏按同版演奏计划与统一音源生成临时音频，不分发 WAV。
 曲谱与计划的实际版本、计数、哈希及授权由归档和乐曲资源说明维护。
 以所选曲库谱面的 SHA-256 匹配 manifest 的 score 字段。无音乐归档时只显示静态预览；
@@ -201,8 +199,8 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。
 | `keyboard` | 联合手别／指法规划实际使用的键盘几何 JSON 与 SHA-256；必须与计划及 performance 的规划配置一致。 |
 | `spatial` | 可选空间描述文件和 SHA-256；记录所选舞台的人物／钢琴、实际键盘几何、源资产身份、全部网格覆盖与关节静止姿态；不另行加载归档内模型。正式演出还必须具备同版完整动作。 |
 
-局部改指只接受本机 Study 归档或显式加载的研究舞台，不装进默认曲库。规划配置中的 `retaining` 绑定原候选及其计划摘要；冷载时先从谱面复建原计划，再重算指定范围内的自动指号，不改手别或明示指法。
-同手同指快速复击须整组处理，不能只改一端。Release 不装配或读取这类候选。
+局部改指只接受本机显式导入的演奏版本或显式加载的研究舞台，不装进默认曲库。规划配置中的 `retaining` 绑定原候选及其计划摘要；冷载时先从谱面复建原计划，再重算指定范围内的自动指号，不改手别或明示指法。
+同手同指快速复击须整组处理，不能只改一端。Debug 和 Release 都不自动装配这类候选。
 
 路径必须留在 bundle 内，拒绝绝对路径、越级与符号链接逃逸。
 目录及 manifest 上限 1 MiB，谱面与计划等文档上限 64 MiB；文件按 SHA-256 流式校验。

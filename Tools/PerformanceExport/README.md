@@ -85,7 +85,7 @@ even when a legacy sustain calculation would preserve the audible duration.
 
 The source edition matters. The original Satie MusicXML contains no pedal events;
 the existing `performance.musicxml` is an explicitly edited performance edition.
-Its pedal/tempo/release edits are documented in [scores/README.md](../../Resources/Music/satie-gymnopedie-1/README.md).
+Its pedal/tempo/release edits are documented in [the Satie score notes](../../Resources/Music/satie-gymnopedie-1/README.md).
 Those edits must not be described as markings in the original score.
 The generated edition keeps internal editorial labels in hidden `other-direction`
 elements; they are not visible performance instructions. Declared dynamics remain
@@ -226,9 +226,9 @@ of wrist evidence or musical interpretation.
 
 ## Rebuild the reviewed music corpus
 
-[Resources/Music](../../Resources/Music/README.md) is organized by song.
-Each reviewed `recital/` or `research-recital/` contains the actual plan and
-performance plus the selected score, display title and installation path.
+[Resources/Music](../../Resources/Music/README.md) contains the four bundled pieces.
+Each reviewed `recital/` contains the actual plan and performance plus the selected score,
+display title and installation path. Local `research-recital/` archives are never bundled.
 The generator uses the existing Swift commands; it does not implement separate
 MusicXML interpretation, planning or playback.
 
@@ -245,6 +245,8 @@ python3 Tools/PerformanceExport/prepare_recital_assets.py \
 
 Use a new output directory. The default stage is `Tools/Build/stage-rain-v4.json`;
 `--piece <music-directory-name>` can select one or several reviewed pieces.
+Local research needs an explicit `--study-root <directory>`, e.g. the Git-ignored
+`.github/features/r1-recital-performer/research/local/music`.
 An explicit `--keyboard-geometry` remains available for a geometry-only experiment.
 The generator writes candidate/plan logs and a report, with each song's accepted
 candidate in its own `recital/` or `research-recital/` directory.

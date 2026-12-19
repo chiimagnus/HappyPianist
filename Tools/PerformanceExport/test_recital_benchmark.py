@@ -1,9 +1,11 @@
 """Mechanical windows for comparing motion candidates on the same score."""
 
 import json
+from pathlib import Path
+import tempfile
 import unittest
 
-from prepare_recital_assets import REPO, benchmark
+from prepare_recital_assets import REPO, benchmark, selected_archives
 
 GEOMETRY = json.loads((REPO / "Resources/Piano/piano-geometry.json").read_text())
 
@@ -85,6 +87,18 @@ class RecitalBenchmarkTests(unittest.TestCase):
     def test_repeat_does_not_skip_an_intervening_hand_change(self):
         result = windows(key("a", 1, 1.2, 48), key("b", 2, 2.2, 48, "right"), key("c", 3, 3.2, 48))
         self.assertNotIn("repeated-key", result)
+
+    def test_research_export_needs_an_explicit_study_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            study = Path(directory)
+            archive = study / "private-piece/research-recital/manifest.json"
+            archive.parent.mkdir(parents=True)
+            archive.write_text("{}")
+            with self.assertRaisesRegex(ValueError, "reviewed recital"):
+                selected_archives(REPO / "Resources/Music", None, ["private-piece"])
+            self.assertEqual(selected_archives(REPO / "Resources/Music", study, ["private-piece"]), [archive])
+            self.assertEqual(len(selected_archives(REPO / "Resources/Music", None, [])), 4)
+            self.assertEqual(len(selected_archives(REPO / "Resources/Music", study, [])), 5)
 
     def test_public_corpus_uses_native_attacks_and_never_claims_motion(self):
         for directory in ("satie-gymnopedie-1", "bach-prelude-bwv846",

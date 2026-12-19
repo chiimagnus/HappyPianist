@@ -193,15 +193,24 @@ installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 
 
+def selected_archives(music_root, study_root, pieces):
+    manifests = installer.archive_sources(music_root)
+    if study_root:
+        manifests.extend(sorted(study_root.resolve(strict=True).glob("*/research-recital/manifest.json")))
+    selected = [path for path in manifests if not pieces or path.parent.parent.name in pieces]
+    names = {path.parent.parent.name for path in selected}
+    if not names or (pieces and set(pieces) != names):
+        raise ValueError("Every requested piece must have a reviewed recital directory")
+    if len(names) != len(selected):
+        raise ValueError("Selected archives must have distinct song directories")
+    return selected
+
+
 def export(args):
     output = args.output.resolve()
     if output.exists() or (output.is_relative_to(REPO) and not output.is_relative_to(REPO / ".build")):
         raise ValueError("Use a new output directory outside the repository or within .build")
-    music_root = REPO / "Resources/Music"
-    selected = [path for path in installer.archive_sources(music_root, include_study=True)
-                if not args.piece or path.parent.parent.name in args.piece]
-    if not selected or (args.piece and set(args.piece) != {path.parent.parent.name for path in selected}):
-        raise ValueError("Every requested piece must have a reviewed recital directory")
+    selected = selected_archives(REPO / "Resources/Music", args.study_root, args.piece)
     stage_options = []
     stage_selection = None
     stage_hash = None
@@ -226,7 +235,7 @@ def export(args):
         folder = output / song.name
         folder.mkdir()
         source = contained(song, spec["score"])
-        result = {"piece": song.name, "source": str(source.relative_to(REPO))}
+        result = {"piece": song.name, "source": str(source.relative_to(REPO) if source.is_relative_to(REPO) else source)}
         try:
             source_hash = digest(source)
             result["sourceSHA256"] = source_hash
@@ -297,6 +306,7 @@ def main():
     selection.add_argument("--stage-configuration",type=Path)
     parser.add_argument("--stage-asset-root",type=Path)
     parser.add_argument("--piece",action="append")
+    parser.add_argument("--study-root", type=Path, help="Opt in to local research-recital archives in this directory.")
     args=parser.parse_args()
     if args.keyboard_geometry and args.stage_asset_root:
         parser.error("--stage-asset-root requires a stage configuration")
