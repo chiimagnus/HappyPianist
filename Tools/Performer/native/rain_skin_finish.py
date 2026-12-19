@@ -5,10 +5,11 @@ finish re-tones rather than paints over it. Regions follow the mesh, not the cam
 """
 import numpy as np
 
-# Linear-light pigment response and roughness for two actual material looks.
+# Linear-light donor response (scale, lift), or a new pigment palette (scale=None).
 FINISHES = {
     "warm-neutral": ((.99, .98, .97), (.080, .058, .052), .665, .14, 1.0),
     "soft-matte": ((.79, .82, .82), (.047, .028, .022), .64, .16, .66),
+    "ivory-warm": (None, (.84, .71, .49), .665, .14, .69),
 }
 
 
@@ -48,7 +49,29 @@ def skin_finish(points, color, finish, *, head):
         roughness = base + spread*(.22 + .24*hands - .25*neck)
         masks = {"neck": neck, "leftHand": (hands>.55)&(x>0),
                  "rightHand": (hands>.55)&(x<0)}
-    mix = color*np.asarray(scale, dtype=np.float32) + np.asarray(pigment, dtype=np.float32)
+    pigment = np.asarray(pigment, dtype=np.float32)
+    if scale is None:
+        # The donor skin has a dark warm-brown base texture. Regrade its
+        # relative detail around a new ivory palette, rather than add a tint.
+        luminance = color @ np.array([.2126, .7152, .0722], dtype=np.float32)
+        shade = np.clip((luminance/.155)**.69, 0, 1.12)
+        mix = shade[:, None]*pigment + .10*(color-luminance[:, None])
+        if head:
+            # A warm undertone concentrated under the cheeks and ear rims,
+            # plus a clearly separate, subdued lip tint over the donor detail.
+            mix += pink[:, None]*np.array([.027, -.080, -.042], dtype=np.float32)
+            lip_tint = shade[:, None]*np.array([.69, .46, .40], dtype=np.float32)
+            mix += (.77*lips**.77)[:, None]*(lip_tint-mix)
+        else:
+            # The rows run along the seated right/left PIP joints, and stay off
+            # the wrists. Near the tips, retain the donor nail undertone.
+            knuckles = hands*gaussian(depth, -.098, .012)*gaussian(height, .786, .014)
+            tips = hands*gaussian(depth, -.048, .021)*gaussian(height, .777, .014)
+            nail = np.clip((color[:,2]-.53*color[:,1])/.045, 0, 1)*tips
+            mix += knuckles[:, None]*np.array([-.042, -.074, -.041], dtype=np.float32)
+            mix += nail[:, None]*np.array([.018, -.065, -.029], dtype=np.float32)
+    else:
+        mix = color*np.asarray(scale, dtype=np.float32) + pigment
     mix += warmth*pink[:, None]*np.array([.035, -.010, -.018], dtype=np.float32)
     mix *= (1 + .009*soft)[:, None]
     mix = mix + (color-mix)*np.asarray(preserve)[..., None]

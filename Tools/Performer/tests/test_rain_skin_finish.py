@@ -30,6 +30,26 @@ class RainSkinFinish(unittest.TestCase):
         self.assertGreater(np.linalg.norm(skin_finish(p, original, "warm-neutral", head=False)[0]
                           - skin_finish(p, original, "soft-matte", head=False)[0]), .07)
 
+    def test_ivory_palette_is_not_a_tint_of_donor_brown(self):
+        points = np.array([(0,-.43,1.20),(.06,-.44,1.10),(.02,-.44,1.09)])
+        original = np.array([[.27,.13,.05],[.18,.08,.04],[.05,.02,.01]])
+        previous, _, _ = skin_finish(points, original, "warm-neutral", head=True)
+        ivory, _, _ = skin_finish(points, original, "ivory-warm", head=True)
+        self.assertTrue((ivory[0] - previous[0] > .34).all())
+        self.assertGreater(ivory[0,0], ivory[0,1])
+        self.assertGreater(ivory[0,1]-ivory[0,2], ivory[0,0]-ivory[0,1])
+        self.assertGreater(ivory[0,1] - ivory[2,1], .39)
+
+    def test_ivory_retains_lips_and_knuckle_tones_without_dyeing_the_wrist(self):
+        color = np.tile([.27,.13,.05], (2,1))
+        face = np.array([(0,-.43,1.064),(.05,-.43,1.04)])
+        hands = np.array([(.22,-.098,.786),(.22,-.205,.786)])
+        lips, _, _ = skin_finish(face, color, "ivory-warm", head=True)
+        joints, _, _ = skin_finish(hands, color, "ivory-warm", head=False)
+        self.assertGreater(lips[1,1]-lips[0,1], .16)
+        self.assertGreater(joints[1,1]-joints[0,1], .036)
+        self.assertGreater(joints[0,0]-joints[0,1], joints[1,0]-joints[1,1])
+
     def test_surface_channels_are_bounded_without_painting_over_lips(self):
         points = np.array([(0, -.425, 1.064), (.068, -.426, 1.112), (.05, -.52, 1.14)])
         original = np.array([[.40,.12,.14],[.40,.12,.14],[1,0,0]])
