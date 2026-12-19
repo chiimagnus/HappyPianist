@@ -38,7 +38,7 @@ private final class RecitalAudioExecutor: SerialExecutor {
 }
 
 /// Owns one file and the output graph only while playing. The source-sample
-/// timeline is the only performance clock at the rendered audio's speed.
+/// timeline is the only performance clock at every playback rate.
 actor RecitalAudioPlayer {
     nonisolated private let execution = RecitalAudioExecutor()
     nonisolated var unownedExecutor: UnownedSerialExecutor {
@@ -57,6 +57,7 @@ actor RecitalAudioPlayer {
     private var pausedPresentationSeconds = 0.0
     private var isPlaying = false
     private var isFinished = false
+    private var playbackSpeedStep: Int
     private var volume: Float = 1
     private var generation = 0
     private var issue: String?
@@ -66,7 +67,8 @@ actor RecitalAudioPlayer {
     private var ownsAudioSession = false
     #endif
 
-    init(makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }) {
+    init(playbackSpeedStep: Int = 10, makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }) {
+        self.playbackSpeedStep = playbackSpeedStep
         self.makeEngine = makeEngine
     }
 
@@ -156,7 +158,7 @@ actor RecitalAudioPlayer {
         guard let format, let fileURL else { throw RecitalAudioError.notLoaded }
         guard !isPlaying else { return }
         let frame: Int64
-        if isFinished || pausedFrame >= playbackFrames.upperBound {
+        if isFinished || pausedPresentationSeconds >= Double(playbackFrames.upperBound) / format.sampleRate {
             frame = playbackFrames.lowerBound
         } else if pausedPresentationSeconds == Double(pausedFrame) / format.sampleRate {
             frame = pausedFrame
@@ -215,6 +217,16 @@ actor RecitalAudioPlayer {
             releaseOutputGraph()
             schedule(from: frame)
         }
+    }
+
+    func setPlaybackSpeed(step: Int) throws {
+        guard (1...10).contains(step), step != playbackSpeedStep else { return }
+        let wasPlaying = isPlaying
+        // The downstream buffer was rendered at the old speed. Re-anchor to
+        // its audible source position before building the new-rate graph.
+        if wasPlaying { pause() }
+        playbackSpeedStep = step
+        if wasPlaying { try play() }
     }
 
     func setVolume(_ value: Float) {
@@ -277,8 +289,16 @@ actor RecitalAudioPlayer {
         let engine = makeEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
-        // The mixer converts to the route format; the player stays on source samples.
-        engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
+        // The player stays on source samples. At normal speed the graph remains direct.
+        if playbackSpeedStep == 10 {
+            engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
+        } else {
+            let timePitch = AVAudioUnitTimePitch()
+            timePitch.rate = Float(playbackSpeedStep) / 10
+            engine.attach(timePitch)
+            engine.connect(player, to: timePitch, format: file.processingFormat)
+            engine.connect(timePitch, to: engine.mainMixerNode, format: file.processingFormat)
+        }
         engine.mainMixerNode.outputVolume = volume
         self.engine = engine
         self.player = player
@@ -306,7 +326,8 @@ actor RecitalAudioPlayer {
 
     private func presentationSeconds(for renderedFrame: Int64, outputLatency: Double) -> Double {
         guard let format else { return 0 }
-        return max(Double(segmentStart), Double(renderedFrame) - outputLatency * format.sampleRate)
+        let sourceLatency = outputLatency * Double(playbackSpeedStep) / 10
+        return max(Double(segmentStart), Double(renderedFrame) - sourceLatency * format.sampleRate)
             / format.sampleRate
     }
 

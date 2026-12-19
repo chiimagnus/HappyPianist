@@ -157,6 +157,8 @@ struct RecitalWindowView: View {
                     .disabled(!playbackReady)
                     RecitalPlaybackProgress(session: session)
                         .disabled(!playbackReady)
+                    RecitalPlaybackSpeed(session: session)
+                        .disabled(!playbackReady)
                     RecitalTouchToggle(session: session)
                         .disabled(!playbackReady)
                     Button {

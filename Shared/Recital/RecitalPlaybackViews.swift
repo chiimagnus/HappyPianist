@@ -85,6 +85,31 @@ struct RecitalScorePlaybackView: View {
     }
 }
 
+struct RecitalPlaybackSpeed: View {
+    let session: RecitalSession
+
+    var body: some View {
+        Picker("播放速度", selection: Binding(get: { session.playbackSpeedStep },
+                                              set: { session.setPlaybackSpeed(step: $0) })) {
+            ForEach(1...10, id: \.self) { step in
+                Text(title(step)).tag(step)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
+        #if os(visionOS)
+        .frame(minWidth: 60, minHeight: 60)
+        #endif
+        .accessibilityLabel("播放速度")
+        .accessibilityValue(title(session.playbackSpeedStep))
+        .accessibilityIdentifier("recital.playbackSpeed")
+        .help("播放速度")
+    }
+
+    private func title(_ step: Int) -> String { "\(step / 10).\(step % 10)×" }
+}
+
 struct RecitalPlaybackProgress: View {
     let session: RecitalSession
     @State private var seekPosition = 0.0

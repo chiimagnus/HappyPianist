@@ -247,6 +247,7 @@ struct MacRecitalView: View {
                 .font(.title2)
                 Button("重播", systemImage: "arrow.counterclockwise") { session.replay() }
                 RecitalPlaybackProgress(session: session)
+                RecitalPlaybackSpeed(session: session)
             }
             .labelStyle(.iconOnly)
             .disabled(!playbackReady)
