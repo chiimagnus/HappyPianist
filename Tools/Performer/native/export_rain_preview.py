@@ -1,10 +1,11 @@
 """Convert the pinned CC-BY Rain character to a seated, skinned static stage candidate.
 
 Run with Blender --background --disable-autoexec SOURCE --python-exit-code 1
---python Tools/Performer/native/export_rain_preview.py -- OUTPUT_DIRECTORY
+--python Tools/Performer/native/export_rain_preview.py -- OUTPUT_DIRECTORY [--portrait-study] [--hand-study]
 The original control rig is evaluated offline; the exported bind pose is NOT
 a validated piano performance or a replacement for the original deformation rig.
 """
+import argparse
 import bpy
 import hashlib
 import json
@@ -16,13 +17,20 @@ from mathutils import Matrix, Vector
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdSkel, UsdUtils
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rain_stage_fit import fit_rain, verify_exported_seating
+from rain_hand_proportions import HandFrame, SIDES, resized_joint, weights_for_side
+from rain_stage_fit import clearance, fit_rain, fitted_piano, piano_surface, verify_exported_seating
+from rain_portrait import darken_iris, head_coordinates, soften_hair_tone
 
 SOURCE_SHA = "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d"
 SOURCE_URL = "https://studio.blender.org/characters/rain/v4/"
 CREDIT = "Rain Rig (CC) Blender Foundation | studio.blender.org"
 source = Path(bpy.data.filepath)
-out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+parser = argparse.ArgumentParser(description="Export a seated Rain asset without changing the source or installed stage.")
+parser.add_argument("output", type=Path)
+parser.add_argument("--portrait-study", action="store_true", help="apply the local facial study, not the distribution baseline")
+parser.add_argument("--hand-study", action="store_true", help="resize the seated hand mesh and the same phalange bind geometry")
+options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
+out = options.output.resolve()
 assert hashlib.sha256(source.read_bytes()).hexdigest() == SOURCE_SHA
 assert bpy.app.version == (5, 1, 1), bpy.app.version
 assert not out.exists(), out
@@ -46,6 +54,8 @@ bpy.context.view_layer.update()
 dg = bpy.context.evaluated_depsgraph_get()
 deforms = {b.name: b for b in rig.data.bones if b.use_deform}
 poses = {name: rig.pose.bones[name].matrix.copy() for name in deforms}
+study_frames = ({side: HandFrame.make({name: tuple(m.translation) for name, m in poses.items()}, side)
+                 for side in SIDES} if options.hand_study else {})
 # Evaluated surfaces retain the author's masks, shape correctives, B-bone
 # deformation and subdivision in the seated pose. Rebind at that pose;
 # weighted bones are real donor bones, not invented animation channels.
@@ -61,9 +71,13 @@ root.head = (0, 0, 0)
 root.tail = (0, 0, .1)
 for name, matrix in poses.items():
     bone = new_data.edit_bones.new(name)
-    bone.head = matrix.translation
+    head = matrix.translation
     direction = matrix.to_3x3() @ Vector((0, 1, 0))
-    bone.tail = bone.head + direction.normalized() * max(.0001, deforms[name].length)
+    tail = head + direction.normalized() * max(.0001, deforms[name].length)
+    if study_frames:
+        head = Vector(resized_joint(name, tuple(head), study_frames))
+        tail = Vector(resized_joint(name, tuple(tail), study_frames))
+    bone.head, bone.tail = head, tail
     bone.align_roll(matrix.to_3x3() @ Vector((0, 0, 1)))
 for name, original in deforms.items():
     parent = original.parent
@@ -81,6 +95,45 @@ for original in objects:
     scene.collection.objects.link(obj)
     obj.parent = new_rig
     obj.matrix_world = stage @ original.matrix_world
+    feature = obj.name.removeprefix("Rain-")
+    if study_frames and feature == "body":
+        local = np.empty((len(mesh.vertices), 3), dtype=np.float32)
+        mesh.vertices.foreach_get("co", local.ravel())
+        to_rig = rig.matrix_world.inverted() @ original.matrix_world
+        transform = np.asarray(to_rig)
+        rig_points = local @ transform[:3, :3].T + transform[:3, 3]
+        changed = rig_points.copy()
+        names = [group.name for group in original.vertex_groups]
+        witnesses = {}
+        instrument, geometry = fitted_piano(piano, piano.with_name("piano-geometry.json"), static_fit["seating"])
+        keys = piano_surface(instrument, {key["node"] for key in geometry["keys"]})
+        for side, frame in study_frames.items():
+            ids = {i for i, name in enumerate(names) if weights_for_side(name, side)}
+            hand_weights = np.array([min(1, sum(g.weight for g in v.groups if g.group in ids))
+                                     for v in mesh.vertices])
+            moved = frame.resized(rig_points)
+            changed += (moved - rig_points)*hand_weights[:, None]
+            skin = changed[hand_weights > .27]
+            stage_skin = np.stack((-skin[:, 0], skin[:, 2], skin[:, 1] + shift), axis=1)
+            witnesses[side] = clearance(stage_skin, keys)
+        static_fit["hands"] = witnesses
+        inverse = np.asarray(to_rig.inverted())
+        moved = changed @ inverse[:3, :3].T + inverse[:3, 3]
+        mesh.vertices.foreach_set("co", moved.astype(np.float32).ravel())
+        mesh.update()
+    if options.portrait_study and feature in {"head", "eyelashes", "eyebrows", "eyes"}:
+        # Change geometry in the same seated frame as the plan and mesh,
+        # not the author's source control rig, bone weights or texture UVs.
+        local = np.empty((len(mesh.vertices), 3), dtype=np.float32)
+        mesh.vertices.foreach_get("co", local.ravel())
+        transform = np.asarray(obj.matrix_world)
+        seated = local @ transform[:3, :3].T + transform[:3, 3]
+        changed = head_coordinates(seated, feature)
+        inverse = np.asarray(obj.matrix_world.inverted())
+        moved = changed @ inverse[:3, :3].T + inverse[:3, 3]
+        mesh.vertices.foreach_set("co", moved.astype(np.float32).ravel())
+        mesh.update()
+        print("PORTRAIT_SHAPE", feature, float(np.linalg.norm(changed-seated, axis=1).max()), flush=True)
     # new_from_object already retains the original named group table and all
     # authoring weights (including zero slots). Keep them until texture baking,
     # then rebuild the skin from only the real nonzero deform influences.
@@ -160,6 +213,11 @@ for obj in meshes:
         slots.append((material.name, principled.inputs["Roughness"].default_value,
                       principled.inputs["Metallic"].default_value))
     bpy.ops.object.bake(type="EMIT", uv_layer=bake_uv.name)
+    if options.portrait_study:
+        if obj.name == "Rain-eyes":
+            darken_iris(image)
+        elif obj.name == "Rain-eyebrows" or obj.name.startswith("Rain-hair_"):
+            soften_hair_tone(image)
     image.filepath_raw = str(textures/(image.name+".png"))
     image.file_format = "PNG"
     image.save()
@@ -182,6 +240,8 @@ for obj in meshes:
         tex=n.new("ShaderNodeTexImage")
         tex.image=image
         m.node_tree.links.new(tex.outputs["Color"],p.inputs["Base Color"])
+        if options.portrait_study and obj.name in {"Rain-head", "Rain-body"}:
+            roughness += .08 * (1 - roughness)
         p.inputs["Roughness"].default_value = roughness
         p.inputs["Metallic"].default_value = metallic
         obj.data.materials[index] = m
@@ -263,7 +323,7 @@ print("RAIN_EXPORTED_SEATING",
       json.dumps(verify_exported_seating(model, piano, piano.with_name("piano-geometry.json"), static_fit)),
       flush=True)
 def stage_point(v):
-    return [-float(v.x),float(v.z),float(v.y)+shift]
+    return [-float(v[0]),float(v[2]),float(v[1])+shift]
 report = {
     "version": 1, "source": {"url": SOURCE_URL, "sha256": SOURCE_SHA,
         "license": "CC-BY-4.0", "credit": CREDIT, "authoringBlender": list(bpy.data.version),
@@ -274,12 +334,17 @@ report = {
     "meshRecords": records, "sourceControlJointCount":len(rig.data.bones),
     "deformJointCount":len(deforms), "nativeJointCount":len(joints),
     "jointPaths":[str(x) for x in joints],
-    "seatedJointPointsM": {n:stage_point(poses[n].translation) for n in poses},
+    "seatedJointPointsM": {n:stage_point(resized_joint(n, tuple(pose.translation), study_frames)
+                        if study_frames else pose.translation) for n, pose in poses.items()},
     "modelSHA256":hashlib.sha256(model.read_bytes()).hexdigest(),
     "notes":["Source evaluated geometry was rebound in the seated pose.",
         "Original control rig and morph correctives are retained in the pinned source, not claimed as native dynamic controls.",
         "Base color baked; roughness and metallic use source Principled values. Renderer-specific cornea and eye dots omitted.",
         "Authoring-only masks and zero skin slots removed; all nonzero deform influences retained."],
 }
+if options.portrait_study:
+    report["portraitStudy"] = True
+if options.hand_study:
+    report["handStudy"] = True
 (out/"calibration.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
 print("RAIN_EXPORT",len(joints),len(meshes),model.stat().st_size,flush=True)

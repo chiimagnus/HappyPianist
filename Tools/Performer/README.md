@@ -31,6 +31,17 @@ Rain 绑定姿态应为刚体变换；导出时把 Blender 的微量数值误差
   --python-exit-code 1 --python Tools/Performer/tests/test_rain_seating.py
 ```
 
+### Rain 局部造型研究
+
+离线导出可加 `--portrait-study` 与／或 `--hand-study`，仅写新候选目录，不更改作者原件、正式认证资产或 App。
+面部研究独立调眼周、鼻梁和颊颌过渡，沿用源角色肤色与表面贴图；保留发型和眼睛原骨架。
+手部研究在腕外逐渐加宽掌与手指、适量加长手指，同时重建相同指关节的绑定位置；
+腕、前臂、身体、钢琴尺寸及放松姿态的指腹高度保持不变。
+
+规则回归：`/Applications/Blender.app/Contents/Resources/5.1/python/bin/python3.13 Tools/Performer/tests/test_rain_local_proportions.py`。
+在替换正式资产前，按下文重新生成新模型的原生绑定，比较正面、侧面、三分之四视角与自然手型。
+把真实琴键上的左右手白键、黑键八度与非活动手指一起验收；够到两个键面不等于真实按、持、松，也不保证任意曲目或原动作可继续使用。
+
 ### 从无骨架的 T-pose 制作静态坐姿
 
 对扁平、米制、+Y 向上且面朝 +Z 的原模型，先在制作工具里量出骨盆、肩肘腕和髋膝踝，
