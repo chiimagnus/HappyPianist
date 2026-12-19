@@ -7,6 +7,23 @@ import ScorePreparation
 @MainActor
 @Observable
 final class RecitalSession {
+    private static let librarySelectionKey = "recital.lastLibrarySelection"
+
+    struct LastLibrarySelection: Codable, Equatable {
+        let songID: UUID
+        let scoreHash: String
+        let archiveID: String
+
+        func matching(in choices: [RecitalCatalog.Entry]) -> RecitalCatalog.Entry? {
+            choices.first {
+                $0.id == archiveID && $0.source?.songID == songID && $0.source?.scoreHash == scoreHash
+            }
+        }
+    }
+
+    private(set) var lastLibrarySelection: LastLibrarySelection?
+    @ObservationIgnored private let selectionDefaults: UserDefaults?
+
     private static let noteBeamsKey = "recital.noteBeamsEnabled"
     @ObservationIgnored private let defaults: UserDefaults
     private(set) var noteBeamsEnabled: Bool
@@ -57,10 +74,14 @@ final class RecitalSession {
     }
 
     init(loader: RecitalArchiveLoader, initiallyMuted: Bool = false,
-         defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        noteBeamsEnabled = defaults.bool(forKey: Self.noteBeamsKey)
-        touchesEnabled = defaults.bool(forKey: Self.touchesKey)
+         defaults: UserDefaults? = nil) {
+        selectionDefaults = defaults
+        self.defaults = defaults ?? .standard
+        lastLibrarySelection = defaults?.data(forKey: Self.librarySelectionKey).flatMap {
+            try? PropertyListDecoder().decode(LastLibrarySelection.self, from: $0)
+        }
+        noteBeamsEnabled = self.defaults.bool(forKey: Self.noteBeamsKey)
+        touchesEnabled = self.defaults.bool(forKey: Self.touchesKey)
         self.loader = loader
         self.initiallyMuted = initiallyMuted
     }
@@ -199,6 +220,42 @@ final class RecitalSession {
         }
     }
 
+    /// The restored selection follows the owner score, not a saved sandbox URL.
+    func restoreLastLibrarySelection(resolve: (UUID) async throws -> ResolvedSongLibraryEntry) async {
+        guard let previous = lastLibrarySelection, !hasSelection, !isLoading, requestedArchive == nil else { return }
+        let restoreGeneration = generation
+        do {
+            let owner = try await resolve(previous.songID)
+            guard owner.entry.id == previous.songID, !Task.isCancelled, generation == restoreGeneration else { return }
+            let choices = try await loader.libraryChoices(for: owner.scoreURL, songID: owner.entry.id,
+                                                          title: owner.entry.resourceTitle)
+            guard !Task.isCancelled, generation == restoreGeneration, let base = choices.first else { return }
+            let selected = previous.matching(in: choices) ?? base
+            let load = select(selected)
+            let selectionGeneration = generation
+            await load?.value
+            // A file can still appear in the listing when its full plan or hash
+            // no longer validates. Don't leave a cold launch stuck on that version.
+            if selected != base, !Task.isCancelled, generation == selectionGeneration,
+               !hasSelection, errorMessage != nil, requests(selected) {
+                await select(base)?.value
+            }
+        } catch {
+            // The library still owns failure/recovery. Never pick a different
+            // score or forget the selection just because storage is unavailable.
+        }
+    }
+
+    private func rememberLibrarySelection(_ entry: RecitalCatalog.Entry) {
+        guard let source = entry.source else { return }
+        let selection = LastLibrarySelection(songID: source.songID, scoreHash: source.scoreHash, archiveID: entry.id)
+        guard lastLibrarySelection != selection else { return }
+        lastLibrarySelection = selection
+        if let bytes = try? PropertyListEncoder().encode(selection) {
+            selectionDefaults?.set(bytes, forKey: Self.librarySelectionKey)
+        }
+    }
+
     /// Claim the end before the host dispatches a presentation command.
     @discardableResult
     func endPresentation(_ identity: UUID) -> Bool {
@@ -248,6 +305,7 @@ final class RecitalSession {
             positionSeconds = playbackRange.lowerBound
             isLoading = false
             try await refresh(nextAudio)
+            rememberLibrarySelection(loaded.entry)
         }
         return operationTask
     }

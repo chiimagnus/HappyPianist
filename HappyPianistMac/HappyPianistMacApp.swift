@@ -1,3 +1,4 @@
+import Library
 import RealityKit
 import SwiftUI
 
@@ -20,6 +21,12 @@ struct HappyPianistMacApp: App {
             MacRecitalView(session: session, owner: stageOwner, library: library)
                 .frame(minWidth: 720, minHeight: 480)
                 .preferredColorScheme(.dark)
+                .task {
+                    await session.restoreLastLibrarySelection { songID in
+                        await library.viewModel.loadLibrary()
+                        return try await library.resolver.resolve(songID: songID).get()
+                    }
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1160, height: 760)

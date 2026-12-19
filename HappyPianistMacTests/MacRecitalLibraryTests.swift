@@ -154,6 +154,79 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
+    @MainActor @Test func newSessionRestoresTheLastExactLibraryVersionWithoutPlaying() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let suite = paths.directory.lastPathComponent
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fixture = try await makeRecitalArchiveFixture(parent: paths.directory)
+        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
+        await library.viewModel.loadLibrary()
+        let source = fixture.directory.appending(path: "score.musicxml")
+        await library.viewModel.importMusicXML(from: [source])
+        let ownerID = try #require(library.viewModel.entries.first?.id)
+        let owner = try await library.resolver.resolve(songID: ownerID).get()
+        let root = try paths.value.rootDirectoryURL()
+        let loader = stageLoader(local: root)
+        let file = try performanceFile(fixture, title: "Saved version", root: paths.directory)
+        let edition = try await loader.importVersion(from: file, for: ownerID, ownerScoreURL: owner.scoreURL)
+        func newSession() -> RecitalSession {
+            RecitalSession(loader: stageLoader(local: root), initiallyMuted: true, defaults: defaults)
+        }
+
+        let first = newSession()
+        await first.restoreLastLibrarySelection { id in
+            Issue.record("A new installation must not guess a score")
+            return try await library.resolver.resolve(songID: id).get()
+        }
+        #expect(!first.hasSelection)
+        await first.select(edition)?.value
+        #expect(first.program?.entry == edition)
+        #expect(defaults.data(forKey: "recital.lastLibrarySelection") != nil)
+        await first.retire()
+
+        let second = newSession()
+        let choices = try await second.loader.libraryChoices(for: owner.scoreURL, songID: ownerID,
+                                                             title: owner.entry.resourceTitle)
+        #expect(second.lastLibrarySelection?.matching(in: choices) == edition)
+        await second.restoreLastLibrarySelection { try await library.resolver.resolve(songID: $0).get() }
+        #expect(second.program?.entry == edition)
+        #expect(!second.isPlaying && second.positionSeconds == 0)
+        await second.retire()
+
+        let interrupted = newSession()
+        let base = try #require(choices.first)
+        await interrupted.restoreLastLibrarySelection { id in
+            // The user may choose a different version while the saved owner is resolving.
+            await interrupted.select(base)?.value
+            return try await library.resolver.resolve(songID: id).get()
+        }
+        #expect(interrupted.program?.entry == base && !interrupted.isPlaying)
+        await interrupted.select(edition)?.value
+        await interrupted.retire()
+
+        // The same owner can fall back to plain score without a different version or track.
+        let versionPath = try #require(edition.source?.performanceFile)
+        let versionURL = root.appending(path: versionPath)
+        let validBytes = try Data(contentsOf: versionURL)
+        let changedTitle = try #require(String(data: validBytes, encoding: .utf8))
+            .replacingOccurrences(of: "Saved version", with: "Bad version")
+        try Data(changedTitle.utf8).write(to: versionURL)
+        let invalidArt = newSession()
+        await invalidArt.restoreLastLibrarySelection { try await library.resolver.resolve(songID: $0).get() }
+        #expect(invalidArt.program?.entry.source?.songID == ownerID)
+        #expect(invalidArt.program?.entry.source?.performanceFile == nil)
+        #expect(!invalidArt.isPlaying && invalidArt.errorMessage == nil)
+        await invalidArt.retire()
+
+        await library.viewModel.deleteEntry(entryID: ownerID)
+        let missing = newSession()
+        await missing.restoreLastLibrarySelection { try await library.resolver.resolve(songID: $0).get() }
+        #expect(!missing.hasSelection && !missing.isPlaying)
+        await missing.retire()
+    }
+
     @MainActor @Test func replacingThenDeletingOneScoreLeavesTheOtherScoreIntactAfterRestart() async throws {
         let paths = try isolatedPaths()
         defer { try? FileManager.default.removeItem(at: paths.directory) }

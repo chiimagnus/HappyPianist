@@ -66,7 +66,12 @@ struct RecitalResourceLibraryView: View {
         } message: { entry in
             Text("将从资源库删除“\(entry.displayName)”。")
         }
-        .task { await library.loadLibrary() }
+        .task {
+            await library.loadLibrary()
+            guard !Task.isCancelled, selection == nil, let recent = session.lastLibrarySelection,
+                  library.entries.contains(where: { $0.id == recent.songID }) else { return }
+            selection = recent.songID
+        }
         .onDisappear {
             Task { @MainActor in
                 await library.cancelAllImports()
@@ -212,6 +217,7 @@ private struct RecitalResourceDetail: View {
     @State private var refresh = 0
     @State private var versions: [RecitalCatalog.Entry] = []
     @State private var choice: String?
+    @State private var usesRestoredChoice = false
     @State private var motion: RecitalResourceMotion?
     @State private var scoreError: String?
     @State private var versionError: String?
@@ -348,6 +354,7 @@ private struct RecitalResourceDetail: View {
     }
 
     private func selectVersion(_ versionID: String?) {
+        usesRestoredChoice = false
         motion = nil
         choice = versionID
     }
@@ -374,7 +381,9 @@ private struct RecitalResourceDetail: View {
                 let matches = try await loader.libraryChoices(for: resolved.scoreURL, songID: entry.id, title: entry.resourceTitle)
                 try Task.checkCancellation()
                 versions = matches
-                choice = matches.first?.id
+                let restored = session.lastLibrarySelection?.matching(in: matches)
+                usesRestoredChoice = restored != nil && restored != matches.first
+                choice = restored?.id ?? matches.first?.id
             } catch is CancellationError { return }
             catch {
                 guard !Task.isCancelled else { return }
@@ -396,8 +405,12 @@ private struct RecitalResourceDetail: View {
             motion = result
         } catch is CancellationError { return }
         catch {
-            guard !Task.isCancelled else { return }
-            motion = .unavailable(error.localizedDescription)
+            guard !Task.isCancelled, choice == selectedVersion.id else { return }
+            if usesRestoredChoice {
+                selectVersion(versions.first?.id)
+            } else {
+                motion = .unavailable(error.localizedDescription)
+            }
         }
     }
 
