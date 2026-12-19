@@ -74,7 +74,9 @@ struct MacRecitalView: View {
         if let stage, let content = stage.performer?.parent {
             RecitalCamera(root: stage.root, stage: content, head: headCamera, viewpoint: viewpoint,
                           handsFraming: stage.handsFraming,
-                          togglePlayback: togglePlayback)
+                          togglePlayback: togglePlayback, seekPlayback: { offset in
+                              if playbackReady { session.seek(by: offset) }
+                          })
                 .ignoresSafeArea()
         }
         if let error = session.spatialError ?? session.errorMessage {

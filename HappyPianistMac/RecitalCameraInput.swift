@@ -5,26 +5,30 @@ struct RecitalCameraInput: NSViewRepresentable {
     let rig: RecitalCameraRig
     let viewpoint: RecitalCamera.Viewpoint
     let togglePlayback: () -> Void
+    let seekPlayback: (Double) -> Void
 
     func makeNSView(context _: Context) -> RecitalCameraInputView {
-        RecitalCameraInputView(rig: rig, viewpoint: viewpoint, togglePlayback: togglePlayback)
+        RecitalCameraInputView(rig: rig, viewpoint: viewpoint, togglePlayback: togglePlayback, seekPlayback: seekPlayback)
     }
 
     func updateNSView(_ view: RecitalCameraInputView, context _: Context) {
         view.togglePlayback = togglePlayback
+        view.seekPlayback = seekPlayback
         view.select(viewpoint)
     }
 }
 
 final class RecitalCameraInputView: NSView {
     var togglePlayback: () -> Void
+    var seekPlayback: (Double) -> Void
     private let rig: RecitalCameraRig
     private var dragPoint: NSPoint?
-    private var keyboardMonitor: Any?
 
-    init(rig: RecitalCameraRig, viewpoint: RecitalCamera.Viewpoint, togglePlayback: @escaping () -> Void) {
+    init(rig: RecitalCameraRig, viewpoint: RecitalCamera.Viewpoint,
+         togglePlayback: @escaping () -> Void, seekPlayback: @escaping (Double) -> Void) {
         self.rig = rig
         self.togglePlayback = togglePlayback
+        self.seekPlayback = seekPlayback
         super.init(frame: .zero)
         rig.select(viewpoint)
     }
@@ -43,23 +47,14 @@ final class RecitalCameraInputView: NSView {
         guard let window else { return }
         NotificationCenter.default.addObserver(self, selector: #selector(windowDidResignKey(_:)),
                                                name: NSWindow.didResignKeyNotification, object: window)
-        keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            guard let self, let window = self.window, window.isKeyWindow,
-                  event.window == nil || event.window === window,
-                  !(window.firstResponder is NSTextView), !(window.firstResponder is NSControl) else { return event }
-            return self.handleKey(event) ? nil : event
-        }
-        focus()
+        if window.firstResponder == nil || window.firstResponder === window
+            || window.firstResponder === window.contentView { focus() }
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if let window {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
             stopInput()
-        }
-        if let keyboardMonitor {
-            NSEvent.removeMonitor(keyboardMonitor)
-            self.keyboardMonitor = nil
         }
         super.viewWillMove(toWindow: newWindow)
     }
@@ -72,7 +67,6 @@ final class RecitalCameraInputView: NSView {
     func select(_ viewpoint: RecitalCamera.Viewpoint) {
         guard rig.select(viewpoint) else { return }
         dragPoint = nil
-        focus()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -97,12 +91,25 @@ final class RecitalCameraInputView: NSView {
         rig.magnify(by: Float(event.magnification))
     }
 
+    override func keyDown(with event: NSEvent) {
+        if !handleKey(event) { super.keyDown(with: event) }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if !handleKey(event) { super.keyUp(with: event) }
+    }
+
     @discardableResult
     func handleKey(_ event: NSEvent) -> Bool {
         if event.type == .keyUp {
             return rig.flight.held.removeValue(forKey: event.keyCode) != nil
         }
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+        if event.specialKey == .leftArrow || event.specialKey == .rightArrow {
+            guard !event.modifierFlags.contains(.shift) else { return false }
+            if !event.isARepeat { seekPlayback(event.specialKey == .leftArrow ? -5 : 5) }
+            return true
+        }
         switch event.charactersIgnoringModifiers {
         case " ":
             if !event.isARepeat { togglePlayback() }
@@ -128,13 +135,6 @@ final class RecitalCameraInputView: NSView {
     }
 
     private func direction(for event: NSEvent) -> RecitalFlight.Direction? {
-        switch event.specialKey {
-        case .upArrow: return .forward
-        case .downArrow: return .backward
-        case .leftArrow: return .left
-        case .rightArrow: return .right
-        default: break
-        }
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "w": return .forward
         case "s": return .backward

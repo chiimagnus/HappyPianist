@@ -125,6 +125,46 @@ struct MacRecitalLibraryTests {
         #expect(try FileManager.default.subpathsOfDirectory(atPath: directory.path).sorted() == files)
     }
 
+    @MainActor @Test func arrowsBelongToTheFocusedStageInsteadOfTheWindow() throws {
+        let rig = RecitalCameraRig()
+        var jumps: [Double] = []
+        let input = RecitalCameraInputView(rig: rig, viewpoint: .audience, togglePlayback: {},
+                                           seekPlayback: { jumps.append($0) })
+        let nativeControl = StageKeyRecorder()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        try #require(window.contentView).addSubview(input)
+        try #require(window.contentView).addSubview(nativeControl)
+        func key(_ text: String, code: UInt16, type: NSEvent.EventType = .keyDown,
+                 flags: NSEvent.ModifierFlags = [], repeatKey: Bool = false) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+                isARepeat: repeatKey, keyCode: code))
+        }
+
+        try #require(window.makeFirstResponder(input))
+        window.sendEvent(try key("\u{f702}", code: 123))
+        window.sendEvent(try key("\u{f703}", code: 124))
+        #expect(jumps == [-5, 5] && rig.flight.held.isEmpty)
+        #expect(!input.handleKey(try key("\u{f700}", code: 126)))
+        #expect(!input.handleKey(try key("\u{f701}", code: 125)))
+        #expect(!input.handleKey(try key("\u{f703}", code: 124, flags: .command)))
+        #expect(!input.handleKey(try key("\u{f703}", code: 124, flags: .shift)))
+        window.sendEvent(try key("\u{f703}", code: 124, repeatKey: true))
+        #expect(jumps == [-5, 5])
+
+        window.sendEvent(try key("w", code: 13))
+        #expect(rig.flight.held[13] == .forward)
+        window.sendEvent(try key("w", code: 13, type: .keyUp))
+        #expect(rig.flight.held.isEmpty)
+        try #require(window.makeFirstResponder(nativeControl))
+        window.sendEvent(try key("\u{f703}", code: 124))
+        #expect(nativeControl.lastKey == .rightArrow)
+        #expect(jumps == [-5, 5])
+    }
+
     @MainActor @Test func recitalSpeedSharesTheSourceClockWithTheKeyboard() async throws {
         let directory = try isolatedDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -516,5 +556,15 @@ private final class LibraryResolutionGate {
         released = true
         blocked?.resume()
         blocked = nil
+    }
+}
+
+@MainActor
+private final class StageKeyRecorder: NSView {
+    private(set) var lastKey: NSEvent.SpecialKey?
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        lastKey = event.specialKey
     }
 }

@@ -352,6 +352,10 @@ final class RecitalSession {
         }
     }
 
+    func seek(by offset: Double) {
+        seek(to: max(0, positionSeconds + offset))
+    }
+
     func seek(to seconds: Double) {
         guard let audio, seconds.isFinite, seconds >= 0, hasSelection else { return }
         enqueue { [weak self] in

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import RealityKit
 import ScorePreparation
@@ -254,6 +255,40 @@ struct RecitalPerformerMotionHostTests {
             try await seekAndSample(0)
             #expect(abs(key.orientation.angle - restAngle) < 0.00001)
             #expect(session.errorMessage == nil && session.spatialError == nil)
+            let input = RecitalCameraInputView(rig: rig, viewpoint: .audience, togglePlayback: {},
+                seekPlayback: { session.seek(by: $0) })
+            let left = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, characters: "\u{f702}",
+                charactersIgnoringModifiers: "\u{f702}", isARepeat: false, keyCode: 123))
+            let right = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, characters: "\u{f703}",
+                charactersIgnoringModifiers: "\u{f703}", isARepeat: false, keyCode: 124))
+            func waitForAudio() async throws {
+                let deadline = clock.now + .seconds(3)
+                while session.isBusy, clock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                try #require(!session.isBusy)
+            }
+
+            input.keyDown(with: left)
+            try await waitForAudio()
+            #expect(session.positionSeconds == 0 && !session.isPlaying)
+            input.keyDown(with: right)
+            try await waitForAudio()
+            #expect(abs(session.positionSeconds - 5) < 1.0 / 44_100 && !session.isPlaying)
+            session.togglePlayback()
+            try await waitForAudio()
+            #expect(session.isPlaying)
+            input.keyDown(with: right)
+            try await waitForAudio()
+            #expect((10...10.8).contains(session.positionSeconds) && session.isPlaying)
+            session.togglePlayback()
+            try await waitForAudio()
+            try await seekAndSample(session.durationSeconds - 1)
+            input.keyDown(with: right)
+            try await waitForAudio()
+            #expect(session.positionSeconds == session.durationSeconds && !session.isPlaying)
         } catch {
             await session.retire()
             throw error

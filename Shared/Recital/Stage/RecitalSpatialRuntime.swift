@@ -80,12 +80,6 @@ struct RecitalPianoMotion: Sendable {
     }
 }
 
-/// Front study view uses the calibrated keyboard, looking from the piano's far side.
-struct RecitalHandsFraming {
-    let eye: SIMD3<Float>
-    let target: SIMD3<Float>
-}
-
 @MainActor
 final class RecitalSpatialRuntime {
     struct Metrics: Sendable {
@@ -122,6 +116,7 @@ final class RecitalSpatialRuntime {
         simd_quatf(angle: .pi - stage.configuration.presentation.yawRadians, axis: [0, 1, 0])
     }
 
+    #if os(macOS)
     var handsFraming: RecitalHandsFraming? {
         guard let piano, let low = piano.geometry.keys.first, let high = piano.geometry.keys.last,
               let white = piano.geometry.keys.first(where: { $0.midi == 60 }) else { return nil }
@@ -132,6 +127,7 @@ final class RecitalSpatialRuntime {
             eye: piano.entity.convert(position: keyboard + [0, 0.83 * width, -1.56 * width], to: nil),
             target: piano.entity.convert(position: keyboard + [0, 0.09 * width, 0.09 * width], to: nil))
     }
+    #endif
 
     private var savedPianoOpacity: [(entity: Entity, original: OpacityComponent?)] = []
 

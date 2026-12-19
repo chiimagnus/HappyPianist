@@ -15,7 +15,7 @@ enum RecitalCameraConsumer {
         stage.addChild(piano)
         precondition(RecitalHeadCamera(performer: Entity()) == nil)
         let staticRig = RecitalCameraRig()
-        staticRig.connect(head: nil, stage: stage)
+        staticRig.connect(head: nil, stage: stage, handsFraming: nil)
         precondition(!staticRig.select(.firstPerson))
         let fixedView = staticRig.camera.transform
         staticRig.turn(horizontal: 36, vertical: 12)
@@ -26,9 +26,11 @@ enum RecitalCameraConsumer {
 
         let head = RecitalHeadCamera(performer: performer)!
         let rig = RecitalCameraRig()
-        rig.connect(head: head, stage: stage)
+        rig.connect(head: head, stage: stage, handsFraming: nil)
         var playbackToggles = 0
-        let input = RecitalCameraInputView(rig: rig, viewpoint: .firstPerson) { playbackToggles += 1 }
+        var seeks: [Double] = []
+        let input = RecitalCameraInputView(rig: rig, viewpoint: .firstPerson,
+            togglePlayback: { playbackToggles += 1 }, seekPlayback: { seeks.append($0) })
 
         let seat = rig.camera.transform
         let fieldOfView = rig.camera.camera.fieldOfViewInDegrees
@@ -160,6 +162,12 @@ enum RecitalCameraConsumer {
         rig.advance(seconds: 1 / 60)
         precondition(rig.flight.held.isEmpty && rig.camera.transform == seat)
         precondition(input.handleKey(key(.keyDown, " ", code: 49)) && playbackToggles == 1)
+        input.keyDown(with: key(.keyDown, "\u{f702}", code: 123))
+        input.keyDown(with: key(.keyDown, "\u{f703}", code: 124))
+        precondition(seeks == [-5, 5] && rig.flight.held.isEmpty)
+        precondition(!input.handleKey(key(.keyDown, "\u{f700}", code: 126)))
+        precondition(!input.handleKey(key(.keyDown, "\u{f701}", code: 125)))
+
         precondition(!input.handleKey(key(.keyDown, "w", code: 13, modifiers: .command)))
 
         input.select(.audience)

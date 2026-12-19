@@ -2,6 +2,12 @@ import RealityKit
 import simd
 import SwiftUI
 
+/// Front study view uses the calibrated keyboard, looking from the piano's far side.
+struct RecitalHandsFraming {
+    let eye: SIMD3<Float>
+    let target: SIMD3<Float>
+}
+
 struct RecitalCamera: View {
     enum Viewpoint: String, CaseIterable {
         case firstPerson = "第一人称"
@@ -15,6 +21,7 @@ struct RecitalCamera: View {
     let viewpoint: Viewpoint
     let handsFraming: RecitalHandsFraming?
     let togglePlayback: () -> Void
+    let seekPlayback: (Double) -> Void
     @State private var rig = RecitalCameraRig()
 
     var body: some View {
@@ -28,7 +35,7 @@ struct RecitalCamera: View {
             }
         }
         .overlay {
-            RecitalCameraInput(rig: rig, viewpoint: viewpoint, togglePlayback: togglePlayback)
+            RecitalCameraInput(rig: rig, viewpoint: viewpoint, togglePlayback: togglePlayback, seekPlayback: seekPlayback)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onDisappear { rig.disconnect() }
