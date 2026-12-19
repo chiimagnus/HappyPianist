@@ -28,31 +28,24 @@ struct RecitalPerformanceFile: Decodable, Sendable {
 extension RecitalArchiveLoader {
     private static let performancesFolder = "RecitalPerformances"
 
-    func scoreDigest(_ url: URL) throws -> String {
+    nonisolated func scoreDigest(_ url: URL) throws -> String {
         try RecitalStageResources.digest(limitedData(url, limit: 64 * 1_048_576))
     }
 
-    func libraryChoices(for scoreURL: URL, songID: UUID, title: String) throws -> [RecitalCatalog.Entry] {
+    @concurrent
+    nonisolated func libraryChoices(for scoreURL: URL, songID: UUID, title: String) async throws -> [RecitalCatalog.Entry] {
+        try Task.checkCancellation()
         let scoreHash = try scoreDigest(scoreURL)
-        let base = RecitalCatalog.Entry(id: "score-" + scoreHash, title: title, composer: "", manifest: "",
-            source: .init(songID: songID, scoreURL: scoreURL, scoreHash: scoreHash, performanceFile: nil))
+        let base = sourceChoice(for: scoreURL, songID: songID, title: title, scoreHash: scoreHash)
         guard let localRootURL else { return [base] }
         let relative = Self.performancePath(songID: songID, scoreHash: scoreHash)
         let directory = try Self.containedURL(relative, relativeTo: localRootURL, root: localRootURL)
         guard FileManager.default.fileExists(atPath: directory.path) else { return [base] }
         let files = try FileManager.default.contentsOfDirectory(at: directory,
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
-        let imported = files.compactMap { file -> RecitalCatalog.Entry? in
-            guard file.pathExtension == RecitalPerformanceFile.fileExtension,
-                  RecitalSpatialAssets.isDigest(file.deletingPathExtension().lastPathComponent),
-                  let metadata = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-                  metadata.isRegularFile == true, metadata.isSymbolicLink != true,
-                  let bytes = try? limitedData(file, limit: RecitalPerformanceFile.maximumBytes),
-                  let header = try? JSONDecoder().decode(RecitalPerformanceFile.Header.self, from: bytes),
-                  let title = try? header.checkedTitle() else { return nil }
-            return .init(id: file.deletingPathExtension().lastPathComponent, title: title, composer: "", manifest: "",
-                source: .init(songID: songID, scoreURL: scoreURL, scoreHash: scoreHash,
-                    performanceFile: relative + "/" + file.lastPathComponent))
+        let imported = try files.compactMap { file -> RecitalCatalog.Entry? in
+            try Task.checkCancellation()
+            return performanceChoice(at: file, relativeDirectory: relative, for: base)
         }.sorted { a, b in
             switch a.title.localizedStandardCompare(b.title) {
             case .orderedAscending: true
@@ -61,6 +54,45 @@ extension RecitalArchiveLoader {
             }
         }
         return [base] + imported
+    }
+
+    /// Resolve the previous choice without reading every other motion file.
+    @concurrent
+    nonisolated func preferredLibraryChoice(for scoreURL: URL, songID: UUID, title: String,
+                                            previousScoreHash: String, archiveID: String) async throws
+        -> (base: RecitalCatalog.Entry, preferred: RecitalCatalog.Entry?) {
+        try Task.checkCancellation()
+        let scoreHash = try scoreDigest(scoreURL)
+        let base = sourceChoice(for: scoreURL, songID: songID, title: title, scoreHash: scoreHash)
+        guard scoreHash == previousScoreHash, let localRootURL, RecitalSpatialAssets.isDigest(archiveID)
+        else { return (base, nil) }
+        let relative = Self.performancePath(songID: songID, scoreHash: scoreHash)
+        let directory = try Self.containedURL(relative, relativeTo: localRootURL, root: localRootURL)
+        let file = directory.appendingPathComponent(archiveID).appendingPathExtension(RecitalPerformanceFile.fileExtension)
+        let preferred = performanceChoice(at: file, relativeDirectory: relative, for: base)
+        try Task.checkCancellation()
+        return (base, preferred)
+    }
+
+    private nonisolated func sourceChoice(for scoreURL: URL, songID: UUID, title: String,
+                                          scoreHash: String) -> RecitalCatalog.Entry {
+        .init(id: "score-" + scoreHash, title: title, composer: "", manifest: "",
+              source: .init(songID: songID, scoreURL: scoreURL, scoreHash: scoreHash, performanceFile: nil))
+    }
+
+    private nonisolated func performanceChoice(at file: URL, relativeDirectory: String,
+                                                for base: RecitalCatalog.Entry) -> RecitalCatalog.Entry? {
+        guard let source = base.source,
+              file.pathExtension == RecitalPerformanceFile.fileExtension,
+              RecitalSpatialAssets.isDigest(file.deletingPathExtension().lastPathComponent),
+              let metadata = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              metadata.isRegularFile == true, metadata.isSymbolicLink != true,
+              let bytes = try? limitedData(file, limit: RecitalPerformanceFile.maximumBytes),
+              let header = try? JSONDecoder().decode(RecitalPerformanceFile.Header.self, from: bytes),
+              let title = try? header.checkedTitle() else { return nil }
+        return .init(id: file.deletingPathExtension().lastPathComponent, title: title, composer: "", manifest: "",
+            source: .init(songID: source.songID, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
+                performanceFile: relativeDirectory + "/" + file.lastPathComponent))
     }
 
     /// No receipt, copied score or motion sidecar is written. Validate before the atomic write.
