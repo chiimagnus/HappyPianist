@@ -34,13 +34,16 @@ Rain 绑定姿态应为刚体变换；导出时把 Blender 的微量数值误差
 ### Rain 局部造型研究
 
 离线导出可加 `--portrait-study` 与／或 `--hand-study`，仅写新候选目录，不更改作者原件、正式认证资产或 App。
-面部研究独立调眼周、鼻梁和颊颌过渡，沿用源角色肤色与表面贴图；保留发型和眼睛原骨架。
+面部研究独立调眼周、鼻梁和颊颌过渡，保留发型和眼睛原骨架。默认沿用源肤色；
+`--skin-finish warm-neutral` 独立烘焙面部、耳颈和双手肤色及分区粗糙度图集，保留原雀斑、衣饰和几何；
+`soft-matte` 是低饱和对照。导出回执记录各部位 UV 像素覆盖与实际色差，正式灯光下再用原生离屏截图对照。
 手部研究在腕外逐渐加宽掌与手指、适量加长手指，同时重建相同指关节的绑定位置；
 腕、前臂、身体、钢琴尺寸及放松姿态的指腹高度保持不变。
 `--forward-gaze` 在坐姿标定后把双眼定向到前方略低处，眼睑轻随；不改变头骨、默认取景或按键动作。
 候选使用独立的模型与绑定身份；旧动作文件保留，但不能自动用于新模型。
 
-规则回归：`/Applications/Blender.app/Contents/Resources/5.1/python/bin/python3.13 Tools/Performer/tests/test_rain_local_proportions.py`。
+使用 Blender 随附 Python 运行 `tests/test_rain_local_proportions.py` 和 `tests/test_rain_skin_finish.py`。
+材质验收同时核对成品 USDZ 的头／身颜色与粗糙度引用，以及 Mac 默认舞台的 RealityKit 材质。
 在替换正式资产前，按下文重新生成新模型的原生绑定，比较正面、侧面、三分之四视角与自然手型。
 把真实琴键上的左右手白键、黑键八度与非活动手指一起验收；够到两个键面不等于真实按、持、松，也不保证任意曲目或原动作可继续使用。
 

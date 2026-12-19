@@ -1,7 +1,7 @@
 """Convert the pinned CC-BY Rain character to a seated, skinned static stage candidate.
 
 Run with Blender --background --disable-autoexec SOURCE --python-exit-code 1
---python Tools/Performer/native/export_rain_preview.py -- OUTPUT_DIRECTORY [--portrait-study] [--hand-study] [--forward-gaze]
+--python Tools/Performer/native/export_rain_preview.py -- OUTPUT_DIRECTORY [--portrait-study] [--hand-study] [--forward-gaze] [--skin-finish FINISH]
 The original control rig is evaluated offline; the exported bind pose is NOT
 a validated piano performance or a replacement for the original deformation rig.
 """
@@ -14,12 +14,13 @@ import numpy as np
 import sys
 from pathlib import Path
 from mathutils import Matrix, Vector
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdSkel, UsdUtils
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdSkel, UsdUtils
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rain_hand_proportions import HandFrame, SIDES, resized_joint, weights_for_side
 from rain_stage_fit import clearance, fit_rain, fitted_piano, piano_surface, verify_exported_seating
 from rain_portrait import darken_iris, head_coordinates, soften_hair_tone
+from rain_skin_finish import FINISHES, bake_skin_finish, verify_skin_bindings
 
 SOURCE_SHA = "b146bdfe74ead7d80468325a4fb410eb785b6a7c880ad39a69eafb52bf32784d"
 SOURCE_URL = "https://studio.blender.org/characters/rain/v4/"
@@ -30,6 +31,7 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--portrait-study", action="store_true", help="apply the local facial study, not the distribution baseline")
 parser.add_argument("--hand-study", action="store_true", help="resize the seated hand mesh and the same phalange bind geometry")
 parser.add_argument("--forward-gaze", action="store_true", help="keep a neutral, slightly lowered paired gaze after seating")
+parser.add_argument("--skin-finish", choices=FINISHES, help="bake a PBR skin finish for face and body")
 options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 out = options.output.resolve()
 assert hashlib.sha256(source.read_bytes()).hexdigest() == SOURCE_SHA
@@ -159,6 +161,7 @@ scene.cycles.samples = 1
 scene.render.bake.margin = 8
 textures = out / "textures"
 textures.mkdir()
+skin_witnesses = {}
 # Bake the source shader base color (including vertex color / source texture
 # mixing) into native UV textures. Preserve the donor material distinctions.
 for obj in meshes:
@@ -220,6 +223,11 @@ for obj in meshes:
             darken_iris(image)
         elif obj.name == "Rain-eyebrows" or obj.name.startswith("Rain-hair_"):
             soften_hair_tone(image)
+    skin = None
+    if options.skin_finish and obj.name in {"Rain-head", "Rain-body"}:
+        assert [name for name, _, _ in slots] == ["MAT-rain.body"], (obj.name, slots)
+        skin, skin_witnesses[obj.name] = bake_skin_finish(obj, image, bake_uv,
+                                                         options.skin_finish, textures, bpy=bpy)
     image.filepath_raw = str(textures/(image.name+".png"))
     image.file_format = "PNG"
     image.save()
@@ -242,9 +250,14 @@ for obj in meshes:
         tex=n.new("ShaderNodeTexImage")
         tex.image=image
         m.node_tree.links.new(tex.outputs["Color"],p.inputs["Base Color"])
-        if options.portrait_study and obj.name in {"Rain-head", "Rain-body"}:
-            roughness += .08 * (1 - roughness)
-        p.inputs["Roughness"].default_value = roughness
+        if skin is not None:
+            rough_map = n.new("ShaderNodeTexImage")
+            rough_map.image = skin
+            m.node_tree.links.new(rough_map.outputs["Color"], p.inputs["Roughness"])
+        else:
+            if options.portrait_study and obj.name in {"Rain-head", "Rain-body"}:
+                roughness += .08 * (1 - roughness)
+            p.inputs["Roughness"].default_value = roughness
         p.inputs["Metallic"].default_value = metallic
         obj.data.materials[index] = m
     # All shader inputs have been baked. Recreate the skin, rather than
@@ -308,6 +321,7 @@ layer.unlink()
 usd = Usd.Stage.Open(str(model))
 readback=[p for p in usd.Traverse() if p.IsA(UsdGeom.Mesh)]
 assert len(readback)==len(meshes), (len(readback),len(meshes))
+skin_bindings = verify_skin_bindings(readback, UsdShade) if options.skin_finish else None
 # Assert the runtime asset contains no padded authoring group slots beyond
 # the maximum actual nonzero influences, and no unused shader primvars.
 for prim in readback:
@@ -348,5 +362,10 @@ if options.portrait_study:
     report["portraitStudy"] = True
 if options.hand_study:
     report["handStudy"] = True
+if options.skin_finish:
+    report["skinFinish"] = {"profile": options.skin_finish, "regions": skin_witnesses,
+                            "surface": skin_bindings}
+    report["notes"][2] = ("Skin albedo and non-color roughness atlases are baked; "
+                          "other surfaces preserve donor factors. Renderer-specific cornea and eye dots omitted.")
 (out/"calibration.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
 print("RAIN_EXPORT",len(joints),len(meshes),model.stat().st_size,flush=True)

@@ -28,6 +28,8 @@ struct RecitalPerformerHostTests {
             }
             let modelSHA256: String
             let staticFit: Fit
+            struct SkinFinish: Decodable { let profile: String }
+            let skinFinish: SkinFinish?
         }
         let verified = try JSONDecoder().decode(Receipt.self, from: Data(contentsOf: receiptURL))
         #expect(verified.modelSHA256 == stage.configuration.performer.model.sha256)
@@ -37,6 +39,17 @@ struct RecitalPerformerHostTests {
         let performer = try #require(runtime.performer)
         let stageRoot = try #require(performer.parent)
         let model = try #require(runtime.models.first)
+        if let skin = verified.skinFinish {
+            let component = try #require(model.model)
+            for meshID in ["GEO_rain_head_001", "GEO_rain_body_001"] {
+                let mesh = try #require(component.mesh.contents.models.first { $0.id == meshID })
+                let part = try #require(mesh.parts.first)
+                let material = try #require(component.materials[part.materialIndex] as? PhysicallyBasedMaterial)
+                #expect(material.baseColor.texture != nil)
+                #expect(material.roughness.texture != nil)
+                print("BUNDLED_VISUAL_RAIN_SKIN", skin.profile, meshID)
+            }
+        }
         let locals = Dictionary(uniqueKeysWithValues: zip(model.jointNames, model.jointTransforms.map(\.matrix)))
         func world(_ name: String) throws -> simd_float4x4 {
             let local = try #require(locals[name])
