@@ -178,51 +178,45 @@ An ordinary rest without a written rhythmic shape advances playback by its
 declared positive duration; no rest glyph is inferred. Unresolved source
 interpretation or failed mechanical checks produce no candidate.
 
-## Export the same plan for a native recital archive
+## Export a recital version
 
-An archive has three documents: `manifest.json` (version 4), the original
-MusicXML/MXL score and its `ScorePerformancePlan`. The manifest identifies
-the score and plan by SHA-256. The plan records its planning settings, including
-lead-in and the identity of the geometry. The App gets geometry from the actual
-stage and derives the playback clock from the plan. It does not read a keyboard
-copy or a second, seconds-based performance file.
+Keep the original MusicXML/MXL score and one `.hpperformance` file.
+The performance file holds the title, the exact native plan text and, if
+provided, one matching research motion object. The plan supplies the identity
+of the score and geometry, the lead-in, the fingering, and the playback clock.
+There is no manifest or separate motion file to distribute.
 
 ```sh
 swift run --package-path Tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
-  --recital-plan /path/to/source.musicxml /tmp/happypianist-recital-plan.json
+  --recital-performance /path/to/source.musicxml /tmp/title.hpperformance
 ```
 
-The command reads the score and the default Rain stage directly. It accepts
-`--stage-configuration` and `--stage-asset-root` for a selected stage, and
-`--planning-configuration` to reproduce a recorded planning choice. It does not
-accept a keyboard override or an earlier seconds projection. If a study needs
-seconds for analysis, `--research-projection /tmp/projection.json` derives it
-from that same plan in one run; never include it in a recital archive.
+The default stage is Rain. Use `--title` to label this version and `--motion`
+to include an already reviewed version 2 research track for the same score,
+plan and stage. The exporter does not alter the motion or certify its quality.
+A research clip does not shorten the music. For different native planning
+parameters, pass `--planning-configuration`; for a selected stage, pass
+`--stage-configuration` and `--stage-asset-root`.
 
-Outputs must be fresh and private, outside the repository or within its
-`.build` directory. A plan or seconds projection does not certify any motion.
+Raw `--recital-plan <score> <plan.json>` and the separate optional
+`--research-projection <projection.json>` are for analysis, not import.
+All outputs must be new and private, outside the repository or within
+its `.build` directory.
 
-## Batch rebuild external studies
+## Batch prepare external studies
 
-The exporter has no built-in repertoire. Choose a study directory containing
-`<piece>/research-recital/manifest.json` with a `score` path relative to the piece
-directory, for example `{"score":"score.musicxml"}`. Paths cannot escape that
-directory. The input needs no pre-generated plan or performance.
+Pass the original scores. No pre-generated plan, manifest or seconds file is needed.
 
 ```sh
 python3 Tools/PerformanceExport/prepare_recital_assets.py \
-  --binary "$HP_EXPORT_BINARY" --study-root /path/to/private-studies \
-  --piece piece-name --output .build/recital-study-review
+  --binary "$HP_EXPORT_BINARY" --output .build/recital-study-review \
+  /path/to/first.musicxml /path/to/second.mxl
 ```
 
-Omit `--piece` to process every study in the chosen directory; repeat it to
-select several. The default is the current Rain stage. Each completed
-`<piece>/recital/` holds only the version 4 archive. Diagnostics and
-`benchmark.json` sit beside it. Optional attribution belongs to the input
-descriptor's `sourceAttribution` object with the exact score `sha256`.
-Earlier seconds files are not read or copied. An invalid study is reported
-without stopping the others.
+Each completed `<piece>/recital/` contains only the unchanged score and its
+`.hpperformance` file. Diagnostic logs and `benchmark.json` stay outside that pair.
+A score that fails to plan is reported without stopping the other scores.
 
 The optional comparison windows in `benchmark.json` are defined by real
 mechanical attack and release boundaries. They select representative chords,
@@ -235,7 +229,7 @@ The report is neither verified motion nor a playing-speed requirement.
 Generate `research-local-trs/v2` against the selected physical stage and exact
 score and plan. For Hand-thesia, use the same separate `--research-projection`
 for the comparison and retargeting. Pass it to the retargeter with
-`--projection` and the version 4 archive directory with `--recital`.
+`--projection` and the matching `.hpperformance` file with `--recital`.
 Declare the shared interpolation contract
 `anatomical-parent-offset/slerp-anatomical-local-rotation/linear-morph`; older labels are rejected.
 Include the complete joint and morph binding, true source time knots, and all
@@ -254,9 +248,9 @@ window. A clip must contain a complete note and pass both the native and
 serialized geometric checks, including shared-sampler midpoints. A passing test with
 no clips is not a playable candidate.
 
-Save the result outside the App and use [runtime motion import](../../docs/configuration.md#运行时动作)
-for playback without rebuilding. Import verifies binding and coverage but does not
-replace the formal complete-motion quality gate.
+Use `--motion` to include the reviewed track in a new `.hpperformance` file,
+then import that rendition alongside the corresponding score. Native import
+verifies binding and coverage; it does not certify an entire recital.
 
 ## Native decisions and read-only diagnostics
 

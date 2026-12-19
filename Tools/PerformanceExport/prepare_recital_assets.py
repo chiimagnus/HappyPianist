@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild explicitly selected external studies through the native performance exporter."""
+"""Prepare a score and one native performance file for each explicitly selected study."""
 from pathlib import Path
 import argparse
 import collections
@@ -186,17 +186,14 @@ def benchmark(piece, plan, geometry):
             "motionProvided": False, "windows": windows}
 
 
-def selected_archives(study_root, pieces):
-    root = study_root.resolve(strict=True)
-    if not root.is_dir():
-        raise ValueError("Study root must be a directory")
-    selected = [path for path in sorted(root.glob("*/research-recital/manifest.json"))
-                if not pieces or path.parent.parent.name in pieces]
-    names = {path.parent.parent.name for path in selected}
-    if not names or (pieces and set(pieces) != names):
-        raise ValueError("Every requested piece must have an external research-recital manifest")
-    if any(not path.resolve().is_relative_to(root) for path in selected):
-        raise ValueError("Study manifest escapes its study root")
+def selected_scores(files):
+    selected = [path.resolve(strict=True) for path in files]
+    if any(not path.is_file() or path.suffix.lower() not in {".musicxml", ".mxl", ".xml"}
+           or path.stem in {".", ".."} for path in selected):
+        raise ValueError("Choose MusicXML or MXL source files with ordinary filenames")
+    names = {path.stem.casefold() for path in selected}
+    if len(names) != len(selected):
+        raise ValueError("Each input score must have a distinct filename stem")
     return selected
 
 
@@ -204,7 +201,7 @@ def export(args):
     output = args.output.resolve()
     if output.exists() or (output.is_relative_to(REPO) and not output.is_relative_to(REPO / ".build")):
         raise ValueError("Use a new output directory outside the repository or within .build")
-    selected = selected_archives(args.study_root, args.piece)
+    selected = selected_scores(args.scores)
     stage_path = args.stage_configuration.resolve()
     stage = json.loads(stage_path.read_text())
     stage_hash = digest(stage_path)
@@ -217,27 +214,22 @@ def export(args):
     stage_selection = None
     output.mkdir(parents=True)
     reports = []
-    for manifest in selected:
-        song = manifest.parent.parent
-        folder = output / song.name
+    for source in selected:
+        folder = output / source.stem
         folder.mkdir()
-        result = {"piece": song.name}
+        result = {"piece": source.stem}
         try:
-            spec = json.loads(manifest.read_text())
-            if not isinstance(spec, dict) or not isinstance(spec.get("score"), str):
-                raise ValueError("Study manifest must declare a relative score path")
-            source = contained(song, spec["score"])
             result["source"] = str(source.relative_to(REPO) if source.is_relative_to(REPO) else source)
             source_hash = digest(source)
             result["sourceSHA256"] = source_hash
             archive = folder / "recital"
-            plan_path = archive / "plan.json"
-            archive_path = archive / "manifest.json"
             with tempfile.TemporaryDirectory(dir=folder) as temporary:
                 projection = Path(temporary) / "study-projection.json"
-                exported = run(args.binary, ["--recital-plan", source, plan_path,
-                    "--research-projection", projection, *stage_options], folder / "plan-export")
+                performance_path = Path(temporary) / f"{source.stem}.hpperformance"
+                exported = run(args.binary, ["--recital-performance", source, performance_path,
+                    "--research-projection", projection, *stage_options], folder / "performance-export")
                 piece = json.loads(projection.read_bytes())
+                performance = performance_path.read_bytes()
             prefix = f'Stage configuration: {stage["id"]}; physicalIdentity: '
             receipts = [line[len(prefix):] for line in exported.stdout.splitlines() if line.startswith(prefix)]
             if len(receipts) != 1 or not receipts[0] or digest(stage_path) != stage_hash:
@@ -248,33 +240,34 @@ def export(args):
                 raise ValueError("Stage selection changed during batch export")
             stage_selection = selection
 
-            plan = json.loads(plan_path.read_bytes())
+            plan_bytes = json.loads(performance)["planJSON"].encode("utf-8")
+            plan_hash = hashlib.sha256(plan_bytes).hexdigest()
+            plan = json.loads(plan_bytes)
             if plan["physicalKeyPlan"]["planning"]["configuration"]["keyboardSHA256"] != keyboard_hash:
-                raise ValueError("Archive plan geometry differs from selected stage")
-            if plan["sourceScoreIdentity"]["scoreRevision"] != source_hash or digest(geometry) != keyboard_hash:
+                raise ValueError("Performance plan geometry differs from selected stage")
+            if (piece["source"]["planSHA256"] != plan_hash
+                    or plan["sourceScoreIdentity"]["scoreRevision"] != source_hash
+                    or digest(geometry) != keyboard_hash or digest(source) != source_hash):
                 raise ValueError("Source or selected geometry changed during export")
-            exported_score = archive / ("score.mxl" if source.suffix.lower() == ".mxl" else "score.musicxml")
-            shutil.copyfile(source, exported_score)
-            if digest(exported_score) != source_hash:
-                raise ValueError("Copied score differs from the native plan's source")
-            plan_hash = digest(plan_path)
+            # Publish only the two user files, after verifying the exported projection.
             metrics = benchmark(piece, plan, geometry_document)
-            attribution = spec.get("sourceAttribution")
-            if isinstance(attribution, dict) and attribution.get("sha256") == source_hash:
-                metrics["sourceAttribution"] = {key: attribution[key] for key in
-                    ("url", "scoreURL", "license", "edition", "changes") if key in attribution}
+            score_name = source.stem + (".mxl" if source.suffix.lower() == ".mxl" else ".musicxml")
+            with tempfile.TemporaryDirectory(dir=folder) as temporary:
+                pair = Path(temporary) / "recital"
+                pair.mkdir()
+                shutil.copyfile(source, pair / score_name)
+                if digest(pair / score_name) != source_hash:
+                    raise ValueError("Copied score differs from the native plan's source")
+                (pair / performance_path.name).write_bytes(performance)
+                pair.rename(archive)
+            saved_performance = archive / performance_path.name
             metrics.update(id=piece["id"], sourceSHA256=source_hash, planSHA256=plan_hash,
                            stageSelection=selection)
             save(folder/"benchmark.json", metrics)
-            save(archive_path, {
-                "version": 4, "id": piece["id"],
-                "score": {"file": exported_score.name, "sha256": source_hash},
-                "plan": {"file": plan_path.name, "sha256": plan_hash},
-            })
             result.update(status="exported", id=piece["id"], durationSeconds=piece["duration"],
-                          logicalNotes=metrics["logicalNotes"], physicalNotes=metrics["physicalNotes"],
-                          measureOccurrences=metrics["measureOccurrences"], pedalEvents=metrics["pedalEvents"],
-                          planSHA256=plan_hash, archive=str(archive_path.relative_to(output)))
+                           logicalNotes=metrics["logicalNotes"], physicalNotes=metrics["physicalNotes"],
+                           measureOccurrences=metrics["measureOccurrences"], pedalEvents=metrics["pedalEvents"],
+                           planSHA256=plan_hash, performance=str(saved_performance.relative_to(output)))
         except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as error:
             result.update(status="failed",reason=str(error))
         reports.append(result)
@@ -291,9 +284,7 @@ def main():
     parser.add_argument("--stage-configuration", type=Path,
                         default=REPO/"Tools/Build/stage-rain-v4.json")
     parser.add_argument("--stage-asset-root",type=Path)
-    parser.add_argument("--piece",action="append")
-    parser.add_argument("--study-root", required=True, type=Path,
-                        help="Directory containing explicit piece/research-recital/manifest.json inputs.")
+    parser.add_argument("scores", type=Path, nargs="+", help="MusicXML or MXL scores to prepare")
     args=parser.parse_args()
     raise SystemExit(0 if export(args) else 1)
 

@@ -13,8 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from hand_thesia_candidate import validate_archive_identity
-from prepare_recital_assets import contained
+from hand_thesia_candidate import recital_identities
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("stage", ROOT / "Tools/Build/install-recital-stage.py")
@@ -221,27 +220,26 @@ class Retarget:
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--landmarks",type=Path,required=True)
-    ap.add_argument("--recital", type=Path, required=True, help="Version 4 archive directory")
+    ap.add_argument("--recital", type=Path, required=True, help="Native .hpperformance file with the exact plan")
     ap.add_argument("--projection", type=Path, required=True, help="Exact separate seconds projection used for comparison")
     ap.add_argument("--comparison",type=Path,required=True)
     ap.add_argument("--output",type=Path,required=True)
     args=ap.parse_args()
     source,comparison = read(args.landmarks),read(args.comparison)
-    song=args.recital
+    if args.recital.suffix.lower() != ".hpperformance" or args.output.suffix.lower() == ".hpperformance":
+        raise ValueError("Retargeting reads a .hpperformance and emits raw research motion, not a recital file")
     perf=read(args.projection)
-    manifest=read(song/"manifest.json")
-    score_hash=digest(contained(song, manifest["score"]["file"]))
-    plan_hash=digest(contained(song, manifest["plan"]["file"]))
+    document=read(args.recital)
     if (not comparison["musicalFactsMatch"] or digest(args.landmarks)!=comparison["landmarksSHA256"]
             or digest(args.projection)!=comparison["performanceSHA256"]
             or source["performanceMode"]!="fixed"):
         raise ValueError("Expected the exact fixed performance landmarks")
     config=read(ROOT/"Tools/Build/stage-rain-research.json")
-    solver=Retarget(config)
     keyboard_hash=config["piano"]["geometry"]["sha256"]
     if comparison["nativeKeyboardSHA256"]!=keyboard_hash:
         raise ValueError("Wrong keyboard")
-    validate_archive_identity(manifest, score_hash, plan_hash, perf, keyboard_hash)
+    score_hash,plan_hash=recital_identities(document, perf, keyboard_hash)
+    solver=Retarget(config)
     fps,count=source["fps"],source["frames"]
     if source["t0"]!=0 or not 2<=count<=30000 or set(source["hands"])!={"L","R"}:
         raise ValueError("Invalid source coverage")

@@ -182,17 +182,20 @@ def measure_landmark_contacts(data, result):
     }
 
 
-def validate_archive_identity(manifest, score_hash, plan_hash, performance, keyboard_hash):
-    # Provenance links an independent study projection to the actual plan bytes.
-    # No seconds file is read from the native archive.
+def recital_identities(document, performance, keyboard_hash):
+    # The independent seconds projection must describe the exact embedded plan.
+    if document.get("version") != 1 or not isinstance(document.get("planJSON"), str):
+        raise ValueError("Expected a native recital performance file")
+    plan_text = document["planJSON"]
+    plan = json.loads(plan_text)
+    score_hash = plan["sourceScoreIdentity"]["scoreRevision"]
+    plan_hash = hashlib.sha256(plan_text.encode("utf-8")).hexdigest()
     source = performance["source"]
-    if (manifest.get("version") != 4
-            or manifest["score"]["sha256"] != score_hash
-            or manifest["plan"]["sha256"] != plan_hash
-            or source.get("sha256") != score_hash
-            or source.get("planSHA256") != plan_hash
-            or source["jointPlanning"]["keyboardSHA256"] != keyboard_hash):
+    if (source.get("sha256") != score_hash or source.get("planSHA256") != plan_hash
+            or source["jointPlanning"]["keyboardSHA256"] != keyboard_hash
+            or plan["physicalKeyPlan"]["planning"]["configuration"]["keyboardSHA256"] != keyboard_hash):
         raise ValueError("Projection, score, plan or stage is from a different recital")
+    return score_hash, plan_hash
 
 
 def main():
