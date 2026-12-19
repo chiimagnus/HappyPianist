@@ -62,9 +62,15 @@ private struct FSFixture: Sendable {
                 throw PianoHandSurfaceConstraints.Failure.invalidMaterialMapping
             }
     }
+    private func mapped(_ x: SIMD3<Double>, _ w: Double) -> SIMD3<Double> {
+        let y = matrix * SIMD4(x, w)
+        return [y.x, y.y, y.z]
+    }
+    func positions(_ q: [Double]) throws -> [SIMD3<Double>] {
+        try kin.positions(values: q, points: materials).map { mapped($0, 1) }
+    }
     func evaluated(_ q: [Double]) throws -> (positions: [SIMD3<Double>], jacobians: [Int: [SIMD3<Double>]]) {
         let e = try kin.evaluate(values: q, points: materials)
-        func mapped(_ x: SIMD3<Double>, _ w: Double) -> SIMD3<Double> { let y = matrix * SIMD4(x, w); return [y.x, y.y, y.z] }
         return (e.pointPositions.map { mapped($0, 1) }, Dictionary(uniqueKeysWithValues:
             e.pointJacobians.enumerated().map { ($0.offset, $0.element.map { mapped($0, 0) }) }))
     }
@@ -122,6 +128,14 @@ struct PianoHandSurfaceConstraintsTests {
             guard case .relative(let a, let b, _) = row.kind else { Issue.record("Expected dual finite primitive"); continue }
             let da = try Set(a.vertices.flatMap { try f.kin.parameterDependencies(of: f.materials[$0]) })
             let db = try Set(b.vertices.flatMap { try f.kin.parameterDependencies(of: f.materials[$0]) })
+            // Numerical samples evaluate the same row, with zero differentiation columns.
+            let valueOnlyRows: [Int: [SIMD3<Double>]] = Dictionary(uniqueKeysWithValues:
+                Set((a.vertices + b.vertices).map { model.pointIndices[$0] }).map { ($0, []) })
+            func rowValue(_ q: [Double]) throws -> Double {
+                try runtime.evaluate(row, positions: f.positions(q), jacobians: valueOnlyRows,
+                    offset: 0, surfaces: [], parameterCount: 0).value
+            }
+            #expect(try rowValue(f.q0) == reference.value)
             for i in db.subtracting(da) { maximumSecondOnly = max(maximumSecondOnly, abs(reference.gradient[i]) * 0.00005) }
             var error = 0.0
             for i in da.union(db) {
@@ -131,9 +145,7 @@ struct PianoHandSurfaceConstraintsTests {
                     let h = min(1e-6, min(f.q0[i]-range.lowerBound, range.upperBound-f.q0[i])/2); l[i] -= h; r[i] += h
                 } else if f.q0[i] < range.upperBound { r[i] += min(1e-6, (range.upperBound-f.q0[i])/2) }
                 else { l[i] -= min(1e-6, (f.q0[i]-range.lowerBound)/2) }
-                let el = try f.evaluated(l), er = try f.evaluated(r)
-                let vl = try runtime.evaluate(row, positions: el.positions, jacobians: el.jacobians, offset: 0, surfaces: [], parameterCount: f.q0.count).value
-                let vr = try runtime.evaluate(row, positions: er.positions, jacobians: er.jacobians, offset: 0, surfaces: [], parameterCount: f.q0.count).value
+                let vl = try rowValue(l), vr = try rowValue(r)
                 error = max(error, abs((vr-vl)/(r[i]-l[i])-reference.gradient[i]) * 0.00005)
             }
             maximumFD = max(maximumFD, error)
