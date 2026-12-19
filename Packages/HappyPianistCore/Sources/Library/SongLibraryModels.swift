@@ -31,15 +31,13 @@ public struct SongLibraryEntry: Codable, Equatable, Identifiable, Sendable {
 
 public struct SongLibraryIndex: Codable, Equatable, Sendable {
     public var entries: [SongLibraryEntry]
-    public var lastSelectedEntryID: UUID?
 
-    public init(entries: [SongLibraryEntry] = [], lastSelectedEntryID: UUID? = nil) {
+    public init(entries: [SongLibraryEntry] = []) {
         self.entries = entries
-        self.lastSelectedEntryID = lastSelectedEntryID
     }
 
     public static var empty: SongLibraryIndex {
-        SongLibraryIndex(entries: [], lastSelectedEntryID: nil)
+        SongLibraryIndex(entries: [])
     }
 }
 

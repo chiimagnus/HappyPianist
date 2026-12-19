@@ -75,7 +75,6 @@ struct RecitalResourceLibraryView: View {
         .onDisappear {
             Task { @MainActor in
                 await library.cancelAllImports()
-                await library.flushPendingSelectionPersistence()
             }
         }
     }

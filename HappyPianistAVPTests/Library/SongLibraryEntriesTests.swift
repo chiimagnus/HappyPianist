@@ -25,7 +25,7 @@ func libraryKeepsUserEntryThatSharesBundledDisplayName() {
         audioFileName: nil
     )
     let viewModel = SongLibraryViewModelTestHarness.make(
-        index: SongLibraryIndex(entries: [imported], lastSelectedEntryID: nil),
+        index: SongLibraryIndex(entries: [imported]),
         bundledEntries: [bundled]
     )
 
@@ -54,7 +54,7 @@ func libraryDeduplicatesOnlyIdenticalEntryIDs() {
         audioFileName: nil
     )
     let viewModel = SongLibraryViewModelTestHarness.make(
-        index: SongLibraryIndex(entries: [duplicateID], lastSelectedEntryID: nil),
+        index: SongLibraryIndex(entries: [duplicateID]),
         bundledEntries: [bundled]
     )
 

@@ -11,8 +11,7 @@ enum SongLibraryViewModelTestHarness {
         fileStore: (any SongFileStoreProtocol)? = nil,
         bundledEntries: [SongLibraryEntry] = [],
         bootstrapLoader: (any SongLibraryBootstrapLoading)? = nil,
-        deferInitialLoad: Bool = false,
-        selectionPersistenceDelay: Duration = .zero
+        deferInitialLoad: Bool = false
     ) -> SongLibraryViewModel {
         let resolvedIndex = index ?? .empty
         let resolvedIndexStore = indexStore ?? InMemorySongLibraryIndexStore(index: resolvedIndex)
@@ -27,8 +26,7 @@ enum SongLibraryViewModelTestHarness {
             bootstrapLoader: resolvedBootstrapLoader,
             initialSnapshot: deferInitialLoad
                 ? nil
-                : SongLibraryBootstrapSnapshot(index: resolvedIndex, bundledEntries: bundledEntries),
-            selectionPersistenceDelay: selectionPersistenceDelay
+                : SongLibraryBootstrapSnapshot(index: resolvedIndex, bundledEntries: bundledEntries)
         )
     }
 }
@@ -57,27 +55,16 @@ private actor InMemorySongLibraryIndexStore: SongLibraryIndexStoreProtocol {
         index
     }
 
-    func setLastSelectedEntryID(_ entryID: UUID?) throws -> SongLibraryIndex {
-        index.lastSelectedEntryID = entryID
-        return index
-    }
-
     func appendUserEntry(_ entry: SongLibraryEntry) throws -> SongLibraryIndex {
         index.entries.append(entry)
         return index
     }
 
-    func removeUserEntry(
-        id: UUID,
-        fallbackLastSelectedEntryID: UUID?
-    ) throws -> SongLibraryEntryMutationResult {
+    func removeUserEntry(id: UUID) throws -> SongLibraryEntryMutationResult {
         guard let entryIndex = index.entries.firstIndex(where: { $0.id == id }) else {
             return .notFound(index: index)
         }
         let entry = index.entries.remove(at: entryIndex)
-        if index.lastSelectedEntryID == id {
-            index.lastSelectedEntryID = fallbackLastSelectedEntryID
-        }
         return .applied(index: index, entry: entry)
     }
 

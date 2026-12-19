@@ -155,8 +155,8 @@ func cancellingImportRetainsMutationOwnershipUntilIndexReloadFinishes() async {
     let newID = UUID()
     let oldEntry = queueEntry(name: "old-index.musicxml")
     let newEntry = queueEntry(name: "new-index.musicxml")
-    let oldIndex = SongLibraryIndex(entries: [oldEntry], lastSelectedEntryID: oldEntry.id)
-    let finalIndex = SongLibraryIndex(entries: [oldEntry, newEntry], lastSelectedEntryID: oldEntry.id)
+    let oldIndex = SongLibraryIndex(entries: [oldEntry])
+    let finalIndex = SongLibraryIndex(entries: [oldEntry, newEntry])
     let service = ImportQueueIntegrationService(
         stageBatches: [
             [.staged(.init(id: oldID, fileName: "old.musicxml"))],
@@ -209,9 +209,8 @@ private actor GatedCancellationReloadStore: SongLibraryIndexStoreProtocol {
         }
         return snapshot
     }
-    func setLastSelectedEntryID(_ entryID: UUID?) -> SongLibraryIndex { index.lastSelectedEntryID = entryID; return index }
     func appendUserEntry(_ entry: SongLibraryEntry) -> SongLibraryIndex { index.entries.append(entry); return index }
-    func removeUserEntry(id: UUID, fallbackLastSelectedEntryID: UUID?) -> SongLibraryEntryMutationResult { .notFound(index: index) }
+    func removeUserEntry(id: UUID) -> SongLibraryEntryMutationResult { .notFound(index: index) }
 }
 
 @MainActor
@@ -248,7 +247,6 @@ func cancellationWaitsForInFlightCommitBeforeCleaningItsJournal() async {
     #expect(model.index.entries == [entry])
     #expect(await service.cancelledIDs == [operationID])
     #expect(await service.cancelOverlappedProcessing == false)
-    await model.flushPendingSelectionPersistence()
 }
 
 private actor GatedProcessingImportService: SongLibraryImportTransactionServicing {

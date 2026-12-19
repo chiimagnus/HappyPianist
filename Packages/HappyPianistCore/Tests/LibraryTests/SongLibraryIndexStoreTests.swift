@@ -66,6 +66,26 @@ func songLibraryIndexStoreRejectsEntryWithoutVersionToken() async throws {
 }
 
 @Test
+func loadingAnIndexDoesNotWriteRetiredSelectionMetadataOrLoseEntries() async throws {
+    let fixture = try SongLibraryIndexStoreFixture()
+    defer { fixture.remove() }
+    let first = makeEntry(name: "first")
+    let other = makeEntry(name: "other")
+    _ = try await fixture.store.appendUserEntry(first)
+    var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.indexFileURL)) as? [String: Any])
+    json["lastSelectedEntryID"] = first.id.uuidString
+    let saved = try JSONSerialization.data(withJSONObject: json)
+    try saved.write(to: fixture.indexFileURL)
+
+    #expect(try await fixture.store.load().entries == [first])
+    #expect(try Data(contentsOf: fixture.indexFileURL) == saved)
+    let updated = try await fixture.store.appendUserEntry(other)
+    #expect(updated.entries == [first, other])
+    let stored = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.indexFileURL)) as? [String: Any])
+    #expect(stored["lastSelectedEntryID"] == nil)
+}
+
+@Test
 func songLibraryEntryVersionTokenRoundTrips() throws {
     let token = UUID()
     let entry = SongLibraryEntry(
@@ -83,25 +103,6 @@ func songLibraryEntryVersionTokenRoundTrips() throws {
 }
 
 @Test
-func songLibraryIndexMutationsPreserveUnrelatedConcerns() async throws {
-    let fixture = try SongLibraryIndexStoreFixture()
-    defer { fixture.remove() }
-    let first = makeEntry(name: "first")
-    let second = makeEntry(name: "second")
-
-    let store = fixture.store
-    _ = try await store.appendUserEntry(first)
-    async let selected = store.setLastSelectedEntryID(first.id)
-    async let appended = store.appendUserEntry(second)
-    _ = try await (selected, appended)
-    let afterAppend = try await store.load()
-
-    #expect(afterAppend.entries == [first, second])
-    #expect(afterAppend.lastSelectedEntryID == first.id)
-
-}
-
-@Test
 func songLibraryScoreReplacementPreservesEntryAndIndexConcerns() async throws {
     let fixture = try SongLibraryIndexStoreFixture()
     defer { fixture.remove() }
@@ -113,7 +114,6 @@ func songLibraryScoreReplacementPreservesEntryAndIndexConcerns() async throws {
     _ = try await fixture.store.appendUserEntry(first)
     _ = try await fixture.store.appendUserEntry(replaced)
     _ = try await fixture.store.appendUserEntry(third)
-    _ = try await fixture.store.setLastSelectedEntryID(replaced.id)
     let newToken = UUID()
     let newDate = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -133,7 +133,6 @@ func songLibraryScoreReplacementPreservesEntryAndIndexConcerns() async throws {
         return
     }
     #expect(index.entries.map(\.id) == [first.id, replaced.id, third.id])
-    #expect(index.lastSelectedEntryID == replaced.id)
     #expect(updated.displayName == replaced.displayName)
     #expect(updated.audioFileName == "replaced.m4a")
     #expect(updated.isBundled == replaced.isBundled)
@@ -200,19 +199,17 @@ func songLibraryScoreReplacementRequiresByteExactUnicodeFileName() async throws 
 }
 
 @Test
-func songLibraryScoreReplacementSerializesWithSelection() async throws {
+func songLibraryScoreReplacementSerializesWithAppend() async throws {
     let fixture = try SongLibraryIndexStoreFixture()
     defer { fixture.remove() }
     var entry = makeEntry(name: "song")
     entry.scoreFileVersionID = UUID()
     let other = makeEntry(name: "other")
     _ = try await fixture.store.appendUserEntry(entry)
-    _ = try await fixture.store.appendUserEntry(other)
     let newToken = UUID()
     let entryID = entry.id
     let expectedToken = entry.scoreFileVersionID
     let expectedFileName = entry.musicXMLFileName
-    let otherID = other.id
 
     async let replacement = fixture.store.replaceUserScore(
         expectedSongID: entryID,
@@ -224,10 +221,10 @@ func songLibraryScoreReplacementSerializesWithSelection() async throws {
             scoreFileVersionID: newToken
         )
     )
-    async let selection = fixture.store.setLastSelectedEntryID(otherID)
-    _ = try await (replacement, selection)
+    async let append = fixture.store.appendUserEntry(other)
+    _ = try await (replacement, append)
     let final = try await fixture.store.load()
-    #expect(final.lastSelectedEntryID == otherID)
+    #expect(final.entries.last == other)
     #expect(final.entries.first?.musicXMLFileName == "replacement.musicxml")
     #expect(final.entries.first?.scoreFileVersionID == newToken)
 }
@@ -242,12 +239,8 @@ func songLibraryIndexRemoveReturnsPersistedEntryAndKeepsOrder() async throws {
     _ = try await fixture.store.appendUserEntry(first)
     _ = try await fixture.store.appendUserEntry(second)
     _ = try await fixture.store.appendUserEntry(third)
-    _ = try await fixture.store.setLastSelectedEntryID(second.id)
 
-    let result = try await fixture.store.removeUserEntry(
-        id: second.id,
-        fallbackLastSelectedEntryID: third.id
-    )
+    let result = try await fixture.store.removeUserEntry(id: second.id)
     guard case let .applied(index, removedEntry) = result else {
         Issue.record("Expected applied removal")
         return
@@ -255,19 +248,6 @@ func songLibraryIndexRemoveReturnsPersistedEntryAndKeepsOrder() async throws {
 
     #expect(removedEntry == second)
     #expect(index.entries == [first, third])
-    #expect(index.lastSelectedEntryID == third.id)
-}
-
-@Test
-func songLibraryIndexAcceptsBundledSelectionID() async throws {
-    let fixture = try SongLibraryIndexStoreFixture()
-    defer { fixture.remove() }
-    let bundledID = UUID()
-
-    let index = try await fixture.store.setLastSelectedEntryID(bundledID)
-
-    #expect(index.entries.isEmpty)
-    #expect(index.lastSelectedEntryID == bundledID)
 }
 
 @Test
@@ -299,16 +279,10 @@ func corruptedSongLibraryIndexIsPreservedAndBlocksEveryMutation() async throws {
         )
     }
     await #expect(throws: SongLibraryIndexStoreError.corrupted) {
-        _ = try await fixture.store.setLastSelectedEntryID(UUID())
-    }
-    await #expect(throws: SongLibraryIndexStoreError.corrupted) {
         _ = try await fixture.store.appendUserEntry(entry)
     }
     await #expect(throws: SongLibraryIndexStoreError.corrupted) {
-        _ = try await fixture.store.removeUserEntry(
-            id: entry.id,
-            fallbackLastSelectedEntryID: nil
-        )
+        _ = try await fixture.store.removeUserEntry(id: entry.id)
     }
     #expect(try Data(contentsOf: indexFileURL) == corruptedData)
 }

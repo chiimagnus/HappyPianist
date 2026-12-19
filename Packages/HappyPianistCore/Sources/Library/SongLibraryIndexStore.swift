@@ -25,12 +25,8 @@ public enum SongLibraryEntryMutationResult: Equatable, Sendable {
 
 public protocol SongLibraryIndexStoreProtocol: Actor {
     func load() throws -> SongLibraryIndex
-    func setLastSelectedEntryID(_ entryID: UUID?) throws -> SongLibraryIndex
     func appendUserEntry(_ entry: SongLibraryEntry) throws -> SongLibraryIndex
-    func removeUserEntry(
-        id: UUID,
-        fallbackLastSelectedEntryID: UUID?
-    ) throws -> SongLibraryEntryMutationResult
+    func removeUserEntry(id: UUID) throws -> SongLibraryEntryMutationResult
 }
 
 public protocol SongLibraryImportIndexStoreProtocol: SongLibraryIndexStoreProtocol {
@@ -53,13 +49,6 @@ public actor SongLibraryIndexStore: SongLibraryImportIndexStoreProtocol {
 
     public func load() throws -> SongLibraryIndex {
         try loadLatest()
-    }
-
-    public func setLastSelectedEntryID(_ entryID: UUID?) throws -> SongLibraryIndex {
-        var index = try loadLatest()
-        index.lastSelectedEntryID = entryID
-        try write(index)
-        return index
     }
 
     public func appendUserEntry(_ entry: SongLibraryEntry) throws -> SongLibraryIndex {
@@ -101,19 +90,13 @@ public actor SongLibraryIndexStore: SongLibraryImportIndexStoreProtocol {
         return .applied(index: index, entry: updatedEntry)
     }
 
-    public func removeUserEntry(
-        id: UUID,
-        fallbackLastSelectedEntryID: UUID?
-    ) throws -> SongLibraryEntryMutationResult {
+    public func removeUserEntry(id: UUID) throws -> SongLibraryEntryMutationResult {
         var index = try loadLatest()
         guard let entryIndex = index.entries.firstIndex(where: { $0.id == id }) else {
             return .notFound(index: index)
         }
 
         let removedEntry = index.entries.remove(at: entryIndex)
-        if index.lastSelectedEntryID == id {
-            index.lastSelectedEntryID = fallbackLastSelectedEntryID
-        }
         try write(index)
         return .applied(index: index, entry: removedEntry)
     }

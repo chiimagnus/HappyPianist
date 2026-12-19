@@ -255,20 +255,12 @@ private actor ResolverIndexStore: SongLibraryIndexStoreProtocol {
         index
     }
 
-    func setLastSelectedEntryID(_ entryID: UUID?) throws -> SongLibraryIndex {
-        index.lastSelectedEntryID = entryID
-        return index
-    }
-
     func appendUserEntry(_ entry: SongLibraryEntry) throws -> SongLibraryIndex {
         index.entries.append(entry)
         return index
     }
 
-    func removeUserEntry(
-        id: UUID,
-        fallbackLastSelectedEntryID _: UUID?
-    ) throws -> SongLibraryEntryMutationResult {
+    func removeUserEntry(id: UUID) throws -> SongLibraryEntryMutationResult {
         guard let entryIndex = index.entries.firstIndex(where: { $0.id == id }) else {
             return .notFound(index: index)
         }

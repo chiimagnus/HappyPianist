@@ -187,7 +187,6 @@ func confirmedIndexedReplacementPreservesNonScoreFieldsAndOriginalPosition() asy
     )
     _ = try await fixture.indexStore.appendUserEntry(first)
     _ = try await fixture.indexStore.appendUserEntry(replaced)
-    _ = try await fixture.indexStore.setLastSelectedEntryID(replaced.id)
     let target = try fixture.paths.scoreFileURL(safeFileName: "same.musicxml")
     try Data("old".utf8).write(to: target)
     let source = try fixture.makeSource(name: "same.musicxml", contents: "new")
@@ -208,7 +207,6 @@ func confirmedIndexedReplacementPreservesNonScoreFieldsAndOriginalPosition() asy
         return
     }
     #expect(index.entries.map(\.id) == [first.id, replaced.id])
-    #expect(index.lastSelectedEntryID == replaced.id)
     #expect(updated.id == replaced.id)
     #expect(updated.displayName == replaced.displayName)
     #expect(updated.audioFileName == replaced.audioFileName)
@@ -773,7 +771,7 @@ func importQueueCancelsConflictThenCommitsNextAndGatesDelete() async {
     let pendingID = UUID()
     let committedID = UUID()
     let committed = makeImportEntry(fileName: "committed.musicxml")
-    let finalIndex = SongLibraryIndex(entries: [existing, committed], lastSelectedEntryID: existing.id)
+    let finalIndex = SongLibraryIndex(entries: [existing, committed])
     let service = QueueImportTransactionService(
         items: [
             .staged(SongLibraryStagedImport(id: pendingID, fileName: "conflict.musicxml")),
@@ -791,7 +789,7 @@ func importQueueCancelsConflictThenCommitsNextAndGatesDelete() async {
         ]
     )
     let viewModel = SongLibraryViewModelTestHarness.make(
-        index: SongLibraryIndex(entries: [existing], lastSelectedEntryID: existing.id),
+        index: SongLibraryIndex(entries: [existing]),
         importTransactionService: service
     )
 
@@ -914,7 +912,7 @@ func cancellingAllPendingImportsCleansCurrentAndRemainingOperations() async {
 func itemFailureWaitsForAcknowledgementThenContinuesQueue() async {
     let committedID = UUID()
     let committed = makeImportEntry(fileName: "good.musicxml")
-    let finalIndex = SongLibraryIndex(entries: [committed], lastSelectedEntryID: nil)
+    let finalIndex = SongLibraryIndex(entries: [committed])
     let service = QueueImportTransactionService(
         items: [
             .failure(
@@ -1092,10 +1090,6 @@ private actor FailingImportIndexStore: SongLibraryImportIndexStoreProtocol {
         .empty
     }
 
-    func setLastSelectedEntryID(_: UUID?) -> SongLibraryIndex {
-        .empty
-    }
-
     func appendUserEntry(_: SongLibraryEntry) throws -> SongLibraryIndex {
         throw CocoaError(.fileWriteUnknown)
     }
@@ -1109,10 +1103,7 @@ private actor FailingImportIndexStore: SongLibraryImportIndexStoreProtocol {
         .conflict(index: .empty, matchingEntries: [])
     }
 
-    func removeUserEntry(
-        id _: UUID,
-        fallbackLastSelectedEntryID _: UUID?
-    ) -> SongLibraryEntryMutationResult {
+    func removeUserEntry(id _: UUID) -> SongLibraryEntryMutationResult {
         .notFound(index: .empty)
     }
 
@@ -1132,11 +1123,6 @@ private actor PersistThenThrowImportIndexStore: SongLibraryImportIndexStoreProto
 
     func setAfterMutation(_ action: @escaping @Sendable () -> Void) {
         afterMutation = action
-    }
-
-    func setLastSelectedEntryID(_ entryID: UUID?) -> SongLibraryIndex {
-        index.lastSelectedEntryID = entryID
-        return index
     }
 
     func appendUserEntry(_ entry: SongLibraryEntry) throws -> SongLibraryIndex {
@@ -1174,10 +1160,7 @@ private actor PersistThenThrowImportIndexStore: SongLibraryImportIndexStoreProto
         throw CocoaError(.fileWriteUnknown)
     }
 
-    func removeUserEntry(
-        id _: UUID,
-        fallbackLastSelectedEntryID _: UUID?
-    ) -> SongLibraryEntryMutationResult {
+    func removeUserEntry(id _: UUID) -> SongLibraryEntryMutationResult {
         .notFound(index: index)
     }
 
@@ -1200,11 +1183,6 @@ private actor RacingImportIndexStore: SongLibraryImportIndexStoreProtocol {
         index
     }
 
-    func setLastSelectedEntryID(_ entryID: UUID?) -> SongLibraryIndex {
-        index.lastSelectedEntryID = entryID
-        return index
-    }
-
     func appendUserEntry(_ entry: SongLibraryEntry) -> SongLibraryIndex {
         index.entries.append(entry)
         return index
@@ -1223,10 +1201,7 @@ private actor RacingImportIndexStore: SongLibraryImportIndexStoreProtocol {
         return .conflict(index: index, matchingEntries: [index.entries[entryIndex]])
     }
 
-    func removeUserEntry(
-        id _: UUID,
-        fallbackLastSelectedEntryID _: UUID?
-    ) -> SongLibraryEntryMutationResult {
+    func removeUserEntry(id _: UUID) -> SongLibraryEntryMutationResult {
         .notFound(index: index)
     }
 
@@ -1329,8 +1304,7 @@ func deletionOwnsTheFilenameUntilItsFileRemovalCompletes() async throws {
     let target = try fixture.paths.scoreFileURL(safeFileName: name)
     let oldBytes = Data("<score-partwise version=\"4.0\"><part-list/><part id=\"P1\"/></score-partwise>".utf8)
     try fixture.writeFile(oldBytes, to: target)
-    _ = try await fixture.indexStore.appendUserEntry(original)
-    let index = try await fixture.indexStore.setLastSelectedEntryID(original.id)
+    let index = try await fixture.indexStore.appendUserEntry(original)
     let newXML = "<score-partwise version=\"4.0\"><work><work-title>Replacement</work-title></work><part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure></part></score-partwise>"
     let source = try fixture.makeSource(name: name, contents: newXML)
     let (entered, signal) = AsyncStream<Void>.makeStream()

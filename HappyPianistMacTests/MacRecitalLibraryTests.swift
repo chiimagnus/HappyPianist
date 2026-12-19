@@ -90,7 +90,6 @@ struct MacRecitalLibraryTests {
         #expect(keys.keyDepths(at: note.release)[note.midi - 21] == 0)
         #expect(!FileManager.default.fileExists(atPath: local.appending(path: "RecitalPerformances").path))
         #expect(try await RecitalResourceMotion.inspect(choice, using: loader) == .keysOnly)
-        await library.viewModel.flushPendingSelectionPersistence()
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         await session.select(choice)?.value
         #expect(session.canPlay)

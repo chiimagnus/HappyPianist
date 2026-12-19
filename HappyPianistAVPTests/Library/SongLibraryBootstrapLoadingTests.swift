@@ -48,7 +48,7 @@ func liveBootstrapUsesInjectedStoreAndProvider() async throws {
         isBundled: true
     )
     let store = BootstrapRecordingIndexStore(
-        index: SongLibraryIndex(entries: [storedEntry], lastSelectedEntryID: storedEntry.id),
+        index: SongLibraryIndex(entries: [storedEntry]),
         recorder: recorder
     )
     let provider = BootstrapBundledProvider(entries: [bundledEntry])
@@ -63,7 +63,7 @@ func liveBootstrapUsesInjectedStoreAndProvider() async throws {
 
     #expect(
         result == SongLibraryBootstrapSnapshot(
-            index: SongLibraryIndex(entries: [storedEntry], lastSelectedEntryID: storedEntry.id),
+            index: SongLibraryIndex(entries: [storedEntry]),
             bundledEntries: [bundledEntry]
         )
     )
@@ -110,27 +110,16 @@ private actor BootstrapRecordingIndexStore: SongLibraryIndexStoreProtocol {
         return index
     }
 
-    func setLastSelectedEntryID(_ entryID: UUID?) throws -> SongLibraryIndex {
-        index.lastSelectedEntryID = entryID
-        return index
-    }
-
     func appendUserEntry(_ entry: SongLibraryEntry) throws -> SongLibraryIndex {
         index.entries.append(entry)
         return index
     }
 
-    func removeUserEntry(
-        id: UUID,
-        fallbackLastSelectedEntryID: UUID?
-    ) throws -> SongLibraryEntryMutationResult {
+    func removeUserEntry(id: UUID) throws -> SongLibraryEntryMutationResult {
         guard let entryIndex = index.entries.firstIndex(where: { $0.id == id }) else {
             return .notFound(index: index)
         }
         let entry = index.entries.remove(at: entryIndex)
-        if index.lastSelectedEntryID == id {
-            index.lastSelectedEntryID = fallbackLastSelectedEntryID
-        }
         return .applied(index: index, entry: entry)
     }
 
@@ -177,27 +166,6 @@ private struct BootstrapBundledProvider: BundledSongLibraryProviderProtocol {
         nil
     }
 
-}
-
-@MainActor
-@Test
-func reopeningLibraryNeverReplacesItsPendingSelectionOrRecoversAgain() async throws {
-    let first = SongLibraryEntry(id: UUID(), displayName: "First", musicXMLFileName: "first.musicxml", scoreFileVersionID: UUID(), importedAt: .distantPast, audioFileName: nil)
-    let second = SongLibraryEntry(id: UUID(), displayName: "Second", musicXMLFileName: "second.musicxml", scoreFileVersionID: UUID(), importedAt: .distantPast, audioFileName: nil)
-    let index = SongLibraryIndex(entries: [first, second], lastSelectedEntryID: first.id)
-    let recorder = BootstrapEventRecorder()
-    let store = BootstrapRecordingIndexStore(index: index, recorder: recorder)
-    let recovery = BootstrapRecordingRecovery(result: .recovered, recorder: recorder)
-    let loader = LiveSongLibraryBootstrapLoader(transactionRecovery: recovery, indexStore: store, bundledProvider: BootstrapBundledProvider(entries: []))
-    let model = SongLibraryViewModelTestHarness.make(index: index, indexStore: store, bootstrapLoader: loader, deferInitialLoad: true, selectionPersistenceDelay: .seconds(60))
-    await model.loadLibrary()
-    model.selectEntry(second.id)
-    #expect(model.selectedEntryID == second.id)
-    await model.loadLibrary()
-    #expect(model.selectedEntryID == second.id)
-    #expect(recorder.events == ["recover", "load"])
-    await model.flushPendingSelectionPersistence()
-    #expect(try await store.load().lastSelectedEntryID == second.id)
 }
 
 @MainActor

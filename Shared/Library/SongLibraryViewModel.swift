@@ -10,24 +10,15 @@ final class SongLibraryViewModel {
     private let fileStore: SongFileStoreProtocol
     private let bootstrapLoader: any SongLibraryBootstrapLoading
     private var bundledEntries: [SongLibraryEntry]
-    private let selectionPersistenceDelay: Duration
     @ObservationIgnored private var bootstrapTask: Task<Void, Never>?
     enum BootstrapState { case pending, loading, ready, failed }
     private(set) var bootstrapState = BootstrapState.pending
-    @ObservationIgnored private var selectionPersistenceDebounceTask: Task<Void, Never>?
-    @ObservationIgnored private var selectionPersistenceWorker: Task<Void, Never>?
-    @ObservationIgnored private var selectionPersistenceRevision = 0
-    @ObservationIgnored private var selectionPersistenceReadyRevision = 0
-    @ObservationIgnored private var selectionPersistenceFailedRevision: Int?
-    @ObservationIgnored private var selectionPersistenceNeedsDrain = false
     @ObservationIgnored private var importActionTask: Task<Void, Never>?
     @ObservationIgnored private var importQueue: [SongLibraryImportBatchItem] = []
     @ObservationIgnored private var importQueueIndex = 0
     @ObservationIgnored private var importQueueGeneration = 0
-    private var desiredPersistedSelection: UUID?
-    private var persistedSelection: UUID?
 
-    var index: SongLibraryIndex = .empty
+    private(set) var index: SongLibraryIndex = .empty
     var errorMessage: String?
     private(set) var importState: SongLibraryImportState = .idle
     private(set) var isDeletingEntry = false
@@ -38,25 +29,21 @@ final class SongLibraryViewModel {
     var canModifyLibrary: Bool {
         bootstrapState == .ready && !importState.isActive && !isDeletingEntry
     }
-    private(set) var selectedEntryID: UUID?
 
     init(
         indexStore: SongLibraryIndexStoreProtocol,
         importTransactionService: any SongLibraryImportTransactionServicing,
         fileStore: SongFileStoreProtocol,
         bootstrapLoader: any SongLibraryBootstrapLoading,
-        initialSnapshot: SongLibraryBootstrapSnapshot? = nil,
-        selectionPersistenceDelay: Duration = .milliseconds(200)
+        initialSnapshot: SongLibraryBootstrapSnapshot? = nil
     ) {
         self.indexStore = indexStore
         self.importTransactionService = importTransactionService
         self.fileStore = fileStore
         self.bootstrapLoader = bootstrapLoader
-        self.selectionPersistenceDelay = selectionPersistenceDelay
         index = initialSnapshot?.index ?? .empty
         bundledEntries = initialSnapshot?.bundledEntries ?? []
         if initialSnapshot != nil {
-            installBootstrapSelection()
             bootstrapState = .ready
         }
     }
@@ -68,8 +55,7 @@ final class SongLibraryViewModel {
         }
     }
 
-    /// The app graph outlives each Library window. Recovery and initial selection
-    /// belong to that graph, not to an individual window's appearance task.
+    /// The app graph owns one recovery and index load for both windows.
     func loadLibrary() async {
         guard bootstrapState != .ready else { return }
         if let bootstrapTask {
@@ -85,7 +71,6 @@ final class SongLibraryViewModel {
                 let snapshot = try await bootstrapLoader.load()
                 index = snapshot.index
                 bundledEntries = snapshot.bundledEntries
-                installBootstrapSelection()
                 bootstrapState = .ready
             } catch {
                 bootstrapState = .failed
@@ -94,121 +79,6 @@ final class SongLibraryViewModel {
         }
         bootstrapTask = task
         await task.value
-    }
-
-    func flushPendingSelectionPersistence() async {
-        selectionPersistenceDebounceTask?.cancel()
-        selectionPersistenceDebounceTask = nil
-        selectionPersistenceReadyRevision = selectionPersistenceRevision
-        selectionPersistenceFailedRevision = nil
-
-        while selectionPersistenceNeedsDrain {
-            startSelectionPersistenceWorkerIfNeeded()
-            guard let worker = selectionPersistenceWorker else { return }
-            await worker.value
-            if selectionPersistenceFailedRevision == selectionPersistenceRevision {
-                return
-            }
-        }
-    }
-
-    private func installBootstrapSelection() {
-        let availableEntries = entries
-        let resolvedSelection = index.lastSelectedEntryID.flatMap { preferredID in
-            availableEntries.contains(where: { $0.id == preferredID }) ? preferredID : nil
-        } ?? availableEntries.first?.id
-
-        selectionPersistenceDebounceTask?.cancel()
-        selectionPersistenceDebounceTask = nil
-        selectionPersistenceRevision += 1
-        selectionPersistenceReadyRevision = selectionPersistenceRevision
-        selectionPersistenceFailedRevision = nil
-        selectedEntryID = resolvedSelection
-        persistedSelection = index.lastSelectedEntryID
-        desiredPersistedSelection = resolvedSelection
-        selectionPersistenceNeedsDrain = resolvedSelection != index.lastSelectedEntryID
-        if selectionPersistenceNeedsDrain {
-            requestSelectionPersistence(resolvedSelection)
-        }
-    }
-
-    private func adoptPersistedSelection(_ entryID: UUID?) {
-        selectionPersistenceDebounceTask?.cancel()
-        selectionPersistenceDebounceTask = nil
-        selectionPersistenceRevision += 1
-        selectionPersistenceReadyRevision = selectionPersistenceRevision
-        selectionPersistenceFailedRevision = nil
-        selectedEntryID = entryID
-        persistedSelection = entryID
-        desiredPersistedSelection = entryID
-        selectionPersistenceNeedsDrain = false
-    }
-
-    private func requestSelectionPersistence(_ entryID: UUID?) {
-        desiredPersistedSelection = entryID
-        selectionPersistenceRevision += 1
-        selectionPersistenceNeedsDrain = persistedSelection != entryID || selectionPersistenceWorker != nil
-        selectionPersistenceFailedRevision = nil
-        let revision = selectionPersistenceRevision
-
-        selectionPersistenceDebounceTask?.cancel()
-        guard selectionPersistenceNeedsDrain else {
-            selectionPersistenceDebounceTask = nil
-            return
-        }
-        selectionPersistenceDebounceTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await Task.sleep(for: selectionPersistenceDelay)
-                try Task.checkCancellation()
-            } catch {
-                return
-            }
-            guard revision == selectionPersistenceRevision else { return }
-            selectionPersistenceReadyRevision = revision
-            selectionPersistenceDebounceTask = nil
-            startSelectionPersistenceWorkerIfNeeded()
-        }
-    }
-
-    private func startSelectionPersistenceWorkerIfNeeded() {
-        guard selectionPersistenceWorker == nil,
-              selectionPersistenceNeedsDrain,
-              selectionPersistenceReadyRevision == selectionPersistenceRevision
-        else { return }
-
-        selectionPersistenceWorker = Task { @MainActor [weak self] in
-            await self?.drainSelectionPersistence()
-        }
-    }
-
-    private func drainSelectionPersistence() async {
-        while selectionPersistenceNeedsDrain,
-              selectionPersistenceReadyRevision == selectionPersistenceRevision
-        {
-            let revision = selectionPersistenceRevision
-            let target = desiredPersistedSelection
-            do {
-                let updatedIndex = try await indexStore.setLastSelectedEntryID(target)
-                persistedSelection = target
-                if revision == selectionPersistenceRevision {
-                    index = updatedIndex
-                }
-                selectionPersistenceNeedsDrain = desiredPersistedSelection != persistedSelection
-            } catch {
-                selectionPersistenceNeedsDrain = desiredPersistedSelection != persistedSelection
-                if revision == selectionPersistenceRevision {
-                    selectionPersistenceFailedRevision = revision
-                    errorMessage = "保存曲库选择失败：\(error.localizedDescription)"
-                }
-                break
-            }
-        }
-
-        selectionPersistenceWorker = nil
-        if selectionPersistenceFailedRevision != selectionPersistenceRevision {
-            startSelectionPersistenceWorkerIfNeeded()
-        }
     }
 
     func dismissError() {
@@ -305,7 +175,6 @@ final class SongLibraryViewModel {
                     let snapshot = try await self.indexStore.load()
                     guard generation == self.importQueueGeneration else { return }
                     self.index = snapshot
-                    self.repairSelectionAfterImportReload()
                 } catch {
                     guard generation == self.importQueueGeneration else { return }
                     self.importState = .itemFailure(
@@ -368,7 +237,6 @@ final class SongLibraryViewModel {
         importQueueIndex = 0
         do {
             index = try await indexStore.load()
-            repairSelectionAfterImportReload()
         } catch {
             bootstrapState = .failed
             errorMessage = "取消导入后无法刷新曲库：\(error.localizedDescription)"
@@ -420,12 +288,8 @@ final class SongLibraryViewModel {
         count: Int
     ) -> Bool {
         switch result {
-        case let .committed(updatedIndex, entry):
+        case let .committed(updatedIndex, _):
             index = updatedIndex
-            if selectedEntryID == nil {
-                selectedEntryID = entry.id
-                requestSelectionPersistence(entry.id)
-            }
             return true
         case let .requiresConfirmation(pending):
             importState = .awaitingConfirmation(pending, index: position, count: count)
@@ -444,23 +308,6 @@ final class SongLibraryViewModel {
             )
             return false
         }
-    }
-
-    private func repairSelectionAfterImportReload() {
-        guard let selectedEntryID,
-              entries.contains(where: { $0.id == selectedEntryID })
-        else {
-            let replacement = entries.first?.id
-            self.selectedEntryID = replacement
-            requestSelectionPersistence(replacement)
-            return
-        }
-    }
-
-    func selectEntry(_ entryID: UUID) {
-        guard !isDeletingEntry, entries.contains(where: { $0.id == entryID }), selectedEntryID != entryID else { return }
-        selectedEntryID = entryID
-        requestSelectionPersistence(entryID)
     }
 
     func deleteEntry(entryID: UUID) async {
@@ -483,21 +330,13 @@ final class SongLibraryViewModel {
         // still intend to remove.
         isDeletingEntry = true
         defer { isDeletingEntry = false }
-        await flushPendingSelectionPersistence()
         do {
-            let fallbackID = entries.last(where: { $0.id != entryID })?.id
-            let mutation = try await indexStore.removeUserEntry(
-                id: entryID,
-                fallbackLastSelectedEntryID: fallbackID
-            )
+            let mutation = try await indexStore.removeUserEntry(id: entryID)
             guard case let .applied(updatedIndex, entry) = mutation else {
                 index = mutation.index
                 return
             }
             index = updatedIndex
-            if selectedEntryID == entryID {
-                adoptPersistedSelection(updatedIndex.lastSelectedEntryID)
-            }
 
             do {
                 try await fileStore.deleteScoreFile(named: entry.musicXMLFileName)
