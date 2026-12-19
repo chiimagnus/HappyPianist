@@ -203,8 +203,8 @@ struct RecitalNativeImportContractTests {
         ]
         func track(_ compact: Bool) throws -> RecitalResearchMotion {
             let digest = String(repeating: "0", count: 64)
-            let document = Doc(version: 1, kind: "research-local-trs/v1", interpolation: RecitalPoseSampling.interpolation,
-                title: "Same two poses", identities: .init(score: digest, plan: digest, performance: digest,
+            let document = Doc(version: 2, kind: "research-local-trs/v2", interpolation: RecitalPoseSampling.interpolation,
+                title: "Same two poses", identities: .init(score: digest, plan: digest,
                     physicalConfiguration: stage.configuration.physicalIdentity),
                 provenance: .init(sourceMotionSHA256: digest, method: "Synthetic", morphs: "None",
                     limitations: ["No contact claim"]), maximumFrameInterval: 1, binding: binding,

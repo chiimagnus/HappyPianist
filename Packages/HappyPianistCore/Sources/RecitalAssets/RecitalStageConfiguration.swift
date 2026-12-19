@@ -103,18 +103,16 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         public struct Identities: Codable, Equatable, Sendable {
             public let score: String
             public let plan: String
-            public let performance: String
             public let physicalConfiguration: String
 
-            public init(score: String, plan: String, performance: String, physicalConfiguration: String) {
+            public init(score: String, plan: String, physicalConfiguration: String) {
                 self.score = score
                 self.plan = plan
-                self.performance = performance
                 self.physicalConfiguration = physicalConfiguration
             }
 
-            public func matches(score: String, plan: String, performance: String) -> Bool {
-                self.score == score && self.plan == plan && self.performance == performance
+            public func matches(score: String, plan: String) -> Bool {
+                self.score == score && self.plan == plan
             }
         }
         public let id: String
@@ -123,8 +121,8 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         public let motion: File
         public let touches: File?
 
-        public func matches(score: String, plan: String, performance: String) -> Bool {
-            identities.matches(score: score, plan: plan, performance: performance)
+        public func matches(score: String, plan: String) -> Bool {
+            identities.matches(score: score, plan: plan)
         }
     }
 
@@ -161,7 +159,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
                   !candidate.id.isEmpty && !candidate.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                   && candidate.id.utf8.allSatisfy { (48...57).contains($0) || (97...122).contains($0) || $0 == 45 }
                   && candidate.identities.physicalConfiguration == physicalIdentity
-                  && [candidate.identities.score, candidate.identities.plan, candidate.identities.performance].allSatisfy(Self.isDigest)
+                  && [candidate.identities.score, candidate.identities.plan].allSatisfy(Self.isDigest)
               }) else { throw Failure.identity }
         guard Self.isDigest(performer.sourceSHA256), Self.isDigest(piano.sourceSHA256) else { throw Failure.identity }
         for file in files { try file.validate() }

@@ -29,9 +29,8 @@ struct RecitalMotionBindingTests {
             ["time": 1.0, "joints": moving,
              "morphs": withMorph ? [[1.0]] : [], "contacts": Array(repeating: Array(repeating: NSNull(), count: 5), count: 2)]
         ]
-        let hashes = Dictionary(uniqueKeysWithValues: ["performer", "rig", "piano", "performance", "geometry",
-            "performanceDocument", "geometryDocument"].map { ($0, digest) })
-        return ["version": 6, "motionContract": ["kind": "complete-local-trs/v1",
+        let hashes = Dictionary(uniqueKeysWithValues: ["performer", "rig", "piano", "plan", "keyboard"].map { ($0, digest) })
+        return ["version": 7, "motionContract": ["kind": "complete-local-trs/v1",
                 "interpolation": RecitalPoseSampling.interpolation],
             "hashes": hashes, "sourceHashes": ["unit": digest], "binding": ["joints": joints, "morphs": morphs],
             "hands": hands, "frames": frames, "review": ["violations": ["synthetic; not an actual performance"],

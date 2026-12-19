@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import simd
 
 struct RecitalSourcePrimitive: Codable, Hashable, Sendable {
@@ -31,9 +32,8 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         let interpolation: String
     }
     struct Hashes: Decodable, Sendable {
-        let performer, rig, piano, performance, geometry: String
-        let performanceDocument, geometryDocument: String
-        var values: [String] { [performer, rig, piano, performance, geometry, performanceDocument, geometryDocument] }
+        let performer, rig, piano, plan, keyboard: String
+        var values: [String] { [performer, rig, piano, plan, keyboard] }
     }
     struct JointTransform: Codable, Sendable {
         let position: [Double]
@@ -390,7 +390,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
     let review: Review
 
     func validateShape() throws -> [String] {
-        guard version == 6, motionContract.kind == "complete-local-trs/v1",
+        guard version == 7, motionContract.kind == "complete-local-trs/v1",
               motionContract.interpolation == RecitalPoseSampling.interpolation,
               hashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
               !sourceHashes.isEmpty, sourceHashes.values.allSatisfy(RecitalSpatialAssets.isDigest),
@@ -428,10 +428,10 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         return paths
     }
 
-    func validateAssets(_ assets: RecitalSpatialAssets, performanceHash: String, keyboardHash: String) throws {
+    func validateAssets(_ assets: RecitalSpatialAssets, planHash: String, keyboardHash: String) throws {
         guard hashes.performer == assets.performerSourceSha256, hashes.rig == assets.rigSourceSha256,
-              hashes.piano == assets.pianoSourceSha256, hashes.performanceDocument == performanceHash,
-              hashes.geometryDocument == keyboardHash, assets.geometry.sha256 == keyboardHash
+              hashes.piano == assets.pianoSourceSha256, hashes.plan == planHash,
+              hashes.keyboard == keyboardHash, assets.geometry.sha256 == keyboardHash
         else { throw RecitalCompleteMotionError.identity }
         try validateBinding(assets)
     }
@@ -465,14 +465,13 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
         else { throw RecitalCompleteMotionError.coverage }
         _ = try RecitalPianoMotion(performance: performance)
         guard Set(performance.notes.map(\.id)).count == performance.notes.count,
-              performance.notes.allSatisfy({ ["left", "right"].contains($0.hand) })
+              performance.notes.allSatisfy({ $0.hand != .unknown })
         else { throw RecitalCompleteMotionError.contact }
         for (side, hand) in hands.enumerated() {
-            let notes = performance.notes.filter { $0.hand == hand.side }
+            let notes = performance.notes.filter { $0.hand.rawValue == hand.side }
             let byID = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
             for note in notes {
-                guard let start = note.attackStart, let end = note.releaseEnd else { throw RecitalCompleteMotionError.contact }
-                for time in [start, note.time, note.release, end] {
+                for time in [note.attackStart, note.time, note.release, note.releaseEnd] {
                     var index = lowerBound(time)
                     if index > 0, index == frames.count ||
                         time - frames[index - 1].pose.time < frames[index].pose.time - time { index -= 1 }
@@ -491,8 +490,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
 
     func validateContacts(_ frame: Frame, side: Int, musicTime: Double, notes: [String: RecitalPerformance.Note]) throws {
         let expected = notes.values.filter {
-            guard let start = $0.attackStart, let end = $0.releaseEnd else { return false }
-            return start <= musicTime && musicTime <= end
+            $0.attackStart <= musicTime && musicTime <= $0.releaseEnd
         }.map(\.id).sorted()
         let actual = frame.contacts[side].flatMap { $0?.ids ?? [] }.sorted()
         guard expected == actual else { throw RecitalCompleteMotionError.contact }
@@ -558,10 +556,10 @@ struct RecitalCompleteMotion: Sendable {
     let track: RecitalPerformerTrack
 
     init(data: Data, assets: RecitalSpatialAssets, performance: RecitalPerformance,
-         performanceHash: String, keyboardHash: String) throws {
+         planHash: String, keyboardHash: String) throws {
         let document = try JSONDecoder().decode(RecitalCompleteMotionDocument.self, from: data)
         track = try RecitalPerformerTrack(document: document)
-        try document.validateAssets(assets, performanceHash: performanceHash, keyboardHash: keyboardHash)
+        try document.validateAssets(assets, planHash: planHash, keyboardHash: keyboardHash)
         try document.validatePerformance(performance)
         try document.validateQuality()
     }

@@ -88,13 +88,13 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 
 ### R1 欣赏归档与播放
 
-`RecitalArchiveLoader` 在非主 Actor 校验同源[归档](configuration.md#音乐与空间归档)、键盘几何、规划配置及完整重建计划。
-复用准备结果须核对当前输入和计划，不复用异版动作。
+`RecitalArchiveLoader` 在后台从实际谱面重建并核对唯一[演奏计划](configuration.md#音乐与空间归档)。
+键盘几何由舞台独占。复用准备结果仍须核对谱面、准备参数及完整计划，不复用异版动作。
 
 同键同 tick 的逻辑起音共享一次物理攻击，采用组内最大来源力度，保留各自身份、时值及所有者。
 显式手别或指法冲突时拒绝。MIDI、接触及恢复消费唯一物理表；踏板延响不等于继续按键。
 
-`ScorePerformanceTimeSchedule` 统一事件、停顿和边界。音频按同版计划离线生成临时 CAF，唯一运行时钟为实际源样本位置；
+`ScorePerformanceTimeSchedule` 从计划派生事件、停顿和边界，不保存独立秒表。音频按同版计划离线生成临时 CAF，唯一运行时钟为实际源样本位置；
 扣除输出时延得到演奏位置，暂停、seek、研究范围及重播均使用它。
 
 ### 空间表现
@@ -149,7 +149,7 @@ Mac 与 visionOS 共用舞台加载；正式版本只读取包内舞台配置，
 ## 曲库存储与隐私
 
 每个 App 只读写自己的 sandbox。曲库在 `Documents/SongLibrary/` 保存导入谱面、相对文件名、fingerprint、索引与事务；
-已验证演奏版本按曲谱 ID、曲谱原始字节摘要及演奏归档摘要归属。曲谱换版不沿用旧归档。
+已验证演奏版本按曲谱 ID、曲谱原始字节摘要及演奏计划摘要归属。曲谱换版不沿用旧归档。
 显示偏好由 UserDefaults 持有。曲谱从个人资源库导入；退役功能不删除既有用户数据。
 
 - 导入验证授权文件，以同卷暂存、冲突确认和原子索引提交完成事务；不保存外部 URL、绝对路径或 security-scoped bookmark。

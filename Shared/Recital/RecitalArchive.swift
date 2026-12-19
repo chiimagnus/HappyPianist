@@ -22,45 +22,30 @@ struct RecitalCatalog: Codable, Sendable {
 
 struct RecitalManifest: Codable, Sendable {
     struct File: Codable, Sendable { let file: String; let sha256: String }
+    static let currentVersion = 4
     let version: Int
     let id: String
-    let leadInSeconds: Double
-    let performance: File
     let score: File
     let plan: File
     var spatial: File? = nil
 }
 
-struct RecitalPerformance: Decodable, Sendable {
-    struct Owner: Decodable, Sendable {
-        let noteEventID: String
-        let startTick: Int
-        let endTick: Int
-    }
-    struct Note: Decodable, Sendable {
+/// A read-only projection of the verified native plan onto the playback clock.
+struct RecitalPerformance: Sendable {
+    struct Note: Encodable, Sendable {
         let id: String
-        let attackEventID: String
         let attackEventIDs: [String]
         let midi: Int
         let time: Double
-        let nativeTime: Double
         let release: Double
-        let nativeRelease: Double
-        let velocity: Double
-        let hand: String
-        let sourceHandAssignment: ScoreHandAssignment
-        let performanceHandAssignment: ScoreHandAssignment
-        let handAssignmentReason: String
+        let velocity: UInt8
+        let hand: ScoreHand
         let finger: Int
-        let fingeringSource: PianoFingeringSource
-        let tick: Int
-        let offTick: Int
-        let owners: [Owner]
-        let attackStart: Double?
-        let releaseEnd: Double?
+        let attackStart: Double
+        let releaseEnd: Double
     }
-    struct Pedal: Decodable, Sendable { let time: Double; let value: Double }
-    struct Measure: Decodable, Sendable {
+    struct Pedal: Encodable, Sendable { let time: Double; let value: Double }
+    struct Measure: Encodable, Sendable {
         let number: Int
         let index: Int
         let occurrence: Int
@@ -69,23 +54,52 @@ struct RecitalPerformance: Decodable, Sendable {
         let beats: Int
         let beatType: Int
     }
-    struct Source: Decodable, Sendable {
-        struct HandAllocation: Decodable, Sendable { let keyboardSHA256: String }
-        let handAllocation: HandAllocation?
-        let sha256: String
-        let nativePlanID: String
-        let interpretationProfile: String
-        let physicalKeyPlanSchemaVersion: Int
-        let jointPlanning: PianoPerformancePlanningConfiguration
-    }
-    let performanceSchemaVersion: Int
-    let id: String
-    let leadInSeconds: Double
     let duration: Double
-    let source: Source
     let notes: [Note]
     let pedals: [Pedal]
     let measures: [Measure]
+}
+
+extension RecitalPerformance {
+    /// Format 4 clock: keep the written ending (including trailing rests and pauses),
+    /// every scheduled event and the mechanical release envelopes, then retain one second of room.
+    init(prepared: PreparedScorePerformance, physical: ScorePhysicalKeyPlan,
+         schedule: ScorePerformanceTimeSchedule, contacts: PianoKeyContactTimeline,
+         tickTime: (Int) -> Double) throws {
+        guard !physical.strokes.isEmpty, physical.strokes.count == contacts.contacts.count else {
+            throw RecitalArchiveError.inconsistentPerformance
+        }
+        let strokes = Dictionary(uniqueKeysWithValues: physical.strokes.map { ($0.id.description, $0) })
+        notes = try contacts.contacts.map { contact in
+            guard let stroke = strokes[contact.occurrenceID], let decision = stroke.performance,
+                  let time = contact.onsetSeconds, let release = contact.releaseSeconds,
+                  time.isFinite, release.isFinite, time >= 0, time < release, contact.hand != .unknown,
+                  abs(time - decision.mechanicalGate.noteOn) < 1e-7,
+                  abs(release - decision.mechanicalGate.noteOff) < 1e-7 else {
+                throw RecitalArchiveError.inconsistentPerformance
+            }
+            return Note(id: contact.occurrenceID, attackEventIDs: stroke.attackEventIDs.map(\.description),
+                midi: contact.midiNote, time: time, release: release, velocity: contact.velocity,
+                hand: contact.hand, finger: decision.finger, attackStart: decision.mechanicalGate.attackStart,
+                releaseEnd: decision.mechanicalGate.releaseEnd)
+        }
+        pedals = schedule.orderedScheduledEvents.compactMap { item in
+            guard case let .controlChange(controller, value) = item.event.kind, controller == 64 else { return nil }
+            return Pedal(time: item.timeSeconds, value: Double(value) / 127)
+        }
+        measures = try prepared.measureSpans.enumerated().map { index, span in
+            guard let meter = prepared.attributeTimeline?.timeSignature(atTick: span.startTick, partID: span.partID) else {
+                throw RecitalArchiveError.inconsistentPerformance
+            }
+            return Measure(number: span.sourceMeasureNumberToken.flatMap(Int.init) ?? span.sourceMeasureIndex,
+                index: index, occurrence: span.occurrenceIndex, time: tickTime(span.startTick),
+                end: tickTime(span.endTick), beats: meter.beats, beatType: meter.beatType)
+        }
+        let lastTick = prepared.performancePlan.tempoEvents.compactMap(\.endTick).max() ?? 0
+        duration = max(notes.map(\.releaseEnd).max() ?? 0, measures.map(\.end).max() ?? 0,
+            schedule.orderedScheduledEvents.last?.timeSeconds ?? 0, tickTime(lastTick)) + 1
+        guard duration.isFinite, duration > 0 else { throw RecitalArchiveError.inconsistentPerformance }
+    }
 }
 
 struct RecitalNotationInterval: Sendable {
@@ -98,6 +112,7 @@ struct LoadedRecital: Sendable {
     let entry: RecitalCatalog.Entry
     let manifest: RecitalManifest
     let performance: RecitalPerformance
+    let planningConfiguration: PianoPerformancePlanningConfiguration
     let prepared: PreparedScorePerformance
     let preparationOptions: ScorePreparationOptions
     let audioSequence: RecitalMIDISequence
@@ -214,7 +229,7 @@ actor RecitalArchiveLoader {
             let rootURL = try archiveRoot(for: entry)
             let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
             let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
-            guard manifest.version == 3, manifest.id == entry.id else {
+            guard manifest.version == RecitalManifest.currentVersion, manifest.id == entry.id else {
                 throw RecitalArchiveError.inconsistentPerformance
             }
             return manifest.score.sha256 == hash
@@ -228,39 +243,31 @@ actor RecitalArchiveLoader {
         let rootURL = try archiveRoot(for: entry)
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))
-        guard manifest.version == 3, manifest.id == entry.id,
-              manifest.leadInSeconds.isFinite, manifest.leadInSeconds >= 0 else {
+        guard manifest.version == RecitalManifest.currentVersion, manifest.id == entry.id else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         let directory = manifestURL.deletingLastPathComponent()
-        let performanceURL = try validated(manifest.performance, relativeTo: directory, root: rootURL)
         let scoreURL = try validated(manifest.score, relativeTo: directory, root: rootURL)
-        let planURL = try validated(manifest.plan, relativeTo: directory, root: rootURL)
-        let decoder = JSONDecoder()
-        let performance = try decoder.decode(RecitalPerformance.self, from: limitedData(performanceURL, limit: 64 * 1_048_576))
-        let plan = try decoder.decode(ScorePerformancePlan.self, from: limitedData(planURL, limit: 64 * 1_048_576))
-        guard performance.performanceSchemaVersion == 2, performance.id == entry.id,
-              performance.leadInSeconds == manifest.leadInSeconds,
-              performance.source.sha256 == manifest.score.sha256,
-              performance.source.nativePlanID == plan.id.rawValue,
-              plan.sourceScoreIdentity.scoreRevision == manifest.score.sha256,
-              performance.source.interpretationProfile == MusicXMLInterpretationProfile.r1PianoReference.id,
-              plan.physicalKeyPlan != nil, plan.physicalKeyValidationIssues.isEmpty,
-              performance.source.physicalKeyPlanSchemaVersion == plan.physicalKeyPlan?.schemaVersion,
-              performance.source.jointPlanning.isValid,
-              performance.source.jointPlanning == plan.physicalKeyPlan?.planning?.configuration,
-              performance.source.jointPlanning.leadInSeconds == manifest.leadInSeconds,
-              performance.duration.isFinite, performance.duration > 0 else {
+        let planURL = try Self.containedURL(manifest.plan.file, relativeTo: directory, root: rootURL)
+        let planBytes = try limitedData(planURL, limit: 64 * 1_048_576)
+        guard RecitalStageResources.digest(planBytes) == manifest.plan.sha256 else {
+            throw RecitalArchiveError.hashMismatch(planURL.lastPathComponent)
+        }
+        let plan = try JSONDecoder().decode(ScorePerformancePlan.self, from: planBytes)
+        guard plan.sourceScoreIdentity.scoreRevision == manifest.score.sha256,
+              let physical = plan.physicalKeyPlan,
+              physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
+              let configuration = physical.planning?.configuration, configuration.isValid,
+              plan.physicalKeyValidationIssues.isEmpty else {
             throw RecitalArchiveError.inconsistentPerformance
         }
-        let handTicket = performance.source.jointPlanning.revisitsInferredHands
+        let handTicket = configuration.revisitsInferredHands
         let stage = try loadStage(revalidating: handTicket)
         let keyboardHash = stage.configuration.piano.geometry.sha256
-        guard performance.source.jointPlanning.keyboardSHA256 == keyboardHash,
-              performance.source.handAllocation?.keyboardSHA256 == keyboardHash else {
+        guard configuration.keyboardSHA256 == keyboardHash else {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
-        if performance.source.jointPlanning.retaining != nil {
+        if configuration.retaining != nil {
             let externalStudyStage = stageConfigurationURL != RecitalStageResources.bundledConfigurationURL
                 && stage.configuration.scope == .localResearch
             guard (isLocal(entry) && localRootURL == rootURL) || externalStudyStage else {
@@ -269,7 +276,7 @@ actor RecitalArchiveLoader {
         }
         let options = ScorePreparationOptions.r1ReferencePlayback
         let planningRequest = try PianoPerformancePlanningRequest(
-            configuration: performance.source.jointPlanning, keyboardGeometryBytes: stage.geometryBytes)
+            configuration: configuration, keyboardGeometryBytes: stage.geometryBytes)
         let prepared: PreparedScorePerformance
         // ponytail: 仅复用当前演出已验证的纯值；来源、完整准备与物理参数或计划变化必须重新准备。
         if !handTicket, let previous, previous.options == options,
@@ -291,23 +298,23 @@ actor RecitalArchiveLoader {
         let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
         let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
         let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
-            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0, leadInSeconds: manifest.leadInSeconds)
+            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0, leadInSeconds: configuration.leadInSeconds)
         let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
         func time(at tick: Int) -> Double {
             schedule.timeSeconds(atTick: tick, tickToSeconds: tempo.timeSeconds(atTick:))
         }
-        try Self.validate(performance: performance, prepared: prepared, timeline: timeline,
-                          schedule: schedule, contacts: contacts, tickTime: time)
+        let performance = try RecitalPerformance(prepared: prepared, physical: physical,
+            schedule: schedule, contacts: contacts, tickTime: time)
         let audioSequence = try RecitalMIDISequenceBuilder().buildSequence(
             from: schedule.channelEvents(tickToSeconds: tempo.timeSeconds(atTick:)))
         guard audioSequence.durationSeconds <= performance.duration else {
             throw RecitalArchiveError.inconsistentPerformance
         }
-        let eventIDs = Dictionary(uniqueKeysWithValues: plan.noteEvents.map { ($0.id.description, $0.id) })
-        let intervals = try performance.notes.flatMap { note in
-            try note.owners.map { owner in
-                guard let eventID = eventIDs[owner.noteEventID] else { throw RecitalArchiveError.inconsistentPerformance }
-                return RecitalNotationInterval(eventID: eventID,
+        let notes = Dictionary(uniqueKeysWithValues: performance.notes.map { ($0.id, $0) })
+        let intervals = try physical.strokes.flatMap { stroke in
+            guard let note = notes[stroke.id.description] else { throw RecitalArchiveError.inconsistentPerformance }
+            return stroke.owners.map { owner in
+                RecitalNotationInterval(eventID: owner.noteEventID,
                     start: max(note.time, time(at: owner.startTick)), end: min(note.release, time(at: owner.endTick)))
             }
         }
@@ -323,11 +330,11 @@ actor RecitalArchiveLoader {
             title: entry.title, composer: entry.composer)
         let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
-                            performance: performance, performanceHash: manifest.performance.sha256,
+                            performance: performance, planHash: manifest.plan.sha256,
                             keyboardHash: keyboardHash, stage: stage)
         }
-        return LoadedRecital(entry: entry, manifest: manifest, performance: performance, prepared: prepared,
-                             preparationOptions: options, audioSequence: audioSequence, timeline: timeline, schedule: schedule,
+        return LoadedRecital(entry: entry, manifest: manifest, performance: performance,
+                             planningConfiguration: configuration, prepared: prepared, preparationOptions: options, audioSequence: audioSequence, timeline: timeline, schedule: schedule,
                              contactTimeline: contacts, notationIntervals: intervals, spatial: spatial, scorePaper: scorePaper,
                              stage: stage)
     }
@@ -372,76 +379,16 @@ actor RecitalArchiveLoader {
     func limitedData(_ url: URL, limit: Int) throws -> Data {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular,
-              let size = attributes[.size] as? NSNumber, size.int64Value <= limit else {
-            throw RecitalArchiveError.fileTooLarge
-        }
-        return try Data(contentsOf: url)
-    }
-
-    private static func validate(performance: RecitalPerformance, prepared: PreparedScorePerformance,
-                                 timeline: ScorePerformanceTimeline, schedule: ScorePerformanceTimeSchedule,
-                                 contacts: PianoKeyContactTimeline, tickTime: (Int) -> Double) throws {
-        let notes = performance.notes
-        guard performance.duration >= performance.leadInSeconds,
-              notes.allSatisfy({ $0.release <= performance.duration }),
-              performance.measures.allSatisfy({ $0.end <= performance.duration }),
-              timeline.events.allSatisfy({ event in
-                  schedule.timeSeconds(forEventID: event.id).map({ $0 <= performance.duration }) ?? false
-              }) else { throw RecitalArchiveError.inconsistentPerformance }
-        let plan = prepared.performancePlan
-        guard let physicalPlan = plan.physicalKeyPlan,
-              Set(notes.map(\.id)).count == notes.count,
-              notes.count == contacts.contacts.count,
-              performance.measures.count == prepared.measureSpans.count else {
+              let size = attributes[.size] as? NSNumber, size.int64Value > 0 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
-        let byID = Dictionary(uniqueKeysWithValues: contacts.contacts.map { ($0.occurrenceID, $0) })
-        let strokes = Dictionary(uniqueKeysWithValues: physicalPlan.strokes.map { ($0.id.description, $0) })
-        for note in notes {
-            guard let contact = byID[note.id], let stroke = strokes[note.id],
-                  let onset = contact.onsetSeconds, let release = contact.releaseSeconds,
-                  note.time.isFinite, note.release.isFinite, note.time >= 0, note.time < note.release,
-                  abs(note.time - onset) < 1e-7, abs(note.release - release) < 1e-7,
-                  abs(note.nativeTime + performance.leadInSeconds - onset) < 1e-7,
-                  abs(note.nativeRelease + performance.leadInSeconds - release) < 1e-7,
-                  note.attackEventID == stroke.id.description,
-                  note.attackEventIDs == stroke.attackEventIDs.map(\.description),
-                  note.midi == contact.midiNote, note.tick == stroke.onTick,
-                  note.offTick == stroke.physicalReleaseTick,
-                  abs(note.velocity * 127 - Double(contact.velocity)) < 1e-7,
-                  note.hand == contact.hand.rawValue,
-                  note.sourceHandAssignment == stroke.sourceHandAssignment,
-                  note.performanceHandAssignment == stroke.handAssignment,
-                  note.handAssignmentReason == "native-joint-hand-fingering",
-                  let decision = stroke.performance,
-                  note.finger == decision.finger, note.fingeringSource == decision.fingeringSource,
-                  note.attackStart == decision.mechanicalGate.attackStart,
-                  note.releaseEnd == decision.mechanicalGate.releaseEnd,
-                  abs(note.time - decision.mechanicalGate.noteOn) < 1e-7,
-                  abs(note.release - decision.mechanicalGate.noteOff) < 1e-7,
-                  note.owners.count == stroke.owners.count,
-                  zip(note.owners, stroke.owners).allSatisfy({ owner, expected in
-                      owner.noteEventID == expected.noteEventID.description && owner.startTick == expected.startTick && owner.endTick == expected.endTick
-                  }) else { throw RecitalArchiveError.inconsistentPerformance }
+        guard size.int64Value <= limit else { throw RecitalArchiveError.fileTooLarge }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard let bytes = try handle.read(upToCount: limit + 1), !bytes.isEmpty else {
+            throw RecitalArchiveError.inconsistentPerformance
         }
-        let pedals = timeline.events.compactMap { event -> (Double, Double)? in
-            guard case let .controlChange(controller, value) = event.kind, controller == 64,
-                  let time = schedule.timeSeconds(forEventID: event.id) else { return nil }
-            return (time, Double(value) / 127)
-        }
-        guard pedals.count == performance.pedals.count,
-              zip(pedals, performance.pedals).allSatisfy({ expected, actual in
-                  abs(expected.0 - actual.time) < 1e-7 && abs(expected.1 - actual.value) < 1e-7
-              }), zip(performance.measures, prepared.measureSpans).enumerated().allSatisfy({ index, pair in
-                  let (actual, expected) = pair
-                  guard let meter = prepared.attributeTimeline?.timeSignature(atTick: expected.startTick, partID: expected.partID) else { return false }
-                  return actual.beats == meter.beats && actual.beatType == meter.beatType
-                      && actual.time.isFinite && actual.end.isFinite && actual.time <= actual.end
-                      && actual.index == index
-                      && actual.number == (expected.sourceMeasureNumberToken.flatMap(Int.init) ?? expected.sourceMeasureIndex)
-                      && actual.occurrence == expected.occurrenceIndex
-                      && abs(actual.time - tickTime(expected.startTick)) < 1e-7
-                      && abs(actual.end - tickTime(expected.endTick)) < 1e-7
-              }) else { throw RecitalArchiveError.inconsistentPerformance }
+        guard bytes.count <= limit else { throw RecitalArchiveError.fileTooLarge }
+        return bytes
     }
 }

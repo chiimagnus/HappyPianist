@@ -12,8 +12,7 @@ struct RecitalMotionLibrary: Sendable {
         guard let physicalIdentity = program.stage?.configuration.physicalIdentity else {
             throw RecitalCompleteMotionError.identity
         }
-        let identity = [RecitalNativeMotionGeneration.eventVersion, program.manifest.score.sha256, program.manifest.plan.sha256,
-                        program.manifest.performance.sha256, physicalIdentity].joined(separator: ":")
+        let identity = ["research-local-trs/v2", program.manifest.plan.sha256, physicalIdentity].joined(separator: ":")
         let name = RecitalStageResources.digest(Data(identity.utf8)) + (full ? "-full.json" : "-clip.json")
         return directory.appending(path: name)
     }

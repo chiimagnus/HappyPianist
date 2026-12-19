@@ -129,13 +129,11 @@ struct RecitalSpatialTests {
         #expect(motion.keyDepths(at: 0) == Array(repeating: Float(0), count: 88))
     }
 
-    @Test(arguments: ["attack", "end", "early", "negative", "release", "infinite", "outside", "zeroAttack", "zeroRelease", "earlyRelease",
+    @Test(arguments: ["early", "negative", "release", "infinite", "outside", "zeroAttack", "zeroRelease", "earlyRelease",
                       "nanAttack", "nanStrike", "nanRelease", "nanEnd"])
-    func invalidOrMissingMechanicalWindowsCannotEnterSpatialPlayback(_ mutation: String) {
+    func invalidMechanicalWindowsCannotEnterSpatialPlayback(_ mutation: String) {
         let source: RecitalPerformance.Note
         switch mutation {
-        case "attack": source = note(attack: nil)
-        case "end": source = note(end: nil)
         case "early": source = note(attack: 1.1)
         case "negative": source = note(attack: -0.1)
         case "release": source = note(end: 1.3)
@@ -246,21 +244,14 @@ struct RecitalSpatialTests {
     }
 
     private func note(midi: Int = 60, time: Double = 1, release: Double = 1.4,
-                      attack: Double? = 0.965, end: Double? = 1.445) -> RecitalPerformance.Note {
-        .init(id: "\(midi)-\(time)", attackEventID: "\(midi)-\(time)",
-              attackEventIDs: ["\(midi)-\(time)"], midi: midi, time: time, nativeTime: time - 1,
-              release: release, nativeRelease: release - 1, velocity: 0.5, hand: "right",
-              sourceHandAssignment: .init(hand: .right, provenance: .heuristic),
-              performanceHandAssignment: .init(hand: .right, provenance: .heuristic),
-              handAssignmentReason: "native-joint-hand-fingering", finger: 3, fingeringSource: .planned,
-              tick: 0, offTick: 480, owners: [], attackStart: attack, releaseEnd: end)
+                      attack: Double = 0.965, end: Double = 1.445) -> RecitalPerformance.Note {
+        .init(id: "\(midi)-\(time)", attackEventIDs: ["\(midi)-\(time)"], midi: midi,
+              time: time, release: release, velocity: 64, hand: .right, finger: 3,
+              attackStart: attack, releaseEnd: end)
     }
 
     private func performance(_ notes: [RecitalPerformance.Note], pedals: [RecitalPerformance.Pedal] = []) -> RecitalPerformance {
-        .init(performanceSchemaVersion: 2, id: "motion-test", leadInSeconds: 1, duration: 4,
-              source: .init(handAllocation: nil, sha256: hash, nativePlanID: "test", interpretationProfile: "test",
-                            physicalKeyPlanSchemaVersion: 3, jointPlanning: .init(keyboardSHA256: hash)),
-              notes: notes, pedals: pedals, measures: [])
+        .init(duration: 4, notes: notes, pedals: pedals, measures: [])
     }
 }
 

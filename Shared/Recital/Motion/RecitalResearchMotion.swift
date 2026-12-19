@@ -47,12 +47,7 @@ struct RecitalResearchMotion: Sendable {
     static let maximumFileBytes = 64 * 1_048_576
 
     struct Document: Decodable, Sendable {
-        struct Identities: Decodable, Sendable {
-            let score: String
-            let plan: String
-            let performance: String
-            let physicalConfiguration: String
-        }
+        typealias Identities = RecitalStageConfiguration.ResearchMotion.Identities
         struct Provenance: Decodable, Sendable {
             let sourceMotionSHA256: String
             let method: String
@@ -92,12 +87,11 @@ struct RecitalResearchMotion: Sendable {
     /// Validate the file and its physical binding before deciding which score may use it.
     init(document: Document, stage: LoadedRecitalStage) throws {
         guard let assets = stage.assets, stage.nativeImportContract != nil,
-              document.version == 1, document.kind == "research-local-trs/v1",
+              document.version == 2, document.kind == "research-local-trs/v2",
               document.interpolation == RecitalPoseSampling.interpolation,
               !document.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               RecitalSpatialAssets.isDigest(document.identities.score),
               RecitalSpatialAssets.isDigest(document.identities.plan),
-              RecitalSpatialAssets.isDigest(document.identities.performance),
               document.identities.physicalConfiguration == stage.configuration.physicalIdentity,
               RecitalSpatialAssets.isDigest(document.provenance.sourceMotionSHA256),
               !document.provenance.method.isEmpty, !document.provenance.morphs.isEmpty,
@@ -141,11 +135,10 @@ struct RecitalResearchMotion: Sendable {
     }
 
     /// An otherwise valid clip for another score leaves that score's complete music playable.
-    /// A matching score still requires its exact plan, performance and authored time coverage.
+    /// A matching score still requires its exact plan and authored time coverage.
     func applies(to program: LoadedRecital) throws -> Bool {
         guard document.identities.score == program.manifest.score.sha256 else { return false }
         guard document.identities.plan == program.manifest.plan.sha256,
-              document.identities.performance == program.manifest.performance.sha256,
               document.maximumFrameInterval <= program.duration,
               window.upperBound <= program.duration else { throw RecitalCompleteMotionError.identity }
         return true

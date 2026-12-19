@@ -1737,7 +1737,7 @@ struct RecitalNativeMotionGenerationTests {
         opening: Generation.Report, started: ContinuousClock.Instant, configurationURL: URL
     ) async throws {
         guard let stage = original.stage, stage.configuration.scope == .localResearch,
-              original.performance.source.jointPlanning.retaining == nil else {
+              original.planningConfiguration.retaining == nil else {
             throw Generation.Failure.input("Focused study requires the original local research stage")
         }
         let studies = studies.standardizedFileURL.resolvingSymlinksInPath()
@@ -1781,13 +1781,13 @@ struct RecitalNativeMotionGenerationTests {
                     let data = try await loader.limitedData(manifestURL, limit: 1_048_576)
                     let spec = try JSONDecoder().decode(RecitalManifest.self, from: data)
                     guard spec.spatial == nil, spec.plan.sha256 == digest,
-                          spec.score.sha256 == original.manifest.score.sha256,
-                          spec.leadInSeconds == original.manifest.leadInSeconds else {
+                          spec.score.sha256 == original.manifest.score.sha256 else {
                         throw Generation.Failure.input("External plan, score, keyboard or stage mismatch")
                     }
                     let cold = try await loader.load(entry)
                     guard cold.manifest.plan.sha256 == digest,
-                          cold.manifest.performance.sha256 != original.manifest.performance.sha256,
+                          cold.manifest.plan.sha256 != original.manifest.plan.sha256,
+                          cold.planningConfiguration.leadInSeconds == original.planningConfiguration.leadInSeconds,
                           cold.spatial == nil, cold.researchMotion == nil else {
                         throw Generation.Failure.input("Unexpected plan or stale motion in focused study")
                     }
@@ -2047,7 +2047,7 @@ struct RecitalNativeMotionGenerationTests {
             } onCancel: { task.cancel() }
         } catch {
             let failure = ["mode": mode, "error": String(describing: error),
-                "plan": request.identities.plan, "performance": request.identities.performance,
+                "plan": request.identities.plan,
                 "physicalConfiguration": request.identities.physicalConfiguration,
                 "iterationsPerSolve": String(iterations), "ownerBudgetSeconds": String(explorationBudget.maximumSeconds)]
             try encoder.encode(failure).write(to: directory.appendingPathComponent("failure.json"), options: .withoutOverwriting)
@@ -2129,7 +2129,7 @@ struct RecitalNativeMotionGenerationTests {
         }
         if mode == "generate" {
             let context = try #require(report.eventContext)
-            #expect(report.kind == "native-event/v2")
+            #expect(report.kind == "native-event/v3")
             #expect(context.duration == program.duration && context.solveSeconds >= 0)
             #expect(report.events == request.events)
             let source = try #require(written)
@@ -2146,13 +2146,12 @@ struct RecitalNativeMotionGenerationTests {
             #expect(report.interpolationSamples.isEmpty)
         }
         #expect(report.identities.plan == program.manifest.plan.sha256)
-        #expect(report.identities.performance == program.manifest.performance.sha256)
         #expect(report.identities.physicalConfiguration == stage.configuration.physicalIdentity)
     }
 
     private func checkpointFixtureHeader() -> Generation.Checkpoint.Header {
         let report = Generation.Report(kind: "checkpoint-io-test-not-motion",
-            identities: .init(score: "fixture-score", plan: "fixture-plan", performance: "fixture-performance",
+            identities: .init(score: "fixture-score", plan: "fixture-plan",
                               physicalConfiguration: "fixture-physical"),
             requestedWindow: [0, 4], events: [], budget: .init(),
             parameters: [.init(joint: "fixture", axis: [0, 1, 0], minimumRadians: -1, maximumRadians: 1)],

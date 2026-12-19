@@ -1,4 +1,5 @@
 import Foundation
+import MusicCore
 import ScorePerformance
 import PianoPerformance
 import ScorePreparation
@@ -9,7 +10,7 @@ import simd
 /// Generates research motion in the joint domain, auditing posed material separately.
 /// The previous per-pose solver remains available for frozen diagnostic replay only.
 enum RecitalNativeMotionGeneration {
-    static let eventVersion = "native-event/v2"
+    static let eventVersion = "native-event/v3"
 
     enum Failure: LocalizedError, Equatable {
         case input(String)
@@ -41,9 +42,9 @@ enum RecitalNativeMotionGeneration {
         let end: Double
 
         init(_ note: RecitalPerformance.Note) throws {
-            guard let hand = RecitalSkinSurface.Hand(rawValue: note.hand),
-                  (1...5).contains(note.finger), let start = note.attackStart,
-                  let end = note.releaseEnd, !note.id.isEmpty, !note.attackEventIDs.isEmpty,
+            let start = note.attackStart, end = note.releaseEnd
+            guard let hand = RecitalSkinSurface.Hand(rawValue: note.hand.rawValue),
+                  (1...5).contains(note.finger), !note.id.isEmpty, !note.attackEventIDs.isEmpty,
                   (21...108).contains(note.midi),
                   [start, note.time, note.release, end].allSatisfy(\.isFinite),
                   start >= 0, start < note.time, note.time <= note.release, note.release < end else {
@@ -67,12 +68,7 @@ enum RecitalNativeMotionGeneration {
         }
     }
 
-    struct Identities: Codable, Sendable {
-        let score: String
-        let plan: String
-        let performance: String
-        let physicalConfiguration: String
-    }
+    typealias Identities = RecitalStageConfiguration.ResearchMotion.Identities
 
     struct Request: Sendable {
         let events: [Event]
@@ -82,10 +78,7 @@ enum RecitalNativeMotionGeneration {
         let duration: Double
 
         init(program: LoadedRecital, throughOccurrenceID: String? = nil) throws {
-            guard let stage = program.stage,
-                  program.performance.source.nativePlanID == program.prepared.performancePlan.id.rawValue else {
-                throw Failure.input("Missing stage or mismatched source performance plan")
-            }
+            guard let stage = program.stage else { throw Failure.input("Missing stage") }
             let converted: [Event] = try program.performance.notes.map { try Event($0) }
             events = converted.sorted { left, right in
                 if left.start == right.start { return left.id < right.id }
@@ -107,7 +100,6 @@ enum RecitalNativeMotionGeneration {
             duration = program.duration
             window = 0...end
             identities = .init(score: program.manifest.score.sha256, plan: program.manifest.plan.sha256,
-                performance: program.manifest.performance.sha256,
                 physicalConfiguration: stage.configuration.physicalIdentity)
             pianoMotion = try .init(performance: program.performance)
         }
@@ -882,8 +874,8 @@ enum RecitalNativeMotionGeneration {
             let morphs: String
             let limitations: [String]
         }
-        let version = 1
-        let kind = "research-local-trs/v1"
+        let version = 2
+        let kind = "research-local-trs/v2"
         let interpolation = RecitalPoseSampling.interpolation
         let title: String
         let identities: Identities
@@ -2015,7 +2007,7 @@ enum RecitalNativeMotionGeneration {
         private func publication(report: Report, stage: LoadedRecitalStage, title: String,
                                  writtenDigest: String?) throws -> Publication {
             guard (report.kind == "native-timed-solve/v1" && report.eventContext == nil) ||
-                    (report.kind == "native-event/v2" && report.eventContext != nil),
+                    (report.kind == "native-event/v3" && report.eventContext != nil),
                   report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
                   let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
             let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)

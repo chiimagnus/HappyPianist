@@ -62,7 +62,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | 模式 | 核验 |
 | --- | --- |
 | probe | `RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP`、`RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
-| generate | `native-event/v2` 报告、检查点、恢复摘要和拒绝记录。分别核对求解耗时、检查范围、实际 `motion-N.json` 数量与起止 |
+| generate | `native-event/v3` 报告、检查点、恢复摘要和拒绝记录。分别核对求解耗时、检查范围、实际 `motion-N.json` 数量与起止 |
 | replay | `RAIN_NATIVE_REPLAY_STARTED`／`RAIN_NATIVE_REPLAY_COMPLETE`、replay-source.json 和每格 replay-native-record-ID.json；核对原 Attempt 前态、材料身份与实际 TRS，不拼接发布或自动续算 |
 | source-export | `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE` 与 `RAIN_NATIVE_RESEARCH_CLIPS`；原报告逐字一致，来源、范围、拒绝与新增数可追溯，不执行新 solve |
 
@@ -104,7 +104,7 @@ source-export 只连接原时间格中相邻且有效的真实候选，保留断
 
 只用于 Debug `localResearch`、`generate`、默认开窗。先对照同谱原版；没有发布段且已测到明确的手部冲突时，才从原计划重选自动指号。保留手别、原谱指法、键钟与踏板；快速复奏不拆组。若目标不唯一或接触证据不足，不生成替代动作。改指搜索无解或耗尽转移次数时保留原检查结果；重建基线失败、总耗时超限或取消仍中止本轮。
 
-1. 指向独立的档案根目录。缺档时，按 `pending-<摘要>.json` 的规划配置，用同版 `PerformanceExport --source-candidate` 配合 `--planning-configuration` 生成候选，再用 `--recital-plan` 重建演奏文件；在 `<摘要>/Study.app/Contents/Resources` 单曲安装 Debug 音乐包。不改原曲库。复跑可能请求另一组。
+1. 指向独立的档案根目录。缺档时，将 `pending-<摘要>.json` 作为 `PerformanceExport --recital-plan` 的 `--planning-configuration`，用同谱和同一研究舞台生成计划及版本 4 清单；放在 `<摘要>/` 的单曲档案，不改正式曲库。复跑可能请求另一组。
 2. 对照原窗报告和 `focused-<摘要>` 下两份扩窗报告，核对改指事件、`verified-splice.json` 与 `dense-gaps.json`。既有通过点和边不得回退；以真实播放器轨迹检查接缝及发布段各边的 256 等分。有拒绝或缺测时不得拿另一计划的动作填补。
 3. 只在新副本中装配匹配的计划与演奏清单，其余曲目不动；按上节从外部加载新动作并验证错配拒绝。静态预览不装载原生动作，密采样通过不等于连续无碰或整曲通过。
 
