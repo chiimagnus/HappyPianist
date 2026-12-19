@@ -45,6 +45,49 @@ private final class RecitalAudioExecutor: SerialExecutor {
     }
 }
 
+/// An immutable render can outlive its playback graph during a selection change.
+final class RecitalAudioRender: Sendable {
+    fileprivate struct Input: Equatable, Sendable {
+        struct SoundBank: Equatable, Sendable {
+            let url: URL
+            let device: UInt64
+            let file: UInt64
+            let size: UInt64
+            let modified: Date
+
+            init?(_ url: URL) {
+                let values = try? FileManager.default.attributesOfItem(atPath: url.path)
+                guard let device = values?[.systemNumber] as? NSNumber,
+                      let file = values?[.systemFileNumber] as? NSNumber,
+                      let size = values?[.size] as? NSNumber,
+                      let modified = values?[.modificationDate] as? Date else { return nil }
+                self.url = url
+                self.device = device.uint64Value
+                self.file = file.uint64Value
+                self.size = size.uint64Value
+                self.modified = modified
+            }
+        }
+
+        let midiData: Data
+        let minimumDuration: Double
+        let independentTracks: Int
+        let soundBank: SoundBank
+    }
+
+    let url: URL
+    fileprivate let format: PianoAudioFormat
+    fileprivate let input: Input?
+
+    fileprivate init(url: URL, format: PianoAudioFormat, input: Input?) {
+        self.url = url
+        self.format = format
+        self.input = input
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
+
 /// Owns one file and the output graph only while playing. The source-sample
 /// timeline is the only performance clock at every playback rate.
 actor RecitalAudioPlayer {
@@ -57,7 +100,7 @@ actor RecitalAudioPlayer {
     private var player: AVAudioPlayerNode?
     private var file: AVAudioFile?
     private var fileURL: URL?
-    private var ownedRenderURL: URL?
+    private(set) var preparedRender: RecitalAudioRender?
     private var format: PianoAudioFormat?
     private var playbackFrames: ClosedRange<Int64> = 0...0
     private var segmentStart: Int64 = 0
@@ -87,26 +130,42 @@ actor RecitalAudioPlayer {
         mediaResetTask?.cancel()
         #endif
         releaseOutputGraph()
-        if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
+        file = nil
     }
 
-    func prepare(midiData: Data, minimumDuration: Double, independentTracks: Int = 1) throws -> PianoAudioFormat {
+    func prepare(midiData: Data, minimumDuration: Double, independentTracks: Int = 1,
+                 reusing previous: RecitalAudioRender? = nil) throws -> PianoAudioFormat {
         close()
+        try Task.checkCancellation()
         guard let soundFontURL = PianoSamplerGraph.soundFontURL() else {
             throw PianoOfflineRenderError.missingSoundFont
         }
+        let input = RecitalAudioRender.Input.SoundBank(soundFontURL).map {
+            RecitalAudioRender.Input(midiData: midiData, minimumDuration: minimumDuration,
+                                     independentTracks: independentTracks, soundBank: $0)
+        }
+        if let input, let previous, previous.input == input {
+            do {
+                try load(url: previous.url, expected: previous.format)
+                try Task.checkCancellation()
+                preparedRender = previous
+                return previous.format
+            } catch {
+                // The temporary file may have been reclaimed; render normally.
+                close()
+                try Task.checkCancellation()
+            }
+        }
+        // The UUID file isn't shared until the renderer and reader both verify it.
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("recital-render-\(UUID().uuidString).caf")
-        let pendingURL = url.deletingPathExtension().appendingPathExtension("pending.caf")
-        defer { try? FileManager.default.removeItem(at: pendingURL) }
         do {
             let format = try PianoOfflineRenderer.render(midiData: midiData, minimumDuration: minimumDuration,
-                                                        soundFontURL: soundFontURL, outputURL: pendingURL,
+                                                        soundFontURL: soundFontURL, outputURL: url,
                                                         independentTracks: independentTracks)
             try Task.checkCancellation()
-            try FileManager.default.moveItem(at: pendingURL, to: url)
             try load(url: url, expected: format)
-            ownedRenderURL = url
+            preparedRender = RecitalAudioRender(url: url, format: format, input: input)
             return format
         } catch {
             close()
@@ -260,8 +319,7 @@ actor RecitalAudioPlayer {
         releaseOutputGraph()
         file = nil
         fileURL = nil
-        if let ownedRenderURL { try? FileManager.default.removeItem(at: ownedRenderURL) }
-        ownedRenderURL = nil
+        preparedRender = nil
         format = nil
         playbackFrames = 0...0
         segmentStart = 0
