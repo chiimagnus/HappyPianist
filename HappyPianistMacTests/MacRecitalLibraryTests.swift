@@ -99,6 +99,57 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
+    @MainActor @Test func recitalSpeedSharesTheSourceClockWithTheKeyboard() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let fixture = try await makeRecitalArchiveFixture(fermata: true, parent: paths.directory)
+        let source = fixture.directory.appending(path: "score.musicxml")
+        let loader = stageLoader(local: try paths.value.rootDirectoryURL())
+        let choices = try await loader.libraryChoices(for: source, songID: UUID(), title: "Speed test")
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
+        await session.select(try #require(choices.first))?.value
+        let program = try #require(session.program)
+        let note = try #require(program.performance.notes.first)
+        let keys = try RecitalPianoMotion(performance: program.performance)
+        let duration = session.durationSeconds
+        #expect(session.playbackSpeedStep == 10)
+
+        @MainActor func waitUntil(_ satisfied: () -> Bool) async throws {
+            let clock = ContinuousClock()
+            let deadline = clock.now + .seconds(4)
+            while !satisfied(), clock.now < deadline {
+                try await Task.sleep(for: .milliseconds(15))
+            }
+            try #require(satisfied())
+        }
+
+        session.setPlaybackSpeed(step: 1)
+        try await waitUntil { !session.isBusy }
+        session.seek(to: max(0, note.time - 0.05))
+        try await waitUntil { !session.isBusy }
+        let origin = session.positionSeconds
+        #expect(!session.isPlaying)
+        session.togglePlayback()
+        try await waitUntil { session.isPlaying && session.positionSeconds >= note.time + 0.04 }
+        #expect(session.playbackSpeedStep == 1 && session.durationSeconds == duration)
+        #expect(keys.keyDepths(at: session.positionSeconds)[note.midi - 21] > 0)
+        #expect(session.positionSeconds - origin < 0.20)
+        let beforeSwitch = session.positionSeconds
+        session.setPlaybackSpeed(step: 10)
+        try await waitUntil { !session.isBusy && session.isPlaying && session.positionSeconds >= beforeSwitch }
+        #expect(session.playbackSpeedStep == 10)
+        session.togglePlayback()
+        try await waitUntil { !session.isBusy && !session.isPlaying }
+        let pausedAt = session.positionSeconds
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(session.positionSeconds == pausedAt)
+        session.seek(to: note.release)
+        try await waitUntil { !session.isBusy }
+        #expect(abs(session.positionSeconds - note.release) <= 1 / 48_000.0)
+        #expect(keys.keyDepths(at: session.positionSeconds)[note.midi - 21] < 0.001)
+        await session.retire()
+    }
+
     @MainActor @Test func replacingThenDeletingOneScoreLeavesTheOtherScoreIntactAfterRestart() async throws {
         let paths = try isolatedPaths()
         defer { try? FileManager.default.removeItem(at: paths.directory) }
