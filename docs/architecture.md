@@ -107,13 +107,13 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 
 | 所有者 | 状态与资源 |
 | --- | --- |
-| LiveAppGraph | AVP 欣赏请求、来源解析与窗口返回 |
-| SongLibraryViewModel / Library | 选曲、导入交互及文件事务 |
+| LiveAppGraph | visionOS 曲库窗口选曲、演出请求和窗口交接 |
+| SongLibraryViewModel / Library | 曲库索引、持久化、导入队列及文件事务 |
 | RecitalSession | 当前演出、加载、播放及取消范围 |
 | RecitalArchiveLoader | 归档与独立可信舞台合同 |
 | RecitalAudioPlayer | 临时 CAF、输出图、样本时钟及 AVP 音频会话 |
 | RecitalSpatialRuntime | 同一舞台、机构及姿态发布 |
-| HappyPianistMacApp / MacRecitalView | 个人曲库的演奏版本、Mac 窗口及相机 |
+| HappyPianistMacApp / MacRecitalView | Mac 曲库窗口选曲、舞台操作及相机 |
 
 [Shared/PianoStage](../Shared/PianoStage/) 独占钢琴几何、绑定及机构，不处理曲目。
 Shared/Recital 管会话、舞台、乐谱、动作和离线触点；Shared/Audio 管采样与音频 I/O。
@@ -121,8 +121,9 @@ Shared/Recital 管会话、舞台、乐谱、动作和离线触点；Shared/Audi
 
 ### 现有用户流程
 
-曲谱资源窗口采用平面 SwiftUI，不加载 RealityKit 舞台或音频。点「欣赏」后才由宿主启动对应演出：
-AVP 的 value WindowGroup 按请求 UUID 打开或关闭，目标窗口 active 后交接，不用 pushWindow 继承不同窗口样式。
+macOS 和 visionOS 共用 SwiftUI 曲库视图。宿主持有窗口浏览状态；曲库预览不更改演出会话。
+点「欣赏」后才由宿主交接到舞台。visionOS 的 value WindowGroup 按请求 UUID 打开或关闭，
+目标窗口 active 后交接，不用 pushWindow 继承不同窗口样式。操作见[曲谱资源库](configuration.md#曲谱资源库)。
 
 欣赏采用单一原生玻璃 Ornament，使用系统底板、拖动条及表面吸附；真实大小优先 1:1，受系统限制时报告实际比例。
 未吸附时以中央 C 键高度和底部绘制余量调整舞台；吸附后底面贴合。高度微调最多上下各 30 cm，受系统余量约束，
