@@ -180,43 +180,28 @@ interpretation or failed mechanical checks produce no candidate.
 
 ## Export the same plan for a native recital archive
 
-The native R1 archive retains the complete Codable `ScorePerformancePlan`.
-Export it from the exact source, physical performance and keyboard geometry
-being used for that archive:
+An archive has three documents: `manifest.json` (version 4), the original
+MusicXML/MXL score and its `ScorePerformancePlan`. The manifest identifies
+the score and plan by SHA-256. The plan records its planning settings, including
+lead-in and the identity of the geometry. The App gets geometry from the actual
+stage and derives the playback clock from the plan. It does not read a keyboard
+copy or a second, seconds-based performance file.
 
 ```sh
 swift run --package-path Tools/PerformanceExport \
   --triple arm64-apple-macosx15.0 PerformanceExport \
-  --recital-plan /path/to/source.musicxml /path/to/performance.json \
-  /path/to/piano-geometry.json /tmp/happypianist-recital-plan.json
+  --recital-plan /path/to/source.musicxml /tmp/happypianist-recital-plan.json
 ```
 
-This command rebuilds and compares the same native plan, canonical logical notes,
-physical ownership, timing, tempo, pedal, meter, hands and fingering.
-It requires the recorded joint configuration and exact keyboard hash, then rebuilds
-the same complete Core selection. A hand, finger or mechanical-gate mismatch identifies the affected
-note and fact, so the exact input can be corrected without weakening validation.
-Its duration must cover every measure (including final rests), controller,
-tempo segment, sounding note and mechanical release. All score boundaries use
-the shared schedule's cumulative pauses, including a fermata followed by a final
-rest with no transport event. Individual commands keep their event-specific times
-when several commands straddle a pause at the same tick.
-It writes the unchanged plan only after all inputs remain unchanged.
-The native archive uses manifest version 3 with a required keyboard file/hash and no stored audio;
-`RecitalArchiveLoader` repeats the same source, geometry and configuration reconstruction.
-The output must be a new private file outside the repository or within its
-`.build` directory. Existing files, input aliases and other repository paths,
-including native resources, are rejected.
+The command reads the score and the default Rain stage directly. It accepts
+`--stage-configuration` and `--stage-asset-root` for a selected stage, and
+`--planning-configuration` to reproduce a recorded planning choice. It does not
+accept a keyboard override or an earlier seconds projection. If a study needs
+seconds for analysis, `--research-projection /tmp/projection.json` derives it
+from that same plan in one run; never include it in a recital archive.
 
-The same optional `--stage-configuration` and `--stage-asset-root` flags also work
-on `--recital-plan`. The positional keyboard file must match that configuration's
-geometry hash. This makes source-candidate generation and frozen-plan reconstruction
-check the same selected asset identity without changing the frozen music bytes.
-
-A plan archive is not motion or performance acceptance.
-An unaccepted candidate remains an unaccepted candidate after serialization.
-The command neither rewrites performance metadata nor creates another round
-of wrist evidence or musical interpretation.
+Outputs must be fresh and private, outside the repository or within its
+`.build` directory. A plan or seconds projection does not certify any motion.
 
 ## Batch rebuild external studies
 
@@ -232,13 +217,12 @@ python3 Tools/PerformanceExport/prepare_recital_assets.py \
 ```
 
 Omit `--piece` to process every study in the chosen directory; repeat it to
-select several. The default is the current Rain stage. For keyboard-only
-research, pass `--keyboard-geometry` instead of `--stage-configuration`.
-The destination must be new and private. Each completed study contains an
-unchanged copy of the score, its regenerated plan and performance, and
-diagnostic logs. If an earlier external performance identifies the same score,
-its source attribution is retained, but its note events are never reused.
-An invalid study is reported without stopping the others.
+select several. The default is the current Rain stage. Each completed
+`<piece>/recital/` holds only the version 4 archive. Diagnostics and
+`benchmark.json` sit beside it. Optional attribution belongs to the input
+descriptor's `sourceAttribution` object with the exact score `sha256`.
+Earlier seconds files are not read or copied. An invalid study is reported
+without stopping the others.
 
 The optional comparison windows in `benchmark.json` are defined by real
 mechanical attack and release boundaries. They select representative chords,
@@ -248,8 +232,11 @@ The report is neither verified motion nor a playing-speed requirement.
 
 ## Play an external motion candidate
 
-Generate `research-local-trs/v1` against the selected physical stage and exact
-musical archive. Declare the shared interpolation contract
+Generate `research-local-trs/v2` against the selected physical stage and exact
+score and plan. For Hand-thesia, use the same separate `--research-projection`
+for the comparison and retargeting. Pass it to the retargeter with
+`--projection` and the version 4 archive directory with `--recital`.
+Declare the shared interpolation contract
 `anatomical-parent-offset/slerp-anatomical-local-rotation/linear-morph`; older labels are rejected.
 Include the complete joint and morph binding, true source time knots, and all
 frames for the declared interval. The native generator, research player and
@@ -273,11 +260,9 @@ replace the formal complete-motion quality gate.
 
 ## Native decisions and read-only diagnostics
 
-`--source-candidate` projects the selected native physical strokes and their
-mechanical gates directly into schema 2. `--recital-plan` verifies every frozen
-logical note, physical owner, hand, finger, gate and timing against the actual
-source and planning configuration; unsupported JSON fields are rejected.
-The exporter neither replans fingers independently nor adjusts releases.
+`--source-candidate` is an offline projection of the native plan's physical
+strokes and gates, not an input to `--recital-plan`. Both commands use the same
+planner and do not reassign fingers or adjust releases during projection.
 
 `sourceHandAssignment` retains the physical owner's hand before joint selection,
 identified by `handSourceEventID`; the raw logical assignments remain in

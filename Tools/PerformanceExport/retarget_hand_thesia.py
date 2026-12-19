@@ -13,6 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
+from hand_thesia_candidate import validate_archive_identity
+from prepare_recital_assets import contained
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("stage", ROOT / "Tools/Build/install-recital-stage.py")
 stage = importlib.util.module_from_spec(spec)
@@ -218,29 +221,33 @@ class Retarget:
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--landmarks",type=Path,required=True)
-    ap.add_argument("--recital",type=Path,required=True)
+    ap.add_argument("--recital", type=Path, required=True, help="Version 4 archive directory")
+    ap.add_argument("--projection", type=Path, required=True, help="Exact separate seconds projection used for comparison")
     ap.add_argument("--comparison",type=Path,required=True)
     ap.add_argument("--output",type=Path,required=True)
     args=ap.parse_args()
     source,comparison = read(args.landmarks),read(args.comparison)
     song=args.recital
-    perf=read(song/"performance.json")
+    perf=read(args.projection)
+    manifest=read(song/"manifest.json")
+    score_hash=digest(contained(song, manifest["score"]["file"]))
+    plan_hash=digest(contained(song, manifest["plan"]["file"]))
     if (not comparison["musicalFactsMatch"] or digest(args.landmarks)!=comparison["landmarksSHA256"]
-            or digest(song/"performance.json")!=comparison["performanceSHA256"]
+            or digest(args.projection)!=comparison["performanceSHA256"]
             or source["performanceMode"]!="fixed"):
         raise ValueError("Expected the exact fixed performance landmarks")
     config=read(ROOT/"Tools/Build/stage-rain-research.json")
     solver=Retarget(config)
-    if comparison["nativeKeyboardSHA256"]!=config["piano"]["geometry"]["sha256"]:
+    keyboard_hash=config["piano"]["geometry"]["sha256"]
+    if comparison["nativeKeyboardSHA256"]!=keyboard_hash:
         raise ValueError("Wrong keyboard")
-    score=song.parent/read(song/"manifest.json")["score"]
+    validate_archive_identity(manifest, score_hash, plan_hash, perf, keyboard_hash)
     fps,count=source["fps"],source["frames"]
     if source["t0"]!=0 or not 2<=count<=30000 or set(source["hands"])!={"L","R"}:
         raise ValueError("Invalid source coverage")
-    result={"version":1,"kind":"research-local-trs/v1",
+    result={"version":2,"kind":"research-local-trs/v2",
             "interpolation":stage.MOTION_INTERPOLATION,"title":"Hand-thesia · Rain 动作预览",
-            "identities":{"score":digest(score),"plan":digest(song/"plan.json"),
-                          "performance":digest(song/"performance.json"),
+            "identities":{"score":score_hash,"plan":plan_hash,
                           "physicalConfiguration":stage.physical_identity(config)},
             "provenance":{"sourceMotionSHA256":digest(args.landmarks),
                           "method":"fixed landmarks; native-length arm IK and finger direction retarget",

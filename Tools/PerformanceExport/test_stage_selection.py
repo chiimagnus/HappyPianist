@@ -32,12 +32,6 @@ class StageSelectionTests(unittest.TestCase):
         self.source = self.root / "stage-score.musicxml"
         self.source.write_text(STAGE_SCORE)
         self.source_hash = hashlib.sha256(self.source.read_bytes()).hexdigest()
-        self.performance = self.root / "unstaged-performance.json"
-        generated = self.run_command(["--source-candidate", self.source, self.performance,
-            "--interpretation-profile", "r1-piano-physical-ownership-v6",
-            "--keyboard-geometry", GEOMETRY])
-        self.assertEqual(generated.returncode, 0, generated.stderr)
-
     def tearDown(self):
         self.assertEqual(hashlib.sha256(self.source.read_bytes()).hexdigest(), self.source_hash)
         self.temp.cleanup()
@@ -51,10 +45,10 @@ class StageSelectionTests(unittest.TestCase):
         return subprocess.run([str(BINARY), *map(str, arguments)], cwd=self.root,
                               capture_output=True, text=True, timeout=300)
 
-    def run_export(self, options, name="performance.json", recital=False, geometry=GEOMETRY):
+    def run_export(self, options, name="performance.json", recital=False):
         output = self.root / name
         if recital:
-            arguments = ["--recital-plan", self.source, self.performance, geometry, output]
+            arguments = ["--recital-plan", self.source, output]
         else:
             arguments = ["--source-candidate", self.source, output,
                          "--interpretation-profile", "r1-piano-physical-ownership-v6"]
@@ -95,10 +89,17 @@ class StageSelectionTests(unittest.TestCase):
         self.assertEqual([(r["piece"], r["status"]) for r in report["pieces"]],
                          [("invalid", "failed"), ("valid", "exported")], process.stderr)
         rebuilt = output / "valid"
-        self.assertEqual((rebuilt / "score.musicxml").read_bytes(), source.read_bytes())
-        self.assertTrue((rebuilt / "research-recital/plan.json").is_file())
-        self.assertTrue((rebuilt / "research-recital/performance.json").is_file())
-        self.assertFalse((folder / "research-recital/performance.json").exists())
+        archive = rebuilt / "recital"
+        self.assertEqual({file.name for file in archive.iterdir()}, {"score.musicxml", "plan.json", "manifest.json"})
+        self.assertEqual((archive / "score.musicxml").read_bytes(), source.read_bytes())
+        manifest = json.loads((archive / "manifest.json").read_bytes())
+        self.assertEqual(manifest["version"], 4)
+        self.assertEqual(set(manifest), {"version", "id", "score", "plan"})
+        for item in (manifest["score"], manifest["plan"]):
+            self.assertEqual(hashlib.sha256((archive / item["file"]).read_bytes()).hexdigest(), item["sha256"])
+        self.assertFalse(list(rebuilt.rglob("*projection.json")))
+        self.assertFalse(list(rebuilt.rglob("keyboard.json")))
+        self.assertFalse(list(rebuilt.rglob("performance.json")))
         self.assertFalse(json.loads((rebuilt / "benchmark.json").read_text())["motionProvided"])
 
     def test_external_batch_preserves_source_attribution_but_not_old_performance(self):
@@ -108,22 +109,22 @@ class StageSelectionTests(unittest.TestCase):
         archive.mkdir(parents=True)
         score = folder / "score.musicxml"
         score.write_bytes(self.source.read_bytes())
-        (archive / "manifest.json").write_text('{"score":"score.musicxml"}')
+        # Historical timing data is not read at all, even if unparseable.
         prior = archive / "performance.json"
+        prior.write_bytes(b"Superseded private research data")
         for identity, expected in ((self.source_hash, "Author-approved test edition"), ("0" * 64, None)):
             with self.subTest(matching=expected is not None):
-                prior.write_text(json.dumps({"source": {"sha256": identity, "license": "Author-approved test edition"},
-                                             "notes": []}))
+                (archive / "manifest.json").write_text(json.dumps({"score": "score.musicxml",
+                    "sourceAttribution": {"sha256": identity, "license": "Author-approved test edition"}}))
                 frozen = prior.read_bytes()
                 output = self.root / ("matching" if expected else "different")
                 result = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_recital_assets.py")),
                     "--study-root", str(study), "--binary", str(BINARY), "--output", str(output)],
                     cwd=self.root, capture_output=True, text=True, timeout=120)
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                rebuilt = json.loads((output / "piece/research-recital/performance.json").read_bytes())
-                canonical_license = json.loads(self.performance.read_bytes())["source"]["license"]
-                self.assertEqual(rebuilt["source"]["license"], expected or canonical_license)
-                self.assertEqual(len(rebuilt["notes"]), 2)
+                rebuilt = json.loads((output / "piece/benchmark.json").read_bytes())
+                self.assertEqual(rebuilt.get("sourceAttribution", {}).get("license"), expected)
+                self.assertEqual(rebuilt["physicalNotes"], 2)
                 self.assertEqual(prior.read_bytes(), frozen)
 
     def test_presentation_changes_preserve_same_musical_candidate(self):
@@ -162,9 +163,10 @@ class StageSelectionTests(unittest.TestCase):
                               "--keyboard-geometry", GEOMETRY])
         changed_geometry = self.root / "different-geometry.json"
         changed_geometry.write_bytes(GEOMETRY.read_bytes() + b"\n")
-        error = self.assert_rejected(["--stage-configuration", STAGE, "--stage-asset-root", REPO],
-                                    recital=True, geometry=changed_geometry, name="bad-plan.json")
-        self.assertIn("Recital keyboard differs", error)
+        error = self.assert_rejected(["--stage-configuration", STAGE, "--stage-asset-root", REPO,
+                                      "--keyboard-geometry", changed_geometry],
+                                     recital=True, name="bad-plan.json")
+        self.assertIn("Invalid or duplicate recital planning option", error)
 
     def test_unpaired_root_and_duplicate_stage_are_rejected(self):
         self.assert_rejected(["--stage-asset-root", REPO], name="orphan.json")

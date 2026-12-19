@@ -7,7 +7,7 @@ import hashlib
 import json
 import shutil
 import subprocess
-import sys
+import tempfile
 
 
 REPO = Path(__file__).resolve().parents[2]
@@ -205,22 +205,16 @@ def export(args):
     if output.exists() or (output.is_relative_to(REPO) and not output.is_relative_to(REPO / ".build")):
         raise ValueError("Use a new output directory outside the repository or within .build")
     selected = selected_archives(args.study_root, args.piece)
-    stage_options = []
-    stage_selection = None
-    stage_hash = None
-    if args.stage_configuration:
-        stage_path = args.stage_configuration.resolve()
-        stage = json.loads(stage_path.read_text())
-        stage_hash = digest(stage_path)
-        asset_root = (args.stage_asset_root or REPO).resolve()
-        geometry = contained(asset_root, stage["piano"]["geometry"]["file"])
-        stage_options = ["--stage-configuration", stage_path, "--stage-asset-root", asset_root]
-        candidate_options = stage_options
-    else:
-        geometry = args.keyboard_geometry.resolve()
-        candidate_options = ["--keyboard-geometry", geometry]
+    stage_path = args.stage_configuration.resolve()
+    stage = json.loads(stage_path.read_text())
+    stage_hash = digest(stage_path)
+    asset_root = (args.stage_asset_root or REPO).resolve()
+    geometry = contained(asset_root, stage["piano"]["geometry"]["file"])
+    stage_options = ["--stage-configuration", stage_path, "--stage-asset-root", asset_root]
     geometry_bytes = geometry.read_bytes()
+    geometry_document = json.loads(geometry_bytes)
     keyboard_hash = hashlib.sha256(geometry_bytes).hexdigest()
+    stage_selection = None
     output.mkdir(parents=True)
     reports = []
     for manifest in selected:
@@ -236,60 +230,51 @@ def export(args):
             result["source"] = str(source.relative_to(REPO) if source.is_relative_to(REPO) else source)
             source_hash = digest(source)
             result["sourceSHA256"] = source_hash
-            performance = folder / "performance.json"
-            run(args.binary, ["--source-candidate", source, performance,
-                "--interpretation-profile", "r1-piano-physical-ownership-v6",
-                *candidate_options], folder / "candidate")
-            prior_performance = contained(song, "research-recital/performance.json")
-            if prior_performance.is_file():
-                previous = json.loads(prior_performance.read_bytes())
-                prior = previous.get("source") if isinstance(previous, dict) else None
-                if isinstance(prior, dict) and prior.get("sha256") == source_hash:
-                    candidate = json.loads(performance.read_bytes())
-                    candidate["source"].update({key: prior[key] for key in
-                        ("url", "scoreURL", "license", "edition", "changes") if key in prior})
-                    save(performance, candidate)
-            plan_path = folder / "plan.json"
-            exported = run(args.binary, ["--recital-plan", source, performance, geometry, plan_path,
-                *stage_options], folder / "plan-export")
-            if stage_options:
-                prefix = f'Stage configuration: {stage["id"]}; physicalIdentity: '
-                receipts = [line[len(prefix):] for line in exported.stdout.splitlines() if line.startswith(prefix)]
-                if len(receipts) != 1 or not receipts[0] or digest(stage_path) != stage_hash:
-                    raise ValueError("Native stage identity receipt is missing or configuration changed")
-                selection = {"id": stage["id"], "configurationSHA256": stage_hash,
-                             "physicalIdentity": receipts[0]}
-                if stage_selection is not None and stage_selection != selection:
-                    raise ValueError("Stage selection changed during batch export")
-                stage_selection = selection
-            piece, plan = json.loads(performance.read_text()), json.loads(plan_path.read_text())
-            if piece["source"]["jointPlanning"]["keyboardSHA256"] != keyboard_hash:
-                raise ValueError("Archive planning geometry differs from selected keyboard")
-            if digest(source) != source_hash or digest(geometry) != keyboard_hash:
+            archive = folder / "recital"
+            plan_path = archive / "plan.json"
+            archive_path = archive / "manifest.json"
+            with tempfile.TemporaryDirectory(dir=folder) as temporary:
+                projection = Path(temporary) / "study-projection.json"
+                exported = run(args.binary, ["--recital-plan", source, plan_path,
+                    "--research-projection", projection, *stage_options], folder / "plan-export")
+                piece = json.loads(projection.read_bytes())
+            prefix = f'Stage configuration: {stage["id"]}; physicalIdentity: '
+            receipts = [line[len(prefix):] for line in exported.stdout.splitlines() if line.startswith(prefix)]
+            if len(receipts) != 1 or not receipts[0] or digest(stage_path) != stage_hash:
+                raise ValueError("Native stage identity receipt is missing or configuration changed")
+            selection = {"id": stage["id"], "configurationSHA256": stage_hash,
+                         "physicalIdentity": receipts[0]}
+            if stage_selection is not None and stage_selection != selection:
+                raise ValueError("Stage selection changed during batch export")
+            stage_selection = selection
+
+            plan = json.loads(plan_path.read_bytes())
+            if plan["physicalKeyPlan"]["planning"]["configuration"]["keyboardSHA256"] != keyboard_hash:
+                raise ValueError("Archive plan geometry differs from selected stage")
+            if plan["sourceScoreIdentity"]["scoreRevision"] != source_hash or digest(geometry) != keyboard_hash:
                 raise ValueError("Source or selected geometry changed during export")
-            # Keep the rebuilt study self-contained without touching the source.
-            archive_path = folder / "research-recital/manifest.json"
-            exported_score = contained(folder, spec["score"])
-            exported_score.parent.mkdir(parents=True, exist_ok=True)
+            exported_score = archive / ("score.mxl" if source.suffix.lower() == ".mxl" else "score.musicxml")
             shutil.copyfile(source, exported_score)
             if digest(exported_score) != source_hash:
                 raise ValueError("Copied score differs from the native plan's source")
-            archive_path.parent.mkdir(exist_ok=True)
-            shutil.move(performance, archive_path.parent / "performance.json")
-            shutil.move(plan_path, archive_path.parent / "plan.json")
-            performance = archive_path.parent / "performance.json"
-            plan_path = archive_path.parent / "plan.json"
-            save(archive_path, spec)
-            metrics = benchmark(piece, plan, json.loads(geometry_bytes))
-            metrics.update(id=piece["id"],sourceSHA256=digest(source),performanceSHA256=digest(performance),
-                           planSHA256=digest(plan_path),keyboardSHA256=keyboard_hash)
-            if stage_selection:
-                metrics["stageSelection"] = stage_selection
-            save(folder/"benchmark.json",metrics)
-            result.update(status="exported",id=piece["id"],durationSeconds=piece["duration"],
-                          logicalNotes=metrics["logicalNotes"],physicalNotes=metrics["physicalNotes"],
-                          measureOccurrences=metrics["measureOccurrences"],pedalEvents=metrics["pedalEvents"],
-                          performanceSHA256=digest(performance),planSHA256=digest(plan_path),archive=str(archive_path.relative_to(output)))
+            plan_hash = digest(plan_path)
+            metrics = benchmark(piece, plan, geometry_document)
+            attribution = spec.get("sourceAttribution")
+            if isinstance(attribution, dict) and attribution.get("sha256") == source_hash:
+                metrics["sourceAttribution"] = {key: attribution[key] for key in
+                    ("url", "scoreURL", "license", "edition", "changes") if key in attribution}
+            metrics.update(id=piece["id"], sourceSHA256=source_hash, planSHA256=plan_hash,
+                           stageSelection=selection)
+            save(folder/"benchmark.json", metrics)
+            save(archive_path, {
+                "version": 4, "id": piece["id"],
+                "score": {"file": exported_score.name, "sha256": source_hash},
+                "plan": {"file": plan_path.name, "sha256": plan_hash},
+            })
+            result.update(status="exported", id=piece["id"], durationSeconds=piece["duration"],
+                          logicalNotes=metrics["logicalNotes"], physicalNotes=metrics["physicalNotes"],
+                          measureOccurrences=metrics["measureOccurrences"], pedalEvents=metrics["pedalEvents"],
+                          planSHA256=plan_hash, archive=str(archive_path.relative_to(output)))
         except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as error:
             result.update(status="failed",reason=str(error))
         reports.append(result)
@@ -303,18 +288,13 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary",required=True,type=Path)
     parser.add_argument("--output",required=True,type=Path)
-    selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--keyboard-geometry",type=Path)
-    selection.add_argument("--stage-configuration",type=Path)
+    parser.add_argument("--stage-configuration", type=Path,
+                        default=REPO/"Tools/Build/stage-rain-v4.json")
     parser.add_argument("--stage-asset-root",type=Path)
     parser.add_argument("--piece",action="append")
     parser.add_argument("--study-root", required=True, type=Path,
                         help="Directory containing explicit piece/research-recital/manifest.json inputs.")
     args=parser.parse_args()
-    if args.keyboard_geometry and args.stage_asset_root:
-        parser.error("--stage-asset-root requires a stage configuration")
-    if not args.keyboard_geometry and not args.stage_configuration:
-        args.stage_configuration = REPO/"Tools/Build/stage-rain-v4.json"
     raise SystemExit(0 if export(args) else 1)
 
 

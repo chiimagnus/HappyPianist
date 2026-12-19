@@ -11,6 +11,14 @@ struct StageSelection {
     private let configurationBytes: Data
     private let rootURL: URL
 
+    static func archive(options: [String: String]) throws -> Self? {
+        if options["--stage-configuration"] != nil { return try load(options: options) }
+        return try load(options: [
+            "--stage-configuration": exportRepositoryRoot.appendingPathComponent("Tools/Build/stage-rain-v4.json").path,
+            "--stage-asset-root": exportRepositoryRoot.path,
+        ])
+    }
+
     static func load(options: [String: String]) throws -> Self? {
         guard let path = options["--stage-configuration"] else { return nil }
         let url = URL(fileURLWithPath: path).standardizedFileURL

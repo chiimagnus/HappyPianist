@@ -148,6 +148,7 @@ struct ExportSource: Codable {
     let changes: String
     let sha256: String
     let nativePlanID: String
+    var planSHA256: String? = nil
     let order: String
     let approximations: [String]
     let unplannedFingerings: [String: Int]
@@ -221,7 +222,7 @@ private struct PerformanceExport {
             return
         }
         if arguments.first == "--recital-plan" {
-            try await SourceCandidate.exportRecitalPlan(Array(arguments.dropFirst()))
+            try await SourceCandidate.run(Array(arguments.dropFirst()), planOnly: true)
             return
         }
         if arguments.first == "--source-candidate" {
