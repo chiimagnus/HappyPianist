@@ -58,6 +58,7 @@ final class RecitalSession {
     @ObservationIgnored let loader: RecitalArchiveLoader
     @ObservationIgnored private let initiallyMuted: Bool
     @ObservationIgnored private var audio: RecitalAudioPlayer?
+    @ObservationIgnored private var preparedAudio: RecitalAudioRender?
     @ObservationIgnored private var operationTask: Task<Void, Never>?
     @ObservationIgnored private var observationTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
@@ -282,22 +283,21 @@ final class RecitalSession {
             let loaded = try await loader.load(entry, reusing: previousPreparation)
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer(playbackRate: playbackRate)
-            let format: PianoAudioFormat
             let playbackRange: ClosedRange<Double>
+            let render: RecitalAudioRender?
             do {
-                format = try await nextAudio.prepare(midiData: loaded.audioSequence.midiData,
-                                                         minimumDuration: loaded.duration)
+                let format = try await nextAudio.prepare(midiData: loaded.audioSequence.midiData,
+                    minimumDuration: loaded.duration, reusing: preparedAudio)
                 try Task.checkCancellation()
                 playbackRange = 0...format.duration
+                if initiallyMuted { await nextAudio.setVolume(0) }
+                render = await nextAudio.preparedRender
                 try Task.checkCancellation()
-                if initiallyMuted {
-                    await nextAudio.setVolume(0)
-                    try Task.checkCancellation()
-                }
             } catch {
                 await nextAudio.close()
                 throw error
             }
+            preparedAudio = render
             audio = nextAudio
             if presentationID != nil { spatialState = .opening }
             program = loaded
@@ -342,17 +342,20 @@ final class RecitalSession {
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer(playbackRate: playbackRate)
             let range: ClosedRange<Double>
+            let render: RecitalAudioRender?
             do {
                 _ = try await nextAudio.prepare(midiData: loaded.midiData, minimumDuration: MacUnravelReplay.duration,
-                                                independentTracks: loaded.audioTracks)
+                    independentTracks: loaded.audioTracks, reusing: preparedAudio)
                 try Task.checkCancellation()
                 range = try await nextAudio.setPlaybackRange(0...MacUnravelReplay.duration)
                 if initiallyMuted { await nextAudio.setVolume(0) }
+                render = await nextAudio.preparedRender
                 try Task.checkCancellation()
             } catch {
                 await nextAudio.close()
                 throw error
             }
+            preparedAudio = render
             audio = nextAudio
             referenceReplay = loaded
             if presentationID != nil { spatialState = .opening }
@@ -445,6 +448,7 @@ final class RecitalSession {
         observationTask = nil
         let oldAudio = audio
         audio = nil
+        preparedAudio = nil
         program = nil
         #if os(macOS)
         referenceReplay = nil
