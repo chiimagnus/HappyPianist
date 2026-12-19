@@ -56,15 +56,16 @@ extension RecitalArchiveLoader {
         return [base] + imported
     }
 
-    /// Resolve the previous choice without reading every other motion file.
+    /// Look up one version; restoring also requires the saved score identity.
     @concurrent
     nonisolated func preferredLibraryChoice(for scoreURL: URL, songID: UUID, title: String,
-                                            previousScoreHash: String, archiveID: String) async throws
+                                            previousScoreHash: String? = nil, archiveID: String?) async throws
         -> (base: RecitalCatalog.Entry, preferred: RecitalCatalog.Entry?) {
         try Task.checkCancellation()
         let scoreHash = try scoreDigest(scoreURL)
         let base = sourceChoice(for: scoreURL, songID: songID, title: title, scoreHash: scoreHash)
-        guard scoreHash == previousScoreHash, let localRootURL, RecitalSpatialAssets.isDigest(archiveID)
+        guard previousScoreHash == nil || scoreHash == previousScoreHash,
+              let localRootURL, let archiveID, RecitalSpatialAssets.isDigest(archiveID)
         else { return (base, nil) }
         let relative = Self.performancePath(songID: songID, scoreHash: scoreHash)
         let directory = try Self.containedURL(relative, relativeTo: localRootURL, root: localRootURL)

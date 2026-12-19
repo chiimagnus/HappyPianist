@@ -247,26 +247,40 @@ actor RecitalArchiveLoader {
         return rootURL
     }
 
+    func catalog(matching scoreURL: URL) throws -> [RecitalCatalog.Entry] {
+        let hash = try scoreDigest(scoreURL)
+        return try catalog().filter { entry in
+            let rootURL = try archiveRoot(for: entry)
+            let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
+            let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
+            guard manifest.version == RecitalManifest.currentVersion, manifest.id == entry.id else {
+                throw RecitalArchiveError.inconsistentPerformance
+            }
+            return manifest.score.sha256 == hash
+        }
+    }
     #endif
 
-    /// Product selection always starts from the actual owner score in the library.
-    func catalog(matching scoreURL: URL, songID: UUID? = nil, title: String? = nil) async throws -> [RecitalCatalog.Entry] {
+    /// Explicit stage selection must not silently fall back to a different version.
+    func requestedArchive(for scoreURL: URL, songID: UUID?, title: String?, archiveID: String?) async throws
+        -> RecitalCatalog.Entry? {
         #if DEBUG
         if rootURL != nil {
-            let hash = try scoreDigest(scoreURL)
-            return try catalog().filter { entry in
-                let rootURL = try archiveRoot(for: entry)
-                let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
-                let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
-                guard manifest.version == RecitalManifest.currentVersion, manifest.id == entry.id else {
-                    throw RecitalArchiveError.inconsistentPerformance
-                }
-                return manifest.score.sha256 == hash
+            let entries = try catalog(matching: scoreURL)
+            guard let archiveID else { return entries.first }
+            guard let selected = entries.first(where: { $0.id == archiveID }) else {
+                throw RecitalArchiveError.inconsistentPerformance
             }
+            return selected
         }
         #endif
-        guard let songID else { return [] }
-        return try await libraryChoices(for: scoreURL, songID: songID, title: title ?? scoreURL.deletingPathExtension().lastPathComponent)
+        guard let songID else { return nil }
+        let (base, preferred) = try await preferredLibraryChoice(for: scoreURL, songID: songID,
+            title: title ?? scoreURL.deletingPathExtension().lastPathComponent, archiveID: archiveID)
+        guard let archiveID else { return base }
+        if archiveID == base.id { return base }
+        guard let preferred else { throw RecitalArchiveError.inconsistentPerformance }
+        return preferred
     }
 
     func load(_ entry: RecitalCatalog.Entry,

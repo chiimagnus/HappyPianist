@@ -153,6 +153,30 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
+    @MainActor @Test func explicitStageSelectionResolvesTheRequestedOwnerAndVersionOnly() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let fixture = try await makeRecitalArchiveFixture(parent: paths.directory)
+        let source = fixture.directory.appending(path: "score.musicxml")
+        let owner = UUID()
+        let loader = stageLoader(local: try paths.value.rootDirectoryURL())
+        let a = try performanceFile(fixture, title: "Edition A", root: paths.directory)
+        let editionA = try await loader.importVersion(from: a, for: owner, ownerScoreURL: source)
+        let b = try performanceFile(fixture, title: "Edition B", root: paths.directory)
+        let editionB = try await loader.importVersion(from: b, for: owner, ownerScoreURL: source)
+        let base = try #require(try await loader.requestedArchive(for: source, songID: owner, title: "The original", archiveID: nil))
+        #expect(base.title == "The original" && base.source?.performanceFile == nil)
+        #expect(try await loader.requestedArchive(for: source, songID: owner, title: nil, archiveID: editionB.id) == editionB)
+        await #expect(throws: RecitalArchiveError.self) {
+            _ = try await loader.requestedArchive(for: source, songID: UUID(), title: nil, archiveID: editionA.id)
+        }
+        try await loader.deleteVersion(editionB, for: owner, ownerScoreURL: source)
+        await #expect(throws: RecitalArchiveError.self) {
+            _ = try await loader.requestedArchive(for: source, songID: owner, title: nil, archiveID: editionB.id)
+        }
+        #expect(try await loader.requestedArchive(for: source, songID: owner, title: "The original", archiveID: base.id) == base)
+    }
+
     @MainActor @Test func newSessionRestoresTheLastExactLibraryVersionWithoutPlaying() async throws {
         let paths = try isolatedPaths()
         defer { try? FileManager.default.removeItem(at: paths.directory) }

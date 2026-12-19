@@ -39,7 +39,8 @@ final class LiveAppGraph {
 
     func loadLibrarySong(_ request: LibraryRequest) async {
         guard !Task.isCancelled, libraryRequest == request else { return }
-        await recitalSession.loadSource(presentation: request.id, songID: request.songID, archiveID: request.archiveID) {
+        await recitalSession.loadSource(presentation: request.id, songID: request.songID,
+                                        title: request.title, archiveID: request.archiveID) {
             switch await songLibraryEntryResolver.resolve(songID: request.songID) {
             case let .success(entry):
                 return entry.scoreURL

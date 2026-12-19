@@ -185,7 +185,8 @@ final class RecitalSession {
         isLoading = true
     }
 
-    func loadSource(presentation identity: UUID, songID: UUID? = nil, archiveID: String? = nil, resolveSource: () async throws -> URL) async {
+    func loadSource(presentation identity: UUID, songID: UUID? = nil, title: String? = nil, archiveID: String? = nil,
+                    resolveSource: () async throws -> URL) async {
         guard !Task.isCancelled, presentationID == identity else { return }
         resetPlayback()
         let loadGeneration = generation
@@ -205,16 +206,10 @@ final class RecitalSession {
         do {
             let scoreURL = try await resolveSource()
             guard !Task.isCancelled, ownsLoad() else { return }
-            let entries = try await loader.catalog(matching: scoreURL, songID: songID)
+            let selected = try await loader.requestedArchive(for: scoreURL, songID: songID, title: title,
+                                                               archiveID: archiveID)
             guard !Task.isCancelled, ownsLoad() else { return }
-            if let archiveID {
-                guard let exact = entries.first(where: { $0.id == archiveID }) else {
-                    throw RecitalArchiveError.inconsistentPerformance
-                }
-                select(exact)
-            } else if let first = entries.first {
-                select(first)
-            }
+            if let selected { select(selected) }
         } catch {
             guard !Task.isCancelled, ownsLoad() else { return }
             errorMessage = error.localizedDescription
