@@ -86,6 +86,7 @@ Mac App 从自己的 Application Support 中读取 `HappyPianist/UnravelReferenc
 
 在 Mac 上，用「曲谱 → 曲谱资源库」（⇧⌘L）打开；在 Vision Pro 上，曲谱资源库是主窗口。
 两端共用曲谱资源库。选择曲谱可预览乐谱和演奏版本，不会开始演出。
+Mac 舞台菜单可直接切换当前曲目的演奏版本；选其他曲目会打开资源库并定位到该曲。
 Vision Pro 启动时在曲库恢复上次演奏曲谱和版本，仍需点「欣赏」打开舞台。
 
 - 工具栏「＋」可导入 MusicXML 或 MXL。选曲后，也可在同一菜单添加同谱的 `.hpperformance`。

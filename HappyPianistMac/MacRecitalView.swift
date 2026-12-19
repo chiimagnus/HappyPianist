@@ -7,13 +7,12 @@ struct MacRecitalView: View {
     let session: RecitalSession
     let owner: UUID
     let library: SongLibraryServices
-
-    @Environment(\.openWindow) private var openWindow
+    let openLibrary: (UUID?) -> Void
     private var loader: RecitalArchiveLoader { session.loader }
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
-    @State private var importedChoices: [ScoreChoice] = []
+    @State private var loadedVersions: (request: VersionRequest, entries: [RecitalCatalog.Entry])?
     @State private var retry = 0
     @State private var showsScore = false
     @State private var viewpoint = RecitalCamera.Viewpoint.firstPerson
@@ -38,8 +37,8 @@ struct MacRecitalView: View {
         }
         .task(id: retry) { await load() }
         .task { await library.viewModel.loadLibrary() }
-        .task(id: LibraryRevision(entries: library.viewModel.entries, versions: library.viewModel.versionRevision)) {
-            await updateImportedChoices()
+        .task(id: versionRequest) { [request = versionRequest] in
+            await updateCurrentVersions(request)
         }
         .onChange(of: programID) { bindCurrentProgram() }
         .task(id: session.program?.scoreHash) { await updatePaper() }
@@ -135,29 +134,24 @@ struct MacRecitalView: View {
         }
     }
 
-    private struct ScoreChoice: Identifiable {
-        let id: UUID
-        let title: String
-        let archives: [RecitalCatalog.Entry]
+    private struct VersionRequest: Equatable {
+        let song: SongLibraryEntry?
+        let revision: UInt
     }
 
-    private struct LibraryRevision: Equatable {
-        let entries: [SongLibraryEntry]
-        let versions: UInt
+    private var versionRequest: VersionRequest {
+        let owner = session.requestedArchive?.source?.songID
+        return .init(song: library.viewModel.entries.first { $0.id == owner },
+                     revision: library.viewModel.versionRevision)
     }
 
-    private func updateImportedChoices() async {
-        var choices: [ScoreChoice] = []
-        for score in library.viewModel.entries {
-            guard !Task.isCancelled else { return }
-            guard case let .success(resolved) = await library.resolver.resolve(songID: score.id),
-                  let archives = try? await loader.libraryChoices(for: resolved.scoreURL, songID: score.id, title: score.resourceTitle),
-                  !archives.isEmpty else { continue }
-            choices.append(ScoreChoice(id: score.id, title: score.resourceTitle,
-                                      archives: archives))
-        }
-        guard !Task.isCancelled else { return }
-        importedChoices = choices
+    private func updateCurrentVersions(_ request: VersionRequest) async {
+        guard let song = request.song,
+              case let .success(resolved) = await library.resolver.resolve(songID: song.id),
+              resolved.entry.scoreFileVersionID == song.scoreFileVersionID,
+              let entries = try? await loader.libraryChoices(for: resolved.scoreURL, songID: song.id, title: song.resourceTitle),
+              !Task.isCancelled, versionRequest == request else { return }
+        loadedVersions = (request, entries)
     }
 
     private func versionToggle(_ entry: RecitalCatalog.Entry, title: String? = nil) -> some View {
@@ -171,25 +165,24 @@ struct MacRecitalView: View {
         VStack(spacing: 6) {
             HStack(spacing: 16) {
                 Menu {
-                    Button("曲谱资源库…", systemImage: "music.note.list") {
-                        openWindow(id: HappyPianistMacApp.libraryWindowID)
-                    }
-                    if !importedChoices.isEmpty { Divider() }
-                    ForEach(importedChoices) { choice in
-                        if choice.archives.count == 1, let first = choice.archives.first {
-                            versionToggle(first, title: choice.title)
-                        } else {
-                            Menu {
-                                ForEach(choice.archives) { version in
-                                    versionToggle(version, title: version.source?.performanceFile == nil ? "按谱播放" : nil)
-                                }
-                            } label: {
-                                if choice.archives.contains(where: session.requests) {
-                                    Label(choice.title, systemImage: "checkmark").accessibilityAddTraits(.isSelected)
-                                } else {
-                                    Text(verbatim: choice.title)
+                    Button("曲谱资源库…", systemImage: "music.note.list") { openLibrary(nil) }
+                    if !library.viewModel.entries.isEmpty { Divider() }
+                    let request = versionRequest
+                    ForEach(library.viewModel.entries) { song in
+                        if let versions = loadedVersions, versions.request == request, song.id == request.song?.id {
+                            if versions.entries.count == 1, let only = versions.entries.first {
+                                versionToggle(only, title: song.resourceTitle)
+                            } else {
+                                Menu {
+                                    ForEach(versions.entries) { version in
+                                        versionToggle(version, title: version.source?.performanceFile == nil ? "按谱播放" : nil)
+                                    }
+                                } label: {
+                                    Label(song.resourceTitle, systemImage: "checkmark").accessibilityAddTraits(.isSelected)
                                 }
                             }
+                        } else {
+                            Button(song.resourceTitle) { openLibrary(song.id) }
                         }
                     }
                     if let reference = MacUnravelReplay.local {
