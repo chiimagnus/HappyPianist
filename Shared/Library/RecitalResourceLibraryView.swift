@@ -296,7 +296,9 @@ private struct RecitalResourceDetail: View {
         }
         .fileImporter(isPresented: $showAdditionalPicker, allowedContentTypes: [additionalResourceIsMotion ? .json : .folder]) { result in
             let isMotion = additionalResourceIsMotion
-            Task { await importResource(result, isMotion: isMotion) }
+            let archive = selectedVersion
+            let roleID = performerID
+            Task { await importResource(result, isMotion: isMotion, archive: archive, roleID: roleID) }
         }
         .alert("导入未完成", isPresented: Binding(get: { editError != nil }, set: { if !$0 { editError = nil } })) {
             Button("好", role: .cancel) {}
@@ -375,16 +377,17 @@ private struct RecitalResourceDetail: View {
         showAdditionalPicker = true
     }
 
-    private func importResource(_ result: Result<URL, any Error>, isMotion: Bool) async {
+    private func importResource(_ result: Result<URL, any Error>, isMotion: Bool,
+                                archive: RecitalCatalog.Entry?, roleID: UUID?) async {
         guard !editInFlight else { return }
         editInFlight = true
         defer { editInFlight = false }
         do {
             let url = try result.get()
             if isMotion {
-                guard let selectedVersion else { return }
-                let loader = try performers.previewLoader(roleID: performerID)
-                let program = try await loader.load(selectedVersion)
+                guard let archive else { return }
+                let loader = try performers.previewLoader(roleID: roleID)
+                let program = try await loader.load(archive)
                 _ = try await RecitalMotionLibrary().importMotion(from: url, for: program)
                 refresh += 1
             } else {
