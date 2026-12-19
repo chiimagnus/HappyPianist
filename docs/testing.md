@@ -275,6 +275,9 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 
 ### 测试入口
 
+`swift test --package-path Packages/PianoPerformance --filter PianoHandSurfaceConstraintsTests`
+验证实际原面的交叉、键体内部、接缝、归因及取消。夹具随测试包加载，不构建曲谱准备、记谱或宿主 App。
+
 `swift test --package-path Packages/PianoPerformance --filter PianoHandFullModelIntegrationTests`
 验证原面归属、独立块及全局拒绝；需要试探记录时将 `HAPPY_PIANIST_FULL_MODEL_TRACE_DIR` 指向本轮独占目录。
 `RecitalPianoContactSurfaceTests`、`RecitalNativeHandRigTests`、`RecitalSkinSurfaceTests`、
