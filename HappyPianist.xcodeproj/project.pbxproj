@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11600000000000000000002 /* Library in Frameworks */ = {isa = PBXBuildFile; productRef = A11600000000000000000001 /* Library */; };
 		A11100000000000000000001 /* ScorePerformance in Frameworks */ = {isa = PBXBuildFile; productRef = A11100000000000000000003 /* ScorePerformance */; };
 		A11300000000000000000001 /* PianoPerformance in Frameworks */ = {isa = PBXBuildFile; productRef = A11300000000000000000003 /* PianoPerformance */; };
 		A11400000000000000000001 /* RecitalAssets in Frameworks */ = {isa = PBXBuildFile; productRef = A11400000000000000000003 /* RecitalAssets */; };
@@ -165,6 +166,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11600000000000000000002 /* Library in Frameworks */,
 				FC4D0000000000000000000C /* MusicCore in Frameworks */,
 				A11100000000000000000002 /* ScorePerformance in Frameworks */,
 				A11300000000000000000002 /* PianoPerformance in Frameworks */,
@@ -332,6 +334,7 @@
 			);
 			name = HappyPianistMac;
 			packageProductDependencies = (
+				A11600000000000000000001 /* Library */,
 				FC4D0000000000000000000B /* MusicCore */,
 				A11100000000000000000004 /* ScorePerformance */,
 				A11300000000000000000004 /* PianoPerformance */,
@@ -1037,6 +1040,11 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A11600000000000000000001 /* Library */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10100000000000000000005 /* XCLocalSwiftPackageReference "Packages/HappyPianistCore" */;
+			productName = Library;
+		};
 		A11100000000000000000003 /* ScorePerformance */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A11100000000000000000005 /* XCLocalSwiftPackageReference "Packages/PianoPerformance" */;

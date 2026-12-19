@@ -176,11 +176,15 @@ struct RecitalPerformerHostTests {
         let coldDuration = coldStart.duration(to: clock.now)
         let oldMusic = try #require(previous.session.program)
 
-        let importing = try #require(selection.importRole(from: source))
+        let importing = try #require(selection.importRole(from: source, activateOnSuccess: false))
         await importing.value
         #expect(selection.errorMessage == nil)
-        #expect(selection.poseWarning == nil)
+        #expect(selection.presentation.id == previous.id)
+        #expect(selection.presentation.session.program?.entry == entry)
+        #expect(!oldRuntime.root.children.isEmpty)
         let imported = try #require(selection.roles.first)
+        await selection.select(imported)?.value
+        #expect(selection.poseWarning == nil)
         #expect(selection.presentation.roleID == imported.id)
         #expect(oldRuntime.root.children.isEmpty)
 
@@ -197,7 +201,7 @@ struct RecitalPerformerHostTests {
         let bench = try #require(runtime.root.findEntity(named: "bench"))
         let benchBounds = bench.visualBounds(relativeTo: runtime.root)
         #expect(abs(benchBounds.max.y - 0.44) < 0.001)
-        #expect(current.initialSongID == entry.id)
+        #expect(current.initialArchive == entry)
         #expect(current.session.reusablePreparation?.prepared.performancePlan == oldMusic.prepared.performancePlan)
         let warmStart = clock.now
         let warmLoad = try #require(current.session.select(entry))

@@ -1,3 +1,4 @@
+import Library
 import RealityKit
 import RecitalAssets
 import SwiftUI
@@ -6,17 +7,18 @@ struct MacRecitalView: View {
     let loader: RecitalArchiveLoader
     let session: RecitalSession
     let owner: UUID
-    let initialSongID: String?
+    let initialArchive: RecitalCatalog.Entry?
+    let library: SongLibraryServices
     let usesBundledPerformer: Bool
     let poseWarning: String?
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
     @State private var catalog: [RecitalCatalog.Entry] = []
+    @State private var importedChoices: [ScoreChoice] = []
     @State private var retry = 0
     @State private var showsScore = false
     @State private var viewpoint = RecitalCamera.Viewpoint.firstPerson
-    @State private var variants: [String: String] = [:]
 
     var body: some View {
         let programID = session.hasSelection ? session.spatialProgramID : nil
@@ -37,21 +39,11 @@ struct MacRecitalView: View {
             }
         }
         .task(id: retry) { await load() }
-        .onChange(of: programID) {
-            guard let stage, session.ownsStage(owner), let programID else { return }
-            do {
-                if let replay = session.referenceReplay {
-                    try stage.bind(replay, id: programID, at: session.positionSeconds)
-                } else {
-                    try stage.bind(session.program, id: programID, at: session.positionSeconds)
-                }
-                session.spatialState = .open
-            } catch {
-                session.spatialError = error.localizedDescription
-                session.spatialState = .closed
-                session.suspend()
-            }
+        .task { await library.viewModel.loadLibrary() }
+        .task(id: LibraryRevision(entries: library.viewModel.entries, versions: library.viewModel.versionRevision)) {
+            await updateImportedChoices()
         }
+        .onChange(of: programID) { bindCurrentProgram() }
         .task(id: session.program?.manifest.score.sha256) { await updatePaper() }
         .onDisappear {
             session.releaseStage(owner: owner, transferring: false)
@@ -94,7 +86,6 @@ struct MacRecitalView: View {
         do {
             let entries = try await loader.catalog()
             guard let first = entries.first else { throw RecitalArchiveError.invalidCatalog }
-            let localVariants = try await Self.localVariants()
             try Task.checkCancellation()
             let loaded = try await session.acquireStage(owner: owner)
             try Task.checkCancellation()
@@ -102,10 +93,12 @@ struct MacRecitalView: View {
             headCamera = usesBundledPerformer ? RecitalHeadCamera(performer: performer) : nil
             if headCamera == nil { viewpoint = .audience }
             stage = loaded
-            variants = localVariants
             catalog = entries
-            let initial = entries.first { $0.id == (session.selectedID ?? initialSongID) } ?? first
-            session.select(initial)
+            if session.hasSelection {
+                bindCurrentProgram()
+            } else if session.selectedID == nil {
+                session.select(initialArchive ?? first)
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -114,11 +107,21 @@ struct MacRecitalView: View {
         }
     }
 
-    @concurrent
-    private nonisolated static func localVariants() async throws -> [String: String] {
-        let url = MacRecitalLibrary.directory.appending(path: "variants.json")
-        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
-        return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
+    private func bindCurrentProgram() {
+        guard let stage, session.ownsStage(owner), session.hasSelection else { return }
+        let id = session.spatialProgramID
+        do {
+            if let replay = session.referenceReplay {
+                try stage.bind(replay, id: id, at: session.positionSeconds)
+            } else {
+                try stage.bind(session.program, id: id, at: session.positionSeconds)
+            }
+            session.spatialState = .open
+        } catch {
+            session.spatialError = error.localizedDescription
+            session.spatialState = .closed
+            session.suspend()
+        }
     }
 
     private func updatePaper() async {
@@ -138,6 +141,38 @@ struct MacRecitalView: View {
         }
     }
 
+    private struct ScoreChoice: Identifiable {
+        let id: UUID
+        let title: String
+        let archives: [RecitalCatalog.Entry]
+    }
+
+    private struct LibraryRevision: Equatable {
+        let entries: [SongLibraryEntry]
+        let versions: UInt
+    }
+
+    private func updateImportedChoices() async {
+        var choices: [ScoreChoice] = []
+        for score in library.viewModel.entries {
+            guard !Task.isCancelled else { return }
+            guard case let .success(resolved) = await library.resolver.resolve(songID: score.id),
+                  let archives = try? await loader.catalog(matching: resolved.scoreURL, songID: score.id),
+                  !archives.isEmpty else { continue }
+            choices.append(ScoreChoice(id: score.id, title: score.resourceTitle,
+                                      archives: archives))
+        }
+        guard !Task.isCancelled else { return }
+        importedChoices = choices
+    }
+
+    private func versionToggle(_ entry: RecitalCatalog.Entry, title: String? = nil) -> some View {
+        Toggle(isOn: Binding(get: { session.selectedID == entry.id },
+                    set: { if $0 { selectProgram(entry) } })) {
+            Text(verbatim: title ?? entry.title)
+        }
+    }
+
     private var controls: some View {
         VStack(spacing: 6) {
             if let poseWarning {
@@ -145,24 +180,24 @@ struct MacRecitalView: View {
             }
             HStack(spacing: 16) {
                 Menu {
-                    ForEach(catalog.filter { variants[$0.id] == nil }) { entry in
-                        let options = versions(for: entry)
-                        if options.count == 1, let only = options.first {
-                            versionToggle(only, title: entry.title)
+                    ForEach(catalog.filter { entry in
+                        !importedChoices.contains { choice in choice.archives.contains(where: { $0.id == entry.id }) }
+                    }) { entry in
+                        versionToggle(entry)
+                    }
+                    ForEach(importedChoices) { choice in
+                        if choice.archives.count == 1, let first = choice.archives.first {
+                            versionToggle(first, title: choice.title)
                         } else {
                             Menu {
-                                ForEach(options) { option in
-                                    versionToggle(option, title: option.title)
-                                }
+                                ForEach(choice.archives) { version in versionToggle(version) }
                             } label: {
-                                if options.contains(where: isSelected) {
-                                    Label(entry.title, systemImage: "checkmark")
-                                        .accessibilityAddTraits(.isSelected)
+                                if choice.archives.contains(where: { $0.id == session.selectedID }) {
+                                    Label(choice.title, systemImage: "checkmark").accessibilityAddTraits(.isSelected)
                                 } else {
-                                    Text(entry.title)
+                                    Text(verbatim: choice.title)
                                 }
                             }
-                            .labelStyle(.titleAndIcon)
                         }
                     }
                     if usesBundledPerformer, let reference = MacUnravelReplay.local {
@@ -237,27 +272,6 @@ struct MacRecitalView: View {
 
     private var selectionTitle: String {
         if session.referenceReplay != nil { return MacUnravelReplay.title }
-        return catalog.first { $0.id == session.selectedID }?.title ?? "曲目"
-    }
-
-    private struct VersionChoice: Identifiable {
-        let archive: RecitalCatalog.Entry
-        var title: String { archive.title }
-        var id: String { archive.id }
-    }
-
-    private func versions(for original: RecitalCatalog.Entry) -> [VersionChoice] {
-        [original].map(VersionChoice.init) + catalog.filter { variants[$0.id] == original.id }.map(VersionChoice.init)
-    }
-
-    private func isSelected(_ option: VersionChoice) -> Bool {
-        session.program?.entry.id == option.archive.id
-    }
-
-    private func versionToggle(_ option: VersionChoice, title: String) -> some View {
-        Toggle(title, isOn: Binding(
-            get: { isSelected(option) },
-            set: { if $0 { selectProgram(option.archive) } }
-        ))
+        return session.program?.entry.title ?? catalog.first { $0.id == session.selectedID }?.title ?? "曲目"
     }
 }

@@ -1342,9 +1342,7 @@ func deletionOwnsTheFilenameUntilItsFileRemovalCompletes() async throws {
     // Actual index deletion completed, but the old same-name file is still present.
     #expect(try await fixture.indexStore.load().entries.isEmpty)
     #expect(try Data(contentsOf: target) == oldBytes)
-    model.didTapImportMusicXML()
-    #expect(!model.isMusicXMLImporterPresented)
-    model.isMusicXMLImporterPresented = false
+    #expect(!model.canModifyLibrary)
     await model.importMusicXML(from: [source])
     if case let .awaitingConfirmation(pending, _, _) = model.importState {
         await model.confirmPendingImport(operationID: pending.id)

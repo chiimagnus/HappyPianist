@@ -162,7 +162,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
   SIMULATOR_RESULT_BUNDLE=.build/TestResults/HappyPianistAVPUITests.xcresult
 ```
 
-沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
+曲库默认空白。欣赏套件应先在专用测试容器中通过原生文件选择器导入实际萨蒂基准谱（文件名 `Gymnopédie n° 1.musicxml`）及谱面专用 Petzold 夹具（`petzold-menuet-bwv-anh114.musicxml`）。沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
 核对入口、选择、播放／暂停／seek／重播、谱面与琴键、窗口进出、恢复及资源释放；
 不能用虚构演出状态、固定坐标或底层断言代替真实导航。无归档夹具按实际 SHA 与 catalog 核对，
 直接选择其稳定身份，不遍历用户曲库。
@@ -170,7 +170,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
 ### 用户曲库导入与删除
 
 使用可丢弃的真实 MusicXML 经产品文件选择器导入，直接按身份选择该条目。
-确认删除时舞台隐藏、取消后恢复、实际删除与重启后文件及 index 一致。
+取消删除保留谱面；确认后核对重启后的文件和索引。打开普通谱面不创建舞台或开始播放。
 内置曲目、虚构索引及只验证确认弹窗的旧测试不代替完整链路；不得遍历真实用户曲库寻找测试数据。
 
 ## 证据选择与录像

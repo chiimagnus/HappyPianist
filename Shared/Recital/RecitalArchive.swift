@@ -1,6 +1,7 @@
 import CryptoKit
 import RecitalAssets
 import MusicCore
+import Library
 import ScorePerformance
 import Foundation
 import MusicXML
@@ -165,7 +166,7 @@ actor RecitalArchiveLoader {
     typealias ReusablePreparation = (prepared: PreparedScorePerformance, options: ScorePreparationOptions)
 
     private let rootURL: URL?
-    private let localRootURL: URL?
+    let localRootURL: URL?
     private let preparation: any ScorePreparationServiceProtocol
     let stageConfigurationURL: URL?
     let performerOverride: StaticRecitalPerformer?
@@ -182,15 +183,7 @@ actor RecitalArchiveLoader {
     }
 
     func catalog() throws -> [RecitalCatalog.Entry] {
-        let bundled = try rootURL.map(entries(in:)) ?? []
-        guard let localRootURL,
-              FileManager.default.fileExists(atPath: localRootURL.appending(path: "catalog.json").path) else { return bundled }
-        let local = try entries(in: localRootURL)
-        let bundledIDs = Set(bundled.map(\.id))
-        guard local.allSatisfy({ isLocal($0) && !bundledIDs.contains($0.id) }) else {
-            throw RecitalArchiveError.invalidCatalog
-        }
-        return bundled + local
+        try rootURL.map(entries(in:)) ?? []
     }
 
     private func entries(in rootURL: URL) throws -> [RecitalCatalog.Entry] {
@@ -207,10 +200,10 @@ actor RecitalArchiveLoader {
     }
 
     private func isLocal(_ entry: RecitalCatalog.Entry) -> Bool {
-        entry.manifest.hasPrefix("ResearchMusic/")
+        entry.manifest.hasPrefix(Self.versionsFolder + "/")
     }
 
-    private func archiveRoot(for entry: RecitalCatalog.Entry) throws -> URL {
+    func archiveRoot(for entry: RecitalCatalog.Entry) throws -> URL {
         guard let root = (isLocal(entry) ? localRootURL : nil) ?? rootURL else {
             throw RecitalArchiveError.invalidCatalog
         }
@@ -218,12 +211,9 @@ actor RecitalArchiveLoader {
     }
 
     /// Match the actual selected score, not a display title, filename or a different catalog entry.
-    func catalog(matching scoreURL: URL) throws -> [RecitalCatalog.Entry] {
-        let entries = try catalog()
-        guard !entries.isEmpty else { return [] }
-        let score = try limitedData(scoreURL, limit: 64 * 1_048_576)
-        let hash = SHA256.hash(data: score).map { String(format: "%02x", $0) }.joined()
-        return try entries.filter { entry in
+    func catalog(matching scoreURL: URL, songID: UUID? = nil) throws -> [RecitalCatalog.Entry] {
+        let hash = try scoreDigest(scoreURL)
+        let bundled = try catalog().filter { entry in
             let rootURL = try archiveRoot(for: entry)
             let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
             let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
@@ -232,6 +222,8 @@ actor RecitalArchiveLoader {
             }
             return manifest.score.sha256 == hash
         }
+        guard let songID else { return bundled }
+        return bundled + (try importedVersions(for: songID, scoreHash: hash))
     }
 
     func load(_ entry: RecitalCatalog.Entry,

@@ -1,4 +1,5 @@
 import Foundation
+import Library
 import Observation
 import RecitalAssets
 import ScorePreparation
@@ -11,29 +12,20 @@ final class RecitalPerformerSelection {
         nonisolated let id = UUID()
         let session: RecitalSession
         let roleID: UUID?
-        var initialSongID: String?
+        var initialArchive: RecitalCatalog.Entry?
         var seatWarning: RecitalSeatFit.Failure?
 
         var loader: RecitalArchiveLoader { session.loader }
 
         init(role: RecitalPerformerLibrary.Role? = nil) {
             roleID = role?.id
-            #if os(macOS)
-            let localRoot = MacRecitalLibrary.directory
-            #else
-            let localRoot: URL? = nil
-            #endif
-            let loader = RecitalArchiveLoader(
-                rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
-                preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
-                performerOverride: role?.performer, localRootURL: localRoot)
-            session = RecitalSession(loader: loader)
+            session = RecitalSession(loader: RecitalPerformerSelection.makeLoader(role: role))
         }
 
         init(session: RecitalSession) {
             self.session = session
             roleID = nil
-            initialSongID = nil
+            initialArchive = nil
         }
     }
 
@@ -92,8 +84,9 @@ final class RecitalPerformerSelection {
     }
 
     @discardableResult
-    func importRole(from source: URL, requiresBinding: Bool = false) -> Task<Void, Never>? {
-        performChange {
+    func importRole(from source: URL, requiresBinding: Bool = false, activateOnSuccess: Bool = true,
+                    onFailure: (@MainActor (String) -> Void)? = nil) -> Task<Void, Never>? {
+        performChange(onFailure: onFailure) {
             let role = try await self.library.prepareImport(from: source, requiresBinding: requiresBinding)
             do {
                 let next = try await self.prepare(role: role)
@@ -105,7 +98,11 @@ final class RecitalPerformerSelection {
                 }
                 self.roles.append(role)
                 self.roles.sort { $0.profile.title.localizedStandardCompare($1.profile.title) == .orderedAscending }
-                await self.activate(next)
+                if activateOnSuccess {
+                    await self.activate(next)
+                } else {
+                    await next.session.retire()
+                }
             } catch {
                 await self.library.discardUncommitted(role)
                 throw error
@@ -113,11 +110,38 @@ final class RecitalPerformerSelection {
         }
     }
 
+    /// Preview selections are transient. This is called only after an explicit
+    /// request to use the selected performer in a recital.
+    func activateForRecital(roleID: UUID?) async -> Bool {
+        guard isReady, !isChanging else { return false }
+        if roleID != presentation.roleID {
+            let role = roles.first { $0.id == roleID }
+            guard roleID == nil || role != nil else { return false }
+            await select(role)?.value
+        }
+        return !Task.isCancelled && presentation.roleID == roleID
+    }
+
+    func previewLoader(roleID: UUID?) throws -> RecitalArchiveLoader {
+        guard let roleID else { return Self.makeLoader(role: nil) }
+        guard let role = roles.first(where: { $0.id == roleID }) else {
+            throw RecitalPerformerLibrary.Failure.damagedLibrary
+        }
+        return Self.makeLoader(role: role)
+    }
+
+    private static func makeLoader(role: RecitalPerformerLibrary.Role?) -> RecitalArchiveLoader {
+        RecitalArchiveLoader(rootURL: Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"),
+            preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
+            performerOverride: role?.performer, localRootURL: try? SongLibraryPaths().rootDirectoryURL())
+    }
+
     func cancelChange() {
         operation?.cancel()
     }
 
-    private func performChange(_ change: @escaping @MainActor () async throws -> Void) -> Task<Void, Never>? {
+    private func performChange(onFailure: (@MainActor (String) -> Void)? = nil,
+                               _ change: @escaping @MainActor () async throws -> Void) -> Task<Void, Never>? {
         guard isReady, !isChanging else { return nil }
         isChanging = true
         errorMessage = nil
@@ -132,7 +156,8 @@ final class RecitalPerformerSelection {
             } catch is CancellationError {
                 return
             } catch {
-                errorMessage = error.localizedDescription
+                if let onFailure { onFailure(error.localizedDescription) }
+                else { errorMessage = error.localizedDescription }
             }
         }
         operation = task
@@ -166,7 +191,7 @@ final class RecitalPerformerSelection {
     private func activate(_ prepared: Presentation) async {
         var next = prepared
         let previous = presentation.session
-        next.initialSongID = previous.selectedID
+        next.initialArchive = previous.requestedArchive
         next.session.acceptPreparation(from: previous)
         await previous.retire()
         presentation = next
