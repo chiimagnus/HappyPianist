@@ -200,6 +200,19 @@ struct MacRecitalLibraryTests {
             _ = try await loader.requestedArchive(for: source, songID: owner, title: nil, archiveID: editionB.id)
         }
         #expect(try await loader.requestedArchive(for: source, songID: owner, title: "The original", archiveID: base.id) == base)
+
+        // The Mac stage changes song by loading only its playable source.
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
+        let presentation = UUID()
+        session.present(presentation)
+        await session.loadSource(presentation: presentation, songID: owner, title: "The original") { source }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while session.isLoading, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(session.program?.entry == base)
+        #expect(session.canPlay && !session.isPlaying)
+        await session.retire()
     }
 
     @MainActor @Test func newSessionRestoresTheLastExactLibraryVersionWithoutPlaying() async throws {

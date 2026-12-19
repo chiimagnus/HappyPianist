@@ -18,10 +18,7 @@ struct HappyPianistMacApp: App {
 
     var body: some SwiftUI.Scene {
         Window("Happy Pianist", id: "recital") {
-            MacRecitalView(session: session, owner: stageOwner, library: library) { songID in
-                if let songID { librarySelection = songID }
-                openWindow(id: Self.libraryWindowID)
-            }
+            MacRecitalView(session: session, owner: stageOwner, library: library)
                 .frame(minWidth: 720, minHeight: 480)
                 .preferredColorScheme(.dark)
                 .task {

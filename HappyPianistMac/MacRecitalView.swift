@@ -7,11 +7,13 @@ struct MacRecitalView: View {
     let session: RecitalSession
     let owner: UUID
     let library: SongLibraryServices
-    let openLibrary: (UUID?) -> Void
+
+    @Environment(\.openWindow) private var openWindow
     private var loader: RecitalArchiveLoader { session.loader }
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
+    @State private var stageScoreRequest: StageScoreRequest?
     @State private var loadedVersions: (request: VersionRequest, entries: [RecitalCatalog.Entry])?
     @State private var retry = 0
     @State private var showsScore = false
@@ -39,6 +41,14 @@ struct MacRecitalView: View {
         .task { await library.viewModel.loadLibrary() }
         .task(id: versionRequest) { [request = versionRequest] in
             await updateCurrentVersions(request)
+        }
+        .task(id: stageScoreRequest?.id) { [request = stageScoreRequest] in
+            if let request {
+                let song = request.song
+                await session.loadSource(presentation: owner, songID: song.id, title: song.resourceTitle) {
+                    try await library.resolver.resolve(songID: song.id).get().scoreURL
+                }
+            }
         }
         .onChange(of: programID) { bindCurrentProgram() }
         .task(id: session.program?.scoreHash) { await updatePaper() }
@@ -73,6 +83,7 @@ struct MacRecitalView: View {
     }
 
     private func selectProgram(_ entry: RecitalCatalog.Entry) {
+        stageScoreRequest = nil
         showsScore = false
         if !session.requests(entry) || (!session.hasSelection && !session.isLoading) {
             session.select(entry)
@@ -130,6 +141,11 @@ struct MacRecitalView: View {
         }
     }
 
+    private struct StageScoreRequest: Identifiable {
+        let id = UUID()
+        let song: SongLibraryEntry
+    }
+
     private struct VersionRequest: Equatable {
         let song: SongLibraryEntry?
         let revision: UInt
@@ -161,7 +177,9 @@ struct MacRecitalView: View {
         VStack(spacing: 6) {
             HStack(spacing: 16) {
                 Menu {
-                    Button("曲谱资源库…", systemImage: "music.note.list") { openLibrary(nil) }
+                    Button("曲谱资源库…", systemImage: "music.note.list") {
+                        openWindow(id: HappyPianistMacApp.libraryWindowID)
+                    }
                     if !library.viewModel.entries.isEmpty { Divider() }
                     let request = versionRequest
                     ForEach(library.viewModel.entries) { song in
@@ -178,7 +196,10 @@ struct MacRecitalView: View {
                                 }
                             }
                         } else {
-                            Button(song.resourceTitle) { openLibrary(song.id) }
+                            Button(song.resourceTitle) {
+                                showsScore = false
+                                stageScoreRequest = .init(song: song)
+                            }
                         }
                     }
                 } label: {
