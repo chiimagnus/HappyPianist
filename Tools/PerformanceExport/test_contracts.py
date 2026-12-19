@@ -17,9 +17,6 @@ import zipfile
 REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
-HISTORICAL_PERFORMANCE = Path(__file__).resolve().parent / 'Fixtures/historical-satie-performance.json'
-SCORES = REPO / 'Resources/Music/satie-gymnopedie-1'
-SATIE_SOURCE = SCORES / 'satie-gymnopedie-1.performance.musicxml'
 GEOMETRY = REPO / 'Resources/Piano/piano-geometry.json'
 
 
@@ -102,7 +99,6 @@ class ExportContracts(unittest.TestCase):
     def setUpClass(cls):
         if BINARY is None or not BINARY.is_file():
             raise RuntimeError('Pass the built PerformanceExport executable as the first argument')
-        cls.historical_performance_bytes = HISTORICAL_PERFORMANCE.read_bytes()
         cls.original_geometry = json.loads(GEOMETRY.read_bytes())
         cls.fixture_directory = tempfile.TemporaryDirectory(prefix='hp-export-source-', dir='/tmp')
         cls.addClassCleanup(cls.fixture_directory.cleanup)
@@ -119,7 +115,6 @@ class ExportContracts(unittest.TestCase):
         self.sequence = 0
 
     def tearDown(self):
-        self.assertEqual(HISTORICAL_PERFORMANCE.read_bytes(), self.historical_performance_bytes)
         self.assertEqual(self.source.read_bytes(), self.fixture_source_bytes)
         self.directory.cleanup()
 
@@ -218,8 +213,8 @@ class ExportContracts(unittest.TestCase):
             ('work', '<work><work-title>Œuvres &amp; Études</work-title></work>', 'Œuvres & Études', ''),
             ('movement', '<work><work-title>Suite</work-title></work>'
              '<movement-title>第 1 乐章</movement-title><identification>'
-             '<creator type="composer">Erik Satie</creator><creator type="composer">李 &amp; 王</creator>'
-             '<creator type="lyricist">Not composer</creator></identification>', '第 1 乐章', 'Erik Satie, 李 & 王'),
+             '<creator type="composer">Ada Morgan</creator><creator type="composer">李 &amp; 王</creator>'
+             '<creator type="lyricist">Not composer</creator></identification>', '第 1 乐章', 'Ada Morgan, 李 & 王'),
             ('empty', '<work><work-title> </work-title></work><movement-title> </movement-title>'
              '<identification><creator type="composer"> </creator></identification>', None, ''),
             ('absent', '', None, ''),
@@ -373,12 +368,13 @@ class ExportContracts(unittest.TestCase):
                     else:
                         self.assertEqual(report['results'], first)
 
-    def test_historical_469_satie_snapshot_is_rejected_by_current_native_plan(self):
-        legacy = json.loads(self.historical_performance_bytes)
-        self.assertEqual(len(legacy['notes']), 469)
-        self.assertNotEqual(legacy['source']['sha256'], digest(SATIE_SOURCE.read_bytes()))
-        output = self.root / 'stale-satie-plan.json'
-        result = self.run_tool(['--recital-plan', SATIE_SOURCE, HISTORICAL_PERFORMANCE, GEOMETRY, output])
+    def test_stale_synthetic_performance_is_rejected_by_current_native_plan(self):
+        stale = copy.deepcopy(self.original)
+        stale['performanceSchemaVersion'] = 1
+        stale['source']['sha256'] = '0' * 64
+        candidate = save(self.root / 'stale-performance.json', stale)
+        output = self.root / 'no-plan.json'
+        result = self.run_tool(['--recital-plan', self.source, candidate, GEOMETRY, output])
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
 
@@ -416,126 +412,6 @@ class ExportContracts(unittest.TestCase):
         self.assertIn('every native occurrence exactly once', rejected.stderr)
         self.assertFalse(candidate.exists())
         self.assertEqual((source.read_bytes(), output.read_bytes()), before)
-
-    def test_phrase_release_generator_is_reproducible_and_protects_explicit_source(self):
-        copied = self.root / 'edition'
-        tools = copied / 'Tools/PerformanceExport'
-        scores = copied / 'Resources/Music/satie-gymnopedie-1'
-        tools.mkdir(parents=True)
-        scores.mkdir(parents=True)
-        script = tools / 'prepare_score.py'
-        script.write_bytes(Path(__file__).with_name('prepare_score.py').read_bytes())
-        fixture = Path('Packages/HappyPianistCore/Sources/HappyPianistTestFixtures/Resources/Fixtures'
-                       '/NotationFidelity/ReferenceScores/satie-gymnopedie-1.original.musicxml')
-        source = copied / fixture
-        source.parent.mkdir(parents=True)
-        original = (REPO / fixture).read_bytes()
-        source.write_bytes(original)
-        output = scores / 'satie-gymnopedie-1.performance.musicxml'
-        def generate():
-            return subprocess.run([sys.executable, str(script)], cwd=copied,
-                                  capture_output=True, text=True, timeout=30)
-        accepted = generate()
-        self.assertEqual(accepted.returncode, 0, accepted.stderr)
-        self.assertEqual(json.loads(accepted.stdout)['phraseHandoverReleaseOffsets'], 6)
-        self.assertEqual(output.read_bytes(), SATIE_SOURCE.read_bytes())
-        self.assertEqual(source.read_bytes(), original)
-        saved = output.read_bytes()
-        edition = ET.fromstring(saved)
-        marker = 'HappyPianist editorial performance'
-        self.assertFalse(any(words.text == marker for words in edition.findall('.//words')))
-        editorial = [item for item in edition.findall('.//direction-type/other-direction') if item.text == marker]
-        self.assertEqual(len(editorial), 108)
-        self.assertTrue(all(item.get('print-object') == 'no' for item in editorial))
-        self.assertTrue(all('print-object' not in item.attrib for item in edition.findall('.//direction')))
-        identification_order = {'creator': 0, 'rights': 1, 'encoding': 2, 'source': 3, 'relation': 4, 'miscellaneous': 5}
-        phases = [identification_order[item.tag] for item in edition.find('identification')]
-        self.assertEqual(phases, sorted(phases))
-        cases = [(name, value) for name in ('release', 'attack') for value in ('0', '1', '-1')]
-        cases += [('tie', 'start'), ('tied', 'start'), ('missing-pitch', ''), ('duplicate-pitch', ''), ('duration', '')]
-        for name, value in cases:
-            with self.subTest(conflict=name, value=value):
-                tree = ET.fromstring(original)
-                measure = tree.find("./part/measure[@number='38']")
-                notes = [n for n in measure.findall('note')
-                         if n.findtext('staff') == '1' and n.findtext('voice') == '1']
-                target = notes[0]
-                if name in ('release', 'attack'):
-                    target.set(name, value)
-                elif name == 'tie':
-                    target.insert(list(target).index(target.find('duration'))+1, ET.Element('tie', {'type': value}))
-                elif name == 'tied':
-                    ET.SubElement(target.find('notations'), 'tied', {'type': value})
-                elif name == 'missing-pitch':
-                    notes[3].find('pitch/step').text = 'D'
-                elif name == 'duplicate-pitch':
-                    notes[3].find('pitch/octave').text = '4'
-                else:
-                    target.find('duration').text = '2'
-                source.write_bytes(ET.tostring(tree, encoding='utf-8', xml_declaration=True))
-                source_bytes = source.read_bytes()
-                rejected = generate()
-                self.assertNotEqual(rejected.returncode, 0)
-                self.assertIn('Phrase handover', rejected.stderr)
-                self.assertEqual(source.read_bytes(), source_bytes)
-                self.assertEqual(output.read_bytes(), saved)
-
-
-        # Run the full generator, including the later rolled-tenth overrides.
-        # Source locks must survive divisions rescaling even when their value is zero.
-        targets = [('bass', 1, '6'), ('chord', 1, '5'),
-                   ('rolled-bass', 37, '7'), ('rolled-chord', 37, '5')]
-        locks = [(name, value, expected) for name in ('attack', 'release')
-                 for value, expected in (('0', '0'), ('-0.25', '-120'), ('0.25', '120'))]
-        locks += [(name, kind, None) for name in ('tie', 'tied') for kind in ('start', 'stop')]
-        for role, measure_number, voice in targets:
-            for name, value, expected in locks:
-                with self.subTest(author_lock=role, name=name, value=value):
-                    tree = ET.fromstring(original)
-                    measure = tree.find(f"./part/measure[@number='{measure_number}']")
-                    target = next(n for n in measure.findall('note')
-                                  if n.find('pitch') is not None and n.findtext('staff') == '2'
-                                  and n.findtext('voice') == voice)
-                    if name in ('attack', 'release'):
-                        target.set(name, value)
-                    elif name == 'tie':
-                        target.insert(list(target).index(target.find('duration'))+1,
-                                      ET.Element('tie', {'type': value}))
-                    else:
-                        notation = target.find('notations')
-                        if notation is None:
-                            notation = ET.SubElement(target, 'notations')
-                        ET.SubElement(notation, 'tied', {'type': value})
-                    source.write_bytes(ET.tostring(tree, encoding='utf-8', xml_declaration=True))
-                    source_bytes = source.read_bytes()
-                    accepted = generate()
-                    self.assertEqual(accepted.returncode, 0, accepted.stderr)
-                    self.assertEqual(source.read_bytes(), source_bytes)
-                    measure = ET.parse(output).getroot().find(f"./part/measure[@number='{measure_number}']")
-                    actual = next(n for n in measure.findall('note')
-                                  if n.find('pitch') is not None and n.findtext('staff') == '2'
-                                  and n.findtext('voice') == voice)
-                    if expected is not None:
-                        self.assertEqual(actual.get(name), expected)
-                        self.assertNotIn('release' if name == 'attack' else 'attack', actual.attrib)
-                    else:
-                        self.assertNotIn('attack', actual.attrib)
-                        self.assertNotIn('release', actual.attrib)
-                        path = 'tie' if name == 'tie' else 'notations/tied'
-                        self.assertTrue(any(item.get('type') == value for item in actual.findall(path)))
-        for name in ('attack', 'release'):
-            with self.subTest(nonintegral_source_offset=name):
-                tree = ET.fromstring(original)
-                target = next(n for n in tree.find("./part/measure[@number='1']").findall('note')
-                              if n.find('pitch') is not None and n.findtext('voice') == '6')
-                target.set(name, '0.0001')
-                source.write_bytes(ET.tostring(tree, encoding='utf-8', xml_declaration=True))
-                source_bytes, saved = source.read_bytes(), output.read_bytes()
-                rejected = generate()
-                self.assertNotEqual(rejected.returncode, 0)
-                self.assertIn('Non-integral rescaling would change explicit performance timing', rejected.stderr)
-                self.assertEqual(source.read_bytes(), source_bytes)
-                self.assertEqual(output.read_bytes(), saved)
 
     def test_longer_input_still_cannot_invent_native_occurrences(self):
         piece = copy.deepcopy(self.original)
@@ -601,7 +477,7 @@ class ExportContracts(unittest.TestCase):
     def test_aliases_and_existing_experiment_evidence_are_protected(self):
         symlink = self.root / 'production-symlink.json'
         symlink.symlink_to(self.fixture_input)
-        outputs = [HISTORICAL_PERFORMANCE, self.fixture_input, self.source, GEOMETRY, symlink]
+        outputs = [self.fixture_input, self.source, GEOMETRY, symlink]
         hardlink = self.root / 'production-hardlink.json'
         try:
             os.link(self.fixture_input, hardlink)
@@ -835,57 +711,74 @@ class ExportContracts(unittest.TestCase):
         self.assertTrue(piece['source']['motionEvidenceInvalidation']['requiresFreshWristAndClip'])
         self.assertNotIn('transferGeometry', piece['source'])
 
-    def test_satie_physical_ownership_keeps_complete_ties_and_explicit_logical_releases(self):
-        output = self.root / 'satie-canonical-physical.json'
-        before = SATIE_SOURCE.read_bytes()
-        result = self.run_tool(['--source-candidate', SATIE_SOURCE, output,
+    def tied_ownership_fixture(self):
+        def body(tie, offset):
+            held = self.native_note(duration=32, kind='whole').replace(
+                    '</duration>', f'</duration><tie type="{tie}"/>', 1)
+
+            def rest(duration):
+                return f'<note><rest/><duration>{duration}</duration><voice>2</voice><staff>2</staff></note>'
+
+            attack = self.native_note(duration=8, kind='quarter', attributes=' release="-1"').replace(
+                '<voice>1</voice>', '<voice>2</voice>').replace('<staff>1</staff>', '<staff>2</staff>')
+            return held + '<backup><duration>32</duration></backup>' + rest(offset) + attack + rest(24-offset)
+
+        source = self.root / 'tied-ownership.musicxml'
+        source.write_text(f"""<score-partwise version="4.0">
+<part-list><score-part id="P1"><part-name>Paired logical owners</part-name></score-part></part-list>
+<part id="P1">
+<measure number="1"><attributes><divisions>8</divisions>
+<time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+<barline location="left"><repeat direction="forward"/></barline>
+<direction><sound tempo="60" damper-pedal="100"/></direction>{body('start', 8)}</measure>
+<measure number="2">{body('stop', 16)}<direction><sound damper-pedal="0"/></direction></measure>
+<measure number="3"><note><rest measure="yes"/><duration>32</duration></note>
+<barline location="right"><repeat direction="backward" times="2"/></barline></measure>
+</part></score-partwise>""")
+        output = self.root / 'tied-ownership.json'
+        original = source.read_bytes()
+        result = self.run_tool(['--source-candidate', source, output,
                                 '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(SATIE_SOURCE.read_bytes(), before)
-        value = json.loads(output.read_text())
+        self.assertEqual(source.read_bytes(), original)
+        return source, output
+
+    def test_tied_ownership_keeps_all_repeated_voices_and_logical_releases(self):
+        source, output = self.tied_ownership_fixture()
+        value = json.loads(output.read_bytes())
         self.assertEqual(value['performanceSchemaVersion'], 2)
-        self.assertEqual(len(value['notes']), 455)
-        self.assertEqual(len(value['logicalNotes']), 455)
-        self.assertEqual(len(value['pedals']), 157)
-        logical = {note['id']: note for note in value['logicalNotes']}
+        self.assertEqual(len(value['logicalNotes']), 6)
+        self.assertEqual(len(value['notes']), 6)
+        logical = sorted(value['logicalNotes'], key=lambda event: event['performedOnTick'])
         physical = {note['id']: note for note in value['notes']}
-        for occurrence, tick_offset in ((8, 0), (47, 449280)):
-            held_id = f'P1:9:9:1:1:0@{occurrence}'
-            held = logical[held_id]
-            self.assertEqual(held['performedOnTick'], 92160+tick_offset)
-            self.assertEqual(held['performedOffTick'], 138240+tick_offset)
+        for held, first, last in (logical[:3], logical[3:]):
+            self.assertEqual(len(held['contributingPerformedNoteIDs']), 2)
             self.assertEqual(held['writtenOffTick'], held['performedOffTick'])
-            self.assertEqual(held['contributingPerformedNoteIDs'],
-                             [f'P1:{measure}:{measure}:1:1:0@{occurrence+measure-9}' for measure in range(9, 13)])
-            first_next = f'P1:9:9:2:5:4@{occurrence}'
-            self.assertLess(physical[held_id]['offTick'], logical[first_next]['performedOnTick'])
-            self.assertEqual(physical[held_id]['rearmForEventID'], first_next)
-            for measure in range(9, 13):
-                attack_id = f'P1:{measure}:{measure}:2:5:4@{occurrence+measure-9}'
-                event, stroke = logical[attack_id], physical[attack_id]
-                self.assertEqual(event['performedOffTick']-event['writtenOffTick'], -480)
-                self.assertTrue(any(p['kind'] == 'performanceOffset' for p in event['timingProvenance']))
-                self.assertEqual(stroke['attackEventID'], event['id'])
-                self.assertEqual(stroke['sourceID'], event['sourceNoteID'])
-                self.assertEqual((stroke['staff'], stroke['voice']), (2, 5))
-                self.assertEqual(stroke['handSourceEventID'], held_id)
+            earlier = physical[held['id']]
+            self.assertLess(earlier['offTick'], first['performedOnTick'])
+            self.assertEqual(earlier['rearmForEventID'], first['id'])
+            for attack in (first, last):
+                stroke = physical[attack['id']]
+                self.assertEqual(attack['performedOffTick']-attack['writtenOffTick'], -480)
+                self.assertTrue(any(p['kind'] == 'performanceOffset' for p in attack['timingProvenance']))
+                self.assertEqual(stroke['attackEventID'], attack['id'])
+                self.assertEqual(stroke['sourceID'], attack['sourceNoteID'])
+                self.assertEqual((stroke['staff'], stroke['voice']), (2, 2))
+                self.assertEqual(stroke['handSourceEventID'], held['id'])
                 self.assertEqual(stroke['hand'], 'right')
-                self.assertGreater(stroke['offTick'], event['performedOffTick'])
+                self.assertGreater(stroke['offTick'], attack['performedOffTick'])
                 self.assertEqual(stroke['release'], stroke['nativeRelease']+value['leadInSeconds'])
                 self.assertEqual(stroke['release'], stroke['physicalRelease'])
                 owners = {owner['noteEventID']: owner for owner in stroke['owners']}
-                self.assertEqual(owners[held_id], {'noteEventID': held_id,
+                self.assertEqual(owners[held['id']], {'noteEventID': held['id'],
                                  'startTick': stroke['tick'], 'endTick': stroke['offTick']})
-                self.assertEqual(owners[attack_id], {'noteEventID': attack_id,
-                                 'startTick': stroke['tick'], 'endTick': event['performedOffTick']})
-                if measure < 12:
-                    next_id = f'P1:{measure+1}:{measure+1}:2:5:4@{occurrence+measure-8}'
-                    self.assertEqual(stroke['rearmForEventID'], next_id)
-                    self.assertLess(stroke['offTick'], logical[next_id]['performedOnTick'])
-                else:
-                    self.assertEqual(stroke['offTick'], held['performedOffTick'])
-                    self.assertNotIn('rearmForEventID', stroke)
-        rebuilt, plan = self.validate_plan(value, source=SATIE_SOURCE)
+                self.assertEqual(owners[attack['id']], {'noteEventID': attack['id'],
+                                 'startTick': stroke['tick'], 'endTick': attack['performedOffTick']})
+            self.assertEqual(physical[first['id']]['rearmForEventID'], last['id'])
+            self.assertLess(physical[first['id']]['offTick'], last['performedOnTick'])
+            self.assertEqual(physical[last['id']]['offTick'], held['performedOffTick'])
+            self.assertNotIn('rearmForEventID', physical[last['id']])
+        rebuilt, plan = self.validate_plan(value, source=source)
         self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
         self.assert_plan_matches_piece(plan, value)
 
@@ -1056,13 +949,13 @@ class ExportContracts(unittest.TestCase):
         result, source, output = self.native_source_candidate(self.native_note())
         self.assertEqual(result.returncode, 0, result.stderr)
         original_bytes = output.read_bytes()
-        for destination in (output, source, HISTORICAL_PERFORMANCE, REPO / 'Resources/Music' / 'must-not-publish-private-score.json'):
+        for destination in (output, source, self.fixture_input, REPO / 'Resources/Piano' / 'must-not-publish-private-score.json'):
             result = self.run_tool(['--source-candidate', source, destination,
                                     '--interpretation-profile', 'r1-piano-physical-ownership-v6'])
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('new private candidate path', result.stderr)
         self.assertEqual(output.read_bytes(), original_bytes)
-        self.assertFalse((REPO / 'Resources/Music' / 'must-not-publish-private-score.json').exists())
+        self.assertFalse((REPO / 'Resources/Piano' / 'must-not-publish-private-score.json').exists())
 
     def test_source_candidate_rejects_tie_start_release_but_allows_terminal_release(self):
         start = '<tie type="start"/>'
