@@ -1,13 +1,14 @@
 # Rain 原生动作研究运行手册
 
-此入口仅用于获得授权的 R1 研究，不是正式演出验收。
-恢复范围以 [R1 计划](../../.github/features/r1-recital-performer/plan-p1.md#p1-t22) 为准；
-旧冻结源码、设备和缓存路径仅供追溯，不直接重跑。
+本页是动作研究手册，不是正式演出验收或续跑指令。
+先核对 [R1 当前范围](../../.github/features/r1-recital-performer/idea.md#r1-current-scope)；
+动作暂停时不运行本页命令。旧冻结源码、设备和缓存仅供追溯。
 
 ## 准备
 
 在独占的冻结源码副本中核对 Rain／钢琴资产、原生绑定、真实曲谱、演奏计划及依赖身份。
-使用已核对的 visionOS 27.2 专用 Simulator，配置 `Tools/Build/stage-rain-research.json`。
+当前默认用 [Mac Host](../../docs/testing.md#运行入口)。仅在用户明确恢复 Vision Pro 验收后，
+才用下文的 visionOS 27.2 专用 Simulator 与 `Tools/Build/stage-rain-research.json`。
 
 将变量写入副本的 Scheme `TestAction.EnvironmentVariables`，也可在 `build-for-testing` 后
 复制同目录 `.xctestrun`，只给 `HappyPianistAVPTests` 的 `EnvironmentVariables` 注入变量，再 `test-without-building`。
@@ -27,6 +28,9 @@
 | `HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS` | replay：逗号分隔的完整 sample 记录 index，零基，不是时间格序号或行号 |
 
 ## 执行
+
+以下是 Vision Pro Simulator 复现命令，仅在用户明确恢复该平台验收后执行。
+Mac Host 是独立入口，不把下列命令换个平台名称当作等效求解。
 
 先设置 `HP_RAIN_DEVICE` 为设备 UUID，`HP_RAIN_RUN_ROOT` 为调用者拥有的现有构建目录。首次使用独立缓存；
 同一冻结版本后续可复用已核对的构建缓存，每次另用新结果路径。
@@ -96,7 +100,8 @@ source-export 只连接原时间格中相邻且有效的真实候选，保留断
 `motion-N.json` 采用紧凑 JSON，单个文件不超过 64 MiB；来源哈希对应报告字节，而非检查点。
 
 按[运行时动作](../../docs/configuration.md#运行时动作)将实际候选与同一份演奏计划封入演奏文件，在原谱下导入。单独的研究 JSON 不是产品导入格式。
-核对 App bundle 未包含候选，文件身份不匹配时拒绝；通过 Roamer 验证播放、暂停、seek、切换与关闭。
+核对 App bundle 未包含候选，文件身份不匹配时拒绝；在当前获准的平台核对播放、暂停、定位、切换与关闭。
+仅获准恢复 Vision Pro Simulator 验收后才用 Roamer。
 
 首／中／尾加载验证不能代替几何中点或 GPU 观察。Debug 研究候选必须明确实际范围及接触残差，不能提升为正式完整动作。
 

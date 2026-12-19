@@ -193,7 +193,7 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
 | 音乐规则、几何、接触与碰撞 | 同版实际数据、数值测试与真实表面 |
 | 连续手势、动作、播放与同步 | 结构化时序，必要区间的原始音画 |
 | 性能与资源 | 同条件 trace、响应、帧时间、内存及关闭后资源 |
-| R1 正式演出 | 真机整曲连续音画、定量验收和独立观感／听评 |
+| R1 正式演出 | Mac 原速整曲连续音画、定量验收和独立观感／听评；恢复 Vision Pro 验收后再取真机证据 |
 
 优先使用能证明真实结果的最低成本证据，不为静态检查或每个候选录整曲。
 性能优先在不录像时测量；录像帧率不等于 GPU 帧时间。
@@ -228,6 +228,9 @@ PCM、音视频身份及同乐段对齐。
 
 <a id="r1-quality"></a>
 ## R1 演奏质量与原生验证
+
+[指法与踏板的整曲验收](../.github/features/r1-recital-performer/plan-p1.md#p1-t25)只核对音乐计划、实际声音和琴键，
+不计作人物动作或正式演出通过。以下是完整演出的验收要求，不是启动动作研究的指令。
 
 | 质量门 | 必需证据 |
 | --- | --- |
@@ -297,10 +300,11 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 键面验证覆盖全部 88 键的零、半、满键深及非法几何；原生姿态核对固定通道、解剖补偿、实际蒙皮及坏端点拒绝。
 可将 `HAPPYPIANIST_NATIVE_PAD_OUTPUT` 指向新 JSON 路径取固定材料区域证据。
 `Rain` 的专项生成与检查点复验见[研究运行手册](../Tools/Testing/rain-research.md)，暂停及恢复范围由
-[R1 计划](../.github/features/r1-recital-performer/plan-p1.md#p1-t22)管理。
+[R1 当前工作范围](../.github/features/r1-recital-performer/idea.md#r1-current-scope)管理。
 
 ### 离线指腹测量
 
+仅在[获准恢复动作验收](../.github/features/r1-recital-performer/idea.md#r1-current-scope)后执行。
 使用同版外部动作及 Rain 研究舞台，定向运行 `RecitalTouchExportTests`。
 测试进程设置 `HP_TOUCH_MOTION=<测试沙盒中的动作 JSON 路径>`；整轨设置 `HP_TOUCH_FULL=1`。
 日志 `TOUCH_OUTPUT` 指向离线测量文件，保留在研究证据中，不加入 App 构建资源。

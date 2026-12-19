@@ -4,7 +4,7 @@
 
 HappyPianist 是面向 Apple Vision Pro 的原生空间钢琴应用。
 当前聚焦原生钢琴欣赏：曲库、乐谱、钢琴、音频和人物演出。未来方向见 [Roadmap](docs/roadmap.md)。
-当前以 visionOS 27.2 为开发与验收目标，不承诺旧系统兼容性。
+保留 visionOS 27.2 目标；当前日常开发与验收用 macOS，不承诺旧系统兼容性。
 
 ## 使用方法
 
@@ -17,13 +17,8 @@ HappyPianist 是面向 Apple Vision Pro 的原生空间钢琴应用。
 
 ## 开发
 
-开发使用 Xcode 27.2 与对应 SDK；首先检查本地[资源和运行配置](docs/configuration.md)。
-
-```sh
-make doctor
-xcrun simctl list devices available
-make run:simulator SIMULATOR_ID='<27.2 Simulator UDID>'
-```
+开发使用 Xcode 27.2 与对应 SDK。用 `make doctor` 检查环境，再按 [Mac 本机运行流程](docs/configuration.md#mac-recital)验证。
+Vision Pro 设备或模拟器仅在明确恢复该平台验收时使用。
 
 [架构与数据契约](docs/architecture.md) · [配置](docs/configuration.md) · [验证与测试](docs/testing.md)
 · [开发规范](AGENTS.md)

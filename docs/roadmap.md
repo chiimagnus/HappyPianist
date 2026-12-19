@@ -2,8 +2,8 @@
 
 HappyPianist 面向 Apple Vision Pro，目标是让虚拟演奏者正确、自然、有表现力地演奏钢琴。
 
-当前优先推进[专业记谱引擎](../.github/features/piano-notation-engine/idea.md)；
-[独立架构重构](../.github/features/architecture-refactoring/idea.md)已验收，R1 恢复后先开展多曲目算法重选与性能验证。
+[专业记谱引擎](../.github/features/piano-notation-engine/idea.md)独立推进。
+R1 的当前研发范围和暂停项见[当前工作范围](../.github/features/r1-recital-performer/idea.md#r1-current-scope)。
 
 ## R1 · 原生欣赏
 
@@ -14,8 +14,8 @@ HappyPianist 面向 Apple Vision Pro，目标是让虚拟演奏者正确、自�
 | P2 | 改善人物动作、表现力、材质、照明、音色及空间观感 |
 | P3 | 完善选曲、看谱、播放、空间交互、恢复及性能 |
 
-正式演奏先验收 Rain。其他人物可按规范导入并使用同一运行时求解，不继承 Rain 的动作或质量验收；
-手部接触、整曲和真机仍逐角色核验，数据与舞台契约见[角色与演奏能力分离](architecture.md#角色与演奏能力分离)。
+正式演奏先验收 Rain。其他人物仅供内部开发替换，不继承 Rain 的动作或质量验收；
+数据与舞台契约见[角色与演奏能力分离](architecture.md#角色与演奏能力分离)。
 原生产品开发贯穿各阶段；曲谱来源增强不阻塞已有曲目，不建设网络服务或房间布景。
 
 当前在 Mac App 验收同版人物、钢琴、曲谱、动作及声音的完整演出，并检查[适用质量门](testing.md#r1-quality)；
