@@ -204,6 +204,14 @@ actor RecitalArchiveLoader {
     private let rootURL: URL?
     let localRootURL: URL?
     private let preparation: any ScorePreparationServiceProtocol
+    private struct VerifiedPlanIdentity: Equatable {
+        let score: String
+        let plan: String
+        let stage: String
+    }
+    // A process-local shortcut for plans this loader has already replayed.
+    // Never owns open files, animation objects or a proof from another launch.
+    private var verifiedPlans: [(VerifiedPlanIdentity, PreparedScorePerformance)] = []
     let stageConfigurationURL: URL?
     var loadedStage: LoadedRecitalStage?
 
@@ -242,7 +250,7 @@ actor RecitalArchiveLoader {
     #endif
 
     /// Product selection always starts from the actual owner score in the library.
-    func catalog(matching scoreURL: URL, songID: UUID? = nil, title: String? = nil) throws -> [RecitalCatalog.Entry] {
+    func catalog(matching scoreURL: URL, songID: UUID? = nil, title: String? = nil) async throws -> [RecitalCatalog.Entry] {
         #if DEBUG
         if rootURL != nil {
             let hash = try scoreDigest(scoreURL)
@@ -258,7 +266,7 @@ actor RecitalArchiveLoader {
         }
         #endif
         guard let songID else { return [] }
-        return try libraryChoices(for: scoreURL, songID: songID, title: title ?? scoreURL.deletingPathExtension().lastPathComponent)
+        return try await libraryChoices(for: scoreURL, songID: songID, title: title ?? scoreURL.deletingPathExtension().lastPathComponent)
     }
 
     func load(_ entry: RecitalCatalog.Entry,
@@ -358,16 +366,20 @@ actor RecitalArchiveLoader {
             }
         }
         let options = ScorePreparationOptions.r1ReferencePlayback
-        let planningRequest = try PianoPerformancePlanningRequest(
-            configuration: configuration, keyboardGeometryBytes: stage.geometryBytes)
+        let planHash = RecitalStageResources.digest(planBytes)
+        let identity = VerifiedPlanIdentity(score: scoreHash, plan: planHash, stage: stage.configurationSHA256)
+        let isLibraryPerformance = entry.source?.performanceFile != nil
         let prepared: PreparedScorePerformance
-        // ponytail: 仅复用当前演出已验证的纯值；来源、完整准备与物理参数或计划变化必须重新准备。
-        if !handTicket, let previous, previous.options == options,
+        if isLibraryPerformance, let saved = verifiedPlans.first(where: { $0.0 == identity }) {
+            prepared = saved.1
+        } else if !isLibraryPerformance, !handTicket, let previous, previous.options == options,
            previous.prepared.identity.songID == plan.sourceScoreIdentity.songID,
            previous.prepared.identity.scoreRevision == scoreHash,
            previous.prepared.performancePlan == plan {
             prepared = previous.prepared
         } else {
+            let planningRequest = try PianoPerformancePlanningRequest(
+                configuration: configuration, keyboardGeometryBytes: stage.geometryBytes)
             let input = try await preparation.preparePerformanceSource(
                 songID: plan.sourceScoreIdentity.songID, from: scoreURL, options: options)
             let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
@@ -378,8 +390,14 @@ actor RecitalArchiveLoader {
         }
         try Task.checkCancellation()
         guard prepared.performancePlan == plan else { throw RecitalArchiveError.inconsistentPerformance }
-        return try assemble(entry, prepared: prepared, options: options, configuration: configuration,
-            planHash: RecitalStageResources.digest(planBytes), physical: physical, stage: stage)
+        let loaded = try assemble(entry, prepared: prepared, options: options, configuration: configuration,
+            planHash: planHash, physical: physical, stage: stage)
+        if isLibraryPerformance {
+            verifiedPlans.removeAll { $0.0 == identity }
+            verifiedPlans.append((identity, prepared))
+            if verifiedPlans.count > 3 { verifiedPlans.removeFirst() }
+        }
+        return loaded
     }
 
     private func assemble(_ entry: RecitalCatalog.Entry, prepared: PreparedScorePerformance,
@@ -471,7 +489,7 @@ actor RecitalArchiveLoader {
         return url
     }
 
-    func limitedData(_ url: URL, limit: Int) throws -> Data {
+    nonisolated func limitedData(_ url: URL, limit: Int) throws -> Data {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular,
               let size = attributes[.size] as? NSNumber, size.int64Value > 0 else {
