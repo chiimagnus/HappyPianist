@@ -1,52 +1,11 @@
 import Foundation
 
-public struct SongLibraryEntry: Codable, Equatable, Identifiable, Sendable {
+public struct SongLibraryEntry: Equatable, Identifiable, Sendable {
     public let id: UUID
-    public var displayName: String
-    public var musicXMLFileName: String
-    public var scoreFileVersionID: UUID
-    public var importedAt: Date
-    // Preserve previously saved user metadata; no new audio attachments are created.
-    public var audioFileName: String?
+    public let displayName: String
 
-    public init(
-        id: UUID,
-        displayName: String,
-        musicXMLFileName: String,
-        scoreFileVersionID: UUID,
-        importedAt: Date,
-        audioFileName: String? = nil
-    ) {
+    public init(id: UUID, displayName: String) {
         self.id = id
         self.displayName = displayName
-        self.musicXMLFileName = musicXMLFileName
-        self.scoreFileVersionID = scoreFileVersionID
-        self.importedAt = importedAt
-        self.audioFileName = audioFileName
     }
-}
-
-public struct SongLibraryIndex: Codable, Equatable, Sendable {
-    public var entries: [SongLibraryEntry]
-
-    public init(entries: [SongLibraryEntry] = []) {
-        self.entries = entries
-    }
-
-    public static var empty: SongLibraryIndex {
-        SongLibraryIndex(entries: [])
-    }
-}
-
-public enum SongLibraryFileNameIdentity {
-    public static func isExact(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.utf8.elementsEqual(rhs.utf8)
-    }
-}
-
-public enum SongLibraryLayout {
-    public static let rootDirectoryName = "SongLibrary"
-    public static let scoresDirectoryName = "scores"
-    public static let transactionsDirectoryName = "transactions"
-    public static let indexFileName = "index.json"
 }

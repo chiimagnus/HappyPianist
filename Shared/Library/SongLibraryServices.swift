@@ -1,23 +1,18 @@
+import Foundation
 import Library
 
 extension SongLibraryEntry {
     var resourceTitle: String { displayName.replacing("_", with: " ") }
 }
 
-/// Compose the personal score library shared by both hosts. No score is seeded.
+/// The two hosts share one folder connection and one resolver per process.
 @MainActor
 struct SongLibraryServices {
     let viewModel: SongLibraryViewModel
     let resolver: any SongLibraryEntryResolving
 
-    static func make(paths: () -> sending SongLibraryPaths = { SongLibraryPaths() }) -> Self {
-        let index = SongLibraryIndexStore(paths: paths())
-        let files = SongFileStore(paths: paths())
-        let transactions = SongLibraryImportTransactionService(indexStore: index, paths: paths())
-        return Self(viewModel: SongLibraryViewModel(
-            indexStore: index, importTransactionService: transactions, fileStore: files,
-            bootstrapLoader: LiveSongLibraryBootstrapLoader(transactionRecovery: transactions,
-                indexStore: index)),
-            resolver: SongLibraryEntryResolver(indexStore: index, fileStore: files))
+    static func make(defaults: UserDefaults = .standard) -> Self {
+        let model = SongLibraryViewModel(defaults: defaults)
+        return Self(viewModel: model, resolver: model)
     }
 }

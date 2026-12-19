@@ -9,6 +9,7 @@ struct MacRecitalView: View {
     let library: SongLibraryServices
 
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.scenePhase) private var scenePhase
     private var loader: RecitalArchiveLoader { session.loader }
 
     @State private var stage: RecitalSpatialRuntime?
@@ -38,15 +39,18 @@ struct MacRecitalView: View {
             }
         }
         .task(id: retry) { await load() }
-        .task { await library.viewModel.loadLibrary() }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await library.viewModel.loadLibrary()
+        }
         .task(id: versionRequest) { [request = versionRequest] in
             await updateCurrentVersions(request)
         }
         .task(id: stageScoreRequest?.id) { [request = stageScoreRequest] in
             if let request {
                 let song = request.song
-                await session.loadSource(presentation: owner, songID: song.id, title: song.resourceTitle) {
-                    try await library.resolver.resolve(songID: song.id).get().scoreURL
+                await session.loadLibrarySource(presentation: owner) {
+                    try await library.resolver.resolve(songID: song.id).get()
                 }
             }
         }
@@ -148,20 +152,20 @@ struct MacRecitalView: View {
 
     private struct VersionRequest: Equatable {
         let song: SongLibraryEntry?
-        let revision: UInt
+        let revision: Int
     }
 
     private var versionRequest: VersionRequest {
         let owner = session.requestedArchive?.source?.songID
         return .init(song: library.viewModel.entries.first { $0.id == owner },
-                     revision: library.viewModel.versionRevision)
+                     revision: library.viewModel.revision)
     }
 
     private func updateCurrentVersions(_ request: VersionRequest) async {
         guard let song = request.song,
               case let .success(resolved) = await library.resolver.resolve(songID: song.id),
-              resolved.entry.scoreFileVersionID == song.scoreFileVersionID,
-              let entries = try? await loader.libraryChoices(for: resolved.scoreURL, songID: song.id, title: song.resourceTitle),
+              let entries = try? await loader.libraryChoices(for: resolved.scoreURL, songID: song.id,
+                  title: song.resourceTitle, folderURL: resolved.folderURL),
               !Task.isCancelled, versionRequest == request else { return }
         loadedVersions = (request, entries)
     }

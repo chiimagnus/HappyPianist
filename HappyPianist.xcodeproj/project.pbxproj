@@ -936,6 +936,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = MacAppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				ENABLE_APP_SANDBOX = YES;
+				CODE_SIGN_ENTITLEMENTS = Resources/App/HappyPianistMac.entitlements;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/App/Info.plist;
@@ -991,6 +992,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = MacAppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				ENABLE_APP_SANDBOX = YES;
+				CODE_SIGN_ENTITLEMENTS = Resources/App/HappyPianistMac.entitlements;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/App/Info.plist;

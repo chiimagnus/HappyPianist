@@ -34,7 +34,7 @@ final class RecitalUITests: XCTestCase {
     private func openRecital(_ app: XCUIApplication) -> String {
         let libraryTitle = element(app, "library.selectedTitle")
         if !libraryTitle.exists { selectReference(app) }
-        XCTAssertTrue(libraryTitle.waitForExistence(timeout: 30), "Import the reference test score before running this suite.")
+        XCTAssertTrue(libraryTitle.waitForExistence(timeout: 30), "Link the reference test score folder before running this suite.")
         let title = libraryTitle.label
         let entry = element(app, "library.recital")
         ready(entry)
@@ -84,7 +84,7 @@ final class RecitalUITests: XCTestCase {
 
     @MainActor
     private func selectReference(_ app: XCUIApplication) {
-        XCTAssertFalse(referenceTitle.isEmpty, "Pass the title of the test-local imported score.")
+        XCTAssertFalse(referenceTitle.isEmpty, "Pass the title of the score in the linked fixture folder.")
         selectSong(app, title: referenceTitle)
     }
 
@@ -102,11 +102,11 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    private func inspectUnarchived(_ app: XCUIApplication) {
+    private func inspectScoreWithoutPerformance(_ app: XCUIApplication) {
         selectSong(app, title: "petzold-menuet-bwv-anh114")
         XCTAssertTrue(element(app, "library.scorePreview").waitForExistence(timeout: 30))
         XCTAssertTrue(element(app, "library.motionStatus").waitForExistence(timeout: 30))
-        XCTAssertFalse(element(app, "library.recital").exists)
+        ready(element(app, "library.recital"))
         XCTAssertFalse(element(app, "recital.title").exists)
     }
 
@@ -498,10 +498,14 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testMissingArchiveShowsScoreWithoutPlayback() {
+    func testBareScoreOffersPlaybackWithoutStartingAutomatically() {
         let app = launch()
-        inspectUnarchived(app)
+        inspectScoreWithoutPerformance(app)
         XCTAssertFalse(element(app, "recital.playPause").exists)
+        let title = openRecital(app)
+        ready(element(app, "recital.playPause"), timeout: 90)
+        assertLabel(element(app, "recital.playPause"), "播放")
+        closeRecital(app, title: title)
     }
 
     @MainActor
@@ -525,7 +529,7 @@ final class RecitalUITests: XCTestCase {
         _ = openRecital(app)
         app.terminate()
         app.launch()
-        ready(element(app, "library.import"))
+        ready(element(app, "library.folderActions"))
         XCTAssertFalse(element(app, "recital.close").exists)
         let title = openRecital(app)
         closeRecital(app, title: title)
@@ -534,7 +538,7 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     func testLibraryHasNoDiagnosticsMenu() {
         let app = launch()
-        ready(element(app, "library.import"))
+        ready(element(app, "library.folderActions"))
         XCTAssertFalse(element(app, "library.diagnostics").exists)
         XCTAssertFalse(element(app, "library.stagePreview").exists)
     }
@@ -550,7 +554,7 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    func testLibrarySelectionDoesNotPlayOrImportAudio() {
+    func testLibrarySelectionDoesNotStartPlaybackOrOfferAudioImport() {
         let app = launch()
         selectReference(app)
         XCTAssertTrue(element(app, "library.scorePreview").waitForExistence(timeout: 30))
@@ -704,7 +708,7 @@ final class RecitalUITests: XCTestCase {
         advance(app)
         XCTAssertFalse(element(app, "recital.programme").exists)
         closeRecital(app, title: referenceTitle)
-        inspectUnarchived(app)
+        inspectScoreWithoutPerformance(app)
         XCTAssertFalse(element(app, "recital.playPause").exists)
         openReference(app)
         assertLabel(element(app, "recital.playPause"), "播放")

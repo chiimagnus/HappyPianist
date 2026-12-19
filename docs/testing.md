@@ -18,9 +18,9 @@ Vision Pro 真机、Simulator 及空间测试入口仅保留给未来明确恢�
 | Vision Pro 真机 | `make test:device DEVICE_ID=<udid>` |
 | 离线工具及资产 | [演奏导出](../Tools/PerformanceExport/README.md) · [钢琴](../Resources/Piano/README.md) · [人物](../Tools/Performer/README.md) |
 
-优先用 Mac 宿主证明最终结果：用临时曲库核对搜索、选曲、导入、替换、删除和恢复；
-可独立挂载的原生界面也在宿主检查。只有系统文件选择器、前台菜单或跨窗交接等
-宿主无法证明的整 App 行为才补 XCUITest，不把同一套逻辑重跑一遍。
+优先用 Mac 宿主证明最终结果：用隔离的曲谱文件夹核对曲目发现、版本配对、源文件变更、断开及原件不被修改；
+可独立挂载的原生界面也在宿主检查。系统授权和冷启动恢复须走签名 App 的真实目录选择器，不能用直接注入目录代替。
+只有系统选择器、前台菜单或跨窗交接等宿主无法证明的整 App 行为才补 XCUITest，不重复运行同一套逻辑。
 图形测试使用独立应用标识和临时数据，独占图形会话；不接管正式 App 或使用 Peekaboo 验收。
 
 SwiftPM 与宿主使用 Swift Testing；独立 UI 目标使用 XCTest/XCUIAutomation。
@@ -175,15 +175,15 @@ make test:simulator SCHEME=HappyPianistAVPUITests SIMULATOR_ID="$UDID" \
   SIMULATOR_RESULT_BUNDLE=.build/TestResults/HappyPianistAVPUITests.xcresult
 ```
 
-曲库默认空白。先在独立测试容器导入一份测试专用乐谱及同版演奏归档，不用真实用户曲库。
+曲库默认未连接。把测试谱及同版演奏文件放进隔离的测试目录，再用系统选择器连接它，不用真实用户曲库。
 以 `TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_TITLE` 传入测试曲谱的库内标题，以
 `TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS` 传入该归档的预期音频时长（整数秒）。
 测试曲至少有两小节，录制专项需要实际覆盖 16–24 秒。
-另导入[未附演奏归档的 Petzold 夹具](../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)。
+另在测试目录放入[未附演奏版本的 Petzold 夹具](../Tools/Testing/Fixtures/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml)。
 沿真实曲库、系统控件和稳定 Accessibility Identifier 操作。
 核对双栏切换曲谱时列表仍可操作、详情即时更新且不打开舞台，再验证播放／暂停／seek／重播、谱面与琴键、窗口进出、恢复及资源释放；
-不能用虚构演出状态、固定坐标或底层断言代替真实导航。无归档夹具按实际 SHA 与 catalog 核对，
-直接选择其稳定身份，不遍历用户曲库。
+不能用虚构演出状态、固定坐标或底层断言代替真实导航。无演奏版本的夹具按实际谱面身份核对，不遍历用户曲库。
+文件提供方的取回、冷启动授权恢复与撤权后的重连需要实际设备验证；通编不证明这些行为。
 
 ## 证据选择与录像
 

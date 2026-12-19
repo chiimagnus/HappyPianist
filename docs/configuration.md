@@ -71,24 +71,23 @@ codesign --verify --strict --deep "$build/Build/Products/Release/HappyPianistMac
 bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistMac.app"
 ```
 
-旧 Study 目录保留原文件，但不再迁移或自动加载；需要的曲谱和演奏版本从资源库导入。
-
 替换工具核对签名和标识，正常退出正在运行的安装实例，完整替换 `/Applications/HappyPianistMac.app` 并从安装路径重开。
-它会打印上一个包的备份路径，不把新旧资源混拷，不重置人物、曲库或设置。真实验收确认运行的是新版。
+它会打印上一个包的备份路径，不把新旧资源混拷，不重置 App 设置。真实验收确认运行的是新版。
 安装与重开只确认正式包和启动入口；行为验证走[测试入口](testing.md#运行入口)。
 
 ## 曲谱资源库
 
 在 Mac 上，用「曲谱 → 曲谱资源库」（⇧⌘L）打开；在 Vision Pro 上，曲谱资源库是主窗口。
-两端共用曲谱资源库。选择曲谱可预览乐谱和演奏版本，不会开始演出。
-Mac 舞台菜单可直接切换当前曲目的演奏版本；选其他曲目时直接按原谱准备演奏。
-Vision Pro 启动时在曲库恢复上次演奏曲谱和版本，仍需点「欣赏」打开舞台。
+选一次「选择曲谱文件夹…」，App 会直接读取其中的 MusicXML/MXL。把同谱的 `.hpperformance` 放在谱子旁边，
+就会出现为可选演奏版本，无需逐个导入。可在所选文件夹内按曲目建子文件夹。
 
-- 工具栏「＋」可导入 MusicXML 或 MXL。选曲后，也可在同一菜单添加同谱的 `.hpperformance`。
-- 在「⋯」中删除当前演奏版本，确认后回到「按谱播放」，保留原谱和其他版本。
-  若要移除曲库里的整首曲谱，请选「删除曲谱…」。
-- 点「欣赏」进入舞台。没有额外版本也能按谱播放音乐和琴键；
+- 打开曲库或回到前台会刷新，也可以点「刷新」。目录暂时不可用时，接回磁盘、恢复文件访问或重新选择目录。
+  在 Vision Pro 上，只能选系统「文件」中可用的目录，不能直接选 Mac 的本地路径。
+- 请在 Finder 或「文件」中整理原件。在 App 里点「断开文件夹」只会移除连接，不会删除文件。
+  旧版本在 App 内创建的导入副本不会自动出现，请选择存放原件的目录。
+- 选曲只预览，点「欣赏」才打开舞台。没有额外版本也能按谱播放音乐和琴键；
   缺少动作或超出动作片段时，人物保持停姿，音乐继续播放。
+  Mac 舞台菜单可切换当前曲目的演奏版本；切到其他曲目时先按原谱准备演奏。
 
 ## 资源与权限
 
@@ -97,14 +96,13 @@ Vision Pro 启动时在曲库恢复上次演奏曲谱和版本，仍需点「欣
   visionOS 继续使用 `Assets.xcassets` 中的三层 `AppIcon`。
 - `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。
   Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
-  自己的曲谱和演奏资料通过资源库导入，不随 App 打包。
+  曲谱与演奏文件由[曲谱资源库](#曲谱资源库)从授权目录读取，不随 App 打包。
 - 部分本地研究素材不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
 - `Packages/RealityKitContent` 保留左右手 USD 和骨架，供人物建模与[导入验证](testing.md#手部建模素材)使用。
   修改绑定时同步更新生成源、两份资产与测试参考姿态。
 - `Packages/PianoNotation` 独立拥有 Bravura 1.392 与 OFL 许可证，按进程注册包内字体；
   App 不再声明 `UIAppFonts` 或保留重复字体。
-- MusicXML 和 MXL 的 imported type 由 App 的 Info.plist 声明，文件导入仍执行实际内容校验。
 
 ## R1 欣赏资源
 
@@ -166,15 +164,14 @@ swift run --package-path Tools/PerformanceExport PerformanceExport --validate-pe
 
 ### 运行时动作
 
-人物动作随同版演奏文件导入，不另选或另存一个动作文件。App 核对实际曲谱、演奏计划和人物、琴凳、钢琴的物理身份。
+人物动作从同版演奏文件中读取，不另选或另存一个动作文件。
 动作片段只影响标注的时间区间，不裁掉音乐和琴键，也不被标为整曲动作。
-旧版本与旧动作文件保留原件，但不自动导入新版。
 
 ### 音乐与空间归档
 
-App 不预装曲谱或演奏版本。每个曲目只需两类文件：原始 MusicXML/MXL，及选用时的一份 `.hpperformance`。
-演奏文件内含标题、原样 UTF-8 演奏计划（`planJSON`）及可选动作，格式见 [RecitalPerformanceFile](../Shared/Library/RecitalVersionImport.swift)。
-选中曲谱和同版动作必须匹配演奏计划的原始身份；导入时从同版实谱精确复算，重开只核验已有指法，不重新挑选。新增或替换动作不改变演奏计划的字节身份。
+App 不预装曲谱或演奏版本。每个曲目只需两类文件：原始 MusicXML/MXL 和可选的 `.hpperformance`。
+每份演奏文件内含标题、原样 UTF-8 演奏计划（`planJSON`）及可选动作，生成方法见[演奏导出](../Tools/PerformanceExport/README.md#export-a-recital-version)。
+新增或替换动作不改变演奏计划的字节身份；关联和播放校验见[曲库存储与隐私](architecture.md#曲库存储与隐私)。
 「按谱播放」按曲谱的音符、速度、停顿和踏板回放，不推算指法，也不另存时间表或音频。
 
 谱架由同版 MusicXML 生成原生谱纸和内存纹理，不打包 PDF/PNG；目前最多呈现开篇两页。

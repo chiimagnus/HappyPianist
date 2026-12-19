@@ -39,14 +39,8 @@ final class LiveAppGraph {
 
     func loadLibrarySong(_ request: LibraryRequest) async {
         guard !Task.isCancelled, libraryRequest == request else { return }
-        await recitalSession.loadSource(presentation: request.id, songID: request.songID,
-                                        title: request.title, archiveID: request.archiveID) {
-            switch await songLibraryEntryResolver.resolve(songID: request.songID) {
-            case let .success(entry):
-                return entry.scoreURL
-            case .failure:
-                throw LibrarySourceError.unreadable
-            }
+        await recitalSession.loadLibrarySource(presentation: request.id, archiveID: request.archiveID) {
+            try await songLibraryEntryResolver.resolve(songID: request.songID).get()
         }
     }
 
@@ -81,12 +75,6 @@ final class LiveAppGraph {
         pendingLibraryActivationID = nil
         dismissRecital(identity)
         return true
-    }
-
-    private enum LibrarySourceError: LocalizedError {
-        case unreadable
-
-        var errorDescription: String? { "无法读取所选曲谱，请返回曲库重试。" }
     }
 
     static func make() -> LiveAppGraph {

@@ -66,8 +66,8 @@ final class RecitalSession {
     convenience init(defaults: UserDefaults = .standard) {
         self.init(loader: RecitalArchiveLoader(
             rootURL: nil,
-            preparation: ScorePreparationService(), stageConfigurationURL: RecitalStageResources.bundledConfigurationURL,
-            localRootURL: try? SongLibraryPaths().rootDirectoryURL()), defaults: defaults)
+            preparation: ScorePreparationService(),
+            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL), defaults: defaults)
     }
 
     init(loader: RecitalArchiveLoader, initiallyMuted: Bool = false,
@@ -177,6 +177,23 @@ final class RecitalSession {
 
     func loadSource(presentation identity: UUID, songID: UUID? = nil, title: String? = nil, archiveID: String? = nil,
                     resolveSource: () async throws -> URL) async {
+        await loadSelection(presentation: identity) {
+            let score = try await resolveSource()
+            return try await loader.requestedArchive(for: score, songID: songID, title: title, archiveID: archiveID)
+        }
+    }
+
+    func loadLibrarySource(presentation identity: UUID, archiveID: String? = nil,
+                           resolveSource: () async throws -> ResolvedSongLibraryEntry) async {
+        await loadSelection(presentation: identity) {
+            let source = try await resolveSource()
+            return try await loader.requestedArchive(for: source.scoreURL, songID: source.entry.id,
+                title: source.entry.resourceTitle, archiveID: archiveID, folderURL: source.folderURL)
+        }
+    }
+
+    private func loadSelection(presentation identity: UUID,
+                               resolve: () async throws -> RecitalCatalog.Entry?) async {
         guard !Task.isCancelled, presentationID == identity else { return }
         resetPlayback()
         let loadGeneration = generation
@@ -194,10 +211,7 @@ final class RecitalSession {
         guard !Task.isCancelled, ownsLoad() else { return }
 
         do {
-            let scoreURL = try await resolveSource()
-            guard !Task.isCancelled, ownsLoad() else { return }
-            let selected = try await loader.requestedArchive(for: scoreURL, songID: songID, title: title,
-                                                               archiveID: archiveID)
+            let selected = try await resolve()
             guard !Task.isCancelled, ownsLoad() else { return }
             if let selected { select(selected) }
         } catch {
@@ -215,7 +229,7 @@ final class RecitalSession {
             guard owner.entry.id == previous.songID, !Task.isCancelled, generation == restoreGeneration else { return }
             let (base, preferred) = try await loader.preferredLibraryChoice(
                 for: owner.scoreURL, songID: owner.entry.id, title: owner.entry.resourceTitle,
-                previousScoreHash: previous.scoreHash, archiveID: previous.archiveID)
+                previousScoreHash: previous.scoreHash, archiveID: previous.archiveID, folderURL: owner.folderURL)
             guard !Task.isCancelled, generation == restoreGeneration else { return }
             let selected = preferred ?? base
             let load = select(selected)

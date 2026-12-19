@@ -24,9 +24,10 @@ struct MacRecitalLibraryTests {
     }
 
     @MainActor @Test func nativeLibraryWindowHasTwoPanesWithoutStartingARecital() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
+        let suite = "recital-window-test-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = SongLibraryServices.make(defaults: defaults)
         await library.viewModel.loadLibrary()
         let session = RecitalSession()
         let host = NSHostingController(rootView: RecitalResourceLibraryView(
@@ -49,10 +50,10 @@ struct MacRecitalLibraryTests {
     }
 
     @MainActor @Test(arguments: [false, true])
-    func scoreImportCanPlayWithoutStoringAnExtraVersion(_ compressed: Bool) async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let fixture = try await makeRecitalArchiveFixture(fermata: true, withPedal: true, parent: paths.directory)
+    func linkedScorePlaysMusicAndKeysWithoutWritingACopy(_ compressed: Bool) async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = try await makeRecitalArchiveFixture(fermata: true, withPedal: true, parent: directory)
         let source: URL
         if compressed {
             source = fixture.directory.appending(path: "score.mxl")
@@ -61,22 +62,16 @@ struct MacRecitalLibraryTests {
         } else {
             source = fixture.directory.appending(path: "score.musicxml")
         }
-        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
-        await library.viewModel.loadLibrary()
-        #expect(library.viewModel.bootstrapState == .ready)
-        #expect(library.viewModel.entries.isEmpty)
-        await library.viewModel.importMusicXML(from: [source])
-        #expect(library.viewModel.importState == .idle)
-        #expect(library.viewModel.entries.count == 1)
-        let stored = try #require(library.viewModel.entries.first)
-        let resolved = try await library.resolver.resolve(songID: stored.id).get()
-        #expect(resolved.scoreURL != source)
-        #expect(try Data(contentsOf: resolved.scoreURL) == Data(contentsOf: source))
-        let local = try paths.value.rootDirectoryURL()
-        let loader = stageLoader(local: local)
-        let versions = try await loader.libraryChoices(for: resolved.scoreURL, songID: stored.id, title: "Imported")
-        let choice = try #require(versions.first)
-        #expect(versions.count == 1)
+
+        let sourceBytes = try Data(contentsOf: source)
+        let files = try FileManager.default.subpathsOfDirectory(atPath: directory.path).sorted()
+        let loader = stageLoader()
+        let owner = ResolvedSongLibraryEntry(
+            entry: SongLibraryEntry(id: UUID(), displayName: "Linked"), scoreURL: source)
+        let choices = try await loader.libraryChoices(for: owner.scoreURL, songID: owner.entry.id, title: "Linked")
+        let choice = try #require(choices.first)
+        #expect(choices.count == 1)
+        #expect(choice.source?.scoreURL == source)
         let program = try await loader.load(choice)
         #expect(program.planHash == nil && program.researchMotion == nil)
         #expect(program.performance.notes.allSatisfy { $0.finger == nil })
@@ -88,22 +83,25 @@ struct MacRecitalLibraryTests {
         let keys = try RecitalPianoMotion(performance: program.performance)
         #expect(keys.keyDepths(at: note.time)[note.midi - 21] == 1)
         #expect(keys.keyDepths(at: note.release)[note.midi - 21] == 0)
-        #expect(!FileManager.default.fileExists(atPath: local.appending(path: "RecitalPerformances").path))
         #expect(try await RecitalResourceMotion.inspect(choice, using: loader) == .keysOnly)
         let session = RecitalSession(loader: loader, initiallyMuted: true)
-        await session.select(choice)?.value
-        #expect(session.canPlay)
-        #expect(!session.isPlaying)
-        #expect(session.positionSeconds == 0)
+        let presentation = UUID()
+        session.present(presentation)
+        await session.loadLibrarySource(presentation: presentation, archiveID: nil) { owner }
+        try await waitForPreparation(of: session)
+        #expect(session.canPlay && !session.isPlaying && session.positionSeconds == 0)
         await session.retire()
+
+        #expect(try Data(contentsOf: source) == sourceBytes)
+        #expect(try FileManager.default.subpathsOfDirectory(atPath: directory.path).sorted() == files)
     }
 
     @MainActor @Test func recitalSpeedSharesTheSourceClockWithTheKeyboard() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let fixture = try await makeRecitalArchiveFixture(fermata: true, parent: paths.directory)
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = try await makeRecitalArchiveFixture(fermata: true, parent: directory)
         let source = fixture.directory.appending(path: "score.musicxml")
-        let loader = stageLoader(local: try paths.value.rootDirectoryURL())
+        let loader = stageLoader()
         let choices = try await loader.libraryChoices(for: source, songID: UUID(), title: "Speed test")
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         await session.select(try #require(choices.first))?.value
@@ -153,17 +151,13 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
-    @MainActor @Test(arguments: ["version", "title", "planJSON"])
-    func invalidPerformanceEnvelopeDoesNotCreateAnEdition(_ field: String) async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let fixture = try await makeRecitalArchiveFixture(parent: paths.directory)
+    @Test(arguments: ["version", "title", "planJSON"])
+    func invalidPerformanceEnvelopeDoesNotBecomeAnEdition(_ field: String) async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = try await makeRecitalArchiveFixture(parent: directory)
         let score = fixture.directory.appending(path: "score.musicxml")
-        let scoreBefore = try Data(contentsOf: score)
-        let owner = UUID()
-        let local = try paths.value.rootDirectoryURL()
-        let loader = stageLoader(local: local)
-        let file = try performanceFile(fixture, title: "An edition", root: paths.directory)
+        let file = try performanceFile(fixture, title: "An edition", root: fixture.directory)
         var invalid = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         switch field {
         case "version": invalid[field] = 2
@@ -171,75 +165,73 @@ struct MacRecitalLibraryTests {
         default: invalid[field] = " "
         }
         try JSONSerialization.data(withJSONObject: invalid).write(to: file)
-        await #expect(throws: RecitalArchiveError.self) {
-            _ = try await loader.importVersion(from: file, for: owner, ownerScoreURL: score)
-        }
-        #expect(!FileManager.default.fileExists(atPath: local.appending(path: "RecitalPerformances").path))
-        #expect(try Data(contentsOf: score) == scoreBefore)
+        let choices = try await stageLoader().libraryChoices(for: score, songID: UUID(), title: "Original")
+        #expect(choices.count == 1 && choices.first?.source?.performanceFile == nil)
     }
 
     @MainActor @Test func explicitStageSelectionResolvesTheRequestedOwnerAndVersionOnly() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let fixture = try await makeRecitalArchiveFixture(parent: paths.directory)
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = try await makeRecitalArchiveFixture(parent: directory)
+        let alternate = try await makeRecitalArchiveFixture(alternate: true, parent: directory)
         let source = fixture.directory.appending(path: "score.musicxml")
-        let owner = UUID()
-        let loader = stageLoader(local: try paths.value.rootDirectoryURL())
-        let a = try performanceFile(fixture, title: "Edition A", root: paths.directory)
-        let editionA = try await loader.importVersion(from: a, for: owner, ownerScoreURL: source)
-        let b = try performanceFile(fixture, title: "Edition B", root: paths.directory)
-        let editionB = try await loader.importVersion(from: b, for: owner, ownerScoreURL: source)
-        let base = try #require(try await loader.requestedArchive(for: source, songID: owner, title: "The original", archiveID: nil))
-        #expect(base.title == "The original" && base.source?.performanceFile == nil)
-        #expect(try await loader.requestedArchive(for: source, songID: owner, title: nil, archiveID: editionB.id) == editionB)
+        let owner = ResolvedSongLibraryEntry(
+            entry: SongLibraryEntry(id: UUID(), displayName: "The original"), scoreURL: source)
+        let loader = stageLoader()
+        _ = try performanceFile(fixture, title: "Edition A", root: fixture.directory)
+        let b = try performanceFile(fixture, title: "Edition B", root: fixture.directory)
+        let choices = try await loader.libraryChoices(for: source, songID: owner.entry.id, title: owner.entry.displayName)
+        let editionB = try #require(choices.first(where: { $0.source?.performanceFile == b }))
+        let base = try #require(try await loader.requestedArchive(for: source, songID: owner.entry.id,
+            title: owner.entry.displayName, archiveID: nil))
+        #expect(base.title == owner.entry.displayName && base.source?.performanceFile == nil)
+        #expect(try await loader.requestedArchive(for: source, songID: owner.entry.id, title: nil, archiveID: editionB.id) == editionB)
+        let foreignScore = alternate.directory.appending(path: "score.musicxml")
+        try FileManager.default.copyItem(at: b, to: alternate.directory.appending(path: b.lastPathComponent))
         await #expect(throws: RecitalArchiveError.self) {
-            _ = try await loader.requestedArchive(for: source, songID: UUID(), title: nil, archiveID: editionA.id)
+            _ = try await loader.requestedArchive(for: foreignScore, songID: UUID(), title: nil, archiveID: editionB.id)
         }
-        try await loader.deleteVersion(editionB, for: owner, ownerScoreURL: source)
-        await #expect(throws: RecitalArchiveError.self) {
-            _ = try await loader.requestedArchive(for: source, songID: owner, title: nil, archiveID: editionB.id)
-        }
-        #expect(try await loader.requestedArchive(for: source, songID: owner, title: "The original", archiveID: base.id) == base)
 
-        // The Mac stage changes song by loading only its playable source.
+        // Removing a source file outside the application must not silently select another edition.
+        try FileManager.default.removeItem(at: b)
+        await #expect(throws: RecitalArchiveError.self) {
+            _ = try await loader.requestedArchive(for: source, songID: owner.entry.id, title: nil, archiveID: editionB.id)
+        }
+        #expect(try await loader.requestedArchive(for: source, songID: owner.entry.id,
+            title: owner.entry.displayName, archiveID: base.id) == base)
+
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         let presentation = UUID()
         session.present(presentation)
-        await session.loadSource(presentation: presentation, songID: owner, title: "The original") { source }
-        let deadline = ContinuousClock.now + .seconds(5)
-        while session.isLoading, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(15))
-        }
+        await session.loadLibrarySource(presentation: presentation, archiveID: nil) { owner }
+        try await waitForPreparation(of: session)
         #expect(session.program?.entry == base)
         #expect(session.canPlay && !session.isPlaying)
         await session.retire()
     }
 
     @MainActor @Test func newSessionRestoresTheLastExactLibraryVersionWithoutPlaying() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let suite = paths.directory.lastPathComponent
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = directory.lastPathComponent
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let fixture = try await makeRecitalArchiveFixture(parent: paths.directory)
-        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
-        await library.viewModel.loadLibrary()
+        let fixture = try await makeRecitalArchiveFixture(parent: directory)
         let source = fixture.directory.appending(path: "score.musicxml")
-        await library.viewModel.importMusicXML(from: [source])
-        let ownerID = try #require(library.viewModel.entries.first?.id)
-        let owner = try await library.resolver.resolve(songID: ownerID).get()
-        let root = try paths.value.rootDirectoryURL()
-        let loader = stageLoader(local: root)
-        let file = try performanceFile(fixture, title: "Saved version", root: paths.directory)
-        let edition = try await loader.importVersion(from: file, for: ownerID, ownerScoreURL: owner.scoreURL)
+        let owner = ResolvedSongLibraryEntry(
+            entry: SongLibraryEntry(id: UUID(), displayName: "The original"), scoreURL: source)
+        let ownerID = owner.entry.id
+        let file = try performanceFile(fixture, title: "Saved version", root: fixture.directory)
+        let choices = try await stageLoader().libraryChoices(for: source, songID: ownerID, title: owner.entry.resourceTitle)
+        let edition = try #require(choices.first(where: { $0.source?.performanceFile == file }))
         func newSession() -> RecitalSession {
-            RecitalSession(loader: stageLoader(local: root), initiallyMuted: true, defaults: defaults)
+            RecitalSession(loader: stageLoader(), initiallyMuted: true, defaults: defaults)
         }
 
         let first = newSession()
-        await first.restoreLastLibrarySelection { id in
+        await first.restoreLastLibrarySelection { _ in
             Issue.record("A new installation must not guess a score")
-            return try await library.resolver.resolve(songID: id).get()
+            return owner
         }
         #expect(!first.hasSelection)
         await first.select(edition)?.value
@@ -248,101 +240,45 @@ struct MacRecitalLibraryTests {
         await first.retire()
 
         let second = newSession()
-        let choices = try await second.loader.libraryChoices(for: owner.scoreURL, songID: ownerID,
-                                                             title: owner.entry.resourceTitle)
         #expect(second.lastLibrarySelection?.matching(in: choices) == edition)
-        await second.restoreLastLibrarySelection { try await library.resolver.resolve(songID: $0).get() }
+        await second.restoreLastLibrarySelection { _ in owner }
         #expect(second.program?.entry == edition)
         #expect(!second.isPlaying && second.positionSeconds == 0)
         await second.retire()
 
         let interrupted = newSession()
         let base = try #require(choices.first)
-        await interrupted.restoreLastLibrarySelection { id in
-            // The user may choose a different version while the saved owner is resolving.
+        await interrupted.restoreLastLibrarySelection { _ in
+            // The user may explicitly select a different version while the owner is resolving.
             await interrupted.select(base)?.value
-            return try await library.resolver.resolve(songID: id).get()
+            return owner
         }
         #expect(interrupted.program?.entry == base && !interrupted.isPlaying)
         await interrupted.select(edition)?.value
         await interrupted.retire()
 
-        // The same owner can fall back to plain score without a different version or track.
-        let versionPath = try #require(edition.source?.performanceFile)
-        let versionURL = root.appending(path: versionPath)
-        let validBytes = try Data(contentsOf: versionURL)
+        // A changed edition must neither interrupt bare score playback nor select another version.
+        let validBytes = try Data(contentsOf: file)
         let changedTitle = try #require(String(data: validBytes, encoding: .utf8))
             .replacingOccurrences(of: "Saved version", with: "Bad version")
-        try Data(changedTitle.utf8).write(to: versionURL)
+        try Data(changedTitle.utf8).write(to: file)
         let invalidArt = newSession()
-        await invalidArt.restoreLastLibrarySelection { try await library.resolver.resolve(songID: $0).get() }
+        await invalidArt.restoreLastLibrarySelection { _ in owner }
         #expect(invalidArt.program?.entry.source?.songID == ownerID)
         #expect(invalidArt.program?.entry.source?.performanceFile == nil)
         #expect(!invalidArt.isPlaying && invalidArt.errorMessage == nil)
         await invalidArt.retire()
 
-        await library.viewModel.deleteEntry(entryID: ownerID)
         let missing = newSession()
-        await missing.restoreLastLibrarySelection { try await library.resolver.resolve(songID: $0).get() }
+        await missing.restoreLastLibrarySelection { _ in throw SongLibraryEntryResolutionError.scoreFileNotFound }
         #expect(!missing.hasSelection && !missing.isPlaying)
         await missing.retire()
     }
 
-    @MainActor @Test func replacingThenDeletingOneScoreLeavesTheOtherScoreIntactAfterRestart() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let original = try await makeRecitalArchiveFixture(parent: paths.directory)
-        let alternate = try await makeRecitalArchiveFixture(alternate: true, parent: paths.directory)
-        let firstSource = original.directory.appending(path: "score.musicxml")
-        let otherSource = alternate.directory.appending(path: "Other.musicxml")
-        try FileManager.default.copyItem(at: firstSource, to: otherSource)
-        let replacement = alternate.directory.appending(path: "score.musicxml")
-        let library = SongLibraryServices.make { fixturePaths(paths.directory) }
-        await library.viewModel.loadLibrary()
-        await library.viewModel.importMusicXML(from: [firstSource, otherSource])
-        let first = try #require(library.viewModel.entries.first { $0.displayName == "score" })
-        let other = try #require(library.viewModel.entries.first { $0.displayName == "Other" })
-        let storedOriginal = try await library.resolver.resolve(songID: first.id).get()
-
-        await library.viewModel.importMusicXML(from: [replacement])
-        guard case let .awaitingConfirmation(pending, _, _) = library.viewModel.importState else {
-            Issue.record("Same-name import must await confirmation")
-            return
-        }
-        await library.viewModel.cancelPendingImport(operationID: pending.id)
-        #expect(library.viewModel.entries.contains(first))
-        #expect(try Data(contentsOf: storedOriginal.scoreURL) == Data(contentsOf: firstSource))
-
-        await library.viewModel.importMusicXML(from: [replacement])
-        guard case let .awaitingConfirmation(confirmed, _, _) = library.viewModel.importState else {
-            Issue.record("Same-name import must still await confirmation after cancelling")
-            return
-        }
-        await library.viewModel.confirmPendingImport(operationID: confirmed.id)
-        let updated = try #require(library.viewModel.entries.first { $0.id == first.id })
-        #expect(updated.scoreFileVersionID != first.scoreFileVersionID)
-        #expect(updated.displayName == first.displayName)
-        #expect(try Data(contentsOf: storedOriginal.scoreURL) == Data(contentsOf: replacement))
-
-        await library.viewModel.deleteEntry(entryID: first.id)
-        #expect(library.viewModel.errorMessage == nil)
-        #expect(!FileManager.default.fileExists(atPath: storedOriginal.scoreURL.path))
-        let reopened = SongLibraryServices.make { fixturePaths(paths.directory) }
-        await reopened.viewModel.loadLibrary()
-        #expect(reopened.viewModel.entries.map(\.id) == [other.id])
-        #expect(reopened.viewModel.entries.first?.scoreFileVersionID == other.scoreFileVersionID)
-        let survivingFile = try await reopened.resolver.resolve(songID: other.id).get().scoreURL
-        #expect(try Data(contentsOf: survivingFile) == Data(contentsOf: otherSource))
-        #expect(FileManager.default.fileExists(atPath: replacement.path))
-    }
-
     @Test func browsingFiltersTitlesWithoutChangingTheSelectedScoreIdentity() {
-        let first = SongLibraryEntry(id: UUID(), displayName: "Petzold_Menuet", musicXMLFileName: "first.musicxml",
-            scoreFileVersionID: UUID(), importedAt: .distantPast)
-        let namesake = SongLibraryEntry(id: UUID(), displayName: first.displayName, musicXMLFileName: "second.musicxml",
-            scoreFileVersionID: UUID(), importedAt: .distantPast)
-        let other = SongLibraryEntry(id: UUID(), displayName: "李斯特", musicXMLFileName: "third.mxl",
-            scoreFileVersionID: UUID(), importedAt: .distantPast)
+        let first = SongLibraryEntry(id: UUID(), displayName: "Petzold_Menuet")
+        let namesake = SongLibraryEntry(id: UUID(), displayName: first.displayName)
+        let other = SongLibraryEntry(id: UUID(), displayName: "李斯特")
         let entries = [first, namesake, other]
 
         let match = SongLibraryBrowseState(entries: entries, search: " \n PETZOLD Menuet \t", selection: namesake.id)
@@ -366,39 +302,39 @@ struct MacRecitalLibraryTests {
         #expect(empty.selection == nil)
     }
 
-    @Test func twoFilesKeepMultipleRealPlansAndRejectADifferentScore() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let local = try paths.value.rootDirectoryURL()
-        let loader = stageLoader(local: local)
-        let base = try await makeRecitalArchiveFixture(parent: paths.directory)
-        let variant = try await makeRecitalArchiveFixture(leadInSeconds: 2, parent: paths.directory)
-        let other = try await makeRecitalArchiveFixture(alternate: true, parent: paths.directory)
+    @Test func scoreBytesMatchNamedEditionsButNotAnotherScoresPerformance() async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let base = try await makeRecitalArchiveFixture(parent: directory)
+        let variant = try await makeRecitalArchiveFixture(leadInSeconds: 2, parent: directory)
+        let other = try await makeRecitalArchiveFixture(alternate: true, parent: directory)
         let score = base.directory.appending(path: "score.musicxml")
-        let foreign = other.directory.appending(path: "score.musicxml")
+        let identicalName = other.directory.appending(path: score.lastPathComponent)
+        let firstFile = try performanceFile(base, title: "Original", root: base.directory)
+        let secondFile = try performanceFile(variant, title: "Prepare one second longer", root: base.directory)
+        let unrelated = try performanceFile(other, title: "Wrong score", root: base.directory)
+        let sameNameElsewhere = base.directory.appending(path: "similarly-named-score.hpperformance")
+        try FileManager.default.copyItem(at: firstFile, to: sameNameElsewhere)
+        try FileManager.default.copyItem(at: firstFile, to: other.directory.appending(path: firstFile.lastPathComponent))
+        let symlink = base.directory.appending(path: "symlink.hpperformance")
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: secondFile)
+
         let book = UUID()
-        let firstFile = try performanceFile(base, title: "Original", root: paths.directory)
-        let secondFile = try performanceFile(variant, title: "Prepare one second longer", root: paths.directory)
-        let first = try await loader.importVersion(from: firstFile, for: book, ownerScoreURL: score)
-        let second = try await loader.importVersion(from: secondFile, for: book, ownerScoreURL: score)
-        #expect(try await loader.importVersion(from: firstFile, for: book, ownerScoreURL: score) == first)
-        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
-            _ = try await loader.importVersion(from: firstFile, for: book, ownerScoreURL: foreign)
-        }
-        let reopened = stageLoader(local: local)
+        let reopened = stageLoader()
         let versions = try await reopened.libraryChoices(for: score, songID: book, title: "Original score")
-        #expect(Set(versions.dropFirst().map(\.id)) == [first.id, second.id])
-        #expect(try await reopened.libraryChoices(for: score, songID: UUID(), title: "Another copy").count == 1)
-        let original = try await reopened.load(first), changed = try await reopened.load(second)
+        let first = try #require(versions.first(where: { $0.title == "Original" }))
+        let second = try #require(versions.first(where: { $0.title == "Prepare one second longer" }))
+        #expect(versions.count == 3)
+        let versionFiles = Set(versions.compactMap { $0.source?.performanceFile })
+        #expect(versionFiles.isDisjoint(with: [unrelated, symlink]))
+        #expect(try await reopened.libraryChoices(for: identicalName, songID: UUID(), title: "Namesake").count == 1)
+
+        let original = try await reopened.load(first)
+        let changed = try await reopened.load(second)
         #expect(original.planHash != changed.planHash)
         #expect(original.scoreHash == changed.scoreHash)
         #expect(original.performance.notes.map(\.midi) == changed.performance.notes.map(\.midi))
         #expect(original.duration + 1 == changed.duration)
-        let stem = try #require(first.source?.performanceFile)
-        let stored = local.appending(path: stem)
-        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: stored.deletingLastPathComponent().path)) ==
-            [first.id + ".hpperformance", second.id + ".hpperformance"])
-        #expect(try Data(contentsOf: stored) == Data(contentsOf: firstFile))
         let session = await RecitalSession(loader: reopened, initiallyMuted: true)
         await session.select(first)?.value
         #expect(await session.requests(first))
@@ -410,85 +346,6 @@ struct MacRecitalLibraryTests {
         #expect(await session.spatialProgramID != identity)
         #expect(await session.positionSeconds == 0)
         await session.retire()
-    }
-
-    @Test func deletingOneVersionPreservesTheScoreOtherVersionsAndAnotherSongsCopy() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let local = try paths.value.rootDirectoryURL()
-        let loader = stageLoader(local: local)
-        let archive = try await makeRecitalArchiveFixture(parent: paths.directory)
-        let score = archive.directory.appending(path: "score.musicxml")
-        let originalScore = try Data(contentsOf: score)
-        let source = try performanceFile(archive, title: "One", root: paths.directory)
-        let remainingSource = try performanceFile(archive, title: "Two", root: paths.directory)
-        let songID = UUID()
-        let otherSongID = UUID()
-        let removed = try await loader.importVersion(from: source, for: songID, ownerScoreURL: score)
-        let remaining = try await loader.importVersion(from: remainingSource, for: songID, ownerScoreURL: score)
-        let otherCopy = try await loader.importVersion(from: source, for: otherSongID, ownerScoreURL: score)
-        #expect(otherCopy.id == removed.id)
-
-        let choices = try await loader.libraryChoices(for: score, songID: songID, title: "Score")
-        let base = try #require(choices.first)
-        await #expect(throws: RecitalArchiveError.invalidCatalog) {
-            try await loader.deleteVersion(base, for: songID, ownerScoreURL: score)
-        }
-        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
-            try await loader.deleteVersion(removed, for: otherSongID, ownerScoreURL: score)
-        }
-
-        let relative = try #require(removed.source?.performanceFile)
-        try await loader.deleteVersion(removed, for: songID, ownerScoreURL: score)
-        #expect(!FileManager.default.fileExists(atPath: local.appending(path: relative).path))
-        #expect(try Data(contentsOf: score) == originalScore)
-        #expect(FileManager.default.fileExists(atPath: source.path))
-
-        let reopened = stageLoader(local: local)
-        #expect(try await reopened.libraryChoices(for: score, songID: songID, title: "Score") == [base, remaining])
-        #expect(try await reopened.libraryChoices(for: score, songID: otherSongID, title: "Other copy").last == otherCopy)
-        #expect(try await reopened.load(base).planHash == nil)
-        #expect(try await reopened.load(remaining).planHash != nil)
-        #expect(try await reopened.load(otherCopy).planHash != nil)
-    }
-
-    @Test func versionDeletionRejectsAChangedScoreAnAliasedVersionAndADirectory() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let local = try paths.value.rootDirectoryURL()
-        let loader = stageLoader(local: local)
-        let archive = try await makeRecitalArchiveFixture(parent: paths.directory)
-        let score = archive.directory.appending(path: "score.musicxml")
-        let original = try Data(contentsOf: score)
-        let source = try performanceFile(archive, title: "Version", root: paths.directory)
-        let songID = UUID()
-        let version = try await loader.importVersion(from: source, for: songID, ownerScoreURL: score)
-        let relative = try #require(version.source?.performanceFile)
-        let stored = local.appending(path: relative)
-        try (original + Data("\n".utf8)).write(to: score)
-        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
-            try await loader.deleteVersion(version, for: songID, ownerScoreURL: score)
-        }
-        #expect(try Data(contentsOf: stored) == Data(contentsOf: source))
-
-        try original.write(to: score)
-        let otherVersion = try await loader.importVersion(from: source, for: UUID(), ownerScoreURL: score)
-        let otherRelative = try #require(otherVersion.source?.performanceFile)
-        let other = local.appending(path: otherRelative)
-        let files = FileManager.default
-        try files.removeItem(at: stored)
-        try files.createSymbolicLink(at: stored, withDestinationURL: other)
-        await #expect(throws: RecitalArchiveError.unsafePath) {
-            try await loader.deleteVersion(version, for: songID, ownerScoreURL: score)
-        }
-        #expect(try Data(contentsOf: other) == Data(contentsOf: source))
-
-        try files.removeItem(at: stored)
-        try files.createDirectory(at: stored, withIntermediateDirectories: false)
-        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
-            try await loader.deleteVersion(version, for: songID, ownerScoreURL: score)
-        }
-        #expect(try files.attributesOfItem(atPath: stored.path)[.type] as? FileAttributeType == .typeDirectory)
     }
 
     @Test func anArchiveCannotOverrideTheStageKeyboard() async throws {
@@ -540,30 +397,16 @@ struct MacRecitalLibraryTests {
             ["catalog.json", "manifest.json", "score.musicxml", "plan.json"])
     }
 
-    @Test func anOldVersionIsLeftOnDiskWithoutBecomingAPlayableEntry() async throws {
-        let paths = try isolatedPaths()
-        defer { try? FileManager.default.removeItem(at: paths.directory) }
-        let local = try paths.value.rootDirectoryURL()
-        let fixture = try await makeRecitalArchiveFixture(parent: paths.directory)
-        let score = fixture.directory.appending(path: "score.musicxml")
-        let loader = stageLoader(local: local)
-        let song = UUID()
-        let scoreHash = try await loader.scoreDigest(score)
-        let old = local.appending(path: "RecitalVersions/" + song.uuidString.lowercased() + "/" + scoreHash + "/legacy")
-        try FileManager.default.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: fixture.directory, to: old)
-        let manifest = old.appending(path: "manifest.json")
-        let original = try Data(contentsOf: manifest)
-        let choices = try await loader.libraryChoices(for: score, songID: song, title: "Has old files")
-        #expect(choices.count == 1)
-        let readable = try await loader.load(try #require(choices.first))
-        #expect(!readable.audioSequence.midiData.isEmpty && readable.planHash == nil)
-        #expect(try Data(contentsOf: manifest) == original)
+    private func stageLoader() -> RecitalArchiveLoader {
+        RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
+            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
     }
 
-    private func stageLoader(local: URL) -> RecitalArchiveLoader {
-        RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
-            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, localRootURL: local)
+    @MainActor private func waitForPreparation(of session: RecitalSession) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while session.isLoading, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(15))
+        }
     }
 
     private func performanceFile(_ fixture: RecitalArchiveFixture, title: String, root: URL) throws -> URL {
@@ -574,21 +417,9 @@ struct MacRecitalLibraryTests {
         return file
     }
 
-    private func fixturePaths(_ directory: URL) -> sending SongLibraryPaths {
-        SongLibraryPaths(fileManager: LibraryFixtureFileManager(root: directory))
-    }
-
-    private func isolatedPaths() throws -> (directory: URL, value: SongLibraryPaths) {
+    private func isolatedDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return (directory, SongLibraryPaths(fileManager: LibraryFixtureFileManager(root: directory)))
-    }
-}
-
-private final class LibraryFixtureFileManager: FileManager, @unchecked Sendable {
-    private let root: URL
-    init(root: URL) { self.root = root; super.init() }
-    override func urls(for directory: FileManager.SearchPathDirectory, in domainMask: FileManager.SearchPathDomainMask) -> [URL] {
-        directory == .documentDirectory ? [root] : super.urls(for: directory, in: domainMask)
+        return directory
     }
 }

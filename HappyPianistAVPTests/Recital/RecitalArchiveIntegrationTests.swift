@@ -686,10 +686,8 @@ struct RecitalArchiveIntegrationTests {
         let selectedURL = fixture.directory.appending(path: "score.musicxml")
         let unarchivedURL = fixture.directory.appending(path: "Unarchived.musicxml")
         try (Data(contentsOf: selectedURL) + Data(" ".utf8)).write(to: unarchivedURL)
-        let selected = SongLibraryEntry(id: UUID(), displayName: "Selected", musicXMLFileName: selectedURL.lastPathComponent,
-                                        scoreFileVersionID: UUID(), importedAt: .now)
-        let unarchived = SongLibraryEntry(id: UUID(), displayName: "Unarchived", musicXMLFileName: unarchivedURL.lastPathComponent,
-                                          scoreFileVersionID: UUID(), importedAt: .now)
+        let selected = SongLibraryEntry(id: UUID(), displayName: "Selected")
+        let unarchived = SongLibraryEntry(id: UUID(), displayName: "Unarchived")
         let resolver = RecitalGatedLibraryResolver(
             results: Array(repeating: .success(.init(entry: selected, scoreURL: selectedURL)), count: 3)
                 + [.success(.init(entry: unarchived, scoreURL: unarchivedURL))])
@@ -754,11 +752,10 @@ struct RecitalArchiveIntegrationTests {
         let session = RecitalSession(
             loader: fixture.loader, initiallyMuted: true
         )
-        let entry = SongLibraryEntry(id: UUID(), displayName: "Recital", musicXMLFileName: "score.musicxml",
-            scoreFileVersionID: UUID(), importedAt: .now)
+        let entry = SongLibraryEntry(id: UUID(), displayName: "Recital")
         let resolver = RecitalGatedLibraryResolver(results: [
             .success(ResolvedSongLibraryEntry(entry: entry,
-                scoreURL: fixture.directory.appendingPathComponent(entry.musicXMLFileName))),
+                scoreURL: fixture.directory.appendingPathComponent("score.musicxml"))),
             .failure(.scoreFileNotFound)
         ])
         let graph = makeRecitalGraph(session: session, resolver: resolver)
@@ -818,16 +815,14 @@ struct RecitalArchiveIntegrationTests {
             composer: other.entry.composer, manifest: "alternate/\(other.entry.manifest)")
         try JSONEncoder().encode(RecitalCatalog(version: 1, pieces: [fixture.entry, alternate]))
             .write(to: fixture.directory.appendingPathComponent("catalog.json"))
-        let firstSong = SongLibraryEntry(id: UUID(), displayName: "First", musicXMLFileName: "score.musicxml",
-            scoreFileVersionID: UUID(), importedAt: .now)
-        let secondSong = SongLibraryEntry(id: UUID(), displayName: "Second", musicXMLFileName: "score.musicxml",
-            scoreFileVersionID: UUID(), importedAt: .now)
+        let firstSong = SongLibraryEntry(id: UUID(), displayName: "First")
+        let secondSong = SongLibraryEntry(id: UUID(), displayName: "Second")
         let resolver = RecitalGatedLibraryResolver(results: [
             oldSucceeds ? .success(ResolvedSongLibraryEntry(entry: firstSong,
-                scoreURL: fixture.directory.appendingPathComponent(firstSong.musicXMLFileName)))
+                scoreURL: fixture.directory.appendingPathComponent("score.musicxml")))
                 : .failure(.scoreFileNotFound),
             .success(ResolvedSongLibraryEntry(entry: secondSong,
-                scoreURL: alternateDirectory.appendingPathComponent(secondSong.musicXMLFileName)))
+                scoreURL: alternateDirectory.appendingPathComponent("score.musicxml")))
         ])
         let session = RecitalSession(loader: fixture.loader, initiallyMuted: true)
         let graph = makeRecitalGraph(session: session, resolver: resolver)
@@ -886,10 +881,9 @@ struct RecitalArchiveIntegrationTests {
     func closedRequestCannotOverwriteReopenedRecital(_ oldSucceeds: Bool) async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let song = SongLibraryEntry(id: UUID(), displayName: "Recital", musicXMLFileName: "score.musicxml",
-            scoreFileVersionID: UUID(), importedAt: .now)
+        let song = SongLibraryEntry(id: UUID(), displayName: "Recital")
         let resolved = ResolvedSongLibraryEntry(entry: song,
-            scoreURL: fixture.directory.appendingPathComponent(song.musicXMLFileName))
+            scoreURL: fixture.directory.appendingPathComponent("score.musicxml"))
         let resolver = RecitalGatedLibraryResolver(results: [
             oldSucceeds ? .success(resolved) : .failure(.scoreFileNotFound),
             .success(resolved)
@@ -1119,7 +1113,8 @@ struct RecitalArchiveIntegrationTests {
 private func makeRecitalGraph(session: RecitalSession,
                               resolver: any SongLibraryEntryResolving = RecitalGatedLibraryResolver(
                                 results: [.failure(.scoreFileNotFound)])) -> LiveAppGraph {
-    LiveAppGraph(songLibraryViewModel: SongLibraryViewModelTestHarness.make(),
+    let defaults = UserDefaults(suiteName: "fixture-" + UUID().uuidString)!
+    return LiveAppGraph(songLibraryViewModel: SongLibraryServices.make(defaults: defaults).viewModel,
                  recitalSession: session, songLibraryEntryResolver: resolver)
 }
 

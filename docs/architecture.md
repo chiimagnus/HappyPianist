@@ -30,7 +30,7 @@
 | ScorePerformance | 中立演奏计划、物理事实、时序与一致性校验；依赖 MusicCore |
 | PianoPerformance | 指法、机械时序、接触与连续动作求解；依赖 ScorePerformance、MusicCore 及必要数值工具 |
 | ScorePreparation | 选谱、类型化格式映射、书写及中立演奏准备；仅依赖 MusicXML、MusicCore、ScorePerformance |
-| Library | 曲库、文件事务与索引；仅消费 MusicXML 文件校验 |
+| Library | 曲库目录授权、只读扫描与曲目解析 |
 | RecitalAssets | 资产配置、文件身份与研究资产校验；仅依赖 Foundation |
 | Shared | 两端共享的原生舞台、回放及音频资源 |
 | HappyPianistAVP / HappyPianistMac | 各自的窗口、交互及装配 |
@@ -44,7 +44,7 @@ ScorePerformance 与 PianoPerformance 属于同一 [PianoPerformance package](..
 
 格式规则只由对应 SDK 解释，产品映射不得重新解析原始属性；保留原有合法非钢琴能力。
 移除产品代码后，MusicXML 仍提供既有类型化能力，ScorePerformance 仍能独立保存计划及调度，PianoStage 仍能驱动真实钢琴。
-静态看谱和文件导入不依赖专业求解器或音频设备。
+静态看谱和曲库扫描不依赖专业求解器或音频设备。
 
 每个事实、可写状态和资源有唯一所有者；禁止隐式重新导出、循环依赖及测试依赖泄漏。
 以真实消费者和[独立能力验收](testing.md#independent-capability-acceptance)证明边界，不以拆包或无环图代替行为。
@@ -88,8 +88,8 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 
 ### R1 欣赏归档与播放
 
-`RecitalArchiveLoader` 在导入时从实谱复算并核对唯一[演奏计划](configuration.md#音乐与空间归档)。
-重开用已保存的指法，不再排列候选；仍核对实谱、物理键、键程和手指占用，并拒绝异版动作。
+`RecitalArchiveLoader` 在准备播放时按实谱核对原文件中的[演奏计划](configuration.md#音乐与空间归档)。
+直接验证其中已有的指法，不再重新挑选；仍核对实谱、物理键、键程和手指占用，并拒绝异版动作。
 键盘几何由舞台独占。
 
 同键同 tick 的逻辑起音共享一次物理攻击，采用组内最大来源力度，保留各自身份、时值及所有者。
@@ -109,7 +109,7 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 | 所有者 | 状态与资源 |
 | --- | --- |
 | LiveAppGraph | visionOS 曲库窗口选曲、演出请求和窗口交接 |
-| SongLibraryViewModel / Library | 曲库索引、持久化、导入队列及文件事务 |
+| SongLibraryViewModel / Library | 目录连接与扫描状态、曲目及版本索引 |
 | RecitalSession | 当前演出、加载、播放及取消范围 |
 | RecitalArchiveLoader | 归档与独立可信舞台合同 |
 | RecitalAudioPlayer | 临时 CAF、输出图、样本时钟及 AVP 音频会话 |
@@ -150,13 +150,11 @@ Mac 与 visionOS 共用舞台加载；正式版本只读取包内舞台配置，
 
 ## 曲库存储与隐私
 
-每个 App 只读写自己的 sandbox。曲库在 `Documents/SongLibrary/` 保存导入谱面、相对文件名、fingerprint、索引与事务；
-演奏文件按曲谱 ID 和原始谱面摘要归属，每个版本只存原样演奏文件，内容摘要用于区分其版本。曲谱换版不沿用旧文件。
-显示偏好由 UserDefaults 持有。曲谱从个人资源库导入；退役功能不删除既有用户数据。
+曲库以用户通过系统选择器授权的目录为唯一来源。App 只读目录内的原件，保存目录书签和本机偏好；
+不把曲谱、演奏文件或动作另存到沙盒，也不读取或迁移旧导入索引。断开连接不修改原件。
 
-- 导入验证授权文件，以同卷暂存、冲突确认和原子索引提交完成事务；不保存外部 URL、绝对路径或 security-scoped bookmark。
-- 启动恢复由稳定曲库所有者协调，并发启动合并；恢复失败保留 journal、明确提示并允许重试，不把非空损坏存档覆盖为空库。
-- 导入、删除与取消持有同一修改权；取消先等待当前事务结算，再清理剩余暂存及刷新索引。
-- `ScorePreparationIdentity` 绑定 songID 与同次读取的原始 XML/MXL 容器字节 SHA-256，不伪造持久化曲库记录。
-  运行期书写及演奏沿用同一来源。
-- 不采集或导出诊断日志；事务只保留恢复事实，研究取证不外传未授权用户资料。
+- 扫描只索引授权目录内的支持文件。目录暂不可读时保留可重试的连接状态，不当作空曲库。
+- 同一目录内，演奏版本按演奏计划记录的原始谱面 SHA-256 匹配 MusicXML/MXL；文件名不是身份。
+  `ScorePreparationIdentity` 基于实际读取的谱面容器字节，变更后不能继续使用旧动作。
+- 索引不是播放验证。选中版本后才完整读取文件并核对同版曲谱、演奏计划和实际舞台；书写与演奏沿用同一来源。
+- 目录授权与偏好留在本机，不外传原件或目录信息。

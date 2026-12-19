@@ -14,21 +14,23 @@ struct RecitalPreparationReuseTests {
         let second = try await makeRecitalArchiveFixture(leadInSeconds: 2, parent: root)
         let score = first.directory.appending(path: "score.musicxml")
         let preparation = PreparationCounter()
-        let loader = RecitalArchiveLoader(rootURL: nil, preparation: preparation, localRootURL: root)
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: preparation)
         let songID = UUID()
 
-        func importPlan(_ directory: URL, title: String) async throws -> RecitalCatalog.Entry {
+        func writePlan(_ directory: URL, title: String) throws {
             let data = try Data(contentsOf: directory.appending(path: "plan.json"))
-            let url = root.appending(path: title + ".hpperformance")
+            let url = first.directory.appending(path: title + ".hpperformance")
             try JSONSerialization.data(withJSONObject: [
                 "version": 1, "title": title, "planJSON": String(decoding: data, as: UTF8.self)
             ]).write(to: url)
-            return try await loader.importVersion(from: url, for: songID, ownerScoreURL: score)
         }
 
-        let a = try await importPlan(first.directory, title: "First")
-        let b = try await importPlan(second.directory, title: "Second")
-        #expect(await preparation.calls == 2)
+        try writePlan(first.directory, title: "First")
+        try writePlan(second.directory, title: "Second")
+        let choices = try await loader.libraryChoices(for: score, songID: songID, title: "Original")
+        let a = try #require(choices.first(where: { $0.title == "First" }))
+        let b = try #require(choices.first(where: { $0.title == "Second" }))
+        #expect(await preparation.calls == 0)
         let scoreHash = try #require(a.source?.scoreHash)
         let preferred = try await loader.preferredLibraryChoice(for: score, songID: songID, title: "Original",
             previousScoreHash: scoreHash, archiveID: b.id)
@@ -47,11 +49,11 @@ struct RecitalPreparationReuseTests {
         #expect(one.audioSequence.midiData == again.audioSequence.midiData)
         #expect(again.duration + 1 == two.duration)
 
-        let reopened = RecitalArchiveLoader(rootURL: nil, preparation: preparation, localRootURL: root)
+        let reopened = RecitalArchiveLoader(rootURL: nil, preparation: preparation)
         _ = try await reopened.load(a)
         #expect(await preparation.calls == 3)
 
-        let stored = root.appending(path: try #require(a.source?.performanceFile))
+        let stored = try #require(a.source?.performanceFile)
         let original = try Data(contentsOf: stored)
         try (original + Data([32])).write(to: stored)
         await #expect(throws: RecitalArchiveError.hashMismatch(stored.lastPathComponent)) {
@@ -74,7 +76,6 @@ struct RecitalPreparationReuseTests {
         let fixture = try await makeRecitalArchiveFixture(parent: root)
         let score = fixture.directory.appending(path: "score.musicxml")
         let songID = UUID()
-        let writer = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(), localRootURL: root)
         let originalPlan = try Data(contentsOf: fixture.directory.appending(path: "plan.json"))
         let plan = try #require(JSONSerialization.jsonObject(with: originalPlan) as? [String: Any])
         func envelope(_ plan: [String: Any], motion: [String: Any]? = nil) throws -> Data {
@@ -85,10 +86,11 @@ struct RecitalPreparationReuseTests {
             return try JSONSerialization.data(withJSONObject: json)
         }
 
-        let valid = root.appending(path: "valid.hpperformance")
+        let valid = fixture.directory.appending(path: "valid.hpperformance")
         try envelope(plan).write(to: valid)
-        let edition = try await writer.importVersion(from: valid, for: songID, ownerScoreURL: score)
-        let reopened = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(), localRootURL: root)
+        let reopened = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let choices = try await reopened.libraryChoices(for: score, songID: songID, title: "Original")
+        let edition = try #require(choices.first(where: { $0.source?.performanceFile == valid }))
         let approved = try await reopened.load(edition)
         #expect(approved.prepared.performancePlan == (try JSONDecoder().decode(ScorePerformancePlan.self, from: originalPlan)))
 
@@ -163,19 +165,10 @@ struct RecitalPreparationReuseTests {
             let check = try JSONDecoder().decode(ScorePerformancePlan.self, from: Data(archived.planJSON.utf8))
             #expect(check.physicalKeyValidationIssues.isEmpty)
         }
-        let rejected = root.appending(path: "changed.hpperformance")
-        try bytes.write(to: rejected)
-        await #expect(throws: (any Error).self) {
-            _ = try await writer.importVersion(from: rejected, for: songID, ownerScoreURL: score)
-        }
-        let digest = RecitalStageResources.digest(bytes)
-        let authenticPath = root.appending(path: try #require(edition.source?.performanceFile))
-        let stored = authenticPath.deletingLastPathComponent().appending(path: digest + ".hpperformance")
-        #expect(!FileManager.default.fileExists(atPath: stored.path))
-        try bytes.write(to: stored)
-        let candidate = try await reopened.preferredLibraryChoice(for: score, songID: songID, title: "Original",
-            previousScoreHash: approved.scoreHash, archiveID: digest)
-        let entry = try #require(candidate.preferred)
+        let changedFile = fixture.directory.appending(path: "changed.hpperformance")
+        try bytes.write(to: changedFile)
+        let updated = try await reopened.libraryChoices(for: score, songID: songID, title: "Original")
+        let entry = try #require(updated.first(where: { $0.source?.performanceFile == changedFile }))
         if change == "ranking" || change == "inferredChoice" {
             let result = try await reopened.load(entry)
             #expect(result.duration == approved.duration)

@@ -4,340 +4,120 @@ import Observation
 
 @MainActor
 @Observable
-final class SongLibraryViewModel {
-    private let indexStore: SongLibraryIndexStoreProtocol
-    private let importTransactionService: any SongLibraryImportTransactionServicing
-    private let fileStore: SongFileStoreProtocol
-    private let bootstrapLoader: any SongLibraryBootstrapLoading
-    @ObservationIgnored private var bootstrapTask: Task<Void, Never>?
-    enum BootstrapState { case pending, loading, ready, failed }
-    private(set) var bootstrapState = BootstrapState.pending
-    @ObservationIgnored private var importActionTask: Task<Void, Never>?
-    @ObservationIgnored private var importQueue: [SongLibraryImportBatchItem] = []
-    @ObservationIgnored private var importQueueIndex = 0
-    @ObservationIgnored private var importQueueGeneration = 0
+final class SongLibraryViewModel: SongLibraryEntryResolving {
+    private static let folderBookmarkKey = "recital.linkedFolderBookmark"
 
-    private(set) var index: SongLibraryIndex = .empty
+    private(set) var entries: [SongLibraryEntry] = []
+    private(set) var folderName: String?
+    private(set) var hasLinkedFolder: Bool
+    private(set) var isLoading = false
+    private(set) var revision = 0
     var errorMessage: String?
-    private(set) var importState: SongLibraryImportState = .idle
-    private(set) var isDeletingEntry = false
-    private(set) var versionRevision: UInt = 0
 
-    func didChangeRecitalVersions() { versionRevision &+= 1 }
+    @ObservationIgnored private let reader = SongLibraryFolderReader()
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var snapshot: SongLibrarySnapshot?
+    @ObservationIgnored private var activeScan: Task<Void, Never>?
+    @ObservationIgnored private var generation: UInt64 = 0
 
-    var canModifyLibrary: Bool {
-        bootstrapState == .ready && !importState.isActive && !isDeletingEntry
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        hasLinkedFolder = defaults.data(forKey: Self.folderBookmarkKey) != nil
     }
 
-    init(
-        indexStore: SongLibraryIndexStoreProtocol,
-        importTransactionService: any SongLibraryImportTransactionServicing,
-        fileStore: SongFileStoreProtocol,
-        bootstrapLoader: any SongLibraryBootstrapLoading,
-        initialIndex: SongLibraryIndex? = nil
-    ) {
-        self.indexStore = indexStore
-        self.importTransactionService = importTransactionService
-        self.fileStore = fileStore
-        self.bootstrapLoader = bootstrapLoader
-        index = initialIndex ?? .empty
-        if initialIndex != nil {
-            bootstrapState = .ready
-        }
-    }
-
-    var entries: [SongLibraryEntry] {
-        var seenEntryIDs: Set<UUID> = []
-        return index.entries.filter { entry in
-            seenEntryIDs.insert(entry.id).inserted
-        }
-    }
-
-    /// The app graph owns one recovery and index load for both windows.
     func loadLibrary() async {
-        guard bootstrapState != .ready else { return }
-        if let bootstrapTask {
-            await bootstrapTask.value
-            return
-        }
-        bootstrapState = .loading
-        errorMessage = nil
-        let task = Task { [weak self] in
-            guard let self else { return }
-            defer { bootstrapTask = nil }
+        if let activeScan { await activeScan.value; return }
+        guard let bookmark = defaults.data(forKey: Self.folderBookmarkKey) else { return }
+        let current = nextScan()
+        let task = Task { [weak self, reader] in
             do {
-                index = try await bootstrapLoader.load()
-                bootstrapState = .ready
+                let connection = try await reader.restore(bookmark: bookmark)
+                self?.apply(connection, generation: current)
+            } catch is CancellationError {
+                return
             } catch {
-                bootstrapState = .failed
-                errorMessage = "无法加载曲库：\(error.localizedDescription)"
+                self?.fail(error, generation: current, invalidate: true)
             }
         }
-        bootstrapTask = task
+        activeScan = task
         await task.value
     }
 
-    func dismissError() {
-        errorMessage = nil
+    func refreshLibrary() async {
+        let previous = revision
+        await loadLibrary()
+        if !Task.isCancelled, revision == previous, snapshot != nil { revision &+= 1 }
     }
 
-    func importMusicXML(from selectedURLs: [URL]) async {
-        guard canModifyLibrary, !selectedURLs.isEmpty else { return }
-        importQueueGeneration += 1
-        let generation = importQueueGeneration
-        importState = .staging(count: selectedURLs.count)
-        await performImportAction {
-            let batch = await self.importTransactionService.stageImports(from: selectedURLs)
-            // Cancellation owns the returned batch, even when staging finishes late.
-            self.importQueue = batch.items
-            self.importQueueIndex = 0
-            guard generation == self.importQueueGeneration else { return }
-            if let blocked = batch.blocked {
-                self.importQueue = []
-                self.importState = .idle
-                self.errorMessage = blocked.message
+    func connect(to folder: URL) async {
+        let current = nextScan()
+        let task = Task { [weak self, reader] in
+            do {
+                let connection = try await reader.connect(to: folder)
+                self?.apply(connection, generation: current)
+            } catch is CancellationError {
                 return
+            } catch {
+                self?.fail(error, generation: current, invalidate: false)
             }
-            await self.drainImportQueue(generation: generation)
         }
-    }
-
-    func cancelPendingImport(operationID: UUID) async {
-        guard importActionTask == nil,
-              case let .awaitingConfirmation(pending, position, count) = importState,
-              pending.id == operationID,
-              case let .staged(descriptor) = currentImportQueueItem,
-              descriptor.id == operationID
-        else { return }
-        let generation = importQueueGeneration
-        importState = .processing(operationID: operationID, index: position, count: count)
-        await performImportAction {
-            let cancelled = await self.importTransactionService.cancel(operationID: operationID)
-            guard generation == self.importQueueGeneration else { return }
-            guard cancelled else {
-                self.importState = .awaitingConfirmation(pending, index: position, count: count)
-                self.errorMessage = "无法安全取消当前导入，请重新启动后恢复。"
-                return
-            }
-            self.importQueueIndex += 1
-            await self.drainImportQueue(generation: generation)
-        }
-    }
-
-    func confirmPendingImport(operationID: UUID) async {
-        guard importActionTask == nil,
-              case let .awaitingConfirmation(pending, position, count) = importState,
-              pending.id == operationID,
-              case let .staged(descriptor) = currentImportQueueItem,
-              descriptor.id == operationID
-        else { return }
-        let generation = importQueueGeneration
-        importState = .processing(operationID: operationID, index: position, count: count)
-        await performImportAction {
-            let result = await self.importTransactionService.confirm(operationID: operationID)
-            guard generation == self.importQueueGeneration else { return }
-            guard self.handleImportResult(
-                result,
-                descriptor: descriptor,
-                position: position,
-                count: count
-            ) else { return }
-            self.importQueueIndex += 1
-            await self.drainImportQueue(generation: generation)
-        }
-    }
-
-    func continueAfterImportFailure() async {
-        guard importActionTask == nil, case let .itemFailure(_, position, count) = importState,
-              let item = currentImportQueueItem
-        else { return }
-        let generation = importQueueGeneration
-        if case let .staged(descriptor) = item {
-            importState = .processing(operationID: descriptor.id, index: position, count: count)
-        }
-        await performImportAction {
-            if case let .staged(descriptor) = item {
-                let cancelled = await self.importTransactionService.cancel(operationID: descriptor.id)
-                guard generation == self.importQueueGeneration else { return }
-                guard cancelled else {
-                    self.importState = .itemFailure(
-                        SongLibraryImportItemFailure(fileName: descriptor.fileName, message: "无法安全清理当前导入，请重新启动后恢复。"),
-                        index: position,
-                        count: count
-                    )
-                    return
-                }
-                do {
-                    let snapshot = try await self.indexStore.load()
-                    guard generation == self.importQueueGeneration else { return }
-                    self.index = snapshot
-                } catch {
-                    guard generation == self.importQueueGeneration else { return }
-                    self.importState = .itemFailure(
-                        SongLibraryImportItemFailure(fileName: descriptor.fileName, message: "清理导入后无法刷新曲库：\(error.localizedDescription)"),
-                        index: position,
-                        count: count
-                    )
-                    return
-                }
-            }
-            guard generation == self.importQueueGeneration else { return }
-            self.importQueueIndex += 1
-            await self.drainImportQueue(generation: generation)
-        }
-    }
-
-    /// One task owns every call that advances the current queue. Cancellation
-    /// waits for it before touching the same transaction's files or journal.
-    private func performImportAction(_ action: @escaping @MainActor () async -> Void) async {
-        let task = Task { @MainActor [weak self] in
-            defer { self?.importActionTask = nil }
-            await action()
-        }
-        importActionTask = task
+        activeScan = task
         await task.value
     }
 
-    func cancelAllImports() async {
-        guard importState.isActive, importState != .cancelling else { return }
-        let previousState = importState
-        importState = .cancelling
-        importQueueGeneration += 1
-        let actionTask = importActionTask
-        if case .staging = previousState {
-            actionTask?.cancel()
-        }
-        // Once a transaction is processing, let the store finish or roll back
-        // before cancelling its journal. Never interrupt a committed import.
-        await actionTask?.value
-        let descriptors = importQueue.dropFirst(importQueueIndex).compactMap { item -> SongLibraryStagedImport? in
-            guard case let .staged(descriptor) = item else { return nil }
-            return descriptor
-        }
-        var cleanupFailed = false
-        for descriptor in descriptors {
-            if await importTransactionService.cancel(operationID: descriptor.id) == false {
-                cleanupFailed = true
-            }
-        }
-        if cleanupFailed {
-            // Leave all journals intact for the existing startup recovery path.
-            importQueue = []
-            importQueueIndex = 0
-            bootstrapState = .failed
-            errorMessage = "无法安全取消导入，请恢复曲库后重试。"
-            importState = .idle
-            return
-        }
-        importQueue = []
-        importQueueIndex = 0
-        do {
-            index = try await indexStore.load()
-        } catch {
-            bootstrapState = .failed
-            errorMessage = "取消导入后无法刷新曲库：\(error.localizedDescription)"
-        }
-        importState = .idle
+    func disconnect() {
+        generation &+= 1
+        activeScan?.cancel()
+        activeScan = nil
+        defaults.removeObject(forKey: Self.folderBookmarkKey)
+        folderName = nil
+        hasLinkedFolder = false
+        isLoading = false
+        errorMessage = nil
+        show(nil)
     }
 
-    private var currentImportQueueItem: SongLibraryImportBatchItem? {
-        importQueue.indices.contains(importQueueIndex) ? importQueue[importQueueIndex] : nil
+    func resolve(songID: UUID) async -> Result<ResolvedSongLibraryEntry, SongLibraryEntryResolutionError> {
+        guard let source = snapshot?.resolve(songID: songID) else { return .failure(.scoreFileNotFound) }
+        let result = await reader.validate(source)
+        guard !Task.isCancelled, snapshot?.resolve(songID: songID) == source else {
+            return .failure(.scoreFileNotFound)
+        }
+        return result
     }
 
-    private func drainImportQueue(generation: Int) async {
-        while generation == importQueueGeneration,
-              let item = currentImportQueueItem
-        {
-            let position = importQueueIndex + 1
-            let count = importQueue.count
-            switch item {
-            case let .failure(failure):
-                importState = .itemFailure(failure, index: position, count: count)
-                return
-            case let .staged(descriptor):
-                importState = .processing(
-                    operationID: descriptor.id,
-                    index: position,
-                    count: count
-                )
-                let result = await importTransactionService.process(operationID: descriptor.id)
-                guard generation == importQueueGeneration else { return }
-                guard handleImportResult(
-                    result,
-                    descriptor: descriptor,
-                    position: position,
-                    count: count
-                ) else { return }
-                importQueueIndex += 1
-            }
-        }
-        guard generation == importQueueGeneration else { return }
-        importQueue = []
-        importQueueIndex = 0
-        importState = .idle
+    private func nextScan() -> UInt64 {
+        generation &+= 1
+        activeScan?.cancel()
+        isLoading = true
+        errorMessage = nil
+        return generation
     }
 
-    private func handleImportResult(
-        _ result: SongLibraryImportProcessResult,
-        descriptor: SongLibraryStagedImport,
-        position: Int,
-        count: Int
-    ) -> Bool {
-        switch result {
-        case let .committed(updatedIndex, _):
-            index = updatedIndex
-            return true
-        case let .requiresConfirmation(pending):
-            importState = .awaitingConfirmation(pending, index: position, count: count)
-            return false
-        case let .itemFailure(failure):
-            importState = .itemFailure(failure, index: position, count: count)
-            return false
-        case let .blocked(blocked):
-            importState = .itemFailure(
-                SongLibraryImportItemFailure(
-                    fileName: descriptor.fileName,
-                    message: blocked.message
-                ),
-                index: position,
-                count: count
-            )
-            return false
+    private func apply(_ connection: SongLibraryFolderReader.Connection, generation current: UInt64) {
+        guard generation == current, !Task.isCancelled else { return }
+        if defaults.data(forKey: Self.folderBookmarkKey) != connection.bookmark {
+            defaults.set(connection.bookmark, forKey: Self.folderBookmarkKey)
         }
+        hasLinkedFolder = true
+        folderName = connection.snapshot.folderName
+        show(connection.snapshot)
+        activeScan = nil
+        isLoading = false
     }
 
-    func deleteEntry(entryID: UUID) async {
-        guard canModifyLibrary else {
-            if importState.isActive {
-                errorMessage = "曲谱导入完成或取消后才能删除曲目。"
-            }
-            return
-        }
-        guard index.entries.contains(where: { $0.id == entryID }) else {
-            return
-        }
-
-        // Hold ownership through both index mutation and file removal, not just
-        // the first store call. A same-name import must not replace a file we
-        // still intend to remove.
-        isDeletingEntry = true
-        defer { isDeletingEntry = false }
-        do {
-            let mutation = try await indexStore.removeUserEntry(id: entryID)
-            guard case let .applied(updatedIndex, entry) = mutation else {
-                index = mutation.index
-                return
-            }
-            index = updatedIndex
-
-            do {
-                try await fileStore.deleteScoreFile(named: entry.musicXMLFileName)
-            } catch {
-                errorMessage = "曲目已从索引移除，但文件删除失败：\(error.localizedDescription)"
-            }
-        } catch {
-            errorMessage = "删除失败：\(error.localizedDescription)"
-        }
+    private func fail(_ error: any Error, generation current: UInt64, invalidate: Bool) {
+        guard generation == current, !Task.isCancelled else { return }
+        if invalidate { show(nil) }
+        errorMessage = (error as? SongLibraryFolderError ?? .unavailable).localizedDescription
+        activeScan = nil
+        isLoading = false
     }
 
+    private func show(_ value: SongLibrarySnapshot?) {
+        guard snapshot != value else { return }
+        snapshot = value
+        entries = value?.entries ?? []
+        revision &+= 1
+    }
 }

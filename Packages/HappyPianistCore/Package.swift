@@ -32,12 +32,7 @@ let package = Package(
                 .product(name: "MusicXML", package: "MusicXML"),
             ]
         ),
-        .target(
-            name: "Library",
-            dependencies: [
-                .product(name: "MusicXML", package: "MusicXML"),
-            ]
-        ),
+        .target(name: "Library"),
         .target(
             name: "HappyPianistTestFixtures",
             resources: [

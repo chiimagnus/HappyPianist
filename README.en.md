@@ -10,11 +10,10 @@ Development and acceptance currently target visionOS 27.2 only; compatibility wi
 
 ## How to use
 
-1. The library shows an inline 3D piano and performer preview. Select a score using the score menu
-   or the previous/next buttons; use the import button to add MusicXML files (.musicxml, .xml, .mxl).
-2. Select “欣赏” to enter the native recital volume, with playback, pause, seek, notation and keyboard highlights.
-3. Pieces with matching music archives support audio and key motion. Others show a static preview.
-   A complete performer has not yet passed acceptance.
+1. In the [score library](docs/configuration.md#曲谱资源库), select “选择曲谱文件夹…” (Choose Score Folder).
+   The app reads MusicXML/MXL files in place. A matching `.hpperformance` beside a score appears as an optional performance version.
+2. Select a score and choose “欣赏” to see the notation and watch the keys as the music plays.
+   The performer remains still without matching motion; a full-length animated performance has not yet passed acceptance.
 
 The waveform button toggles note beams (off by default; blue for the left hand, green for the right).
 They appear up to 3.2 seconds before a strike and disappear on release,

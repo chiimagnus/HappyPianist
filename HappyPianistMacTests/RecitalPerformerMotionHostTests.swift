@@ -104,14 +104,16 @@ struct RecitalPerformerMotionHostTests {
         let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(), localRootURL: temporary)
-        let work = UUID()
-        let version = try await loader.importVersion(from: file, for: work, ownerScoreURL: score)
-        let bad = temporary.appending(path: "bad.hpperformance")
+        let scoreFixture = temporary.appending(path: score.lastPathComponent)
+        let performanceFixture = temporary.appending(path: file.lastPathComponent)
+        try FileManager.default.copyItem(at: score, to: scoreFixture)
+        try FileManager.default.copyItem(at: file, to: performanceFixture)
+        let bad = temporary.appending(path: "invalid-envelope.hpperformance")
         try Data("{}".utf8).write(to: bad)
-        await #expect(throws: (any Error).self) {
-            _ = try await loader.importVersion(from: bad, for: work, ownerScoreURL: score)
-        }
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let choices = try await loader.libraryChoices(for: scoreFixture, songID: UUID(), title: "Reference")
+        #expect(choices.count == 2)
+        let version = try #require(choices.first(where: { $0.source?.performanceFile == performanceFixture }))
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         await session.select(version)?.value
         let program = try #require(session.program)

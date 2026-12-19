@@ -4,6 +4,7 @@ import MusicCore
 import Library
 import ScorePerformance
 import Foundation
+import Library
 import MusicXML
 import PianoNotation
 import PianoPerformance
@@ -19,7 +20,8 @@ struct RecitalCatalog: Codable, Sendable {
             let songID: UUID
             let scoreURL: URL
             let scoreHash: String
-            let performanceFile: String?
+            let performanceFile: URL?
+            var folderURL: URL? = nil
         }
         var source: Source? = nil
     }
@@ -191,8 +193,8 @@ enum RecitalArchiveError: LocalizedError, Equatable {
         case .invalidCatalog: "演出曲目清单无效。"
         case .unsafePath: "演出资源路径无效。"
         case .fileTooLarge: "演出资源大小超出支持范围。"
-        case let .hashMismatch(file): "演出资源已改变：\(file)。请重新安装完整演出。"
-        case .inconsistentPerformance: "曲谱、演奏计划和归档清单不属于同一版本。"
+        case let .hashMismatch(file): "演出资源已改变：\(file)。请刷新曲库后重试。"
+        case .inconsistentPerformance: "演奏文件与这份曲谱不匹配，或文件已变更。请刷新曲库后重试。"
         case .inconsistentSpatialAssets: "人物、钢琴或动作资源不完整，或与本次演出版本不符。"
         }
     }
@@ -202,7 +204,6 @@ actor RecitalArchiveLoader {
     typealias ReusablePreparation = (prepared: PreparedScorePerformance, options: ScorePreparationOptions)
 
     private let rootURL: URL?
-    let localRootURL: URL?
     private let preparation: any ScorePreparationServiceProtocol
     private struct VerifiedPlanIdentity: Equatable {
         let score: String
@@ -216,10 +217,8 @@ actor RecitalArchiveLoader {
     var loadedStage: LoadedRecitalStage?
 
     init(rootURL: URL?, preparation: any ScorePreparationServiceProtocol,
-         stageConfigurationURL: URL? = RecitalStageResources.bundledConfigurationURL,
-         localRootURL: URL? = nil) {
+         stageConfigurationURL: URL? = RecitalStageResources.bundledConfigurationURL) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
-        self.localRootURL = localRootURL?.resolvingSymlinksInPath()
         self.preparation = preparation
         self.stageConfigurationURL = stageConfigurationURL
     }
@@ -262,7 +261,8 @@ actor RecitalArchiveLoader {
     #endif
 
     /// Explicit stage selection must not silently fall back to a different version.
-    func requestedArchive(for scoreURL: URL, songID: UUID?, title: String?, archiveID: String?) async throws
+    func requestedArchive(for scoreURL: URL, songID: UUID?, title: String?, archiveID: String?,
+                          folderURL: URL? = nil) async throws
         -> RecitalCatalog.Entry? {
         #if DEBUG
         if rootURL != nil {
@@ -276,7 +276,8 @@ actor RecitalArchiveLoader {
         #endif
         guard let songID else { return nil }
         let (base, preferred) = try await preferredLibraryChoice(for: scoreURL, songID: songID,
-            title: title ?? scoreURL.deletingPathExtension().lastPathComponent, archiveID: archiveID)
+            title: title ?? scoreURL.deletingPathExtension().lastPathComponent, archiveID: archiveID,
+            folderURL: folderURL)
         guard let archiveID else { return base }
         if archiveID == base.id { return base }
         guard let preferred else { throw RecitalArchiveError.inconsistentPerformance }
@@ -286,21 +287,23 @@ actor RecitalArchiveLoader {
     func load(_ entry: RecitalCatalog.Entry,
               reusing previous: ReusablePreparation? = nil) async throws -> LoadedRecital {
         if let source = entry.source {
+            let access = try LinkedFolderAccess(source.folderURL)
+            defer { withExtendedLifetime(access) {} }
             if let performanceFile = source.performanceFile {
-                guard let localRootURL else { throw RecitalArchiveError.invalidCatalog }
-                let path = try Self.containedURL(performanceFile, relativeTo: localRootURL, root: localRootURL)
-                let bytes = try limitedData(path, limit: RecitalPerformanceFile.maximumBytes)
-                guard RecitalStageResources.digest(bytes) == entry.id else {
-                    throw RecitalArchiveError.hashMismatch(path.lastPathComponent)
+                let bytes = try Self.readLinkedFile(performanceFile, under: source.folderURL) {
+                    try limitedData($0, limit: RecitalPerformanceFile.maximumBytes)
                 }
-                guard try scoreDigest(source.scoreURL) == source.scoreHash else {
+                guard RecitalStageResources.digest(bytes) == entry.id else {
+                    throw RecitalArchiveError.hashMismatch(performanceFile.lastPathComponent)
+                }
+                guard try Self.readLinkedFile(source.scoreURL, under: source.folderURL, scoreDigest) == source.scoreHash else {
                     throw RecitalArchiveError.inconsistentPerformance
                 }
                 let envelope = try JSONDecoder().decode(RecitalPerformanceFile.self, from: bytes)
                 guard try RecitalPerformanceFile.checkedTitle(envelope.title, version: envelope.version) == entry.title else {
                     throw RecitalArchiveError.inconsistentPerformance
                 }
-                return try await loadPerformance(envelope, for: entry, source: source, rebuild: false)
+                return try await loadPerformance(envelope, for: entry, source: source)
             }
             return try await loadScore(for: entry, source: source)
         }
@@ -331,14 +334,13 @@ actor RecitalArchiveLoader {
         #endif
     }
 
-    /// The importer and reader supply their already decoded envelope and verified owner.
-    func loadPerformance(_ envelope: RecitalPerformanceFile, for entry: RecitalCatalog.Entry,
-                         source: RecitalCatalog.Entry.Source, rebuild: Bool) async throws -> LoadedRecital {
+    private func loadPerformance(_ envelope: RecitalPerformanceFile, for entry: RecitalCatalog.Entry,
+                                 source: RecitalCatalog.Entry.Source) async throws -> LoadedRecital {
         guard !envelope.planJSON.isEmpty, envelope.planJSON.utf8.count <= 64 * 1_048_576 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         var program = try await loadPlanned(entry, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
-            planBytes: Data(envelope.planJSON.utf8), reusing: nil, rebuild: rebuild)
+            planBytes: Data(envelope.planJSON.utf8), reusing: nil, rebuild: false)
         if let document = envelope.motion {
             guard let stage = program.stage else { throw RecitalCompleteMotionError.identity }
             program.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
@@ -349,8 +351,8 @@ actor RecitalArchiveLoader {
     private func loadScore(for entry: RecitalCatalog.Entry, source: RecitalCatalog.Entry.Source) async throws -> LoadedRecital {
         // A playable source does not have to be physically achievable by a particular performer.
         let options = ScorePreparationOptions.referencePlayback
-        let input = try await preparation.preparePerformanceSource(
-            songID: source.songID, from: source.scoreURL, options: options)
+        let input = try await preparationSource(songID: source.songID, scoreURL: source.scoreURL,
+                                                folder: source.folderURL, options: options)
         guard input.identity.scoreRevision == source.scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
         let hands = PianoHandRouter().assignments(for: input.handRoutingInput)
         let facts = try input.preparePerformance(handAssignments: hands)
@@ -397,8 +399,8 @@ actor RecitalArchiveLoader {
         } else {
             let planningRequest = try PianoPerformancePlanningRequest(
                 configuration: configuration, keyboardGeometryBytes: stage.geometryBytes)
-            let input = try await preparation.preparePerformanceSource(
-                songID: plan.sourceScoreIdentity.songID, from: scoreURL, options: options)
+            let input = try await preparationSource(songID: plan.sourceScoreIdentity.songID, scoreURL: scoreURL,
+                                                    folder: entry.source?.folderURL, options: options)
             let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
             let facts = try input.preparePerformance(handAssignments: handAssignments)
             if rebuild {
@@ -427,6 +429,16 @@ actor RecitalArchiveLoader {
             if verifiedPlans.count > 3 { verifiedPlans.removeFirst() }
         }
         return loaded
+    }
+
+    private func preparationSource(songID: UUID, scoreURL: URL, folder: URL?,
+                                   options: ScorePreparationOptions) async throws -> ScorePreparationInput {
+        guard let folder else {
+            return try await preparation.preparePerformanceSource(songID: songID, from: scoreURL, options: options)
+        }
+        let service = ScorePreparationService()
+        let score = try await service.readLinkedScore(from: scoreURL, folder: folder)
+        return try await service.preparePerformanceSource(songID: songID, parsedScore: score, options: options)
     }
 
     private func assemble(_ entry: RecitalCatalog.Entry, prepared: PreparedScorePerformance,
