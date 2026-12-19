@@ -55,8 +55,7 @@ struct RecitalStageConfigurationTests {
         #expect(configuration.physicalIdentity == original.configuration.physicalIdentity)
         let stage = LoadedRecitalStage(configuration: configuration, configurationSHA256: RecitalStageResources.digest(bytes),
             performerURL: original.performerURL, pianoURL: original.pianoURL, geometryURL: original.geometryURL,
-            geometry: original.geometry, assets: original.assets, nativeImportContract: original.nativeImportContract,
-            researchMotionURLs: original.researchMotionURLs)
+            geometry: original.geometry, assets: original.assets, nativeImportContract: original.nativeImportContract)
         let root = try await RecitalStaticStage.load(stage: stage)
         let content = try #require(root.findEntity(named: "RecitalStageContent"))
         #expect(content.children.count == 2)
@@ -88,7 +87,7 @@ struct RecitalStageConfigurationTests {
         #expect(stage.configuration.performer.binding == .staticPreview)
         #expect(stage.assets == nil)
         #expect(stage.nativeImportContract == nil)
-        #expect(stage.researchMotionURLs.isEmpty)
+        #expect(stage.configuration.researchMotions == nil)
         if stage.configuration.scope == .distribution {
             #expect(stage.configuration.id == "rain-v4")
             #expect(stage.configuration.performer.jointCount == 393)

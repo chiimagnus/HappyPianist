@@ -93,11 +93,7 @@ struct RecitalWindowView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                #if DEBUG
-                if let program = session.program, !program.availableResearchMotions.isEmpty {
-                    motionMenu(program)
-                }
-                #endif
+                RecitalMotionControls(session: session)
                 RecitalStageControls(settings: $volumeSettings, placement: renderedPlacement,
                                      session: session)
                     .disabled(session.spatialState != .open)
@@ -215,51 +211,19 @@ struct RecitalWindowView: View {
         .accessibilityElement(children: .contain)
     }
 
-    #if DEBUG
-    private func motionMenu(_ program: LoadedRecital) -> some View {
-        Menu {
-            Picker("演奏动作版本", selection: Binding(
-                get: { program.researchMotionID },
-                set: { session.selectResearchMotion($0) }
-            )) {
-                Text("仅音乐与琴键").tag(nil as String?)
-                ForEach(program.availableResearchMotions) { candidate in
-                    Text(candidate.title).tag(Optional(candidate.id))
-                }
-            }
-        } label: {
-            Label("演奏动作版本", systemImage: "person.crop.rectangle")
-                .labelStyle(.iconOnly)
-                .frame(minWidth: 60, minHeight: 60)
-        }
-        .buttonStyle(.borderless)
-        .controlSize(.extraLarge)
-        .accessibilityIdentifier("recital.motionVersion")
-        .accessibilityLabel("演奏动作版本")
-        .accessibilityValue(program.researchMotion?.title ?? "仅音乐与琴键")
-        .disabled(!playbackReady)
-    }
-    #endif
-
     @ViewBuilder
     private var programStatus: some View {
         if session.program?.hasPerformerMotion == true {
-            #if DEBUG
-            if let clip = session.program?.researchMotion {
-                Text("研究 · \(clip.title)")
+            if let program = session.program, let clip = program.researchMotion {
+                let isFull = clip.window == 0...program.duration
+                Text("\(isFull ? "整曲动作" : "动作片段") · \(clip.title)")
                     .lineLimit(1)
-                    .accessibilityIdentifier("recital.researchDemo")
-                    .accessibilityLabel("研究样例")
+                    .accessibilityIdentifier("recital.motionStatus")
+                    .accessibilityLabel(isFull ? "整曲动作" : "动作片段")
                     .accessibilityValue(clip.title)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            #endif
-        } else if session.program?.researchMotionUnavailableForScore == true {
-            Text("仅音乐与琴键")
-                .accessibilityIdentifier("recital.researchMotionUnavailable")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
         } else {
             Text("人物动作尚未完成")
                 .accessibilityIdentifier("recital.staticPreview")

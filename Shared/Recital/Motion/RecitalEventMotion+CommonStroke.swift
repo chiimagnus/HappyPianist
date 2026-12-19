@@ -1,12 +1,6 @@
-#if DEBUG
 import Foundation
 import RecitalAssets
 import simd
-#if os(macOS)
-@testable import HappyPianistMac
-#else
-@testable import HappyPianistAVP
-#endif
 
 /// Co-moving white keys rotate about the same hinge. Solve one material
 /// support, then move the wrist with the keys instead of solving each finger
@@ -510,4 +504,3 @@ extension RecitalEventMotion {
         return path
     }
 }
-#endif

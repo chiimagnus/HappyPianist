@@ -8,25 +8,32 @@ import simd
 import Testing
 @testable import HappyPianistAVP
 
-/// Explicit, local-only export. Replays the installed clip; never invokes motion generation.
+/// Explicit, local-only export. Replays an external clip; never invokes motion generation.
 struct RecitalTouchExportTests {
     typealias Track = RecitalTouchTrack
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HP_TOUCH_MOTION"] != nil))
-    func exportInstalledMotion() async throws {
+    func exportExternalMotion() async throws {
         let env = ProcessInfo.processInfo.environment
-        let id = try #require(env["HP_TOUCH_MOTION"])
+        let url = URL(fileURLWithPath: try #require(env["HP_TOUCH_MOTION"]))
+        let id = url.deletingPathExtension().lastPathComponent
+        let data = try Data(contentsOf: url)
+        let digest = RecitalStageResources.digest(data)
+        let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
+        let identities = RecitalStageConfiguration.ResearchMotion.Identities(score: document.identities.score,
+            plan: document.identities.plan, performance: document.identities.performance,
+            physicalConfiguration: document.identities.physicalConfiguration)
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let catalog = try await loader.catalog()
         for entry in catalog {
-            let program = try await loader.load(entry)
-            guard let candidate = program.availableResearchMotions.first(where: { $0.id == id }) else { continue }
-            let loaded = try await loader.attachingResearchMotion(to: program, candidateID: id)
+            let loaded = try await loader.load(entry)
+            guard identities.matches(score: loaded.manifest.score.sha256, plan: loaded.manifest.plan.sha256,
+                                     performance: loaded.manifest.performance.sha256) else { continue }
             let stage = try #require(loaded.stage)
-            let clip = try #require(loaded.researchMotion)
+            let clip = try RecitalResearchMotion(document: document, stage: stage, program: loaded)
             let piano = try RecitalPianoMotion(performance: loaded.performance)
             let fixture = try await Fixture(stage: stage, clip: clip)
             let sampler = try Sampler(rig: fixture.rig, keyboard: fixture.keyboard)
@@ -70,8 +77,7 @@ struct RecitalTouchExportTests {
                 print("TOUCH_WINDOW", range, frames.count, frames.flatMap(\.points).count, start.duration(to: clock.now))
                 windows.append(frames)
             }
-            let track = Track(version: 1, motionSHA256: candidate.motion.sha256,
-                              identities: candidate.identities, windows: windows)
+            let track = Track(version: 1, motionSHA256: digest, identities: identities, windows: windows)
             let url = URL.documentsDirectory.appending(path: id + "-touches.json")
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
@@ -80,7 +86,7 @@ struct RecitalTouchExportTests {
             print("TOUCH_OUTPUT", url.lastPathComponent, data.count, RecitalStageResources.digest(data))
             if env["HP_TOUCH_STRIKES"] == "1" {
                 let report = StrikeReport(
-                    motionSHA256: candidate.motion.sha256, identities: candidate.identities,
+                    motionSHA256: digest, identities: identities,
                     pads: sampler.pads.map { .init(hand: $0.hand, finger: $0.finger) },
                     windows: try await observeStrikes(clip, times: times, ranges: ranges,
                                                      fixture: fixture, sampler: sampler)
@@ -92,7 +98,7 @@ struct RecitalTouchExportTests {
             }
             return
         }
-        Issue.record("No installed research motion matching \(id)")
+        Issue.record("No matching musical archive for external motion \(id)")
     }
 
     private struct StrikeReport: Encodable {

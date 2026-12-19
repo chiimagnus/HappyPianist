@@ -1,45 +1,17 @@
 import Foundation
 import PianoPerformance
 import RealityKit
+import RecitalAssets
 import simd
-#if os(macOS)
-@testable import HappyPianistMac
-#else
-@testable import HappyPianistAVP
-#endif
+
+extension RecitalPerformerPackage.Rig {
+    func chain(_ side: RecitalSkinSurface.Hand) -> Chain { side == .left ? left : right }
+}
 
 /// An anatomical interpretation of the imported skeleton, not a second character mesh.
 /// Reparenting in the solver preserves every rest-world matrix and inverse bind.
 struct RecitalNativeHandRig: Sendable {
-    struct Semantics: Codable, Sendable {
-        struct Chain: Codable, Sendable {
-            /// Upper arm, forearm, wrist, in anatomical order.
-            let arm: [String]
-            /// Thumb through little finger; each chain starts at the metacarpal.
-            let digits: [[String]]
-        }
-        struct Geometry: Codable, Sendable { let bridges: [String: String] }
-        var geometry: Geometry?
-        let version: Int
-        let modelSHA256: String
-        let left: Chain
-        let right: Chain
-
-        func chain(_ side: RecitalSkinSurface.Hand) -> Chain { side == .left ? left : right }
-        func validate(modelSHA256: String) throws {
-            guard version == 1, self.modelSHA256 == modelSHA256 else { throw Failure.invalidSemantics }
-            var all: [String] = []
-            for side in RecitalSkinSurface.Hand.allCases {
-                let chain = chain(side)
-                guard chain.arm.count == 3, chain.digits.count == 5,
-                      chain.digits.allSatisfy({ $0.count >= 3 }) else { throw Failure.invalidSemantics }
-                all += chain.arm + chain.digits.flatMap { $0 }
-            }
-            guard all.allSatisfy({ !$0.isEmpty }), Set(all).count == all.count else {
-                throw Failure.invalidSemantics
-            }
-        }
-    }
+    typealias Semantics = RecitalPerformerPackage.Rig
 
     enum Failure: Error, Equatable {
         case invalidSemantics

@@ -5,7 +5,6 @@ import filecmp
 import json
 from pathlib import Path
 import plistlib
-import runpy
 import shutil
 import subprocess
 import tempfile
@@ -71,29 +70,27 @@ def add_study(release, study, destination):
     check("/usr/bin/ditto", str(release), str(destination))
     out = destination / "Contents/Resources"
     for entry in extra:
-        directory = Path(entry["manifest"]).parent
-        shutil.copytree(study_resources / ARCHIVES / directory, out / ARCHIVES / directory)
+        relative = Path(entry["manifest"])
+        manifest = read(study_resources / ARCHIVES / relative)
+        if "spatial" in manifest:
+            raise ValueError("Study archives must contain musical inputs only: " + entry["id"])
+        target = out / ARCHIVES / relative.parent
+        target.mkdir(parents=True)
+        shutil.copyfile(study_resources / ARCHIVES / relative, target / relative.name)
+        for key in ("score", "plan", "performance", "keyboard"):
+            name = manifest[key]["file"]
+            if Path(name).name != name or not name:
+                raise ValueError("Invalid Study input name: " + name)
+            shutil.copyfile(study_resources / ARCHIVES / relative.parent / name, target / name)
     stock_catalog["pieces"].extend(extra)
     (out / ARCHIVES / "catalog.json").write_text(json.dumps(stock_catalog, ensure_ascii=False) + "\n")
     (out / VARIANTS).write_text(json.dumps(variants, ensure_ascii=False) + "\n")
     shutil.copytree(study_resources / "K.2 Scores", out / "K.2 Scores")
-    reference = study_resources / "UnravelReference"
-    if reference.is_dir():
-        installer = runpy.run_path(str(Path(__file__).with_name("install-recital-stage.py")))
-        if read(reference / "motion.json")["identities"]["physicalConfiguration"] == installer["physical_identity"](local):
-            shutil.copytree(reference, out / reference.name)
-        else:
-            print("Skipping Unravel reference: motion was authored on another stage")
-    for folder in ("Contracts", "Motion"):
-        source = study_resources / STAGE / folder
-        if folder == "Contracts" or source.is_dir():
-            shutil.copytree(source, out / STAGE / folder)
     for path in (study_resources / STAGE).rglob("*"):
         relative = path.relative_to(study_resources / STAGE)
         if path.is_file() and relative.parts[0] in {"Models", "Calibration", "Piano"}:
             if not filecmp.cmp(path, out / STAGE / relative, shallow=False):
                 raise ValueError("Release stage bytes differ: " + str(relative))
-    shutil.copyfile(study_resources / STAGE / "configuration.json", out / STAGE / "configuration.json")
     entitlements = check("/usr/bin/codesign", "-d", "--entitlements", ":-", str(release),
                          stdout=subprocess.PIPE).stdout
     with tempfile.NamedTemporaryFile() as file:
@@ -101,8 +98,7 @@ def add_study(release, study, destination):
         file.flush()
         check("/usr/bin/codesign", "--force", "--sign", "-", "--entitlements", file.name, str(destination))
     check("/usr/bin/codesign", "--verify", "--strict", "--deep", str(destination))
-    print(f"Mac local Release: {len(stock_catalog['pieces'])} playable archives, "
-          f"{len(local.get('researchMotions', []))} research motion tracks")
+    print(f"Mac local Release: {len(stock_catalog['pieces'])} playable music archives")
 
 
 if __name__ == "__main__":

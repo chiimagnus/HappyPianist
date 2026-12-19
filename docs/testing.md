@@ -36,10 +36,11 @@ Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解�
 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
 也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
 报告和拒绝原因会保留；只有覆盖所请求的完整演奏区间，才导出动作并回放首音的按、持、松。
-将动作按[研究动作版本](../Resources/Music/README.md#研究动作版本)注册并重新装配舞台后，
-以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_PLAYBACK_CONFIGURATION` 传入其包内配置，
-并以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_PLAYBACK_CANDIDATE` 指定注册版本 ID。
-同一套件会从真实曲库冷载，在静音的 App 音频时钟上检查角色与键程并等待自然结束。
+运行时验收使用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_DIRECTORY` 指向演奏人物目录，
+`TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FILE` 指向同版外部动作。宿主导入并在独立目录保存动作，
+确认错误文件不替换已保存动作，再重建会话，从真实曲库冷载、按 App 音频时钟回放并检查琴键及角色。
+设置 `TEST_RUNNER_HAPPYPIANIST_VERIFY_WHOLE_RECITAL=1` 另验整曲请求和失败恢复。
+`WHOLE_RECITAL_REJECTED` 是明确拒绝证据，不是整曲通过；需实际 `WHOLE_RECITAL_PUBLISHED` 并继续产品质量验收。
 
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
 核对真实测试定义、参数实例、跳过、失败、退出状态及 xcresult；零执行不算通过。
@@ -285,12 +286,12 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 
 ### 离线指腹测量
 
-使用已注册的同版研究动作和 Rain Debug 研究配置，定向运行 `RecitalTouchExportTests`。
-测试进程设置 `HP_TOUCH_MOTION=<实际版本 ID>`；整轨设置 `HP_TOUCH_FULL=1`。
-日志 `TOUCH_OUTPUT` 指向本次生成的测量文件，按[乐曲资源](../Resources/Music/README.md#研究动作版本)重新注册。
+使用同版外部动作及 Rain 研究舞台，定向运行 `RecitalTouchExportTests`。
+测试进程设置 `HP_TOUCH_MOTION=<测试沙盒中的动作 JSON 路径>`；整轨设置 `HP_TOUCH_FULL=1`。
+日志 `TOUCH_OUTPUT` 指向离线测量文件，保留在研究证据中，不加入 App 构建资源。
 按[皮肤接触诊断](#真实皮肤接触与手部素材)解读键面与穿透，或另做[独立按键观察](../Tools/Testing/rain-research.md#独立观察按键)。
 这些离散测量不保证连续路径。
-重新构建两端，执行 `RecitalTouchTrackTests` 并验证触点显示、暂停、定位、过期数据拒绝及切回仅音乐后无残留。
+`RecitalTouchTrackTests` 核对测量范围、坐标及过期数据拒绝。运行时动作导入不装入离线触点附件。
 
 ### 手部建模素材
 

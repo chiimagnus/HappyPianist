@@ -18,7 +18,14 @@ struct RecitalPerformerMenuItems: View {
                 ))
             }
             Divider()
-            Button("导入人物…") { selection.presentsImporter = true }
+            Button("导入演奏人物…") {
+                selection.requiresPerformerBinding = true
+                selection.presentsImporter = true
+            }
+            Button("导入人物预览…") {
+                selection.requiresPerformerBinding = false
+                selection.presentsImporter = true
+            }
         }
         .disabled(!selection.isReady || selection.isChanging)
     }
@@ -42,9 +49,10 @@ extension View {
             UTType(filenameExtension: $0)
         }
         return self
-            .fileImporter(isPresented: $selection.presentsImporter, allowedContentTypes: formats + [.folder]) { result in
+            .fileImporter(isPresented: $selection.presentsImporter,
+                          allowedContentTypes: selection.requiresPerformerBinding ? [.folder] : formats + [.folder]) { result in
                 switch result {
-                case let .success(folder): selection.importRole(from: folder)
+                case let .success(folder): selection.importRole(from: folder, requiresBinding: selection.requiresPerformerBinding)
                 case let .failure(error): selection.errorMessage = error.localizedDescription
                 }
             }

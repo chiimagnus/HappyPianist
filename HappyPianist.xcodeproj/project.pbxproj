@@ -56,7 +56,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		B21000000000000000000001 /* MotionRegistry.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = MotionRegistry.xcconfig; path = Tools/Build/recital-motions.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10800000000000000000002 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Audio; path = Resources/Audio; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000004 /* piano.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = piano.usdz; path = Resources/Piano/piano.usdz; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000005 /* performer.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = performer.usdz; path = Resources/Performer/Rain/performer.usdz; sourceTree = SOURCE_ROOT; };
@@ -87,11 +86,6 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		FC4E0000000000000000000B /* SharedRecitalTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SharedRecitalTests;
-			sourceTree = "<group>";
-		};
 		FC4E00000000000000000003 /* HappyPianistMacTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = HappyPianistMacTests;
@@ -204,7 +198,6 @@
 				D85596AA2F83FF72005BE7FE /* HappyPianistAVP */,
 				FC4D00000000000000000003 /* HappyPianistMac */,
 				FC4E00000000000000000003 /* HappyPianistMacTests */,
-				FC4E0000000000000000000B /* SharedRecitalTests */,
 				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
@@ -232,7 +225,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				FC4E00000000000000000003 /* HappyPianistMacTests */,
-				FC4E0000000000000000000B /* SharedRecitalTests */,
 			);
 			name = HappyPianistMacTests;
 			productName = HappyPianistMacTests;
@@ -289,7 +281,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
-				FC4E0000000000000000000B /* SharedRecitalTests */,
 			);
 			name = HappyPianistAVPTests;
 			packageProductDependencies = (
@@ -438,7 +429,6 @@
 			files = ();
 			inputFileListPaths = (
 				"$(R1_STAGE_CONFIGURATION).inputs.xcfilelist",
-				"$(R1_RESEARCH_MOTION_INPUTS)",
 			);
 			inputPaths = (
 				"$(SRCROOT)/Tools/Build/install-recital-stage.py",
@@ -448,7 +438,6 @@
 			name = "Stage configured recital assets";
 			outputFileListPaths = (
 				"$(SRCROOT)/Tools/Build/recital-stage.outputs.xcfilelist",
-				"$(R1_RESEARCH_MOTION_OUTPUTS)",
 			);
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
@@ -480,7 +469,6 @@
 			files = ();
 			inputFileListPaths = (
 				"$(R1_STAGE_CONFIGURATION).inputs.xcfilelist",
-				"$(R1_RESEARCH_MOTION_INPUTS)",
 			);
 			inputPaths = (
 				"$(SRCROOT)/Tools/Build/install-recital-stage.py",
@@ -490,7 +478,6 @@
 			name = "Stage configured recital assets";
 			outputFileListPaths = (
 				"$(SRCROOT)/Tools/Build/recital-stage.outputs.xcfilelist",
-				"$(R1_RESEARCH_MOTION_OUTPUTS)",
 			);
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
@@ -623,7 +610,6 @@
 		};
 		D85596C22F83FF74005BE7FE /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = B21000000000000000000001 /* MotionRegistry.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -665,8 +651,6 @@
 		D85596C32F83FF74005BE7FE /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				R1_RESEARCH_MOTION_INPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
-				R1_RESEARCH_MOTION_OUTPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
@@ -922,7 +906,6 @@
 		};
 		FC4D00000000000000000019 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = B21000000000000000000001 /* MotionRegistry.xcconfig */;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "-";
 				ENABLE_APP_SANDBOX = YES;
@@ -959,8 +942,6 @@
 				HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				R1_RESEARCH_MOTION_INPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
-				R1_RESEARCH_MOTION_OUTPUTS = "$(SRCROOT)/Tools/Build/recital-motions.empty.xcfilelist";
 				SDKROOT = macosx;
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(HAPPYPIANIST_MAC_LOCAL_RESEARCH_CONDITION)";

@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import RecitalAssets
 import PianoPerformance
 import RealityKit
 import simd

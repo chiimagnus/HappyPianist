@@ -43,6 +43,7 @@ final class RecitalPerformerSelection {
     private(set) var isChanging = false
     var poseWarning: String? { presentation.seatWarning?.localizedDescription }
     var presentsImporter = false
+    var requiresPerformerBinding = false
     var errorMessage: String?
 
     init(presentation: Presentation = Presentation(), library: RecitalPerformerLibrary = .init(),
@@ -86,9 +87,9 @@ final class RecitalPerformerSelection {
     }
 
     @discardableResult
-    func importRole(from source: URL) -> Task<Void, Never>? {
+    func importRole(from source: URL, requiresBinding: Bool = false) -> Task<Void, Never>? {
         performChange {
-            let role = try await self.library.prepareImport(from: source)
+            let role = try await self.library.prepareImport(from: source, requiresBinding: requiresBinding)
             do {
                 let next = try await self.prepare(role: role)
                 do {
@@ -141,6 +142,9 @@ final class RecitalPerformerSelection {
             return next
         } catch {
             await next.session.retire()
+            if role?.verified != nil, !(error is CancellationError), !(error is RecitalPerformerPackage.Issue) {
+                throw PerformerBindingFeedback(error: error)
+            }
             throw error
         }
     }
@@ -162,5 +166,13 @@ final class RecitalPerformerSelection {
         await previous.retire()
         presentation = next
         defaults.set(next.roleID?.uuidString, forKey: Self.selectionKey)
+    }
+}
+
+private struct PerformerBindingFeedback: LocalizedError {
+    let error: any Error
+
+    var errorDescription: String? {
+        "人物未通过实际舞台验证。请用当前 USDZ、rig.json 和本 App 的钢琴重新生成绑定证明。\n\(error)"
     }
 }

@@ -105,6 +105,17 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
             public let plan: String
             public let performance: String
             public let physicalConfiguration: String
+
+            public init(score: String, plan: String, performance: String, physicalConfiguration: String) {
+                self.score = score
+                self.plan = plan
+                self.performance = performance
+                self.physicalConfiguration = physicalConfiguration
+            }
+
+            public func matches(score: String, plan: String, performance: String) -> Bool {
+                self.score == score && self.plan == plan && self.performance == performance
+            }
         }
         public let id: String
         public let title: String
@@ -113,7 +124,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         public let touches: File?
 
         public func matches(score: String, plan: String, performance: String) -> Bool {
-            identities.score == score && identities.plan == plan && identities.performance == performance
+            identities.matches(score: score, plan: plan, performance: performance)
         }
     }
 
@@ -141,7 +152,11 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         let performer = Performer(id: id, title: title, model: model, sourceSHA256: model.sha256,
             rig: nil, calibration: nil, nativeImportContract: nil, binding: .staticPreview,
             jointCount: jointCount, license: license, seating: seating)
-        let stage = Self(version: version, id: id, scope: scope, performer: performer,
+        return try replacingPerformer(performer)
+    }
+
+    public func replacingPerformer(_ performer: Performer) throws -> Self {
+        let stage = Self(version: version, id: performer.id, scope: scope, performer: performer,
             piano: piano, presentation: presentation, researchMotions: nil)
         try stage.validate(allowResearch: true)
         return stage

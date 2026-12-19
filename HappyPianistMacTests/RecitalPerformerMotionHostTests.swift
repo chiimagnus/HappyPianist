@@ -95,22 +95,44 @@ struct RecitalPerformerMotionHostTests {
         try bytes.write(to: output.appendingPathComponent("motion.json"), options: .withoutOverwriting)
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_PLAYBACK_CONFIGURATION"] != nil))
-    func playsRegisteredMotionOnTheSessionAudioClock() async throws {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_MOTION_FILE"] != nil))
+    func persistsExternalMotionAndPlaysItOnTheSessionAudioClock() async throws {
         let environment = ProcessInfo.processInfo.environment
-        let configuration = try #require(environment["HAPPYPIANIST_PERFORMER_PLAYBACK_CONFIGURATION"])
-        let candidate = try #require(environment["HAPPYPIANIST_PERFORMER_PLAYBACK_CANDIDATE"])
+        let roleFolder = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_DIRECTORY"]))
+        let motionFile = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_MOTION_FILE"]))
+        let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let performers = RecitalPerformerLibrary(directory: temporary.appending(path: "people"))
+        let actor = try await performers.prepareImport(from: roleFolder, requiresBinding: true)
+        try await performers.commit(actor)
+        let restored = try #require(try await performers.load().roles.first)
+        #expect(restored.verified?.performer.jointCount == actor.jointCount)
         let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
         let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
-            stageConfigurationURL: URL(fileURLWithPath: configuration))
+            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, performerOverride: restored.performer)
         let song = try #require(await loader.catalog().first(where: { $0.manifest == "SeedScores/R1Reference/manifest.json" }))
-        let session = RecitalSession(loader: loader, initiallyMuted: true)
+        let library = RecitalMotionLibrary(directory: temporary.appending(path: "motions"))
+        let original = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: library)
+        await original.select(song)?.value
+        #expect(original.program?.researchMotion == nil)
+        let prepare = try #require(original.importMotion(from: motionFile))
+        await prepare.value
+        let importedTitle = try #require(original.program?.researchMotion?.title)
+        let invalid = temporary.appending(path: "invalid.json")
+        try Data("{}".utf8).write(to: invalid)
+        await original.importMotion(from: invalid)?.value
+        #expect(original.motionMessage != nil)
+        #expect(original.program?.researchMotion?.title == importedTitle)
+        await original.retire()
+        let session = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: library)
         do {
-            await session.select(song, initialMotion: .specified(candidate))?.value
+            await session.select(song)?.value
             try #require(session.errorMessage == nil)
             let program = try #require(session.program)
-            try #require(program.researchMotionID == candidate)
             let clip = try #require(program.researchMotion)
+            #expect(clip.title == importedTitle)
+            #expect(program.stage?.configuration.performer.jointCount == 437)
             let note = try #require(program.performance.notes.first {
                 guard let start = $0.attackStart, let end = $0.releaseEnd else { return false }
                 return clip.window.contains(start) && clip.window.contains(end)
@@ -151,10 +173,48 @@ struct RecitalPerformerMotionHostTests {
             #expect(session.errorMessage == nil && session.spatialError == nil)
             #expect(abs(runtime.metrics.lastMusicSeconds - clip.window.upperBound) <= 1.0 / 44_100)
             #expect(abs(key.orientation.angle - rest) < 0.00001)
+            await session.playWithoutMotion()?.value
+            #expect(session.program?.researchMotion == nil)
         } catch {
             await session.retire()
             throw error
         }
+        await session.retire()
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_VERIFY_WHOLE_RECITAL"] != nil))
+    func wholeRecitalPreparationOnlyPublishesVerifiedFullCoverage() async throws {
+        let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_DIRECTORY"]))
+        let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let library = RecitalPerformerLibrary(directory: temporary.appending(path: "people"))
+        let role = try await library.prepareImport(from: folder, requiresBinding: true)
+        let root = try #require(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle"))
+        let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
+            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL, performerOverride: role.performer)
+        let song = try #require(await loader.catalog().first(where: { $0.manifest == "SeedScores/R1Reference/manifest.json" }))
+        let motions = RecitalMotionLibrary(directory: temporary.appending(path: "motions"))
+        let session = RecitalSession(loader: loader, initiallyMuted: true, motionLibrary: motions)
+        await session.select(song)?.value
+        let program = try #require(session.program)
+        let task = try #require(session.prepareMotion())
+        #expect(session.isPreparingMotion)
+        #expect(session.canPlay)
+        await task.value
+        let published = try await motions.load(for: program)
+        if let published {
+            #expect(published.window == 0...program.duration)
+            #expect(session.program?.researchMotion?.window == published.window)
+            #expect(session.motionMessage == nil)
+            print("WHOLE_RECITAL_PUBLISHED=\(published.window)")
+        } else {
+            let failure = try #require(session.motionMessage)
+            #expect(session.program?.researchMotion == nil)
+            #expect(session.canPlay)
+            #expect(!FileManager.default.fileExists(atPath: motions.directory.path))
+            print("WHOLE_RECITAL_REJECTED=\(failure)")
+        }
+        #expect(!session.isPreparingMotion)
         await session.retire()
     }
 }

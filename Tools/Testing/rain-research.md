@@ -94,11 +94,8 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 source-export 只连接原时间格中相邻且有效的真实候选，保留断格、孤点、取消及未算范围。
 `motion-N.json` 采用紧凑 JSON，单个文件不超过 64 MiB；来源哈希对应报告字节，而非检查点。
 
-同曲多段按起止时间、内容摘要排序，在版本目录名中用等宽序号排在摘要之前，避免每次重生成后默认片段随哈希变化。
-将实际候选保存到副本 `Resources/Music/<曲目>/motions/<版本>/motion.json`，
-运行 `python3 Tools/PerformanceExport/register_research_motion.py <motion路径>`。
-核对 bundle 确实含该候选及逐字身份；定向运行 `RecitalStageHandoffTests.stageSurvivesSongAndMotionBindingAndWindowHandoff()`，
-确认实际进入候选，再通过 Roamer 验证播放、暂停、seek、切换与关闭。
+将实际候选保存为外部文件，在同版舞台选曲并按[运行时动作](../../docs/configuration.md#运行时动作)导入。
+核对 App bundle 未包含候选，文件身份不匹配时拒绝；通过 Roamer 验证播放、暂停、seek、切换与关闭。
 
 首／中／尾加载验证不能代替几何中点或 GPU 观察。Debug 研究候选必须明确实际范围及接触残差，不能提升为正式完整动作。
 
@@ -108,7 +105,7 @@ source-export 只连接原时间格中相邻且有效的真实候选，保留断
 
 1. 指向独立的档案根目录。缺档时，按 `pending-<摘要>.json` 的规划配置，用同版 `PerformanceExport --source-candidate` 配合 `--planning-configuration` 生成候选，再用 `--recital-plan` 重建演奏文件；在 `<摘要>/Study.app/Contents/Resources` 单曲安装 Debug 音乐包。不改原曲库。复跑可能请求另一组。
 2. 对照原窗报告和 `focused-<摘要>` 下两份扩窗报告，核对改指事件、`verified-splice.json` 与 `dense-gaps.json`。既有通过点和边不得回退；以真实播放器轨迹检查接缝及发布段各边的 256 等分。有拒绝或缺测时不得拿另一计划的动作填补。
-3. 冷载交接只在新副本内进行：用匹配的计划、演奏清单和新动作替换研究曲目，其余曲目不动。显式选 `stage-rain-research.json`，按上节检查注册及错配拒绝；静态预览不装载原生动作。密采样通过不等于连续无碰或整曲通过。
+3. 只在新副本中装配匹配的计划与演奏清单，其余曲目不动；按上节从外部加载新动作并验证错配拒绝。静态预览不装载原生动作，密采样通过不等于连续无碰或整曲通过。
 
 保存命令、退出码、源码及输入身份、xcresult、报告与失败证据至对应 Feature 的 research/，不追加到长期测试指南。
 

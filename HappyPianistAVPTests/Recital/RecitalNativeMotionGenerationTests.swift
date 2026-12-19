@@ -1796,7 +1796,7 @@ struct RecitalNativeMotionGenerationTests {
                     let cold = try await loader.load(entry)
                     guard cold.manifest.plan.sha256 == digest,
                           cold.manifest.performance.sha256 != original.manifest.performance.sha256,
-                          cold.spatial == nil, cold.researchMotion == nil, cold.researchMotionID == nil else {
+                          cold.spatial == nil, cold.researchMotion == nil else {
                         throw Generation.Failure.input("Unexpected plan or stale motion in focused study")
                     }
                     let bound = try Generation.Request.openingEndOccurrence(in: original)

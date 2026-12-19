@@ -9,8 +9,6 @@ from pathlib import Path
 import shutil
 
 
-MOTION_INTERPOLATION = "anatomical-parent-offset/slerp-anatomical-local-rotation/linear-morph"
-
 ASSET_LOCATIONS = (
     ("performer", "model", "Models/Performer/performer.usdz", 256 << 20),
     ("piano", "model", "Models/Piano/piano.usdz", 256 << 20),
@@ -81,7 +79,7 @@ def read_configuration(config_path, allow_research):
     if performer["binding"] == "staticPreview" and performer.get("nativeImportContract"):
         raise ValueError("static preview cannot declare a verified native contract")
     if value.get("researchMotions"):
-        raise ValueError("source stage profiles select physical assets only; register motion versions under the corresponding music directory")
+        raise ValueError("stage profiles select physical assets only; import actions at runtime")
     if not performer["title"]:
         raise ValueError("missing performer title")
     for owner in (performer, piano):
@@ -96,81 +94,6 @@ def read_configuration(config_path, allow_research):
 def stage_references(value):
     return [(reference, relative, limit) for owner, key, relative, limit in ASSET_LOCATIONS
             if (reference := value[owner].get(key))]
-
-
-def valid_id(value):
-    return isinstance(value, str) and bool(value) and all(c in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in value)
-
-
-def registered_motion_files(music_root):
-    candidates = []
-    for motion in music_root.glob("*/motions/*/motion.json"):
-        candidates.append((motion, motion.parent.parent.parent, motion.parent.name))
-    for motion in music_root.glob("*/recital/*-motion.json"):
-        candidates.append((motion, motion.parent.parent, motion.name.removesuffix("-motion.json")))
-    seen = set()
-    for motion, folder, identifier in sorted(candidates):
-        if not valid_id(identifier) or not motion.resolve(strict=True).is_relative_to(folder.resolve()):
-            raise ValueError("invalid motion location")
-        scores = sorted(folder.glob("*.musicxml"))
-        slug = folder.name if valid_id(folder.name) else hashlib.sha256(folder.name.encode()).hexdigest()[:16]
-        candidate_id = slug + "--" + identifier
-        if candidate_id in seen:
-            raise ValueError("duplicate motion version")
-        seen.add(candidate_id)
-        yield motion, scores, candidate_id
-
-
-def touch_file(motion):
-    name = motion.name.removesuffix("motion.json") + "touches.json"
-    path = motion.with_name(name)
-    if path.is_symlink():
-        raise ValueError("invalid touch track location")
-    return path if path.is_file() else None
-
-
-def motion_metadata(path, scores, *, expected_physical=None):
-    """The trajectory itself owns its title and binding; no sidecar manifest."""
-    if not 0 < path.stat().st_size <= 64 << 20:
-        raise ValueError("invalid motion file size")
-    data = path.read_bytes()
-    document = json.loads(data)
-    if document["version"] != 1 or document["kind"] != "research-local-trs/v1" or not document["title"].strip():
-        raise ValueError("invalid research motion format")
-    identities = document["identities"]
-    if expected_physical is not None and identities["physicalConfiguration"] != expected_physical:
-        return None
-    if document.get("interpolation") != MOTION_INTERPOLATION:
-        raise ValueError("unsupported research motion interpolation")
-    if not any(identities["score"] == digest(score) for score in scores):
-        raise ValueError("motion belongs to another score or edition")
-    return {"title": document["title"], "identities": identities,
-            "motion": {"file": "motion.json", "sha256": hashlib.sha256(data).hexdigest()}}
-
-
-def discover_research_motions(music_root, stage):
-    selected = []
-    physical = physical_identity(stage)
-    for motion, scores, candidate_id in registered_motion_files(music_root):
-        candidate = motion_metadata(motion, scores, expected_physical=physical)
-        if candidate is None:
-            continue
-        candidate["id"] = candidate_id
-        touches = touch_file(motion)
-        if touches:
-            if not 0 < touches.stat().st_size <= 16 << 20:
-                raise ValueError("invalid touch track size")
-            data = touches.read_bytes()
-            track = json.loads(data)
-            if (track["version"] == 1 and track["motionSHA256"] == candidate["motion"]["sha256"]
-                    and track["identities"] == candidate["identities"]):
-                candidate["touches"] = {"file": touches.name, "sha256": hashlib.sha256(data).hexdigest()}
-            else:
-                print("Skipping stale touch track:", candidate_id)
-        selected.append((motion, candidate))
-    if selected and stage["performer"]["binding"] != "verifiedNativeBinding":
-        raise ValueError("research motions require a verified native binding")
-    return selected
 
 
 def write_input_file_list(configuration_path, asset_root=None):
@@ -202,14 +125,6 @@ def install(source_root, resources_root, configuration, selection=None, asset_ro
     staged = value
     references = stage_references(staged)
     checked = [(source_file(reference, root, limit), reference, relative) for reference, relative, limit in references]
-    motions = discover_research_motions(source_root / "Resources/Music", value) if configuration == "Debug" else []
-    if motions:
-        staged["scope"] = "localResearch"
-        staged["researchMotions"] = [candidate for _, candidate in motions]
-        for source, candidate in motions:
-            checked.append((source, candidate["motion"], "Motion/" + candidate["id"] + ".json"))
-            if touches := candidate.get("touches"):
-                checked.append((source.with_name(touches["file"]), touches, "Touches/" + candidate["id"] + ".json"))
     resources_root = resources_root.resolve()
     if not any(path.suffix == ".app" for path in (resources_root, *resources_root.parents)) or resources_root.is_relative_to(source_root / "Resources"):
         raise ValueError("destination must be a built App resource directory, outside source resources")

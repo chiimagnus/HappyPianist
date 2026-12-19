@@ -6,6 +6,7 @@ import CryptoKit
 import MusicXML
 import PianoPerformance
 import ScorePreparation
+import RecitalAssets
 
 let exportRepositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -205,6 +206,20 @@ private struct PerformanceExport {
 
     private static func run() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "--validate-performer", arguments.count == 2 {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            do {
+                let result = try RecitalPerformerPackage.validate(directory: URL(fileURLWithPath: arguments[1], isDirectory: true))
+                let report = ["status": "package-valid", "title": result.performer.title,
+                              "modelSHA256": result.performer.model.sha256, "pianoSHA256": result.pianoSHA256]
+                FileHandle.standardOutput.write(try encoder.encode(report) + Data("\n".utf8))
+            } catch let issue as RecitalPerformerPackage.Issue {
+                FileHandle.standardOutput.write(try encoder.encode(issue) + Data("\n".utf8))
+                Darwin.exit(1)
+            }
+            return
+        }
         if arguments.first == "--recital-plan" {
             try await SourceCandidate.exportRecitalPlan(Array(arguments.dropFirst()))
             return
@@ -217,6 +232,6 @@ private struct PerformanceExport {
             try FingeringProbe.run(Array(arguments.dropFirst()))
             return
         }
-        throw PerformancePreparation.failure("Usage: PerformanceExport --source-candidate | --recital-plan | --fingering-probe")
+        throw PerformancePreparation.failure("Usage: PerformanceExport --validate-performer <directory> | --source-candidate | --recital-plan | --fingering-probe")
     }
 }

@@ -12,7 +12,6 @@ struct LoadedRecitalStage: Sendable {
     let geometry: PianoGeometry
     let assets: RecitalSpatialAssets?
     let nativeImportContract: RecitalNativeImportContract?
-    let researchMotionURLs: [String: URL]
     var rigURL: URL? = nil
     var isImportedPerformer = false
     var seatFit: RecitalSeatFit? = nil
@@ -27,18 +26,28 @@ struct StaticRecitalPerformer: Sendable {
     let license: String
     let seating: RecitalStageConfiguration.Performer.Seating?
     let seatFit: RecitalSeatFit?
+    var verified: RecitalPerformerPackage? = nil
 
     func installed(on stage: LoadedRecitalStage) throws -> LoadedRecitalStage {
         let performerURL = try RecitalStageResources.validated(model, root: rootURL, limit: 256 * 1_048_576)
-        let configuration = try stage.configuration.replacingWithStaticPerformer(
-            id: id, title: title, model: model, jointCount: jointCount, license: license, seating: seating)
+        let configuration: RecitalStageConfiguration
+        if let verified {
+            guard verified.pianoSHA256 == stage.configuration.piano.model.sha256,
+                  verified.geometrySHA256 == stage.configuration.piano.geometry.sha256,
+                  verified.performer.model == model else { throw RecitalArchiveError.inconsistentSpatialAssets }
+            configuration = try stage.configuration.replacingPerformer(verified.performer)
+        } else {
+            configuration = try stage.configuration.replacingWithStaticPerformer(
+                id: id, title: title, model: model, jointCount: jointCount, license: license, seating: seating)
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        let binding = try RecitalStageResources.binding(configuration: configuration, performerRoot: rootURL)
         return LoadedRecitalStage(configuration: configuration,
             configurationSHA256: RecitalStageResources.digest(try encoder.encode(configuration)),
             performerURL: performerURL, pianoURL: stage.pianoURL, geometryURL: stage.geometryURL,
-            geometry: stage.geometry, assets: nil, nativeImportContract: nil, researchMotionURLs: [:],
-            isImportedPerformer: true, seatFit: seatFit)
+            geometry: stage.geometry, assets: binding.assets, nativeImportContract: binding.contract,
+            rigURL: binding.rigURL, isImportedPerformer: true, seatFit: seatFit)
     }
 }
 
@@ -96,6 +105,15 @@ enum RecitalStageResources {
         let root = configurationURL.deletingLastPathComponent()
         let performer = try validated(configuration.performer.model, root: root, limit: 256 * 1_048_576)
         let piano = try resolvePiano(configuration: configuration, root: root)
+        let native = try binding(configuration: configuration, performerRoot: root)
+        try Task.checkCancellation()
+        return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
+            performerURL: performer, pianoURL: piano.modelURL, geometryURL: piano.geometryURL, geometry: piano.geometry,
+            assets: native.assets, nativeImportContract: native.contract, rigURL: native.rigURL)
+    }
+
+    static func binding(configuration: RecitalStageConfiguration, performerRoot root: URL) throws
+        -> (assets: RecitalSpatialAssets?, contract: RecitalNativeImportContract?, rigURL: URL?) {
         let rigURL = try configuration.performer.rig.map { try validated($0, root: root, limit: 1_048_576) }
         if let calibration = configuration.performer.calibration { _ = try validated(calibration, root: root, limit: 1_048_576) }
         let nativeImportContract: RecitalNativeImportContract?
@@ -122,13 +140,7 @@ enum RecitalStageResources {
             nativeImportContract = nil
             assets = nil
         }
-        let researchMotionURLs = try Dictionary(uniqueKeysWithValues: (configuration.researchMotions ?? []).map {
-            ($0.id, try $0.motion.resolvedURL(relativeTo: root))
-        })
-        try Task.checkCancellation()
-        return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
-            performerURL: performer, pianoURL: piano.modelURL, geometryURL: piano.geometryURL, geometry: piano.geometry,
-            assets: assets, nativeImportContract: nativeImportContract, researchMotionURLs: researchMotionURLs, rigURL: rigURL)
+        return (assets, nativeImportContract, rigURL)
     }
 
     static func validated(_ file: RecitalStageConfiguration.File, root: URL, limit: Int) throws -> URL {

@@ -97,7 +97,7 @@ struct RecitalStageHandoffTests {
                 let clip = try #require(animated.researchMotion)
                 let range = clip.window
                 let middle = range.lowerBound + (range.upperBound - range.lowerBound) / 2
-                #expect(animated.researchMotionID == candidate.id)
+                #expect(clip.title == candidate.title)
                 let paths = try clip.binding.jointPaths()
                 for seconds in [range.lowerBound, middle, range.upperBound] {
                     try stage.bind(animated, id: UUID(), at: seconds)
