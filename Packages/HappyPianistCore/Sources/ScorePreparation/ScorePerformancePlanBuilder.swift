@@ -19,7 +19,8 @@ public struct ScorePerformancePlanBuilder {
         pedalTimeline: MusicXMLPedalTimeline? = nil,
         tempoAnnotations: [MusicXMLTempoWordAnnotation] = [],
         fermataTimeline: MusicXMLFermataTimeline? = nil,
-        interpretationProfile: MusicXMLInterpretationProfile = .generic
+        interpretationProfile: MusicXMLInterpretationProfile = .generic,
+        sourceNotes: [MusicXMLNoteEvent]? = nil
     ) -> ScorePerformancePlan {
         let memberPartIDs = Set(logicalInstrument.memberPartIDs)
         let timingByNoteIndex = timingSchedule.entries.reduce(into: [Int: ScoreTimingEntry]()) { entries, entry in
@@ -37,6 +38,7 @@ public struct ScorePerformancePlanBuilder {
         )
         var events: [ScorePerformanceNoteEvent] = []
         var activeTieEventIndexByKey: [TieKey: Int] = [:]
+        let writtenTieRoutes = crossLaneTieRoutes(in: sourceNotes ?? notes)
 
         for noteIndex in notes.indices.sorted(by: { noteOrder($0, $1, notes: notes, timing: timingByNoteIndex) }) {
             let note = notes[noteIndex]
@@ -66,34 +68,30 @@ public struct ScorePerformancePlanBuilder {
                 velocityResolver: velocityResolver,
                 handAssignments: handAssignments
             )
-            let tieKey = TieKey(
-                partID: note.partID,
-                midiNote: midiNote,
-                staff: event.staff,
-                voice: event.voice
-            )
+            let lane = TieKey.lane(partID: note.partID, midiNote: midiNote, staff: event.staff, voice: event.voice)
+            let incoming = note.sourceID.flatMap { writtenTieRoutes.predecessors[$0] }
+                .map(TieKey.writtenLink) ?? lane
+            let outgoing = note.sourceID.flatMap { writtenTieRoutes.origins.contains($0) ? $0 : nil }
+                .map(TieKey.writtenLink) ?? lane
 
             switch tieCategory(for: note) {
             case .start:
                 events.append(event)
-                activeTieEventIndexByKey[tieKey] = events.count - 1
-            case .middle:
-                if let eventIndex = activeTieEventIndexByKey[tieKey],
-                   events[eventIndex].writtenOffTick == event.writtenOnTick {
-                    events[eventIndex] = mergingTie(events[eventIndex], with: event)
+                activeTieEventIndexByKey[outgoing] = events.count - 1
+            case .middle, .end:
+                let eventIndex: Int
+                if let prior = activeTieEventIndexByKey.removeValue(forKey: incoming),
+                   events[prior].midiNote == event.midiNote,
+                   events[prior].writtenOffTick == event.writtenOnTick {
+                    events[prior] = mergingTie(events[prior], with: event)
+                    eventIndex = prior
                 } else {
                     events.append(event)
-                    activeTieEventIndexByKey[tieKey] = events.count - 1
+                    eventIndex = events.count - 1
                 }
-            case .end:
-                if let eventIndex = activeTieEventIndexByKey.removeValue(forKey: tieKey),
-                   events[eventIndex].writtenOffTick == event.writtenOnTick {
-                    events[eventIndex] = mergingTie(events[eventIndex], with: event)
-                } else {
-                    events.append(event)
-                }
+                if note.startsTie { activeTieEventIndexByKey[outgoing] = eventIndex }
             case .normal:
-                activeTieEventIndexByKey[tieKey] = nil
+                activeTieEventIndexByKey[lane] = nil
                 events.append(event)
             }
         }
@@ -531,11 +529,40 @@ private extension ScorePerformancePlanBuilder {
         }
     }
 
-    struct TieKey: Hashable {
-        let partID: String
-        let midiNote: Int
-        let staff: Int
-        let voice: Int
+    enum TieKey: Hashable {
+        case lane(partID: String, midiNote: Int, staff: Int, voice: Int)
+        case writtenLink(MusicXMLNoteID)
+    }
+
+    func crossLaneTieRoutes(in notes: [MusicXMLNoteEvent])
+        -> (predecessors: [MusicXMLNoteID: MusicXMLNoteID], origins: Set<MusicXMLNoteID>) {
+        // Pair written endpoints before filtering playback eligibility. A cue or a local
+        // written tie may be the intended endpoint, not a reason to route to another voice.
+        let candidates = notes.filter { $0.ties.contains { $0.sourceElement == .notation } }
+        let source = Dictionary(grouping: candidates, by: \.sourceID).compactMapValues { $0.count == 1 ? $0.first : nil }
+        let links = MusicXMLCurvePairing(notes: candidates).spans.compactMap {
+            span -> (start: MusicXMLNoteID, stop: MusicXMLNoteID)? in
+            guard span.kind == .tie, span.endpoints.count == 2,
+                  let start = span.endpoints.first, let stop = span.endpoints.last,
+                  start.role == .start, stop.role == .stop, start.sourceNoteID != stop.sourceNoteID,
+                  !start.isEditorialReference, !stop.isEditorialReference
+            else { return nil }
+            return (start.sourceNoteID, stop.sourceNoteID)
+        }
+        let byStart = Dictionary(grouping: links, by: \.start)
+        let byStop = Dictionary(grouping: links, by: \.stop)
+        func authorizesSound(_ note: MusicXMLNoteEvent, role: MusicXMLPlaybackCurveRole) -> Bool {
+            note.isSoundingNote && !note.isGrace && !note.soundingTies.contains(where: \.hasTimeOnly)
+                && note.soundingTies.contains { $0.sourceElement == .sound && $0.playbackRole == role }
+        }
+        let crossLane = links.filter { link in
+            guard byStart[link.start]?.count == 1, byStop[link.stop]?.count == 1,
+                  let left = source[link.start], let right = source[link.stop],
+                  authorizesSound(left, role: .start), authorizesSound(right, role: .stop)
+            else { return false }
+            return (left.staff ?? 1) != (right.staff ?? 1) || (left.voice ?? 1) != (right.voice ?? 1)
+        }
+        return (Dictionary(uniqueKeysWithValues: crossLane.map { ($0.stop, $0.start) }), Set(crossLane.map(\.start)))
     }
 
     enum TieCategory {

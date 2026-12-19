@@ -138,6 +138,9 @@ capabilities, not alternate recital archive generation routes.
 The R1 profile shortens only eligible same-key zero-gap repeats in the
 native plan after tie processing, including shared unison attack groups.
 It retains written ticks and adds interpretation provenance with the original and performed off ticks.
+A sounding tie across voices or staves still holds one note when its two source
+endpoints form a unique written tie and meet in the current traversal. A
+change of voice is not a retrigger and does not require a pedal.
 Explicit articulation/release offsets, pauses and continuing logical owners
 remain protected; only eligible group members ending at the transition can release early.
 Within a slur, the narrow R1 rule permits only independent adjacent same-key reattacks

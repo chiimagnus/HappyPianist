@@ -31,7 +31,7 @@ public extension ScorePreparationInput {
             timingSchedule: timingSchedule, velocityResolver: velocityResolver, expressivity: expressivityOptions,
             handAssignments: handAssignments, tempoMap: tempoMap, pedalTimeline: pedalTimeline,
             tempoAnnotations: wordsSemantics.tempoAnnotations, fermataTimeline: fermataTimeline,
-            interpretationProfile: options.interpretationProfile)
+            interpretationProfile: options.interpretationProfile, sourceNotes: sourceScore.notes)
         let physicalIssues = performancePlan.physicalKeyValidationIssues
         guard physicalIssues.isEmpty else {
             throw ScorePreparationError.unexpected(stage: "physicalKeyPlan",

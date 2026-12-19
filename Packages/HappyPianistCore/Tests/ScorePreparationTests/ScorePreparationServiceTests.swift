@@ -361,6 +361,119 @@ func r1JointPlanningInputsRejectRelaxedLimitsAndIncompleteGeometry() throws {
     }
 }
 
+@Test(arguments: [false, true], [false, true])
+func tiesBindToTheirWrittenEndpointAcrossVoices(crossStaff: Bool, repeated: Bool) async throws {
+    let fixture = crossVoiceTieFixture(crossStaff: crossStaff, repeated: repeated)
+    let (baseline, recital, replay) = try await prepareR1Pair(fixture)
+    let plan = recital.performancePlan
+    let physical = try #require(plan.physicalKeyPlan)
+    let expectedVisits = repeated ? 2 : 1
+    #expect(plan == replay.performancePlan)
+    #expect(plan.noteEvents == baseline.performancePlan.noteEvents)
+    #expect(plan.controllerEvents == baseline.performancePlan.controllerEvents)
+    #expect(plan.controllerEvents.isEmpty)
+    #expect(plan.noteEvents.count == expectedVisits)
+    #expect(physical.strokes.count == expectedVisits)
+    for event in plan.noteEvents {
+        #expect(event.contributingPerformedNoteIDs.count == 2)
+        #expect(event.contributingSourceNoteIDs.count == 2)
+        #expect(event.voice == 5)
+        #expect(event.staff == (crossStaff ? 2 : 1))
+        #expect(event.performedOnTick == event.writtenOnTick)
+        #expect(event.performedOffTick == event.writtenOffTick)
+        #expect(event.writtenOffTick - event.writtenOnTick == 2 * plan.resolution.ticksPerQuarter)
+        let stroke = try #require(physical.strokes.first { $0.id == event.id })
+        #expect(stroke.physicalReleaseTick == event.performedOffTick)
+        #expect(stroke.rearmForEventID == nil)
+    }
+    try expectPhysicalStrokesReachPlaybackAndContacts(recital)
+}
+
+@Test
+func mismatchedCrossVoiceTieNumbersDoNotInventAConnection() async throws {
+    let fixture = crossVoiceTieFixture(stopNumber: 2)
+    let url = try writePreparationFixture(named: "mismatched-cross-voice-ties", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let songID = UUID()
+    let baseline = try await preparePerformanceForTest(songID: songID, from: url, options: .referencePlayback)
+    #expect(baseline.performancePlan.noteEvents.count == 2)
+    #expect(baseline.performancePlan.noteEvents.allSatisfy { $0.contributingPerformedNoteIDs.count == 1 })
+    await #expect(throws: ScorePreparationError.self) {
+        _ = try await preparePerformanceForTest(songID: songID, from: url, options: .r1ReferencePlayback)
+    }
+}
+
+@Test(arguments: [false, true])
+func crossVoiceTieDoesNotStealAWrittenSameVoiceEndpoint(cue: Bool) async throws {
+    let fixture = crossVoiceTieFixture(stopNumber: nil, sameVoiceVisualStop: true, visualStopIsCue: cue)
+    let url = try writePreparationFixture(named: "ambiguous-cross-voice-tie", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let baseline = try await preparePerformanceForTest(songID: UUID(), from: url, options: .referencePlayback)
+    let plan = baseline.performancePlan
+    let origin = try #require(plan.noteEvents.first { $0.voice == 5 })
+    #expect(origin.contributingSourceNoteIDs.map(\.voice) == (cue ? [5] : [5, 5]))
+    let other = try #require(plan.noteEvents.first { $0.voice == 1 })
+    #expect(other.contributingSourceNoteIDs.count == 1)
+}
+
+@Test
+func conflictingWrittenTieRoutesDoNotRouteToTheOtherVoice() async throws {
+    let fixture = crossVoiceTieFixture(stopNumber: 2, sameVoiceVisualStop: true)
+        .replacingOccurrences(of: "<tied type=\"start\" number=\"1\"/>",
+            with: "<tied type=\"start\" number=\"1\"/><tied type=\"start\" number=\"2\"/>")
+        .replacingOccurrences(of: "<tied type=\"stop\"/>", with: "<tied type=\"stop\" number=\"1\"/>")
+    let url = try writePreparationFixture(named: "competing-written-ties", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let baseline = try await preparePerformanceForTest(songID: UUID(), from: url, options: .referencePlayback)
+    let plan = baseline.performancePlan
+    let origin = try #require(plan.noteEvents.first { $0.voice == 5 })
+    #expect(origin.contributingSourceNoteIDs.map(\.voice) == [5, 5])
+    #expect(plan.noteEvents.contains { $0.voice == 1 && $0.contributingSourceNoteIDs.count == 1 })
+}
+
+@Test
+func conditionalCrossVoiceTieDoesNotTieAllRepeatVisits() async throws {
+    let fixture = crossVoiceTieFixture(repeated: true)
+        .replacingOccurrences(of: "<tie type=\"start\"/>", with: "<tie type=\"start\" time-only=\"2\"/>")
+        .replacingOccurrences(of: "<tie type=\"stop\"/>", with: "<tie type=\"stop\" time-only=\"2\"/>")
+    let url = try writePreparationFixture(named: "conditional-cross-voice-ties", contents: fixture)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let baseline = try await preparePerformanceForTest(songID: UUID(), from: url, options: .referencePlayback)
+    #expect(baseline.performancePlan.noteEvents.count == 4)
+    #expect(baseline.performancePlan.noteEvents.allSatisfy { $0.contributingPerformedNoteIDs.count == 1 })
+}
+
+private func crossVoiceTieFixture(crossStaff: Bool = false, repeated: Bool = false, stopNumber: Int? = 1,
+                                  sameVoiceVisualStop: Bool = false, visualStopIsCue: Bool = false) -> String {
+    let lower = crossStaff ? 2 : 1
+    let startNumberAttribute = stopNumber.map { _ in " number=\"1\"" } ?? ""
+    let stopNumberAttribute = stopNumber.map { " number=\"\($0)\"" } ?? ""
+    let cue = visualStopIsCue ? "<cue/>" : ""
+    let tail = sameVoiceVisualStop
+        ? """
+          <note>\(cue)<pitch><step>A</step><alter>-1</alter><octave>4</octave></pitch><duration>1</duration><voice>5</voice><type>quarter</type><staff>\(lower)</staff><notations><tied type="stop"/></notations></note>
+          <note><rest/><duration>1</duration><voice>5</voice><type>quarter</type><staff>\(lower)</staff></note>
+          """
+        : "<note><rest/><duration>2</duration><voice>5</voice><type>half</type><staff>\(lower)</staff></note>"
+    let repeatStart = repeated ? "<barline location=\"left\"><repeat direction=\"forward\"/></barline>" : ""
+    let repeatStop = repeated ? "<barline location=\"right\"><repeat direction=\"backward\"/></barline>" : ""
+    return """
+    <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+    <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time><staves>2</staves>
+    <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+    \(repeatStart)
+    <note><rest/><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+    <note><pitch><step>A</step><alter>-1</alter><octave>4</octave></pitch><duration>1</duration><tie type="stop"/><voice>1</voice><type>quarter</type><staff>1</staff><notations><tied type="stop"\(stopNumberAttribute)/></notations></note>
+    <note><rest/><duration>1</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+    <backup><duration>3</duration></backup>
+    <note><pitch><step>A</step><alter>-1</alter><octave>4</octave></pitch><duration>1</duration><tie type="start"/><voice>5</voice><type>quarter</type><staff>\(lower)</staff><notations><tied type="start"\(startNumberAttribute)/></notations></note>
+    \(tail)
+    \(repeatStop)
+    </measure></part></score-partwise>
+    """
+}
+
 @Test(arguments: [30, 100, 240], [false, true])
 func r1PhysicalStrokesPreserveLongTieOwnersAcrossIndependentAttacks(tempoBPM: Int, repeated: Bool) async throws {
     let fixture = physicalOwnershipFixture(tempoBPM: tempoBPM, repeated: repeated)
