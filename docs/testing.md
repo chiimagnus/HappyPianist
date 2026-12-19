@@ -155,6 +155,16 @@ macOS 严格基准由 `GrandStaffNotationVisualGoldenIntegrationTests` 和包内
 
 ## 独立原生 UI 测试
 
+### macOS
+
+仅在改动窗口入口或系统文件选择器时补跑冒烟；曲库数据与原生双栏优先在宿主验证。
+
+```sh
+xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMacUITests \
+  -destination 'platform=macOS' -parallel-testing-enabled NO \
+  HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistMac.UIAcceptance test
+```
+
 ### visionOS
 
 仅在用户重新授权 visionOS 验收后执行。
