@@ -31,8 +31,8 @@ class StageInstallationTests(unittest.TestCase):
     def installed_configuration(self):
         return json.loads((self.output / "R1Stage.bundle/configuration.json").read_text())
 
-    def test_release_contains_only_the_reviewed_rain_assets(self):
-        installer.install(ROOT, self.output, "Release")
+    def test_default_contains_only_the_reviewed_rain_assets(self):
+        installer.install(ROOT, self.output)
         value = self.installed_configuration()
         self.assertEqual(value["id"], "rain-v4")
         self.assertEqual(value["performer"]["binding"], "verifiedNativeBinding")
@@ -64,12 +64,12 @@ class StageInstallationTests(unittest.TestCase):
         actual = {path.relative_to(self.output).as_posix() for path in self.output.rglob("*")}
         self.assertTrue(actual <= declared, actual - declared)
 
-    def test_local_rain_research_then_release_replaces_prior_bundle(self):
+    def test_local_rain_research_then_default_replaces_prior_bundle(self):
         value = copy.deepcopy(self.value)
         value["id"] = "rain-study"
         value["scope"] = "localResearch"
         value["presentation"]["scale"] = 0.5
-        installer.install(ROOT, self.output, "Debug", self.write_profile(value))
+        installer.install(ROOT, self.output, self.write_profile(value))
         research = self.installed_configuration()
         self.assertEqual(research["scope"], "localResearch")
         self.assertEqual(research["id"], "rain-study")
@@ -78,7 +78,7 @@ class StageInstallationTests(unittest.TestCase):
         stale = bundle / "Motion" / "retired-study.json"
         stale.parent.mkdir(exist_ok=True)
         stale.write_text("retired research result")
-        installer.install(ROOT, self.output, "Release")
+        installer.install(ROOT, self.output)
         final = self.installed_configuration()
         self.assertEqual(final["id"], "rain-v4")
         self.assertEqual(final["scope"], "distribution")
@@ -89,16 +89,17 @@ class StageInstallationTests(unittest.TestCase):
         self.assertEqual(installer.digest(bundle / "Calibration/calibration.json"),
                          self.value["performer"]["calibration"]["sha256"])
 
-    def test_release_rejects_other_profile_even_if_it_claims_distribution(self):
-        for scope in ("distribution", "localResearch"):
-            value = copy.deepcopy(self.value)
-            value["scope"] = scope
-            with self.subTest(scope=scope), self.assertRaisesRegex(ValueError, "reviewed default"):
-                installer.install(ROOT, self.output, "Release", self.write_profile(value))
-            self.assertFalse(self.output.exists())
+    def test_default_rejects_a_research_profile(self):
+        profile = self.root / "Tools/Build/stage-rain-v4.json"
+        profile.parent.mkdir(parents=True)
+        self.value["scope"] = "localResearch"
+        profile.write_text(json.dumps(self.value))
+        with self.assertRaisesRegex(ValueError, "research assets"):
+            installer.install(self.root, self.output, asset_root=ROOT)
+        self.assertFalse(self.output.exists())
 
     def test_invalid_source_and_transform_do_not_replace_prior_product(self):
-        installer.install(ROOT, self.output, "Debug")
+        installer.install(ROOT, self.output)
         marker = (self.output / "R1Stage.bundle/configuration.json").read_bytes()
         for reason in ("missing", "hash", "path", "scale", "yaw", "contract", "source", "title", "booleanScale"):
             value = copy.deepcopy(self.value)
@@ -112,7 +113,7 @@ class StageInstallationTests(unittest.TestCase):
             elif reason == "title": value["performer"]["title"] = ""
             else: value["presentation"]["scale"] = True
             with self.subTest(reason=reason), self.assertRaises((ValueError, FileNotFoundError)):
-                installer.install(ROOT, self.output, "Debug", self.write_profile(value))
+                installer.install(ROOT, self.output, self.write_profile(value))
             self.assertEqual((self.output / "R1Stage.bundle/configuration.json").read_bytes(), marker)
 
     def test_symlink_escape_is_rejected_before_copy(self):
@@ -125,19 +126,17 @@ class StageInstallationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "escapes"):
             installer.source_file(reference, assets, 1024)
 
-    def test_no_build_configuration_scans_or_packs_motion_files(self):
+    def test_build_never_scans_or_packs_motion_files(self):
         profile = self.root / "Tools/Build/stage-rain-v4.json"
         profile.parent.mkdir(parents=True)
         profile.write_text(json.dumps(self.value))
         source = self.root / "Resources/Music/test/motions/candidate/motion.json"
         source.parent.mkdir(parents=True)
         source.write_text("This deliberately malformed external action must not be read")
-        for configuration in ("Debug", "Release"):
-            with self.subTest(configuration=configuration):
-                installer.install(self.root, self.output, configuration, asset_root=ROOT)
-                self.assertNotIn("researchMotions", self.installed_configuration())
-                self.assertFalse((self.output / "R1Stage.bundle/Motion").exists())
-                self.assertFalse((self.output / "R1Stage.bundle/Touches").exists())
+        installer.install(self.root, self.output, asset_root=ROOT)
+        self.assertNotIn("researchMotions", self.installed_configuration())
+        self.assertFalse((self.output / "R1Stage.bundle/Motion").exists())
+        self.assertFalse((self.output / "R1Stage.bundle/Touches").exists())
 
     def test_presentation_does_not_change_physical_identity(self):
         before = installer.physical_identity(self.value)
@@ -153,20 +152,20 @@ class StageInstallationTests(unittest.TestCase):
         self.value["performer"].pop("seating", None)
         original = installer.physical_identity(self.value)
         self.value["performer"]["seating"] = {"depthOffsetMM": -80, "seatHeightMM": 500}
-        installer.install(ROOT, self.output, "Debug", self.write_profile(self.value))
+        installer.install(ROOT, self.output, self.write_profile(self.value))
         bundled = self.installed_configuration()
         self.assertEqual(bundled["performer"]["seating"], self.value["performer"]["seating"])
         self.assertEqual(installer.physical_identity(bundled), original + ":bench-v1:-80:500")
         self.assertEqual(bundled["piano"]["geometry"]["sha256"], self.value["piano"]["geometry"]["sha256"])
 
     def test_invalid_seating_does_not_replace_installed_stage(self):
-        installer.install(ROOT, self.output, "Debug")
+        installer.install(ROOT, self.output)
         original = self.installed_configuration()
         for depth, height in ((-251, 480), (251, 480), (0, 349), (0, 601), (False, 480),
                               ("-80", 480), (0, 480.5), (0, float("inf"))):
             with self.subTest(depth=depth, height=height), self.assertRaisesRegex(ValueError, "piano bench"):
                 self.value["performer"]["seating"] = {"depthOffsetMM": depth, "seatHeightMM": height}
-                installer.install(ROOT, self.output, "Debug", self.write_profile(self.value))
+                installer.install(ROOT, self.output, self.write_profile(self.value))
             self.assertEqual(self.installed_configuration(), original)
 
 

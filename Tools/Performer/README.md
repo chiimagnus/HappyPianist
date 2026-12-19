@@ -71,7 +71,7 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
 仅数出骨骼或观察手靠近键盘不算演奏。
 
 动态研究沿用下方的 RealityKit 捕获和独立 USD 对照。
-用同版导出模型、`rig.json`、坐姿配置和当前钢琴建立本机 Debug 舞台，
+用同版导出模型、`rig.json`、坐姿配置和当前钢琴建立离线研究舞台，
 把待验证配置通过 `export_rain_binding.py --source-profile` 显式传入。
 生成的合同只核实原生关节、网格、蒙皮和位姿身份；
 随后用[Mac 宿主动作测试](../../docs/testing.md#运行入口)生成并检查真实音乐窗口。
@@ -101,7 +101,7 @@ CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读�
 ### Rain 研究绑定
 
 `Tools/Build/stage-rain-research.json` 选择同版 Rain 与钢琴，引用
-`Resources/Performer/Rain/native-import-contract.json`，仅用于 Debug 研究。
+`Resources/Performer/Rain/native-import-contract.json`，用于明确选用的离线研究输入。
 默认舞台也使用此同版绑定；可信导入绑定不等于完整动作或演出验收。
 
 绑定来自两次独立读取：`capture_rain_binding.swift` 用 RealityKit 捕获实际原生数据，

@@ -39,7 +39,7 @@ struct RecitalPianoMotion: Sendable {
         pedals = performance.pedals
     }
 
-    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+    #if os(macOS)
     init(referenceStrokes: [Stroke]) {
         strokes = referenceStrokes
         pedals = []
@@ -99,7 +99,7 @@ final class RecitalSpatialRuntime {
     private(set) var metrics = Metrics()
     private let stage: LoadedRecitalStage
     private var program: LoadedRecital?
-    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+    #if os(macOS)
     private var referenceReplay: MacUnravelReplay?
     #endif
     private var programID: UUID?
@@ -107,9 +107,7 @@ final class RecitalSpatialRuntime {
     private var motion: RecitalPianoMotion?
     private var piano: GrandPiano?
     private var noteBeams: RecitalNoteBeams?
-    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     private var touchMarkers: RecitalTouchMarkers?
-    #endif
     private(set) var performer: Entity?
     private(set) var seatWarning: RecitalSeatFit.Failure?
     private var imported: RecitalNativeImportContract.Prepared?
@@ -220,7 +218,7 @@ final class RecitalSpatialRuntime {
         }
     }
 
-    #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+    #if os(macOS)
     func bind(_ replay: MacUnravelReplay, id: UUID, at seconds: Double) throws {
         guard !stopped, let imported, let assets = stage.assets,
               replay.stageSHA256 == stage.configurationSHA256 else { throw RecitalCompleteMotionError.binding }
@@ -254,7 +252,7 @@ final class RecitalSpatialRuntime {
             }
         }
         program = nil
-        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        #if os(macOS)
         referenceReplay = nil
         #endif
         programID = nil
@@ -262,10 +260,8 @@ final class RecitalSpatialRuntime {
         motion = nil
         noteBeams?.root.removeFromParent()
         noteBeams = nil
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         touchMarkers?.root.removeFromParent()
         touchMarkers = nil
-        #endif
         piano?.applyMechanics(depths: [Float](repeating: 0, count: 88), sustain: 0)
         keyHighlights?.apply(activeKeys: [])
     }
@@ -316,7 +312,7 @@ final class RecitalSpatialRuntime {
 
     private func apply(at seconds: Double) throws {
         guard seconds.isFinite, let motion else { return }
-        #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
+        #if os(macOS)
         if let replay = referenceReplay, let performerPose {
             try performerPose.apply(replay.pose(at: seconds))
             applyMechanics(motion, at: seconds)
@@ -336,9 +332,7 @@ final class RecitalSpatialRuntime {
         }
         applyMechanics(motion, at: seconds)
         updateNoteBeams(at: seconds)
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         updateTouches(at: seconds)
-        #endif
     }
 
     private func applyMechanics(_ motion: RecitalPianoMotion, at seconds: Double) {
@@ -357,7 +351,6 @@ final class RecitalSpatialRuntime {
         #endif
     }
 
-    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
     func updateTouches(at seconds: Double) {
         guard session?.touchesEnabled == true, let program,
               let track = program.researchMotion?.touches, let piano else {
@@ -372,7 +365,6 @@ final class RecitalSpatialRuntime {
         }
         touchMarkers?.apply(track.frame(at: seconds), program: program, keys: piano.keys)
     }
-    #endif
 
     func updateNoteBeams(at seconds: Double) {
         guard session?.noteBeamsEnabled == true, let motion, let program, let piano else {

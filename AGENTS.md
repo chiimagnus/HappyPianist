@@ -7,10 +7,11 @@
 
 - 核对 Roadmap 与相关 Feature 的需求、非目标和验收；原型、旧计划及历史验证不代表当前交付。
 - 使用 CodeGraph 定位真实职责、调用链和最终副作用；修改 Apple API 前使用 Apple Docs Skill 核对目标 SDK 的可用性与行为。
-- 本机验收或更新 HappyPianistMac 时，直接正常退出相关旧实例；运行中不需要另行确认。
-  本次交付需要安装时，按[完整本机包流程](docs/configuration.md#mac-recital)直接替换已装版本。
+- 涉及 App 的交付，应按[本机安装流程](docs/configuration.md#mac-recital)及时替换 `/Applications/HappyPianistMac.app`，
+  从安装路径打开并验收。直接正常退出相关旧实例，不需要另行确认。
   授权仅限本项目 App 的本机实例与安装包，不涉及其他 App 或用户数据。
-- 当前原生开发与验收仅面向 visionOS 27.2（Xcode 27.2、Swift 6）。
+- 当前日常原生开发与产品验收只在 macOS App 进行，不运行 Vision Pro 真机或 Simulator；仅在用户重新明确要求时启用。
+  不以 Mac 验收宣称 Vision Pro 独有空间行为已验证。保留 visionOS 27.2 平台配置（Xcode 27.2、Swift 6）。
   **禁止为向后兼容测试下载、安装或启动 visionOS 26.x、27.0 等旧版 Simulator runtime；不安排旧系统兼容验收。**
   执行前确认实际设备与 OS 为当前基线；缺失时报告，不自动切换或安装其它版本。
   现有最低部署目标不是兼容性承诺；未经用户明确决定，不更改部署目标、扩展平台或引入通用 Web 宿主。
@@ -91,8 +92,7 @@
 
 - 从根因解决问题，尽可能覆盖受影响功能全部适用环境、设备、配置、输入、异常、时序、极端情况及可行组合。
   不只测代表性用例；验证最终副作用及恢复，逐项说明未测原因、影响、替代证据、补验及是否阻塞交付。
-- 使用现有 Swift Testing、Xcode／Simulator／真机及适用的离线工具测试入口。
-  构建或模拟不能代替真实设备、音乐质量的验收，详见[测试](docs/testing.md)。
+- 使用现有 Swift Testing、Mac Xcode 宿主、已安装 Mac App 及适用的离线工具测试入口；不以构建或模拟代替实际音乐质量验收，详见[测试](docs/testing.md)。
 - Roadmap 管产品阶段，Feature 的 idea、plan、todo 分别管理需求、方案和任务状态；
   历史 audit 不作为当前实现。改变长期契约时在同一任务更新其唯一文档所有者并核对导航、链接及 diff。
   跨会话复用的研发决定、操作规范、验收命令与必要配置必须进入 Git 跟踪的现有文档或配置；

@@ -18,7 +18,8 @@ HappyPianist 面向 Apple Vision Pro，目标是让虚拟演奏者正确、自�
 手部接触、整曲和真机仍逐角色核验，数据与舞台契约见[角色与演奏能力分离](architecture.md#角色与演奏能力分离)。
 原生产品开发贯穿各阶段；曲谱来源增强不阻塞已有曲目，不建设网络服务或房间布景。
 
-交付须在真实 Vision Pro 上完成同版人物、钢琴、曲谱、动作及声音的完整演出，并达到[质量门](testing.md#r1-quality)。
+当前在 Mac App 验收同版人物、钢琴、曲谱、动作及声音的完整演出，并检查[适用质量门](testing.md#r1-quality)；
+不安排 Vision Pro 真机或 Simulator，不把 Mac 结果当作空间专属能力的验收。
 需求、方案及实时任务分别见 [R1 Feature](../.github/features/r1-recital-performer/idea.md) 及其计划、Todo。
 
 ## 范围

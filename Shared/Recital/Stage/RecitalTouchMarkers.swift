@@ -1,4 +1,3 @@
-#if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
 import RealityKit
 #if os(macOS)
 import AppKit
@@ -50,4 +49,3 @@ final class RecitalTouchMarkers {
         for unused in slots.dropFirst(points.count) where unused.isEnabled { unused.isEnabled = false }
     }
 }
-#endif

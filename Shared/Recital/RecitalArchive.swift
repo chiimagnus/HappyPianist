@@ -165,21 +165,35 @@ actor RecitalArchiveLoader {
     typealias ReusablePreparation = (prepared: PreparedScorePerformance, options: ScorePreparationOptions)
 
     private let rootURL: URL?
+    private let localRootURL: URL?
     private let preparation: any ScorePreparationServiceProtocol
     let stageConfigurationURL: URL?
     let performerOverride: StaticRecitalPerformer?
     var loadedStage: LoadedRecitalStage?
 
     init(rootURL: URL?, preparation: any ScorePreparationServiceProtocol,
-         stageConfigurationURL: URL? = nil, performerOverride: StaticRecitalPerformer? = nil) {
+         stageConfigurationURL: URL? = nil, performerOverride: StaticRecitalPerformer? = nil,
+         localRootURL: URL? = nil) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
+        self.localRootURL = localRootURL?.resolvingSymlinksInPath()
         self.preparation = preparation
         self.stageConfigurationURL = stageConfigurationURL
         self.performerOverride = performerOverride
     }
 
     func catalog() throws -> [RecitalCatalog.Entry] {
-        guard let rootURL else { return [] }
+        let bundled = try rootURL.map(entries(in:)) ?? []
+        guard let localRootURL,
+              FileManager.default.fileExists(atPath: localRootURL.appending(path: "catalog.json").path) else { return bundled }
+        let local = try entries(in: localRootURL)
+        let bundledIDs = Set(bundled.map(\.id))
+        guard local.allSatisfy({ isLocal($0) && !bundledIDs.contains($0.id) }) else {
+            throw RecitalArchiveError.invalidCatalog
+        }
+        return bundled + local
+    }
+
+    private func entries(in rootURL: URL) throws -> [RecitalCatalog.Entry] {
         let url = try Self.containedURL("catalog.json", relativeTo: rootURL, root: rootURL)
         let catalog = try JSONDecoder().decode(RecitalCatalog.self, from: limitedData(url, limit: 1_048_576))
         guard catalog.version == 1, Set(catalog.pieces.map(\.id)).count == catalog.pieces.count,
@@ -192,13 +206,25 @@ actor RecitalArchiveLoader {
         return catalog.pieces
     }
 
+    private func isLocal(_ entry: RecitalCatalog.Entry) -> Bool {
+        entry.manifest.hasPrefix("ResearchMusic/")
+    }
+
+    private func archiveRoot(for entry: RecitalCatalog.Entry) throws -> URL {
+        guard let root = (isLocal(entry) ? localRootURL : nil) ?? rootURL else {
+            throw RecitalArchiveError.invalidCatalog
+        }
+        return root
+    }
+
     /// Match the actual selected score, not a display title, filename or a different catalog entry.
     func catalog(matching scoreURL: URL) throws -> [RecitalCatalog.Entry] {
         let entries = try catalog()
-        guard !entries.isEmpty, let rootURL else { return [] }
+        guard !entries.isEmpty else { return [] }
         let score = try limitedData(scoreURL, limit: 64 * 1_048_576)
         let hash = SHA256.hash(data: score).map { String(format: "%02x", $0) }.joined()
         return try entries.filter { entry in
+            let rootURL = try archiveRoot(for: entry)
             let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
             let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
             guard manifest.version == 3, manifest.id == entry.id else {
@@ -210,7 +236,7 @@ actor RecitalArchiveLoader {
 
     func load(_ entry: RecitalCatalog.Entry,
               reusing previous: ReusablePreparation? = nil) async throws -> LoadedRecital {
-        guard let rootURL else { throw RecitalArchiveError.invalidCatalog }
+        let rootURL = try archiveRoot(for: entry)
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))
         guard manifest.version == 3, manifest.id == entry.id,
@@ -249,11 +275,9 @@ actor RecitalArchiveLoader {
         let handTicket = performance.source.jointPlanning.revisitsInferredHands
         let stage = try stageConfigurationURL.map { _ in try loadStage(revalidating: handTicket) }
         if performance.source.jointPlanning.retaining != nil {
-            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-            guard stage?.configuration.scope == .localResearch else { throw RecitalArchiveError.inconsistentPerformance }
-            #else
-            throw RecitalArchiveError.inconsistentPerformance
-            #endif
+            guard (isLocal(entry) && localRootURL == rootURL) || stage?.configuration.scope == .localResearch else {
+                throw RecitalArchiveError.inconsistentPerformance
+            }
         }
         let options = ScorePreparationOptions.r1ReferencePlayback
         let planningRequest = try PianoPerformancePlanningRequest(

@@ -1,4 +1,3 @@
-#if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
 import Foundation
 import MIDIFile
 import RecitalAssets
@@ -63,7 +62,7 @@ struct MacUnravelReplay: Sendable {
     static func load(index url: URL, stage: LoadedRecitalStage) async throws -> Self {
         let decoder = JSONDecoder()
         let index = try decoder.decode(Index.self, from: read(url, maximum: 1_048_576))
-        guard index.version == 1, stage.configuration.scope == .localResearch,
+        guard index.version == 1,
               let assets = stage.assets, stage.nativeImportContract != nil else {
             throw RecitalCompleteMotionError.identity
         }
@@ -178,4 +177,3 @@ struct MacUnravelReplay: Sendable {
         var errorDescription: String? { "Unravel 的参考演奏时钟或音符无效。" }
     }
 }
-#endif

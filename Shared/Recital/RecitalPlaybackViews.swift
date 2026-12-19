@@ -3,7 +3,6 @@ import PianoNotation
 import ScorePreparation
 import SwiftUI
 
-#if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
 struct RecitalTouchToggle: View {
     let session: RecitalSession
 
@@ -61,7 +60,6 @@ struct RecitalTouchStatus: View {
         return names[midi % 12] + String(midi / 12 - 1)
     }
 }
-#endif
 
 struct RecitalScorePlaybackView: View {
     let session: RecitalSession

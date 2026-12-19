@@ -1,12 +1,5 @@
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ATTRIBUTION.md
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/manifest.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/performance.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/piano-geometry.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/ResearchMusic/the-awesome-piano/plan.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/R1Reference/Gymnopédie n° 1.musicxml
@@ -34,16 +27,3 @@ $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedS
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/piano-geometry.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/SeedScores/Study/mozart-menuet-k2/plan.json
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Recitals.bundle/catalog.json
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo)/Bohemian Rhapsody (arr. Phillip Keveren) - Queen (Piano Solo).musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/DESPACITO piano cover peter bence
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/DESPACITO piano cover peter bence/DESPACITO piano cover peter bence.musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano/The Awesome Piano (Acoustic Version) - Peter Bence – Peter Bence The Awesome Piano.musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo)/Under_Pressure_-_David_Bowie,_David_Bowie_&_Queen,_Queen_(Piano_Solo).musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/burgmuller-op100-1
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/burgmuller-op100-1/burgmuller-op100-1.musicxml
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/petzold-menuet-bwv-anh114
-$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SeedScores/petzold-menuet-bwv-anh114/petzold-menuet-bwv-anh114.musicxml

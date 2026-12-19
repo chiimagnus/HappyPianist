@@ -56,18 +56,10 @@ enum RecitalStageResources {
         Bundle.main.resourceURL?.appending(path: "R1Stage.bundle/configuration.json")
     }
 
-    static var allowsResearch: Bool {
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-        true
-        #else
-        false
-        #endif
-    }
-
     @concurrent
     static func bundled() async throws -> LoadedRecitalStage {
         guard let url = bundledConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
-        return try resolve(configurationURL: url, allowResearch: allowsResearch)
+        return try resolve(configurationURL: url, allowResearch: false)
     }
 
     static func configuration(at url: URL, allowResearch: Bool) throws -> (RecitalStageConfiguration, Data) {
@@ -180,7 +172,7 @@ extension RecitalArchiveLoader {
         guard let stageConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
         if let loadedStage, !revalidating { return loadedStage }
         let bundled = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
-                                                     allowResearch: RecitalStageResources.allowsResearch)
+            allowResearch: stageConfigurationURL != RecitalStageResources.bundledConfigurationURL)
         let stage = try performerOverride?.installed(on: bundled) ?? bundled
         if revalidating {
             guard loadedStage.map({ $0.configurationSHA256 == stage.configurationSHA256 }) ?? true else {

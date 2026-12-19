@@ -113,14 +113,12 @@ def write_input_file_list(configuration_path, asset_root=None):
     return result
 
 
-def install(source_root, resources_root, configuration, selection=None, asset_root=None):
+def install(source_root, resources_root, selection=None, asset_root=None):
     source_root = source_root.resolve(strict=True)
     root = (asset_root or source_root).resolve(strict=True)
     default = source_root / "Tools/Build/stage-rain-v4.json"
     config_path = Path(selection).resolve(strict=True) if selection else default
-    if configuration != "Debug" and config_path != default.resolve(strict=True):
-        raise ValueError("Release accepts only the repository's reviewed default stage configuration")
-    value = read_configuration(config_path, allow_research=configuration == "Debug")
+    value = read_configuration(config_path, allow_research=selection is not None)
     performer, piano = value["performer"], value["piano"]
     staged = value
     references = stage_references(staged)
@@ -145,7 +143,7 @@ def install(source_root, resources_root, configuration, selection=None, asset_ro
         shutil.copyfile(source, destination)
         target["file"] = relative
     (output / "configuration.json").write_text(json.dumps(staged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"id": value["id"], "scope": staged["scope"], "configuration": configuration,
+    print(json.dumps({"id": value["id"], "scope": staged["scope"],
                       "performerSHA256": performer["model"]["sha256"],
                       "pianoSHA256": piano["model"]["sha256"], "files": len(checked)}, ensure_ascii=False))
 
@@ -154,7 +152,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", required=True, type=Path)
     parser.add_argument("--resources-root", type=Path)
-    parser.add_argument("--configuration", required=True, choices=("Debug", "Release"))
     parser.add_argument("--stage-configuration", type=Path)
     parser.add_argument("--asset-root", type=Path)
     parser.add_argument("--write-xcode-inputs", action="store_true")
@@ -166,7 +163,7 @@ def main():
     else:
         if not args.resources_root:
             parser.error("--resources-root is required when installing App resources")
-        install(args.source_root, args.resources_root, args.configuration, selection, asset_root)
+        install(args.source_root, args.resources_root, selection, asset_root)
 
 
 if __name__ == "__main__":

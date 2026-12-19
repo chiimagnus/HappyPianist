@@ -6,7 +6,8 @@
 
 ### Vision Pro
 
-`HappyPianistAVP` 的验收基线为 Xcode 27.2、visionOS 27.2；App 与测试 target 使用 Swift 6，
+目前日常验收只在 [Mac App](#mac-recital) 进行，不启动 Vision Pro 真机或 Simulator。
+下述 visionOS 流程只在明确重启该平台验收时使用。SDK 基线为 Xcode 27.2、visionOS 27.2，App 与测试 target 使用 Swift 6，
 共享包以 SwiftPM 6.2 为工具链基线。
 Vision Pro App 与共享包的最低部署目标仍是 visionOS 26.0，这只是构建配置，不代表已验证或承诺旧系统兼容。
 不为兼容验收下载、安装、创建或启动旧版本 runtime／Simulator，也不将旧系统列为待补测试。
@@ -56,32 +57,24 @@ Mac 预览不能代替 Vision Pro 空间交互或动作质量验收。
 
 本机安装用 `HappyPianistMac` 的 Release 产品（显示名 **Happy Pianist**，
 标识 `com.chiimagnus.HappyPianistMac`），放在 `/Applications/HappyPianistMac.app`。
-构建完整本机欣赏包时，显式启用原生研究播放能力，再以已有签名的完整本机 App 作为资源输入。
-下面先组装候选包：
+代码与随包资源不按 Debug／Release 提供不同功能。安装使用常规优化构建；不用特殊宏，也不用混装旧 App 的资源。
 
 ```sh
 build="$PWD/.build/mac-local-release"
 xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -configuration Release \
-  -destination 'platform=macOS' -derivedDataPath "$build" \
-  HAPPYPIANIST_MAC_LOCAL_RESEARCH_CONDITION=HAPPYPIANIST_MAC_LOCAL_RESEARCH build
-python3 Tools/Build/prepare-mac-local-recitals.py \
-  "$build/Build/Products/Release/HappyPianistMac.app" \
-  "/Applications/HappyPianistMac.app" \
-  "$build/HappyPianistMac-local.app"
+  -destination 'platform=macOS' -derivedDataPath "$build" build
+codesign --verify --strict --deep "$build/Build/Products/Release/HappyPianistMac.app"
+bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistMac.app"
 ```
 
-启动候选包前按进程和路径确认目标，正常退出本次涉及的旧实例，
-再运行 `open "$build/HappyPianistMac-local.app"`。
-核对默认曲目并验收曲库、舞台和可播放的 Study 版本。只有同版动作存在时，才验收其回放。
-Study 装配只增加曲谱及演奏计划，不改发布舞台、不复制动作。另按[运行时动作](#运行时动作)导入同版动作。
+替换工具首次遇到旧混装包时，会把本机 Study 曲谱、演奏计划、版本关系和教学附件迁到 App 自身的 `Application Support/HappyPianist/StudyRecitals`；
+不覆盖既有目录，不复制旧动作。App 自动把本机 Study 与内置曲库合并，不需要重新构建来读取这些文件。
 
-需要安装时，先核对候选包的签名、标识和完整资源，再退出相关实例并直接替换
-`/Applications/HappyPianistMac.app`。整个 App 包替换，不把新旧资源混拷；保留上一个可用包以便回退。
-从安装路径重开，确认运行的是新版。不要修改曲库、设置或其他 App。
-完整本机包不分发；没有显式启用时常规 Release 不包含研究资源。
-未加载同版动作时，打开仍是萨蒂的音乐与琴键。K.2 的两份教学 PDF 仅供本机参考，在包内 `Contents/Resources/K.2 Scores/`。
+替换工具核对签名和标识，正常退出正在运行的安装实例，完整替换 `/Applications/HappyPianistMac.app` 并从安装路径重开。
+它会打印上一个包的备份路径，不把新旧资源混拷，不重置人物、曲库或设置。真实验收确认运行的是新版。
+日常交付都从正式安装路径重开，检查曲目菜单、舞台和操作入口。未加载同版动作时，打开仍是萨蒂的音乐与琴键。
 
-显式开启参考复刻的 Mac App 从自己的 Application Support 中读取 `HappyPianist/UnravelReference/replay.json`，
+Mac App 从自己的 Application Support 中读取 `HappyPianist/UnravelReference/replay.json`；存在且匹配当前舞台时可回放，
 该索引指定同目录 `unravel-timeline.json` 和 `motion.json` 的 SHA-256。文件不进 App 包。
 该入口使用视频对齐的参考演奏事实来合成钢琴声音、回放琴键和驱动人物。它不是 MusicXML 曲库档案，不使用原视频音轨，不代表原演奏指法或触键验收。
 只有真实完成 0–248 秒并通过舞台绑定的动作可随该曲播放；本地参考素材不加入仓库或发布包。
@@ -92,7 +85,7 @@ Study 装配只增加曲谱及演奏计划，不改发布舞台、不复制动�
   来源说明和元数据使用普通 Git。
   `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。
   Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
-  常规构建仅 Debug 装配本地研究曲谱；发布包不包含本机装配的额外素材。具体曲目以乐曲资源清单为准。
+  App 包只装配已审核的内置曲谱；本机 Study 在运行时从 App Support 加载。具体曲目以乐曲资源清单为准。
   原始 MP3、MIDI、PDF 不参与常规 App 打包。参见[乐曲资源](../Resources/Music/README.md)。
 - 部分本地研究素材不随源码分发。
   资源缺失导致的构建错误、跳过或降级不等于对应功能通过验收。
@@ -111,7 +104,7 @@ Study 装配只增加曲谱及演奏计划，不改发布舞台、不复制动�
 Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。
 正式舞台随包提供已核对的绑定及静止人物；有同版音乐时可回放琴键与踏板，动作另行加载。
 
-Rain 的 Debug 研究配置为 `Tools/Build/stage-rain-research.json`，引用同版实际原生捕获与独立源对照产生的绑定；
+Rain 的离线研究配置为 `Tools/Build/stage-rain-research.json`，引用同版实际原生捕获与独立源对照产生的绑定；
 它与发行配置使用同一人物模型、标定和琴凳。
 制作及复现见[研究绑定](../Tools/Performer/README.md#rain-研究绑定)。该配置不包含已验收的完整动作。
 调整物理标定或可信合同继续复用现有构建配置与安装工具。
@@ -119,12 +112,12 @@ Rain 的 Debug 研究配置为 `Tools/Build/stage-rain-research.json`，引用�
 Xcode 脚本沙箱使用配置旁的 `.inputs.xcfilelist` 声明真实输入；修改引用后刷新清单：
 
 ```sh
-python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --configuration Debug \
+python3 Tools/Build/install-recital-stage.py --source-root "$PWD" \
   --stage-configuration "$PWD/Tools/Build/stage-rain-v4.json" --write-xcode-inputs
 ```
 
 构建工具仅安装所选配置到 App 的 `R1Stage.bundle`，替换旧的构建产物并重写包内相对引用。
-Release 构建期只接受仓库受控默认舞台；其他演奏人物通过运行时导入，不改安装包。
+产品构建默认装配同一仓库舞台；其他演奏人物通过运行时导入，不改安装包。离线研究可显式选择独立舞台，不作为产品构建配置。
 
 | 配置内容 | 行为与边界 |
 | --- | --- |
@@ -209,7 +202,7 @@ App 还要在实际 RealityKit 舞台读回原生骨架、蒙皮与对应钢琴�
 ### 音乐与空间归档
 
 原生欣赏从 App 资源根目录读取 `R1Recitals.bundle/catalog.json`。
-公开与 Debug 多曲目清单、完整计数及尚未通过原生规划的曲目限制统一见[乐曲资源](../Resources/Music/README.md)。
+内置与本机多曲目清单、尚未通过原生规划的曲目限制统一见[乐曲资源](../Resources/Music/README.md)。
 仓库随 App 分发许可明确的萨蒂《第一号吉姆诺佩蒂》（Gymnopédie n° 1）作为共同基准，位于 bundle 的
 `SeedScores/R1Reference/`，优先于 Debug 构建的本地研究曲目，不覆盖用户已保存的选曲。
 曲库仅读取 MusicXML，欣赏按同版演奏计划与统一音源生成临时音频，不分发 WAV。
@@ -234,7 +227,7 @@ manifest 记录相同 `id`、前奏等待秒数，以及下列同版文件。
 | `keyboard` | 联合手别／指法规划实际使用的键盘几何 JSON 与 SHA-256；必须与计划及 performance 的规划配置一致。 |
 | `spatial` | 可选空间描述文件和 SHA-256；记录所选舞台的人物／钢琴、实际键盘几何、源资产身份、全部网格覆盖与关节静止姿态；不另行加载归档内模型。正式演出还必须具备同版完整动作。 |
 
-局部改指只供 Debug 的 `localResearch` 舞台。规划配置中的 `retaining` 绑定原候选及其计划摘要；冷载时先从谱面复建原计划，再重算指定范围内的自动指号，不改手别或明示指法。
+局部改指只接受本机 Study 归档或显式加载的研究舞台，不装进默认曲库。规划配置中的 `retaining` 绑定原候选及其计划摘要；冷载时先从谱面复建原计划，再重算指定范围内的自动指号，不改手别或明示指法。
 同手同指快速复击须整组处理，不能只改一端。Release 不装配或读取这类候选。
 
 路径必须留在 bundle 内，拒绝绝对路径、越级与符号链接逃逸。
