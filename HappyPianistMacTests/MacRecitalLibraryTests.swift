@@ -106,7 +106,7 @@ struct MacRecitalLibraryTests {
         #expect(!stored.audioSequence.midiData.isEmpty)
         let installed = try await archiveFolder(first, loader: reopened)
         #expect(Set(try FileManager.default.contentsOfDirectory(atPath: installed.path))
-            == ["manifest.json", "version.json", "score.musicxml", "plan.json", "performance.json"])
+            == ["manifest.json", "version.json", "score.musicxml", "plan.json"])
         let stage = try #require(stored.stage)
         #expect(RecitalStageResources.digest(stage.geometryBytes) == stage.configuration.piano.geometry.sha256)
         #expect(stored.scorePaper != nil)
@@ -158,18 +158,58 @@ struct MacRecitalLibraryTests {
             physical["planning"] = planning
             object["physicalKeyPlan"] = physical
         }
-        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
-            var source = object["source"] as! [String: Any]
-            var configuration = source["jointPlanning"] as! [String: Any]
-            configuration["keyboardSHA256"] = digest
-            source["jointPlanning"] = configuration
-            source["handAllocation"] = ["keyboardSHA256": digest]
-            object["source"] = source
-        }
         await #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
             _ = try await fixture.loader.load(fixture.entry,
                 reusing: (prepared: program.prepared, options: program.preparationOptions))
         }
+    }
+
+    @Test func clockIsDerivedFromThePlanIncludingFermataPedalAndFinalRest() async throws {
+        let fixture = try await makeRecitalArchiveFixture(fermata: true, withPedal: true, leadInSeconds: 2)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let archive = try await fixture.loader.load(fixture.entry)
+        #expect(archive.planningConfiguration.leadInSeconds == 2)
+        let notes = archive.performance.notes
+        try #require(notes.count == 2)
+        #expect(notes[0].time == 2 && notes[0].release == 2.75)
+        #expect(archive.activeKeys(at: 2.75.nextDown) == [60])
+        #expect(!archive.activeKeys(at: 2.75).contains(60))
+        #expect(archive.notationOverlay(at: 2.6).activeEventIDs.count == 1)
+        #expect(archive.performance.pedals.map(\.value) == [1, 0])
+        #expect(archive.performance.pedals.map(\.time) == [2, 3.25])
+        #expect(archive.performance.measures.last?.end == 4.25)
+        #expect(archive.duration == 5.25)
+        #expect(archive.audioSequence.durationSeconds <= archive.duration)
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: fixture.directory.path)) ==
+            ["catalog.json", "manifest.json", "score.musicxml", "plan.json"])
+    }
+
+    @Test func anOldVersionIsLeftOnDiskWithoutBecomingAPlayableEntry() async throws {
+        let paths = try isolatedPaths()
+        defer { try? FileManager.default.removeItem(at: paths.directory) }
+        let library = try paths.value.rootDirectoryURL()
+        let loader = try await stageLoader(local: library)
+        let base = try #require(try await loader.catalog().first)
+        let archive = try await archiveFolder(base, loader: loader)
+        let score = try scoreFile(in: archive)
+        let song = UUID()
+        let scoreHash = try await loader.scoreDigest(score)
+        let relative = "RecitalVersions/" + song.uuidString.lowercased() + "/" + scoreHash + "/legacy"
+        let saved = library.appending(path: relative)
+        try FileManager.default.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: archive, to: saved)
+        let manifestURL = saved.appending(path: "manifest.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        json["version"] = 3
+        let original = try JSONSerialization.data(withJSONObject: json)
+        try original.write(to: manifestURL)
+        let receipt = RecitalCatalog.Entry(id: base.id, title: "Old archive", composer: "", manifest: relative + "/manifest.json")
+        try JSONEncoder().encode(receipt).write(to: saved.appending(path: "version.json"))
+        #expect(try await loader.importedVersions(for: song, scoreHash: scoreHash).isEmpty)
+        #expect(try await loader.catalog(matching: score, songID: song) == [base])
+        #expect(try Data(contentsOf: manifestURL) == original)
+        let written = try await ScorePreparationService().prepareWritten(songID: song, from: score)
+        #expect(!written.sourceScore.notes.isEmpty)
     }
 
     private func scoreFile(in folder: URL) throws -> URL {
@@ -189,21 +229,13 @@ struct MacRecitalLibraryTests {
         try await loader.archiveRoot(for: entry).appending(path: entry.manifest).deletingLastPathComponent()
     }
 
-    /// Copy the generated source facts and give the performance a new variant ID.
+    /// Copy the frozen plan and name its archive entry separately from the musical facts.
     private func prepareArchive(_ source: URL, id: String, into root: URL) throws -> URL {
         let folder = root.appending(path: id, directoryHint: .isDirectory)
         try FileManager.default.copyItem(at: source, to: folder)
         let manifestURL = folder.appending(path: "manifest.json")
         var manifest = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
-        var reference = try #require(manifest["performance"] as? [String: String])
-        let file = folder.appending(path: try #require(reference["file"]))
-        var performance = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         manifest["id"] = id
-        performance["id"] = id
-        let performanceBytes = try JSONSerialization.data(withJSONObject: performance, options: [.sortedKeys])
-        try performanceBytes.write(to: file)
-        reference["sha256"] = RecitalStageResources.digest(performanceBytes)
-        manifest["performance"] = reference
         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: manifestURL)
         return folder
     }

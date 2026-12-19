@@ -29,7 +29,7 @@ struct RecitalTouchTrackTests {
 
     @Test func measuredSilenceIsDistinctFromUnobservedIntervals() throws {
         let identities = try JSONDecoder().decode(RecitalStageConfiguration.ResearchMotion.Identities.self, from: Data(
-            #"{"score":"a","plan":"b","performance":"c","physicalConfiguration":"d"}"#.utf8))
+            #"{"score":"a","plan":"b","physicalConfiguration":"d"}"#.utf8))
         let track = Track(version: 1, motionSHA256: "x", identities: identities, windows: [
             [.init(time: 2, points: []), .init(time: 2.02, points: [])],
             [.init(time: 8, points: [])]

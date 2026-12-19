@@ -20,9 +20,7 @@ struct RecitalTouchExportTests {
         let data = try Data(contentsOf: url)
         let digest = RecitalStageResources.digest(data)
         let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
-        let identities = RecitalStageConfiguration.ResearchMotion.Identities(score: document.identities.score,
-            plan: document.identities.plan, performance: document.identities.performance,
-            physicalConfiguration: document.identities.physicalConfiguration)
+        let identities = document.identities
         let root = try testResearchArchiveRoot(environment: env)
         let loader = RecitalArchiveLoader(rootURL: root,
             preparation: ScorePreparationService(),
@@ -30,8 +28,7 @@ struct RecitalTouchExportTests {
         let catalog = try await loader.catalog()
         for entry in catalog {
             let loaded = try await loader.load(entry)
-            guard identities.matches(score: loaded.manifest.score.sha256, plan: loaded.manifest.plan.sha256,
-                                     performance: loaded.manifest.performance.sha256) else { continue }
+            guard identities.matches(score: loaded.manifest.score.sha256, plan: loaded.manifest.plan.sha256) else { continue }
             let stage = try #require(loaded.stage)
             let clip = try RecitalResearchMotion(document: document, stage: stage, program: loaded)
             let piano = try RecitalPianoMotion(performance: loaded.performance)

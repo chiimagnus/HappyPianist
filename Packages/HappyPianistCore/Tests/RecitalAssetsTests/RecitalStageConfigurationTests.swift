@@ -50,7 +50,7 @@ struct RecitalStageConfigurationTests {
         let oldMotion = try withBench(depth: -80, height: 500) { value in
             value["scope"] = "localResearch"
             value["researchMotions"] = [["id": "old", "title": "Old seat", "identities": [
-                "score": hash, "plan": hash, "performance": hash, "physicalConfiguration": original.physicalIdentity,
+                "score": hash, "plan": hash, "physicalConfiguration": original.physicalIdentity,
             ], "motion": ["file": "Motion/old.json", "sha256": hash]]]
         }
         #expect(throws: RecitalStageConfiguration.Failure.identity) { try oldMotion.validate(allowResearchMotions: true) }
@@ -156,7 +156,7 @@ struct RecitalStageConfigurationTests {
         let hash = String(repeating: "a", count: 64)
         let physical = try configuration().physicalIdentity
         let candidate: [String: Any] = ["id": "candidate", "title": "Candidate",
-            "identities": ["score": hash, "plan": hash, "performance": hash, "physicalConfiguration": physical],
+            "identities": ["score": hash, "plan": hash, "physicalConfiguration": physical],
             "motion": ["file": "Motion/candidate.json", "sha256": hash]]
         let value = try configuration { $0["researchMotions"] = [candidate] }
         #expect(throws: RecitalStageConfiguration.Failure.researchMotion) { try value.validate(allowResearchMotions: true) }
@@ -165,8 +165,8 @@ struct RecitalStageConfigurationTests {
             $0["researchMotions"] = [candidate]
         }
         try research.validate(allowResearchMotions: true)
-        #expect(research.researchMotions?.first?.matches(score: hash, plan: hash, performance: hash) == true)
-        #expect(research.researchMotions?.first?.matches(score: hash, plan: String(repeating: "b", count: 64), performance: hash) == false)
+        #expect(research.researchMotions?.first?.matches(score: hash, plan: hash) == true)
+        #expect(research.researchMotions?.first?.matches(score: hash, plan: String(repeating: "b", count: 64)) == false)
         #expect(throws: RecitalStageConfiguration.Failure.researchMotion) { try research.validate(allowResearchMotions: false) }
         let duplicated = try configuration {
             $0["scope"] = "localResearch"

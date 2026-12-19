@@ -17,13 +17,17 @@ extension RecitalArchiveLoader {
         return try FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles])
             .filter { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }
-            .map { folder in
+            .compactMap { folder -> RecitalCatalog.Entry? in
                 let relative = basePath + "/" + folder.lastPathComponent
                 let receipt = try Self.containedURL(relative + "/version.json", relativeTo: localRootURL, root: base)
                     .standardizedFileURL
                 let entry = try JSONDecoder().decode(RecitalCatalog.Entry.self, from: limitedData(receipt, limit: 4096))
                 guard entry.manifest == relative + "/manifest.json" else { throw RecitalArchiveError.invalidCatalog }
-                return entry
+                let manifestURL = try Self.containedURL(entry.manifest, relativeTo: localRootURL, root: base)
+                struct Version: Decodable { let version: Int }
+                let header = try JSONDecoder().decode(Version.self, from: limitedData(manifestURL, limit: 1_048_576))
+                // Older local files remain available for explicit offline conversion, never as a playable version.
+                return header.version == RecitalManifest.currentVersion ? entry : nil
             }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
@@ -41,7 +45,7 @@ extension RecitalArchiveLoader {
         let manifestURL = try Self.containedURL("manifest.json", relativeTo: sourceRoot, root: sourceRoot)
         let manifestBytes = try limitedData(manifestURL, limit: 1_048_576)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: manifestBytes)
-        guard manifest.version == 3, manifest.spatial == nil, !manifest.id.isEmpty,
+        guard manifest.version == RecitalManifest.currentVersion, manifest.spatial == nil, !manifest.id.isEmpty,
               manifest.id.utf8.count <= 200 else { throw RecitalArchiveError.inconsistentPerformance }
 
         let ownerHash = try scoreDigest(ownerScoreURL)
@@ -64,10 +68,10 @@ extension RecitalArchiveLoader {
         let displayName = (title ?? source.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !displayName.isEmpty, displayName.utf8.count <= 500 else { throw RecitalArchiveError.invalidCatalog }
         let ownerPath = Self.versionOwnerPath(songID: songID, scoreHash: ownerHash)
-        let digest = RecitalStageResources.digest(Data(
-            [manifest.score.sha256, manifest.plan.sha256, manifest.performance.sha256]
-                .joined(separator: ":").utf8))
-        let relative = ownerPath + "/" + digest
+        guard RecitalSpatialAssets.isDigest(manifest.plan.sha256) else {
+            throw RecitalArchiveError.inconsistentPerformance
+        }
+        let relative = ownerPath + "/" + manifest.plan.sha256
         let final = try Self.containedURL(relative, relativeTo: localRootURL, root: localRootURL)
         let installed = try importedVersions(for: songID, scoreHash: ownerHash)
         if let existing = installed.first(where: { $0.manifest == relative + "/manifest.json" }) {
@@ -85,7 +89,7 @@ extension RecitalArchiveLoader {
         try fm.createDirectory(at: staged, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: stageRoot) }
         var filesCopied = Set<String>()
-        for reference in [manifest.score, manifest.plan, manifest.performance] {
+        for reference in [manifest.score, manifest.plan] {
             guard reference.file != "manifest.json", reference.file != "version.json" else {
                 throw RecitalArchiveError.invalidCatalog
             }
@@ -117,7 +121,9 @@ extension RecitalArchiveLoader {
         let root = try archiveRoot(for: entry)
         let manifestURL = try Self.containedURL(entry.manifest, relativeTo: root, root: root)
         let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(manifestURL, limit: 1_048_576))
-        guard manifest.id == entry.id, manifest.version == 3 else { throw RecitalArchiveError.inconsistentPerformance }
+        guard manifest.id == entry.id, manifest.version == RecitalManifest.currentVersion else {
+            throw RecitalArchiveError.inconsistentPerformance
+        }
         let url = try validated(manifest.score, relativeTo: manifestURL.deletingLastPathComponent(), root: root)
         return try await ScorePreparationService().prepareWritten(songID: songID, from: url)
     }

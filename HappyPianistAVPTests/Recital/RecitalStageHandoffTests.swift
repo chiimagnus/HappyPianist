@@ -81,7 +81,7 @@ struct RecitalStageHandoffTests {
         for program in programs {
             let matching = registry.filter {
                 program.spatial == nil && $0.matches(score: program.manifest.score.sha256,
-                    plan: program.manifest.plan.sha256, performance: program.manifest.performance.sha256)
+                    plan: program.manifest.plan.sha256)
             }
             let matchingIDs = Set(matching.map(\.id))
             #expect(Set(program.availableResearchMotions.map(\.id)) == matchingIDs)

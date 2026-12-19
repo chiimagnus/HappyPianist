@@ -16,7 +16,7 @@ extension RecitalNativeMotionGeneration.Report {
         let measurement: G.Measurement
     }
     var firstRejectedGeometry: Rejection? {
-        guard kind == "native-event/v2", failures.isEmpty else { return nil }
+        guard kind == "native-event/v3", failures.isEmpty else { return nil }
         let first = samples.first { !$0.eventVerified(for: events) }
         let edge = interpolationSamples.first { $0.acceptedInterior(for: events) == nil }
         if let edge, edge.time < (first?.time ?? .infinity) {
@@ -216,7 +216,7 @@ extension RecitalNativeMotionGeneration.Engine {
             return limit
         }
         let basis = original.prepared.performancePlan
-        let entry = original.performance.source.jointPlanning
+        let entry = original.planningConfiguration
         let editable = Set(basis.physicalKeyPlan?.strokes.compactMap {
             $0.performance?.fingeringSource == .planned && $0.fingerings.isEmpty ? $0.id.description : nil
         } ?? [])
@@ -226,10 +226,7 @@ extension RecitalNativeMotionGeneration.Engine {
         let bound = try G.Request.openingEndOccurrence(in: original)
         let reference = try G.Request(program: original, throughOccurrenceID: bound)
         guard reference.events == opening.events, reference.window.upperBound == opening.requestedWindow.last,
-              reference.identities.plan == opening.identities.plan,
-              reference.identities.score == opening.identities.score,
-              reference.identities.performance == opening.identities.performance,
-              reference.identities.physicalConfiguration == opening.identities.physicalConfiguration,
+              reference.identities == opening.identities,
               try publication(report: opening, stage: stage, title: original.entry.title).clips.isEmpty else { return nil }
         let measured = try RecitalFocusedShape(engine: self, geometry: stage.geometry, events: opening.events)
         guard let primary = measured.repeated(first, editable: editable, timing: entry.mechanicalTiming) else { return nil }

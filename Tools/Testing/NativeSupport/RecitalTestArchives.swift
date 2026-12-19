@@ -3,6 +3,7 @@ import Foundation
 import MusicCore
 import MusicXML
 import PianoPerformance
+import RecitalAssets
 import ScorePerformance
 import ScorePreparation
 import Testing
@@ -35,7 +36,7 @@ struct RecitalArchiveFixture {
 
 func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false,
                                writtenAppearance: Bool = false, id: String = "fixture", alternate: Bool = false,
-                               withPedal: Bool = false, parent: URL = FileManager.default.temporaryDirectory) async throws -> RecitalArchiveFixture {
+                               withPedal: Bool = false, leadInSeconds: Double = 1, parent: URL = FileManager.default.temporaryDirectory) async throws -> RecitalArchiveFixture {
     let directory = parent.appending(path: "recital-archive-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     do {
@@ -67,7 +68,7 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         let configURL = try #require(RecitalStageResources.bundledConfigurationURL)
         let (stageConfiguration, _) = try RecitalStageResources.configuration(at: configURL, allowResearchMotions: false)
         let keyboardBytes = try Data(contentsOf: stageConfiguration.piano.geometry.resolvedURL(relativeTo: configURL.deletingLastPathComponent()))
-        let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes))
+        let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes), leadInSeconds: leadInSeconds)
         let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
         let preparation = ScorePreparationService()
         let input = try await preparation.preparePerformanceSource(songID: UUID(), from: scoreURL,
@@ -76,50 +77,9 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         let prepared = try facts.project(performancePlan: PianoPerformancePlanPreparation.prepare(facts.performancePlan,
             request: .init(configuration: configuration, keyboardLayout: keyboardLayout), writtenVoices: facts.writtenPlanningVoices))
         let plan = prepared.performancePlan
-        let physical = try #require(plan.physicalKeyPlan)
-        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
-        let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
-        let schedule = ScorePerformanceTimeSchedule(timeline: timeline,
-            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: 0, leadInSeconds: 1)
-        let contacts = PianoKeyContactTimeline(plan: plan, timeline: timeline, schedule: schedule)
-        let notes: [[String: Any]] = try physical.strokes.map { stroke in
-            let contact = try #require(contacts.contact(forOccurrenceID: stroke.id.description))
-            let onset = try #require(contact.onsetSeconds), release = try #require(contact.releaseSeconds)
-            let decision = try #require(stroke.performance)
-            return ["id": stroke.id.description, "attackEventID": stroke.id.description,
-                    "attackEventIDs": stroke.attackEventIDs.map(\.description), "midi": stroke.midiNote,
-                    "time": onset, "nativeTime": onset - 1, "release": release, "nativeRelease": release - 1,
-                    "velocity": Double(contact.velocity) / 127, "hand": contact.hand.rawValue,
-                    "sourceHandAssignment": try JSONSerialization.jsonObject(with: encoder.encode(stroke.sourceHandAssignment)),
-                    "performanceHandAssignment": try JSONSerialization.jsonObject(with: encoder.encode(stroke.handAssignment)),
-                    "handAssignmentReason": "native-joint-hand-fingering",
-                    "finger": decision.finger, "fingeringSource": decision.fingeringSource.rawValue,
-                    "attackStart": decision.mechanicalGate.attackStart, "releaseEnd": decision.mechanicalGate.releaseEnd,
-                    "tick": stroke.onTick, "offTick": stroke.physicalReleaseTick,
-                    "owners": stroke.owners.map { ["noteEventID": $0.noteEventID.description,
-                                                   "startTick": $0.startTick, "endTick": $0.endTick] as [String: Any] }]
-        }
-        let pedals = timeline.events.compactMap { event -> [String: Double]? in
-            guard case let .controlChange(controller, value) = event.kind, controller == 64,
-                  let time = schedule.timeSeconds(forEventID: event.id) else { return nil }
-            return ["time": time, "value": Double(value) / 127]
-        }
-        let performance: [String: Any] = [
-            "performanceSchemaVersion": 2, "id": id, "leadInSeconds": 1, "duration": 4,
-            "source": ["sha256": prepared.identity.scoreRevision, "nativePlanID": plan.id.rawValue,
-                       "interpretationProfile": MusicXMLInterpretationProfile.r1PianoReference.id,
-                       "physicalKeyPlanSchemaVersion": physical.schemaVersion,
-                       "handAllocation": ["keyboardSHA256": configuration.keyboardSHA256],
-                       "jointPlanning": try JSONSerialization.jsonObject(with: encoder.encode(configuration))],
-            "notes": notes, "pedals": pedals,
-            "measures": [["number": 1, "index": 0, "occurrence": 0, "time": 1, "end": fermata ? 3.25 : 3, "beats": 4, "beatType": 4]],
-        ]
-        let performanceData = try JSONSerialization.data(withJSONObject: performance, options: [.sortedKeys])
-        try performanceData.write(to: directory.appendingPathComponent("performance.json"))
         let planData = try encoder.encode(plan)
         try planData.write(to: directory.appendingPathComponent("plan.json"))
-        let manifest = RecitalManifest(version: 3, id: id, leadInSeconds: 1,
-            performance: .init(file: "performance.json", sha256: recitalTestHash(performanceData)),
+        let manifest = RecitalManifest(version: RecitalManifest.currentVersion, id: id,
             score: .init(file: "score.musicxml", sha256: prepared.identity.scoreRevision),
             plan: .init(file: "plan.json", sha256: recitalTestHash(planData)))
         try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"))

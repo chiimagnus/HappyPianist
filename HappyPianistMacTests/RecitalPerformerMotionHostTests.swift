@@ -130,8 +130,7 @@ struct RecitalPerformerMotionHostTests {
             let clip = try #require(program.researchMotion)
             #expect(clip.title == importedTitle)
             let note = try #require(program.performance.notes.first {
-                guard let start = $0.attackStart, let end = $0.releaseEnd else { return false }
-                return clip.window.contains(start) && clip.window.contains(end)
+                clip.window.contains($0.attackStart) && clip.window.contains($0.releaseEnd)
             })
             let stage = try #require(program.stage)
             let spec = try #require(stage.geometry.keys.first { $0.midi == note.midi })

@@ -101,10 +101,11 @@ struct LoadedRecitalSpatial: Sendable {
 
 extension RecitalArchiveLoader {
     func loadSpatial(_ reference: RecitalManifest.File, relativeTo directory: URL, root: URL,
-                     performance: RecitalPerformance, performanceHash: String, keyboardHash: String?,
+                     performance: RecitalPerformance, planHash: String, keyboardHash: String,
                      stage: LoadedRecitalStage?) throws -> LoadedRecitalSpatial {
-        guard let stage, let trustedAssets = stage.assets, let contract = stage.nativeImportContract,
-              let keyboardHash else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        guard let stage, let trustedAssets = stage.assets, let contract = stage.nativeImportContract else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         let url = try validated(reference, relativeTo: directory, root: root, limit: 1_048_576)
         let assets = try JSONDecoder().decode(RecitalSpatialAssets.self, from: limitedData(url, limit: 1_048_576))
         try assets.validate(configuration: stage.configuration)
@@ -113,7 +114,7 @@ extension RecitalArchiveLoader {
         let motionURL = try validated(reference, relativeTo: url.deletingLastPathComponent(), root: root)
         // A song supplies only its motion. Model, skeleton and piano are owned by the selected stage.
         let motion = try RecitalCompleteMotion(data: limitedData(motionURL, limit: 64 * 1_048_576),
-            assets: trustedAssets, performance: performance, performanceHash: performanceHash, keyboardHash: keyboardHash)
+            assets: trustedAssets, performance: performance, planHash: planHash, keyboardHash: keyboardHash)
         return LoadedRecitalSpatial(motion: motion)
     }
 }
