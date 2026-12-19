@@ -538,14 +538,14 @@ struct RecitalNativeHandRigTests {
             }
             try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]).write(to: rigURL)
             #expect(throws: RecitalArchiveError.hashMismatch(rigURL.lastPathComponent)) {
-                try RecitalStageResources.resolve(configurationURL: configuration, allowResearch: true)
+                try RecitalStageResources.resolve(configurationURL: configuration, allowResearchMotions: true)
             }
         }
         try original.write(to: rigURL)
         let calibration = try #require(stage.configuration.performer.calibration)
         try FileManager.default.removeItem(at: calibration.resolvedURL(relativeTo: root))
         #expect(throws: (any Error).self) {
-            try RecitalStageResources.resolve(configurationURL: configuration, allowResearch: true)
+            try RecitalStageResources.resolve(configurationURL: configuration, allowResearchMotions: true)
         }
     }
 }

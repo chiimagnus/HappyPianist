@@ -100,7 +100,7 @@ struct RecitalNativeImportContractTests {
 
     @Test func bundledRainUsesVerifiedDynamicBindingWithoutActions() throws {
         let url = try #require(RecitalStageResources.bundledConfigurationURL)
-        let stage = try RecitalStageResources.resolve(configurationURL: url, allowResearch: true)
+        let stage = try RecitalStageResources.resolve(configurationURL: url, allowResearchMotions: true)
         #expect(stage.configuration.performer.binding == .verifiedNativeBinding)
         #expect(stage.nativeImportContract != nil)
         #expect(stage.assets != nil)
@@ -166,7 +166,7 @@ struct RecitalNativeImportContractTests {
         values["scope"] = "localResearch"
         let configuration = try JSONDecoder().decode(type(of: bundled.configuration),
             from: JSONSerialization.data(withJSONObject: values))
-        try configuration.validate(allowResearch: true)
+        try configuration.validate(allowResearchMotions: true)
         let assets = RecitalSpatialAssets(version: 3, units: contract.units, upAxis: contract.upAxis,
             pianistDirection: contract.pianistDirection,
             performer: .init(file: configuration.performer.model.file, sha256: contract.performerSHA256),

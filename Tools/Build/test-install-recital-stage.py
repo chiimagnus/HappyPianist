@@ -52,7 +52,7 @@ class StageInstallationTests(unittest.TestCase):
         self.assertEqual(fit["modelSHA256"], value["performer"]["model"]["sha256"])
         self.assertEqual(rig["modelSHA256"], fit["modelSHA256"])
         self.assertEqual(fit["staticFit"]["seating"], value["performer"]["seating"])
-        research = installer.read_configuration(ROOT / "Tools/Build/stage-rain-research.json", True)
+        research = installer.read_configuration(ROOT / "Tools/Build/stage-rain-research.json")
         self.assertEqual({key: research["performer"][key]["sha256"] for key in ("model", "rig", "calibration")},
                          {key: value["performer"][key]["sha256"] for key in ("model", "rig", "calibration")})
         self.assertEqual(research["performer"]["seating"], value["performer"]["seating"])
@@ -89,14 +89,21 @@ class StageInstallationTests(unittest.TestCase):
         self.assertEqual(installer.digest(bundle / "Calibration/calibration.json"),
                          self.value["performer"]["calibration"]["sha256"])
 
-    def test_default_rejects_a_research_profile(self):
+    def test_default_can_package_approved_visual_assets_with_research_scope(self):
         profile = self.root / "Tools/Build/stage-rain-v4.json"
         profile.parent.mkdir(parents=True)
         self.value["scope"] = "localResearch"
         profile.write_text(json.dumps(self.value))
-        with self.assertRaisesRegex(ValueError, "research assets"):
+        installer.install(self.root, self.output, asset_root=ROOT)
+        installed = self.installed_configuration()
+        self.assertEqual(installed["scope"], "localResearch")
+        self.assertIsNone(installed.get("researchMotions"))
+
+        self.value["researchMotions"] = [{"id": "not-for-bundle"}]
+        profile.write_text(json.dumps(self.value))
+        with self.assertRaisesRegex(ValueError, "physical assets only"):
             installer.install(self.root, self.output, asset_root=ROOT)
-        self.assertFalse(self.output.exists())
+        self.assertEqual(self.installed_configuration(), installed)
 
     def test_invalid_source_and_transform_do_not_replace_prior_product(self):
         installer.install(ROOT, self.output)

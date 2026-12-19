@@ -53,15 +53,15 @@ def physical_identity(value):
     return f'{assets}:bench-v1:{int(bench["depthOffsetMM"])}:{int(bench["seatHeightMM"])}'
 
 
-def read_configuration(config_path, allow_research):
+def read_configuration(config_path):
     if not config_path.is_file() or not 0 < config_path.stat().st_size <= 1024 * 1024:
         raise ValueError("invalid stage configuration file")
     value = json.loads(config_path.read_text(encoding="utf-8"))
     if type(value["version"]) is not int or value["version"] != 1 or not value["id"]:
         raise ValueError("unsupported stage configuration")
     scope = value["scope"]
-    if scope not in ("distribution", "localResearch") or (not allow_research and scope != "distribution"):
-        raise ValueError("local research assets cannot enter Release")
+    if scope not in ("distribution", "localResearch"):
+        raise ValueError("unknown stage scope")
     presentation = value["presentation"]
     if any(type(presentation[key]) not in (int, float) for key in ("scale", "yawRadians")) or not math.isfinite(presentation["scale"]) or not 0 < presentation["scale"] <= 1 or not math.isfinite(presentation["yawRadians"]) or abs(presentation["yawRadians"]) > math.pi:
         raise ValueError("invalid presentation scale or orientation")
@@ -98,7 +98,7 @@ def stage_references(value):
 
 def write_input_file_list(configuration_path, asset_root=None):
     """Declare the selected files before Xcode constructs its script sandbox."""
-    value = read_configuration(configuration_path, allow_research=True)
+    value = read_configuration(configuration_path)
     root = (asset_root or Path(__file__).resolve().parents[2]).resolve(strict=True)
     references = stage_references(value)
     for reference, _, limit in references:
@@ -118,7 +118,7 @@ def install(source_root, resources_root, selection=None, asset_root=None):
     root = (asset_root or source_root).resolve(strict=True)
     default = source_root / "Tools/Build/stage-rain-v4.json"
     config_path = Path(selection).resolve(strict=True) if selection else default
-    value = read_configuration(config_path, allow_research=selection is not None)
+    value = read_configuration(config_path)
     performer, piano = value["performer"], value["piano"]
     staged = value
     references = stage_references(staged)

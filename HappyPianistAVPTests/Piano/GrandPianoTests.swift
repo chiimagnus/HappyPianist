@@ -196,7 +196,7 @@ struct GrandPianoTests {
         try FileManager.default.copyItem(at: bundled.deletingLastPathComponent(), to: directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let configurationURL = directory.appending(path: "configuration.json")
-        let original = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearch: true)
+        let original = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearchMotions: true)
         let originalBytes = try Data(contentsOf: original.geometryURL)
         let configuration = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: configurationURL)) as? [String: Any])
 
@@ -220,19 +220,19 @@ struct GrandPianoTests {
         #expect(throws: PianoGeometry.Failure.invalid) { try geometry.validate() }
         try writeGeometry(invalidBytes)
         #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
-            _ = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearch: true)
+            _ = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearchMotions: true)
         }
 
         try writeGeometry(Data("{".utf8))
         #expect(throws: DecodingError.self) {
-            _ = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearch: true)
+            _ = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearchMotions: true)
         }
         try originalBytes.write(to: original.geometryURL)
         #expect(throws: RecitalArchiveError.hashMismatch(original.geometryURL.lastPathComponent)) {
-            _ = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearch: true)
+            _ = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearchMotions: true)
         }
         try writeGeometry(originalBytes)
-        let recovered = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearch: true)
+        let recovered = try RecitalStageResources.resolve(configurationURL: configurationURL, allowResearchMotions: true)
         #expect(recovered.configuration.physicalIdentity == original.configuration.physicalIdentity)
         #expect(recovered.geometry.keys.count == 88)
     }
