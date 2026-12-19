@@ -200,16 +200,12 @@ final class RecitalSpatialRuntime {
             guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
             nextPose = try RecitalPerformerPose(imported: imported, assets: assets, track: track)
         } else {
-            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
             if let clip = next.researchMotion {
                 guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
                 nextPose = try RecitalPerformerPose(imported: imported, assets: assets, binding: clip.binding)
             } else {
                 nextPose = nil
             }
-            #else
-            nextPose = nil
-            #endif
         }
         program = next
         programID = id
@@ -332,14 +328,12 @@ final class RecitalSpatialRuntime {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose)
         }
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         if let clip = program.researchMotion {
             guard let performerPose, let pose = try clip.pose(at: seconds) else {
                 throw RecitalCompleteMotionError.coverage
             }
             try performerPose.apply(pose)
         }
-        #endif
         applyMechanics(motion, at: seconds)
         updateNoteBeams(at: seconds)
         #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)

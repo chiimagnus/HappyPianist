@@ -7,8 +7,9 @@ import RecitalAssets
 struct MacUnravelReplay: Sendable {
     static let title = "Unravel｜参考复刻"
     static let duration = 248.0
-    static var bundled: URL? {
-        Bundle.main.url(forResource: "replay", withExtension: "json", subdirectory: "UnravelReference")
+    static var local: URL? {
+        let file = URL.applicationSupportDirectory.appending(path: "HappyPianist/UnravelReference/replay.json")
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
 
     private struct Index: Decodable {

@@ -1,14 +1,8 @@
-#if DEBUG
 import Foundation
 import PianoPerformance
 import RecitalAssets
 import ScorePerformance
 import simd
-#if os(macOS)
-@testable import HappyPianistMac
-#else
-@testable import HappyPianistAVP
-#endif
 
 /// Builds candidate joint angles, never accepted poses. Only the production rigid
 /// chain, native skin and posed-key measurements may certify or publish a frame.
@@ -141,7 +135,7 @@ enum RecitalEventMotion {
 
     static func candidate(
         _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry, duration: Double,
-        spreadIDs: Set<String> = [], spread: Double = 0.05
+        spreadIDs: Set<String> = [], spread: Double = 0.05, checkBudget: () throws -> Void
     ) throws -> [Sample] {
         guard hands.count == 2, hands[0].left, !hands[1].left,
             duration.isFinite, duration >= request.window.upperBound,
@@ -162,8 +156,9 @@ enum RecitalEventMotion {
         let clock = try times(request.events, within: 0...duration)
         let depths = clock.map { request.pianoMotion.keyDepths(at: $0) }
         let paths = try hands.map { h in
+            try checkBudget()
             let targets = goals(h, keys, request.events, clock, depths, spreadIDs, spread)
-            return try solve(h, targets)
+            return try solve(h, targets, checkBudget: checkBudget)
         }
         return try clock.indices.compactMap { i -> Sample? in
             guard request.window.contains(clock[i]) else { return nil }
@@ -915,7 +910,7 @@ enum RecitalEventMotion {
         return s
     }
 
-    private static func solve(_ h: Hand, _ goals: [Goal]) throws -> [State] {
+    private static func solve(_ h: Hand, _ goals: [Goal], checkBudget: () throws -> Void) throws -> [State] {
         var u = Update()
         var knots = [0]
         for i in 1..<goals.count {
@@ -923,16 +918,19 @@ enum RecitalEventMotion {
                 knots.append(i)
             }
         }
-        var keyStates = knots.map { i in fit(h, goals[i], goals[i].seed, goals[i].seed, steps: 10, &u)
+        var keyStates = try knots.map { i in
+            try checkBudget()
+            return fit(h, goals[i], goals[i].seed, goals[i].seed, steps: 10, &u)
         }
         var finalPriors = [Vars]()
         finalPriors.reserveCapacity(knots.count)
         for pass in 0..<2 {
-            try Task.checkCancellation()
+            try checkBudget()
             let old = keyStates
             let radius = pass == 0 ? 0.180 : 0.100
             var a = 0
             for k in knots.indices {
+                try checkBudget()
                 let i = knots[k]
                 let t = goals[i].t
                 while goals[knots[a]].t < t - radius { a += 1 }
@@ -955,6 +953,7 @@ enum RecitalEventMotion {
         }
         var states = goals.map(\.seed)
         for k in 1..<knots.count {
+            try checkBudget()
             let i = knots[k - 1]
             let j = knots[k]
             let t0 = goals[i].t
@@ -975,12 +974,13 @@ enum RecitalEventMotion {
             }
         }
         states[states.count - 1] = keyStates.last!
-        states = try repair(h, states, goals)
+        states = try repair(h, states, goals, checkBudget: checkBudget)
         if let prefix = try commonStroke(h, goals, states) {
             // Keep later proposals untouched. A speed discontinuity at the seam
             // must split the review windows, not move the following attacks.
             states.replaceSubrange(prefix.indices, with: prefix)
         }
+        try checkBudget()
         return states
     }
 
@@ -1069,10 +1069,10 @@ enum RecitalEventMotion {
         }
     }
 
-    private static func repair(_ h: Hand, _ source: [State], _ goals: [Goal]) throws -> [State] {
+    private static func repair(_ h: Hand, _ source: [State], _ goals: [Goal], checkBudget: () throws -> Void) throws -> [State] {
         var x = source
         for pass in 0..<30 {
-            try Task.checkCancellation()
+            try checkBudget()
             if pass < 12 {
                 redistribute(h, &x, goals, false)
                 redistribute(h, &x, goals, true)
@@ -1085,6 +1085,7 @@ enum RecitalEventMotion {
                 redistribute(h, &x, goals, false, final: true)
             }
             for ii in 0..<x.count {
+                if ii.isMultiple(of: 32) { try checkBudget() }
                 let i = pass % 2 == 0 ? ii : x.count - 1 - ii
                 let a = max(0, i - 1)
                 let b = min(x.count - 1, i + 1)
@@ -1849,4 +1850,3 @@ extension RecitalEventMotion {
         return x == frame.values ? nil : .init(time: t, values: x)
     }
 }
-#endif

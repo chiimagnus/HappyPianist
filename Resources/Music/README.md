@@ -6,15 +6,13 @@
 Music/<曲目>/
   *.musicxml
   *.mid                         # 如有原 MIDI
-  recital/                      # 已获准发布的完整演出
+  recital/                      # 已获准发布的曲谱与演奏计划
     manifest.json               # 选用的谱面、显示名称及安装位置
     plan.json
     performance.json
-    <版本>-motion.json          # 如有本地可播放研究动作
-  motions/<版本>/motion.json     # 如有研究动作
 ```
 
-仅本地研究的完整演出使用 `research-recital/`。不需要中央曲目清单；构建时扫描曲目目录，从实际数据生成 App 内的目录及版本身份。原谱、音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。
+本地研究的曲谱与演奏计划使用 `research-recital/`。不需要中央曲目清单；构建时扫描曲目目录，从实际数据生成 App 内的目录及版本身份。原谱、音频、琴键和谱面共同使用原生 `ScorePerformancePlan`。
 
 ## 首批完整演出归档
 
@@ -70,34 +68,10 @@ Awesome 完整覆盖所提供的 28 小节文件；未据此认定它覆盖商�
 
 ## 研究动作版本
 
-本地可播放动作可直接放在曲目的 `recital/<版本>-motion.json`，与演奏计划同行。已有独立版本目录继续按原入口使用，例如：
-
-```text
-satie-gymnopedie-1/
-  satie-gymnopedie-1.performance.musicxml
-  motions/
-    candidate-a/
-      motion.json
-    candidate-b/
-      motion.json
-```
-
-可用当前人物、钢琴与音乐归档生成 `research-local-trs/v1` 动作，并将结果保存为 `motion.json`。从仓库根目录注册：
-
-```sh
-python3 Tools/PerformanceExport/register_research_motion.py \
-  Resources/Music/satie-gymnopedie-1/motions/candidate-a/motion.json
-```
-
-版本名使用小写字母、数字与连字符，同一曲目内唯一。直接放在 recital 中的文件同样通过此命令注册；不把原始算法输入或误差报告加入 App。动作文件自身保存显示名称和音乐／物理版本。注册工具核对所属曲谱并刷新 Xcode 资源清单，不再生成独立 manifest。删除候选目录后，无参数运行同一命令刷新清单。不需要修改 Swift 或舞台配置。
-
-使用 `Tools/Build/stage-rain-research.json` 重新构建 Debug App，进入对应曲目的欣赏界面，从「演奏动作版本」菜单选择。仅匹配当前音乐归档及真实人物、钢琴、标定的版本可用；切换暂停播放，在新范围内保持原播放位置，超出范围回到起点，复用原有音频。也可选择「仅音乐与琴键」恢复完整音乐播放。
-
-可选的[离线指腹测量](../../docs/testing.md#离线指腹测量)与动作文件同目录，文件名将末尾 `motion.json` 换成 `touches.json`。增删后重新注册。动作哈希或曲谱、演奏与舞台身份不一致时，构建跳过旧测量。
-
-选择带离线测量的研究动作后，可用手指按钮开关「指腹触点」（默认关闭，单独记忆）。青色为谱内接触，紫色为谱外接触（不表示错音），橙色为穿模，灰色为无法确认；数字按键计。「未触」仅列有测量的持音未接触键，无数据区间不判断漏触。
-
-本地生成的研究动作、触点与本机清单默认不进入 Git，Release 不打包这些数据。研究结果的原始证据另按 Feature 归档；只保存真实生成的候选，不能用旧物理身份的动作替代当前结果。
+动作文件由同版人物、钢琴、曲谱与演奏计划生成，留在本机或对应研究归档，不参与 Xcode 资源扫描。
+已有 `motions/` 与 `recital/*-motion.json` 文件不自动移动或改写。
+要回放旧候选，先选匹配人物和曲目，再按[运行时动作](../../docs/configuration.md#运行时动作)直接导入原文件；
+不通过修改身份使旧动作匹配新模型。研究候选只播放真实覆盖的区间，离散测量和复刻不代表整曲验收。
 
 ## 重建、打包与验证
 

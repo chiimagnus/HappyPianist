@@ -1,4 +1,3 @@
-#if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
 import Foundation
 import RecitalAssets
 import simd
@@ -93,4 +92,3 @@ struct RecitalTouchTrack: Codable, Sendable {
         return nil
     }
 }
-#endif

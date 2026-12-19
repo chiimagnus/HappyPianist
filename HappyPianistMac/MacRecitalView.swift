@@ -17,7 +17,6 @@ struct MacRecitalView: View {
     @State private var showsScore = false
     @State private var viewpoint = RecitalCamera.Viewpoint.firstPerson
     @State private var variants: [String: String] = [:]
-    @State private var songOptions: [String: [RecitalStageConfiguration.ResearchMotion]] = [:]
 
     var body: some View {
         let programID = session.hasSelection ? session.spatialProgramID : nil
@@ -88,15 +87,9 @@ struct MacRecitalView: View {
         }
     }
 
-    private func selectProgram(_ entry: RecitalCatalog.Entry, motionID: String?) {
+    private func selectProgram(_ entry: RecitalCatalog.Entry) {
         showsScore = false
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-        if session.program?.entry.id == entry.id, session.canPlay {
-            session.selectResearchMotion(motionID)
-            return
-        }
-        #endif
-        session.select(entry, initialMotion: .specified(motionID))
+        if session.program?.entry.id != entry.id { session.select(entry) }
     }
 
     private func load() async {
@@ -108,25 +101,15 @@ struct MacRecitalView: View {
             let bundledVariants = try await Self.bundledVariants()
             try Task.checkCancellation()
             let loaded = try await session.acquireStage(owner: owner)
-            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-            let options = try await loader.researchOptions(for: entries)
-            #endif
             try Task.checkCancellation()
             guard let performer = loaded.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
             headCamera = usesBundledPerformer ? RecitalHeadCamera(performer: performer) : nil
             if headCamera == nil { viewpoint = .audience }
             stage = loaded
             variants = bundledVariants
-            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-            songOptions = options
-            #endif
             catalog = entries
             let initial = entries.first { $0.id == (session.selectedID ?? initialSongID) } ?? first
-            #if DEBUG
-            session.select(initial, initialMotion: usesBundledPerformer ? .firstAvailable : .specified(nil))
-            #else
-            session.select(initial, initialMotion: .specified(nil))
-            #endif
+            session.select(initial)
         } catch is CancellationError {
             return
         } catch {
@@ -186,7 +169,7 @@ struct MacRecitalView: View {
                         }
                     }
                     #if os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH
-                    if usesBundledPerformer, let reference = MacUnravelReplay.bundled {
+                    if usesBundledPerformer, let reference = MacUnravelReplay.local {
                         Toggle(MacUnravelReplay.title, isOn: Binding(
                             get: { session.referenceReplay != nil },
                             set: { selected in
@@ -211,6 +194,7 @@ struct MacRecitalView: View {
                 }
                 #endif
                 if let program = session.program {
+                    RecitalMotionControls(session: session)
                     Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
                         get: { session.noteBeamsEnabled }, set: { session.setNoteBeamsEnabled($0) }
                     ))
@@ -271,38 +255,22 @@ struct MacRecitalView: View {
 
     private struct VersionChoice: Identifiable {
         let archive: RecitalCatalog.Entry
-        let motionID: String?
-        let title: String
-        var id: String { archive.id + "/" + (motionID ?? "") }
+        var title: String { archive.title }
+        var id: String { archive.id }
     }
 
     private func versions(for original: RecitalCatalog.Entry) -> [VersionChoice] {
-        let alternatives = catalog.filter { variants[$0.id] == original.id }
-        return [VersionChoice(archive: original, motionID: nil, title: "仅音乐与琴键")]
-            + (songOptions[original.id] ?? []).map { VersionChoice(archive: original, motionID: $0.id, title: $0.title) }
-            + alternatives.flatMap { entry in
-                let motions = songOptions[entry.id] ?? []
-                if motions.isEmpty { return [VersionChoice(archive: entry, motionID: nil, title: entry.title)] }
-                return motions.map {
-                    VersionChoice(archive: entry, motionID: $0.id, title: motions.count == 1 ? entry.title : $0.title)
-                }
-            }
+        [original].map(VersionChoice.init) + catalog.filter { variants[$0.id] == original.id }.map(VersionChoice.init)
     }
 
     private func isSelected(_ option: VersionChoice) -> Bool {
-        guard let program = session.program,
-              program.entry.id == option.archive.id else { return false }
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-        return program.researchMotionID == option.motionID
-        #else
-        return option.motionID == nil
-        #endif
+        session.program?.entry.id == option.archive.id
     }
 
     private func versionToggle(_ option: VersionChoice, title: String) -> some View {
         Toggle(title, isOn: Binding(
             get: { isSelected(option) },
-            set: { if $0 { selectProgram(option.archive, motionID: option.motionID) } }
+            set: { if $0 { selectProgram(option.archive) } }
         ))
     }
 }

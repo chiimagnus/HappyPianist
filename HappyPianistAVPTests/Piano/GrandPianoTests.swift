@@ -264,7 +264,7 @@ struct GrandPianoTests {
             let selected = LoadedRecitalStage(configuration: stage.configuration, configurationSHA256: stage.configurationSHA256,
                 performerURL: stage.performerURL, pianoURL: pianoURL, geometryURL: stage.geometryURL,
                 geometry: geometry, assets: stage.assets, nativeImportContract: stage.nativeImportContract,
-                researchMotionURLs: stage.researchMotionURLs, rigURL: stage.rigURL)
+                rigURL: stage.rigURL)
             return RecitalSpatialRuntime(stage: selected, session: session)
         }
         let mismatch = runtime(geometry: missing, pianoURL: stage.pianoURL)

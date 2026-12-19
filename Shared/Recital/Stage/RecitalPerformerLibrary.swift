@@ -49,11 +49,13 @@ struct RecitalPerformerLibrary: Sendable {
         let modelName: String
         let digest: String
         let jointCount: Int
+        var verified: RecitalPerformerPackage? = nil
 
         var performer: StaticRecitalPerformer {
             StaticRecitalPerformer(id: id.uuidString.lowercased(), title: profile.title,
                 model: .init(file: modelName, sha256: digest), rootURL: directory,
-                jointCount: jointCount, license: profile.license, seating: profile.seating, seatFit: profile.seatFit)
+                jointCount: jointCount, license: profile.license, seating: profile.seating, seatFit: profile.seatFit,
+                verified: verified)
         }
     }
 
@@ -74,6 +76,7 @@ struct RecitalPerformerLibrary: Sendable {
         let modelName: String
         let digest: String
         let jointCount: Int
+        var hasVerifiedBinding: Bool? = nil
     }
 
     private struct StagedImport: Sendable {
@@ -82,6 +85,7 @@ struct RecitalPerformerLibrary: Sendable {
         let directory: URL
         let modelName: String
         let digest: String
+        let verified: RecitalPerformerPackage?
     }
 
     private static let modelLimit = 256 * 1_048_576
@@ -112,8 +116,14 @@ struct RecitalPerformerLibrary: Sendable {
                 try contents.profile.validate()
                 guard RecitalStageConfiguration.isDigest(contents.digest), contents.jointCount >= 0,
                       Self.modelNames.contains(contents.modelName) else { throw Failure.damagedLibrary }
+                let verified = if contents.hasVerifiedBinding == true {
+                    try RecitalPerformerPackage.validate(directory: folder, id: id.uuidString.lowercased())
+                } else { nil as RecitalPerformerPackage? }
+                guard verified?.performer.model.sha256 == nil || verified?.performer.model.sha256 == contents.digest else {
+                    throw Failure.damagedLibrary
+                }
                 roles.append(Role(id: id, profile: contents.profile, directory: folder, modelName: contents.modelName,
-                                  digest: contents.digest, jointCount: contents.jointCount))
+                                  digest: contents.digest, jointCount: contents.jointCount, verified: verified))
             } catch {
                 hasDamage = true
             }
@@ -122,11 +132,13 @@ struct RecitalPerformerLibrary: Sendable {
     }
 
     @MainActor
-    func prepareImport(from source: URL) async throws -> Role {
-        let staged = try await copyImport(from: source)
+    func prepareImport(from source: URL, requiresBinding: Bool = false) async throws -> Role {
+        let staged = try await copyImport(from: source, requiresBinding: requiresBinding)
         do {
             let jointCount: Int
-            if let declared = staged.profile.jointCount {
+            if let verified = staged.verified {
+                jointCount = verified.performer.jointCount
+            } else if let declared = staged.profile.jointCount {
                 jointCount = declared
             } else {
                 let entity = try await Entity(contentsOf: staged.directory.appending(path: staged.modelName))
@@ -136,7 +148,7 @@ struct RecitalPerformerLibrary: Sendable {
                 jointCount = content.jointCount
             }
             return Role(id: staged.id, profile: staged.profile, directory: staged.directory,
-                        modelName: staged.modelName, digest: staged.digest, jointCount: jointCount)
+                        modelName: staged.modelName, digest: staged.digest, jointCount: jointCount, verified: staged.verified)
         } catch {
             await discardUncommitted(id: staged.id)
             throw error
@@ -146,7 +158,7 @@ struct RecitalPerformerLibrary: Sendable {
     private static let modelNames = RecitalStageConfiguration.staticPerformerModelExtensions.map { "performer." + $0 }
 
     @concurrent
-    private func copyImport(from source: URL) async throws -> StagedImport {
+    private func copyImport(from source: URL, requiresBinding: Bool) async throws -> StagedImport {
         let accessing = source.startAccessingSecurityScopedResource()
         defer { if accessing { source.stopAccessingSecurityScopedResource() } }
         let files = FileManager.default
@@ -154,6 +166,12 @@ struct RecitalPerformerLibrary: Sendable {
         let model: URL
         let kind = try source.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard kind.isSymbolicLink != true else { throw Failure.invalidModel }
+        let bindingFiles = RecitalPerformerPackage.bindingFiles
+        let verified = if requiresBinding || (kind.isDirectory == true && bindingFiles.prefix(2).contains(where: {
+            files.fileExists(atPath: source.appending(path: $0).path)
+        })) {
+            try RecitalPerformerPackage.validate(directory: source)
+        } else { nil as RecitalPerformerPackage? }
         if kind.isDirectory == true {
             do {
                 profile = try JSONDecoder().decode(Profile.self, from: Self.readProfile(source.appending(path: "performer.json")))
@@ -182,8 +200,25 @@ struct RecitalPerformerLibrary: Sendable {
             let copy = folder.appending(path: modelName)
             try files.copyItem(at: model, to: copy)
             let digest = try RecitalStageResources.fileDigest(copy, limit: Self.modelLimit)
+            let copiedBinding: RecitalPerformerPackage?
+            if let verified {
+                let references = [verified.performer.rig, verified.performer.nativeImportContract, verified.performer.calibration].compactMap { $0 }
+                for name in ["performer.json"] + references.map(\.file) {
+                    try files.copyItem(at: source.appending(path: name), to: folder.appending(path: name))
+                }
+                let copied = try RecitalPerformerPackage.validate(directory: folder, id: id.uuidString.lowercased())
+                guard copied.performer.model.sha256 == verified.performer.model.sha256,
+                      copied.performer.nativeImportContract == verified.performer.nativeImportContract else { throw Failure.invalidModel }
+                copiedBinding = copied
+            } else {
+                copiedBinding = nil
+            }
             try Task.checkCancellation()
-            return StagedImport(id: id, profile: profile, directory: folder, modelName: modelName, digest: digest)
+            let savedProfile = if copiedBinding != nil {
+                try JSONDecoder().decode(Profile.self, from: Self.readProfile(folder.appending(path: "performer.json")))
+            } else { profile }
+            return StagedImport(id: id, profile: savedProfile, directory: folder, modelName: modelName, digest: digest,
+                                verified: copiedBinding)
         } catch {
             try? files.removeItem(at: folder)
             throw error
@@ -194,7 +229,8 @@ struct RecitalPerformerLibrary: Sendable {
     func commit(_ role: Role) async throws {
         try Task.checkCancellation()
         try JSONEncoder().encode(Receipt(profile: role.profile, modelName: role.modelName,
-                                         digest: role.digest, jointCount: role.jointCount))
+                                         digest: role.digest, jointCount: role.jointCount,
+                                         hasVerifiedBinding: role.verified != nil))
             .write(to: role.directory.appending(path: Self.receiptName), options: [.atomic])
     }
 

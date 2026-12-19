@@ -8,12 +8,12 @@ import Testing
 
 @Suite(.serialized)
 struct RecitalFoundationTests {
-    @Test func staticStageDoesNotPublishUnverifiedResearchMotion() async throws {
+    @Test func bundledStageHasVerifiedBindingButNoPackagedMotion() async throws {
         let stage = try await RecitalStageResources.bundled()
-        #expect(stage.configuration.performer.binding == .staticPreview)
-        #expect(stage.assets == nil)
-        #expect(stage.nativeImportContract == nil)
-        #expect(stage.researchMotionURLs.isEmpty)
+        #expect(stage.configuration.performer.binding == .verifiedNativeBinding)
+        #expect(stage.assets != nil)
+        #expect(stage.nativeImportContract != nil)
+        #expect(stage.configuration.researchMotions == nil)
     }
 
     @MainActor

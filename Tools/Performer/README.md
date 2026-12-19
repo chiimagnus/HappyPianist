@@ -67,7 +67,8 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
 
 选择生成目录[导入人物](../../docs/configuration.md#performer-import)，不要只选 USDZ 文件，
 否则不会带入同版琴凳标定。目录旁的 Blender 文件可编辑骨架，原件不改。
-普通人物导入仍是静态预览；仅数出骨骼或观察手靠近键盘不算演奏。
+只导入预览不需要独立绑定；需要演奏时按[演奏人物目录](../../docs/configuration.md#演奏人物目录)组织完整文件。
+仅数出骨骼或观察手靠近键盘不算演奏。
 
 动态研究沿用下方的 RealityKit 捕获和独立 USD 对照。
 用同版导出模型、`rig.json`、坐姿配置和当前钢琴建立本机 Debug 舞台，
@@ -101,7 +102,7 @@ CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读�
 
 `Tools/Build/stage-rain-research.json` 选择同版 Rain 与钢琴，引用
 `Resources/Performer/Rain/native-import-contract.json`，仅用于 Debug 研究。
-默认配置仍为 `staticPreview`；可信导入绑定不等于完整动作或演出验收。
+默认舞台也使用此同版绑定；可信导入绑定不等于完整动作或演出验收。
 
 绑定来自两次独立读取：`capture_rain_binding.swift` 用 RealityKit 捕获实际原生数据，
 `export_rain_binding.py` 用 OpenUSD 对照同版 USDZ 和 `rig.json`。

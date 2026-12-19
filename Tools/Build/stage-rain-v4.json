@@ -18,8 +18,11 @@
       "file": "Resources/Performer/Rain/calibration.json",
       "sha256": "b85dee4cfca5ee38f1cf96dbd64c13c8333490cc8f538ffefb334d6b67866e93"
     },
-    "nativeImportContract": null,
-    "binding": "staticPreview",
+    "nativeImportContract": {
+      "file": "Resources/Performer/Rain/native-import-contract.json",
+      "sha256": "526bebf5c60956573444bfee3124c94c4f62cbf19bceed387cf0e48378b06202"
+    },
+    "binding": "verifiedNativeBinding",
     "jointCount": 393,
     "seating": {
       "depthOffsetMM": -170,

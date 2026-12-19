@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 import ScorePerformance
 import PianoPerformance
@@ -6,21 +5,28 @@ import ScorePreparation
 import RecitalAssets
 import RealityKit
 import simd
-#if os(macOS)
-@testable import HappyPianistMac
-#else
-@testable import HappyPianistAVP
-#endif
 
 /// Generates research motion in the joint domain, auditing posed material separately.
 /// The previous per-pose solver remains available for frozen diagnostic replay only.
 enum RecitalNativeMotionGeneration {
-    enum Failure: Error, Equatable {
+    static let eventVersion = "native-event/v2"
+
+    enum Failure: LocalizedError, Equatable {
         case input(String)
         case missingOccurrence(String)
         case missingBinding
         case unsupportedPose
         case budgetExceeded
+
+        var errorDescription: String? {
+            switch self {
+            case let .input(reason): "演奏求解的输入不适用：\(reason)"
+            case let .missingOccurrence(id): "找不到演奏事件：\(id)"
+            case .missingBinding: "人物、琴凳或钢琴未建立同版演奏绑定。"
+            case .unsupportedPose: "当前求解器无法表达该姿态。"
+            case .budgetExceeded: "在当前求解时间预算内未完成动作，原有播放未替换。"
+            }
+        }
     }
 
     struct Event: Codable, Equatable, Sendable {
@@ -75,7 +81,7 @@ enum RecitalNativeMotionGeneration {
         let pianoMotion: RecitalPianoMotion
         let duration: Double
 
-        init(program: LoadedRecital, throughOccurrenceID: String) throws {
+        init(program: LoadedRecital, throughOccurrenceID: String? = nil) throws {
             guard let stage = program.stage,
                   program.performance.source.nativePlanID == program.prepared.performancePlan.id.rawValue else {
                 throw Failure.input("Missing stage or mismatched source performance plan")
@@ -85,13 +91,21 @@ enum RecitalNativeMotionGeneration {
                 if left.start == right.start { return left.id < right.id }
                 return left.start < right.start
             }
-            guard Set(events.map(\.id)).count == events.count,
-                  let last = events.first(where: { $0.id == throughOccurrenceID }) else {
-                throw Failure.missingOccurrence(throughOccurrenceID)
+            guard !events.isEmpty, Set(events.map(\.id)).count == events.count else {
+                throw Failure.input("Missing or duplicate physical strokes")
             }
-            guard last.end <= program.duration else { throw Failure.input("Window exceeds actual music") }
+            let end: Double
+            if let throughOccurrenceID {
+                guard let last = events.first(where: { $0.id == throughOccurrenceID }) else {
+                    throw Failure.missingOccurrence(throughOccurrenceID)
+                }
+                end = last.end
+            } else {
+                end = program.duration
+            }
+            guard end <= program.duration else { throw Failure.input("Window exceeds actual music") }
             duration = program.duration
-            window = 0...last.end
+            window = 0...end
             identities = .init(score: program.manifest.score.sha256, plan: program.manifest.plan.sha256,
                 performance: program.manifest.performance.sha256,
                 physicalConfiguration: stage.configuration.physicalIdentity)
@@ -877,6 +891,44 @@ enum RecitalNativeMotionGeneration {
         let maximumFrameInterval: Double
         let binding: RecitalCompleteMotionDocument.Binding
         let frames: [RecitalCompleteMotionDocument.Pose]
+
+        func playbackData() throws -> Data {
+            let encoder = JSONEncoder()
+            guard binding.morphs.isEmpty else { return try encoder.encode(self) }
+            let validation = try binding.poseValidation()
+            var animated = Set<Int>()
+            for frame in frames {
+                try Task.checkCancellation()
+                let reconstructed = try validation.jointTransforms(rotations: frame.joints.map(\.rotation))
+                for (index, joint) in frame.joints.enumerated() {
+                    guard reconstructed[index].position.map(Float.init) == joint.position.map(Float.init),
+                          reconstructed[index].scale.map(Float.init) == joint.scale.map(Float.init) else {
+                        return try encoder.encode(self)
+                    }
+                    if joint.rotation != binding.joints[index].rest.rotation { animated.insert(index) }
+                }
+            }
+            let indexes = animated.sorted()
+            guard !indexes.isEmpty else { return try encoder.encode(self) }
+            struct RotationExport: Encodable {
+                let version: Int
+                let kind: String
+                let interpolation: String
+                let title: String
+                let identities: Identities
+                let provenance: Provenance
+                let maximumFrameInterval: Double
+                let binding: RecitalCompleteMotionDocument.Binding
+                let animatedJoints: [String]
+                let rotationFrames: [RecitalRotationMotion.Frame]
+            }
+            let knots = frames.map { pose in
+                RecitalRotationMotion.Frame(time: pose.time, rotations: indexes.map { pose.joints[$0].rotation })
+            }
+            return try encoder.encode(RotationExport(version: version, kind: kind, interpolation: interpolation,
+                title: title, identities: identities, provenance: provenance, maximumFrameInterval: maximumFrameInterval,
+                binding: binding, animatedJoints: indexes.map { binding.joints[$0].name }, rotationFrames: knots))
+        }
     }
 
     struct Publication: Encodable, Sendable {
@@ -1175,8 +1227,7 @@ enum RecitalNativeMotionGeneration {
 
         @MainActor
         static func capture(stage: LoadedRecitalStage) async throws -> Self {
-            guard stage.configuration.scope == .localResearch,
-                  let contract = stage.nativeImportContract, let assets = stage.assets else { throw Failure.missingBinding }
+            guard let contract = stage.nativeImportContract, let assets = stage.assets else { throw Failure.missingBinding }
             try contract.validate(assets: assets)
             let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
             guard let url = stage.rigURL, let expected = stage.configuration.performer.rig?.sha256 else {
@@ -1379,7 +1430,7 @@ enum RecitalNativeMotionGeneration {
                       preparing: Set<String> = [], onSplice: ((ClosedRange<Double>) -> Void)? = nil,
                       checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) async throws -> Report {
             try budget.validate()
-            let kind = "native-event/v2"
+            let kind = RecitalNativeMotionGeneration.eventVersion
             if !preparing.isEmpty {
                 let complete = Set(request.events.filter {
                     request.window.contains($0.start) && request.window.contains($0.end)
@@ -1396,9 +1447,14 @@ enum RecitalNativeMotionGeneration {
             let paths = try binding.jointPaths()
             let morphs = try capturedMorphs(binding: binding, assets: assets)
             let started = ContinuousClock.now
+            @Sendable func mayContinue() -> Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
+            func checkBudget() throws {
+                try Task.checkCancellation()
+                guard mayContinue() else { throw Failure.budgetExceeded }
+            }
             let hands = try eventHands()
             var proposal = try RecitalEventMotion.candidate(hands, request: request, geometry: stage.geometry,
-                                                        duration: request.duration, spreadIDs: spreadIDs, spread: spread)
+                duration: request.duration, spreadIDs: spreadIDs, spread: spread, checkBudget: checkBudget)
             let times = proposal.map(\.time)
             guard let first = proposal.first, first.time == request.window.lowerBound,
                   times.last == request.window.upperBound else { throw Failure.input("Incomplete event grid") }
@@ -1444,7 +1500,7 @@ enum RecitalNativeMotionGeneration {
                 guard release.isFinite else { throw Failure.input("No changed digits") }
                 guard Self.seconds(started.duration(to: .now)) < budget.maximumSeconds else { throw Failure.budgetExceeded }
                 let original = try RecitalEventMotion.candidate(hands, request: prior, geometry: stage.geometry,
-                                                                duration: prior.duration)
+                    duration: prior.duration, checkBudget: checkBudget)
                 guard original.map(\.time) == times else { throw Failure.input("Different event grid") }
                 var joined = false
                 for i in original.indices.dropFirst() {
@@ -1489,7 +1545,6 @@ enum RecitalNativeMotionGeneration {
             var pendingCorrection = ArraySlice<Sample>()
             var capacity = 30_000 - path.count
             var checkedSupports: [Double: InterpolationSample] = [:]
-            @Sendable func mayContinue() -> Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
             var withinBudget: Bool { mayContinue() }
             let width = min(8, ProcessInfo.processInfo.activeProcessorCount)
             func queueCorrection(_ replacements: [Sample], _ checks: [InterpolationSample]) -> Sample? {
@@ -1573,8 +1628,7 @@ enum RecitalNativeMotionGeneration {
                     committed = true
                     return queueCorrection(adjusted, checks)
                 }
-                guard previous.candidateEligibility == .eventRejected, withinBudget,
-                      stage.configuration.scope == .localResearch else { return previous }
+                guard previous.candidateEligibility == .eventRejected, withinBudget else { return previous }
                 return try await previous.attemptingCorrection {
                     guard let trial = try await arrivalCorrection(after: left, rejected: rejected,
                         before: Array(next.dropFirst(count - 1)), request: request, paths: paths, morphs: morphs,
@@ -1963,7 +2017,6 @@ enum RecitalNativeMotionGeneration {
             guard (report.kind == "native-timed-solve/v1" && report.eventContext == nil) ||
                     (report.kind == "native-event/v2" && report.eventContext != nil),
                   report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
-                  stage.configuration.scope == .localResearch,
                   let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
             let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
             let validation = try binding.poseValidation()
@@ -3640,4 +3693,3 @@ extension RecitalNativeMotionGeneration.Engine {
         return nil
     }
 }
-#endif

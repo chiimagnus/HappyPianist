@@ -171,7 +171,7 @@ struct RecitalPerformerHostTests {
         let entry = try #require(await previous.loader.catalog().first)
         let clock = ContinuousClock()
         let coldStart = clock.now
-        let coldLoad = try #require(previous.session.select(entry, initialMotion: .specified(nil)))
+        let coldLoad = try #require(previous.session.select(entry))
         await coldLoad.value
         let coldDuration = coldStart.duration(to: clock.now)
         let oldMusic = try #require(previous.session.program)
@@ -200,7 +200,7 @@ struct RecitalPerformerHostTests {
         #expect(current.initialSongID == entry.id)
         #expect(current.session.reusablePreparation?.prepared.performancePlan == oldMusic.prepared.performancePlan)
         let warmStart = clock.now
-        let warmLoad = try #require(current.session.select(entry, initialMotion: .specified(nil)))
+        let warmLoad = try #require(current.session.select(entry))
         await warmLoad.value
         let warmDuration = warmStart.duration(to: clock.now)
         let recital = try #require(current.session.program)

@@ -293,7 +293,7 @@ render is needed. Run it in the visionOS Simulator test host described in
 [testing](../../docs/testing.md), separately from suites that simulate global audio
 interruptions. These checks supplement actual App transport and stage inspection.
 
-## Register a research motion candidate
+## Play an external motion candidate
 
 Generate `research-local-trs/v1` against the selected physical stage and exact
 musical archive. Declare the shared interpolation contract
@@ -305,9 +305,8 @@ source identity and known limitations; do not retarget old motion by replacing h
 The actual Rain import binding and its capture/export procedure are owned by
 [Performer authoring](../Performer/README.md#rain-研究绑定).
 
-The native research implementations live in the existing
-`HappyPianistAVPTests/Recital` Host target, which imports the production binding with
-`@testable`; the App targets keep only runtime capture, binding, and playback.
+Both App hosts and the native research tests use the same shared event generator and
+publication checks. Tests additionally retain frozen diagnostic replay and the bounded experiment entry.
 Use the [native research runbook](../Testing/rain-research.md) for the Debug
 Host entry, catalog selection, event generation, and frozen diagnostic replay.
 Generation fits joint targets in the full musical context and audits the requested
@@ -315,10 +314,9 @@ window. A clip must contain a complete note and pass both the native and
 serialized geometric checks, including shared-sampler midpoints. A passing test with
 no clips is not a playable candidate.
 
-Place the result inside the corresponding music directory's `motions/<version>/`
-and use [the registration and playback guide](../../Resources/Music/README.md#研究动作版本).
-Native Debug playback verifies binding and coverage; this does not replace the
-formal complete-motion quality gate.
+Save the result outside the App and use [runtime motion import](../../docs/configuration.md#运行时动作)
+for playback without rebuilding. Import verifies binding and coverage but does not
+replace the formal complete-motion quality gate.
 
 ## Native decisions and read-only diagnostics
 

@@ -31,6 +31,8 @@ final class RecitalSession {
     private(set) var durationSeconds = 0.0
     private(set) var playbackStartSeconds = 0.0
     private(set) var errorMessage: String?
+    private(set) var isPreparingMotion = false
+    var motionMessage: String?
     private(set) var spatialProgramID = UUID()
     private(set) var presentationID: UUID?
     var spatialState = SpatialState.closed
@@ -48,9 +50,11 @@ final class RecitalSession {
     @ObservationIgnored private var stageLoad: Task<RecitalSpatialRuntime, Error>?
     @ObservationIgnored private var sharedStage: RecitalSpatialRuntime?
     @ObservationIgnored private var stageOwner: UUID?
+    @ObservationIgnored private let motionLibrary: RecitalMotionLibrary
+    @ObservationIgnored private var motionTask: Task<Void, Never>?
 
     init(loader: RecitalArchiveLoader, initiallyMuted: Bool = false,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard, motionLibrary: RecitalMotionLibrary = .init()) {
         self.defaults = defaults
         noteBeamsEnabled = defaults.bool(forKey: Self.noteBeamsKey)
         #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
@@ -58,6 +62,7 @@ final class RecitalSession {
         #endif
         self.loader = loader
         self.initiallyMuted = initiallyMuted
+        self.motionLibrary = motionLibrary
     }
 
     var reusablePreparation: RecitalArchiveLoader.ReusablePreparation? {
@@ -83,6 +88,7 @@ final class RecitalSession {
     }
 
     var canPlay: Bool { hasSelection && !isBusy }
+    var canPrepareMotion: Bool { program?.stage?.nativeImportContract != nil && !isPreparingMotion }
 
     // A stopped output graph can resume the prepared performance. Only errors
     // that invalidate the prepared program or its presentation require reloading.
@@ -205,23 +211,24 @@ final class RecitalSession {
         return true
     }
 
-    enum InitialMotion { case firstAvailable, specified(String?) }
-
     @discardableResult
-    func select(_ entry: RecitalCatalog.Entry, initialMotion: InitialMotion = .firstAvailable) -> Task<Void, Never>? {
+    func select(_ entry: RecitalCatalog.Entry) -> Task<Void, Never>? {
         let previousPreparation = reusablePreparation
         incomingPreparation = nil
         let oldAudio = beginSelection(entry.id)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             var loaded = try await loader.load(entry, reusing: previousPreparation)
-            #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-            let candidateID = switch initialMotion {
-            case .firstAvailable: loaded.availableResearchMotions.first?.id
-            case let .specified(id): id
+            do {
+                if let motion = try await motionLibrary.load(for: loaded) {
+                    loaded.researchMotion = motion
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                motionMessage = "本机动作无法读取，仍可播放音乐。\n\(error.localizedDescription)"
             }
-            loaded = try await loader.attachingResearchMotion(to: loaded, candidateID: candidateID)
-            #endif
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer()
             let format: PianoAudioFormat
@@ -257,6 +264,8 @@ final class RecitalSession {
     }
 
     private func beginSelection(_ id: String?) -> RecitalAudioPlayer? {
+        cancelMotion()
+        motionMessage = nil
         spatialProgramID = UUID()
         sharedStage?.clearProgram()
         spatialError = nil
@@ -310,36 +319,103 @@ final class RecitalSession {
     }
     #endif
 
-    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-    /// Versions share the prepared score, audio render, key motion and stage.
-    /// Pause and retain the same musical position when it belongs to the new clip.
-    func selectResearchMotion(_ candidateID: String?) {
-        guard canPlay, let current = program, let audio,
-              current.researchMotionID != candidateID else { return }
-        enqueue { [weak self] in
-            guard let self else { return }
-            await audio.pause()
-            try Task.checkCancellation()
-            let previousPosition = (await audio.snapshot()).seconds
-            isPlaying = false
-            let loaded = try await loader.attachingResearchMotion(to: current, candidateID: candidateID)
-            try Task.checkCancellation()
-            let range = try await audio.setPlaybackRange(loaded.researchPlaybackRange)
-            if range.contains(previousPosition), previousPosition < range.upperBound {
-                try await audio.seek(to: previousPosition)
+    @discardableResult
+    func playWithoutMotion() -> Task<Void, Never>? {
+        guard canPlay, var current = program, current.researchMotion != nil else { return nil }
+        current.researchMotion = nil
+        enqueue { [weak self] in try await self?.activateMotion(in: current) }
+        return operationTask
+    }
+
+    @discardableResult
+    func prepareMotion() -> Task<Void, Never>? {
+        guard let current = program, let stage = current.stage else { return nil }
+        return runMotionOperation { [motionLibrary] in
+            let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+            let request = try RecitalNativeMotionGeneration.Request(program: current)
+            let worker = Task.detached(priority: .utility) {
+                let report = try await engine.generate(request: request, stage: stage,
+                    budget: .init(maximumSeconds: 60))
+                let outcome = try engine.publication(report: report, stage: stage, title: stage.configuration.performer.title)
+                guard let clip = outcome.clips.first(where: {
+                    $0.frames.first?.time == request.window.lowerBound && $0.frames.last?.time == request.window.upperBound
+                }) else { throw RecitalMotionPreparationFailure.incomplete(outcome.rejectedFrames.first) }
+                return try clip.playbackData()
             }
-            let snapshot = await audio.snapshot()
+            let bytes = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
             try Task.checkCancellation()
-            playbackStartSeconds = range.lowerBound
-            durationSeconds = range.upperBound
-            apply(snapshot)
-            program = loaded
-            spatialProgramID = UUID()
-            if presentationID != nil { spatialState = .opening }
-            spatialError = nil
+            return try await motionLibrary.save(bytes, for: current)
         }
     }
-    #endif
+
+    @discardableResult
+    func importMotion(from url: URL) -> Task<Void, Never>? {
+        guard let current = program else { return nil }
+        return runMotionOperation { [motionLibrary] in try await motionLibrary.importMotion(from: url, for: current) }
+    }
+
+    @discardableResult
+    func useSavedMotion() -> Task<Void, Never>? {
+        guard let current = program else { return nil }
+        return runMotionOperation { [motionLibrary] in
+            guard let result = try await motionLibrary.load(for: current) else {
+                throw RecitalMotionPreparationFailure.noSavedMotion
+            }
+            return result
+        }
+    }
+
+    func cancelMotion() {
+        motionTask?.cancel()
+        motionTask = nil
+        isPreparingMotion = false
+    }
+
+    private func runMotionOperation(_ operation: @escaping @MainActor () async throws -> RecitalResearchMotion) -> Task<Void, Never>? {
+        guard canPrepareMotion else { return nil }
+        isPreparingMotion = true
+        motionMessage = nil
+        let task = Task { [weak self] in
+            do {
+                let motion = try await operation()
+                try Task.checkCancellation()
+                guard let self, var loaded = program else { return }
+                loaded.researchMotion = motion
+                enqueue { [weak self] in try await self?.activateMotion(in: loaded) }
+                await operationTask?.value
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.motionMessage = error.localizedDescription
+            }
+            guard !Task.isCancelled else { return }
+            self?.motionTask = nil
+            self?.isPreparingMotion = false
+        }
+        motionTask = task
+        return task
+    }
+
+    private func activateMotion(in loaded: LoadedRecital) async throws {
+        guard let audio else { return }
+        await audio.pause()
+        try Task.checkCancellation()
+        let previousPosition = (await audio.snapshot()).seconds
+        let range = try await audio.setPlaybackRange(loaded.researchPlaybackRange)
+        if range.contains(previousPosition), previousPosition < range.upperBound {
+            try await audio.seek(to: previousPosition)
+        }
+        let snapshot = await audio.snapshot()
+        try Task.checkCancellation()
+        playbackStartSeconds = range.lowerBound
+        durationSeconds = range.upperBound
+        apply(snapshot)
+        program = loaded
+        spatialProgramID = UUID()
+        if presentationID != nil { spatialState = .opening }
+        spatialError = nil
+    }
 
     func togglePlayback() {
         guard let audio, hasSelection else { return }
@@ -404,6 +480,8 @@ final class RecitalSession {
     }
 
     private func resetPlayback() {
+        cancelMotion()
+        motionMessage = nil
         spatialProgramID = UUID()
         sharedStage?.clearProgram()
         observationTask?.cancel()
@@ -500,4 +578,20 @@ final class RecitalSession {
         if let issue = snapshot.issue { errorMessage = issue }
     }
 
+}
+
+private enum RecitalMotionPreparationFailure: LocalizedError {
+    case incomplete(RecitalNativeMotionGeneration.FailedSample?)
+    case noSavedMotion
+
+    var errorDescription: String? {
+        switch self {
+        case .noSavedMotion: return "当前人物与曲目没有已保存的动作。"
+        case let .incomplete(sample):
+            if let sample, let time = sample.time {
+                return "动作未通过完整演奏验证，首个拒绝位置：\(time.formatted(.number.precision(.fractionLength(2)))) 秒（\(sample.reason)）。原有播放未替换。"
+            }
+            return "未得到覆盖整曲的可验证动作。原有播放未替换。"
+        }
+    }
 }

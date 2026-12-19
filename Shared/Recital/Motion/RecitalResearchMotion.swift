@@ -33,42 +33,14 @@ enum RecitalPoseSampling {
 extension LoadedRecital {
     var hasPerformerMotion: Bool {
         if spatial != nil { return true }
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         return researchMotion != nil
-        #else
-        return false
-        #endif
-    }
-
-    #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-    var availableResearchMotions: [RecitalStageConfiguration.ResearchMotion] {
-        guard spatial == nil, let stage else { return [] }
-        return (stage.configuration.researchMotions ?? []).filter {
-            $0.matches(score: manifest.score.sha256, plan: manifest.plan.sha256,
-                       performance: manifest.performance.sha256)
-        }
-    }
-    #endif
-
-    var researchMotionUnavailableForScore: Bool {
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
-        return stage?.configuration.researchMotions?.isEmpty == false
-            && availableResearchMotions.isEmpty && spatial == nil
-        #else
-        return false
-        #endif
     }
 
     var researchPlaybackRange: ClosedRange<Double>? {
-        #if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
         return researchMotion?.window
-        #else
-        return nil
-        #endif
     }
 }
 
-#if DEBUG || (os(macOS) && HAPPYPIANIST_MAC_LOCAL_RESEARCH)
 /// Research data keeps its real coverage and missing evidence. It cannot be
 /// constructed as RecitalCompleteMotion or supplied to a distribution profile.
 struct RecitalResearchMotion: Sendable {
@@ -119,8 +91,7 @@ struct RecitalResearchMotion: Sendable {
 
     /// Validate the file and its physical binding before deciding which score may use it.
     init(document: Document, stage: LoadedRecitalStage) throws {
-        guard stage.configuration.scope == .localResearch,
-              let assets = stage.assets, stage.nativeImportContract != nil,
+        guard let assets = stage.assets, stage.nativeImportContract != nil,
               document.version == 1, document.kind == "research-local-trs/v1",
               document.interpolation == RecitalPoseSampling.interpolation,
               !document.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -201,7 +172,7 @@ struct RecitalResearchMotion: Sendable {
 
 /// Geometry-only rotating pose data. The owning playback contract validates identity and time coverage.
 struct RecitalRotationMotion: Sendable {
-    struct Frame: Decodable, Sendable {
+    struct Frame: Codable, Sendable {
         let time: Double
         let rotations: [[Double]]
     }
@@ -254,40 +225,3 @@ struct RecitalRotationMotion: Sendable {
         return pose
     }
 }
-
-extension RecitalArchiveLoader {
-    /// Load only the selected candidate. Registry metadata filters unrelated music
-    /// without decoding every large trajectory, but never substitutes for the clip's checks.
-    func attachingResearchMotion(to program: LoadedRecital, candidateID: String?) throws -> LoadedRecital {
-        var result = program
-        result.researchMotion = nil
-        result.researchMotionID = nil
-        guard let candidateID else { return result }
-        guard let stage = program.stage,
-              let candidate = program.availableResearchMotions.first(where: { $0.id == candidateID }),
-              let url = stage.researchMotionURLs[candidateID] else {
-            throw RecitalCompleteMotionError.identity
-        }
-        let data = try limitedData(url, limit: RecitalResearchMotion.maximumFileBytes)
-        guard RecitalStageResources.digest(data) == candidate.motion.sha256 else {
-            throw RecitalArchiveError.hashMismatch(url.lastPathComponent)
-        }
-        let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
-        guard document.title == candidate.title else { throw RecitalCompleteMotionError.identity }
-        var clip = try RecitalResearchMotion(document: document, stage: stage, program: program)
-        if let file = candidate.touches, let root = stageConfigurationURL?.deletingLastPathComponent() {
-            let path = try file.resolvedURL(relativeTo: root)
-            let bytes = try limitedData(path, limit: 16 * 1_048_576)
-            guard RecitalStageResources.digest(bytes) == file.sha256 else {
-                throw RecitalArchiveError.hashMismatch(path.lastPathComponent)
-            }
-            let touches = try JSONDecoder().decode(RecitalTouchTrack.self, from: bytes)
-            try touches.validate(candidate: candidate, clip: clip, keys: stage.geometry.keys)
-            clip.touches = touches
-        }
-        result.researchMotion = clip
-        result.researchMotionID = candidate.id
-        return result
-    }
-}
-#endif
