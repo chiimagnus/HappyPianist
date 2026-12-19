@@ -243,7 +243,6 @@ extension RecitalNativeMotionGeneration.Engine {
             let program = try await reproject(plan)
             guard program.prepared.performancePlan == plan, program.duration == original.duration,
                   program.manifest.score.sha256 == original.manifest.score.sha256,
-                  program.manifest.keyboard.sha256 == original.manifest.keyboard.sha256,
                   program.audioSequence.midiData == original.audioSequence.midiData,
                   program.stage?.configuration.physicalIdentity == stage.configuration.physicalIdentity else {
                 throw G.Failure.input("Inconsistent focused projection")

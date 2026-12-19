@@ -263,6 +263,7 @@ struct GrandPianoTests {
         func runtime(geometry: PianoGeometry, pianoURL: URL) -> RecitalSpatialRuntime {
             let selected = LoadedRecitalStage(configuration: stage.configuration, configurationSHA256: stage.configurationSHA256,
                 performerURL: stage.performerURL, pianoURL: pianoURL, geometryURL: stage.geometryURL,
+                geometryBytes: stage.geometryBytes,
                 geometry: geometry, assets: stage.assets, nativeImportContract: stage.nativeImportContract,
                 rigURL: stage.rigURL)
             return RecitalSpatialRuntime(stage: selected, session: session)

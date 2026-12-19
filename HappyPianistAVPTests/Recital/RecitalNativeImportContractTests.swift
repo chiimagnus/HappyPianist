@@ -178,6 +178,7 @@ struct RecitalNativeImportContractTests {
         try contract.validate(assets: assets)
         let stage = LoadedRecitalStage(configuration: configuration, configurationSHA256: bundled.configurationSHA256,
             performerURL: bundled.performerURL, pianoURL: bundled.pianoURL, geometryURL: bundled.geometryURL,
+            geometryBytes: bundled.geometryBytes,
             geometry: bundled.geometry, assets: assets, nativeImportContract: contract)
         let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
         let validation = try binding.poseValidation()

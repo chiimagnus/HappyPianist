@@ -67,7 +67,6 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         let configURL = try #require(RecitalStageResources.bundledConfigurationURL)
         let (stageConfiguration, _) = try RecitalStageResources.configuration(at: configURL, allowResearchMotions: false)
         let keyboardBytes = try Data(contentsOf: stageConfiguration.piano.geometry.resolvedURL(relativeTo: configURL.deletingLastPathComponent()))
-        try keyboardBytes.write(to: directory.appendingPathComponent("piano-geometry.json"))
         let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes))
         let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
         let preparation = ScorePreparationService()
@@ -122,8 +121,7 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         let manifest = RecitalManifest(version: 3, id: id, leadInSeconds: 1,
             performance: .init(file: "performance.json", sha256: recitalTestHash(performanceData)),
             score: .init(file: "score.musicxml", sha256: prepared.identity.scoreRevision),
-            plan: .init(file: "plan.json", sha256: recitalTestHash(planData)),
-            keyboard: .init(file: "piano-geometry.json", sha256: configuration.keyboardSHA256))
+            plan: .init(file: "plan.json", sha256: recitalTestHash(planData)))
         try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"))
         let entry = RecitalCatalog.Entry(id: id, title: "Archive fixture", composer: "Test", manifest: "manifest.json")
         try encoder.encode(RecitalCatalog(version: 1, pieces: [entry])).write(to: directory.appendingPathComponent("catalog.json"))

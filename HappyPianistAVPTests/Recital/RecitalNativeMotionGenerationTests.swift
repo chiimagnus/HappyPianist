@@ -1747,14 +1747,7 @@ struct RecitalNativeMotionGenerationTests {
               try studies.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
             throw Generation.Failure.input("Expected an independent study directory")
         }
-        let base = try RecitalArchiveLoader.containedURL(original.entry.manifest, relativeTo: root, root: root)
-            .deletingLastPathComponent()
-        let keyboardURL = try RecitalArchiveLoader.containedURL(original.manifest.keyboard.file, relativeTo: base, root: root)
-        let keyboardBytes = try Data(contentsOf: keyboardURL)
-        guard RecitalStageResources.digest(keyboardBytes) == original.manifest.keyboard.sha256 else {
-            throw Generation.Failure.input("Study keyboard changed")
-        }
-        let keyboard = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
+        let keyboard = try PianoFingeringKeyboardLayout.fromPianoGeometry(stage.geometryBytes)
         let input = try await ScorePreparationService().preparePerformanceSource(
             songID: original.prepared.performancePlan.sourceScoreIdentity.songID,
             parsedScore: original.prepared.scoreContext.sourceScore, options: original.preparationOptions)
@@ -1789,7 +1782,6 @@ struct RecitalNativeMotionGenerationTests {
                     let spec = try JSONDecoder().decode(RecitalManifest.self, from: data)
                     guard spec.spatial == nil, spec.plan.sha256 == digest,
                           spec.score.sha256 == original.manifest.score.sha256,
-                          spec.keyboard.sha256 == original.manifest.keyboard.sha256,
                           spec.leadInSeconds == original.manifest.leadInSeconds else {
                         throw Generation.Failure.input("External plan, score, keyboard or stage mismatch")
                     }
