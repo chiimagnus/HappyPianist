@@ -28,7 +28,6 @@ struct RecitalManifest: Codable, Sendable {
     let performance: File
     let score: File
     let plan: File
-    let keyboard: File
     var spatial: File? = nil
 }
 
@@ -172,7 +171,7 @@ actor RecitalArchiveLoader {
     var loadedStage: LoadedRecitalStage?
 
     init(rootURL: URL?, preparation: any ScorePreparationServiceProtocol,
-         stageConfigurationURL: URL? = nil,
+         stageConfigurationURL: URL? = RecitalStageResources.bundledConfigurationURL,
          localRootURL: URL? = nil) {
         self.rootURL = rootURL?.resolvingSymlinksInPath()
         self.localRootURL = localRootURL?.resolvingSymlinksInPath()
@@ -237,12 +236,6 @@ actor RecitalArchiveLoader {
         let performanceURL = try validated(manifest.performance, relativeTo: directory, root: rootURL)
         let scoreURL = try validated(manifest.score, relativeTo: directory, root: rootURL)
         let planURL = try validated(manifest.plan, relativeTo: directory, root: rootURL)
-        let keyboardURL = try validated(manifest.keyboard, relativeTo: directory, root: rootURL, limit: 1_048_576)
-        let keyboardBytes = try limitedData(keyboardURL, limit: 1_048_576)
-        let keyboardHash = SHA256.hash(data: keyboardBytes).map { String(format: "%02x", $0) }.joined()
-        guard keyboardHash == manifest.keyboard.sha256 else {
-            throw RecitalArchiveError.hashMismatch(keyboardURL.lastPathComponent)
-        }
         let decoder = JSONDecoder()
         let performance = try decoder.decode(RecitalPerformance.self, from: limitedData(performanceURL, limit: 64 * 1_048_576))
         let plan = try decoder.decode(ScorePerformancePlan.self, from: limitedData(planURL, limit: 64 * 1_048_576))
@@ -256,24 +249,27 @@ actor RecitalArchiveLoader {
               performance.source.physicalKeyPlanSchemaVersion == plan.physicalKeyPlan?.schemaVersion,
               performance.source.jointPlanning.isValid,
               performance.source.jointPlanning == plan.physicalKeyPlan?.planning?.configuration,
-              performance.source.jointPlanning.keyboardSHA256 == keyboardHash,
               performance.source.jointPlanning.leadInSeconds == manifest.leadInSeconds,
-              performance.source.handAllocation?.keyboardSHA256 == keyboardHash,
               performance.duration.isFinite, performance.duration > 0 else {
             throw RecitalArchiveError.inconsistentPerformance
         }
         let handTicket = performance.source.jointPlanning.revisitsInferredHands
-        let stage = try stageConfigurationURL.map { _ in try loadStage(revalidating: handTicket) }
+        let stage = try loadStage(revalidating: handTicket)
+        let keyboardHash = stage.configuration.piano.geometry.sha256
+        guard performance.source.jointPlanning.keyboardSHA256 == keyboardHash,
+              performance.source.handAllocation?.keyboardSHA256 == keyboardHash else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
         if performance.source.jointPlanning.retaining != nil {
             let externalStudyStage = stageConfigurationURL != RecitalStageResources.bundledConfigurationURL
-                && stage?.configuration.scope == .localResearch
+                && stage.configuration.scope == .localResearch
             guard (isLocal(entry) && localRootURL == rootURL) || externalStudyStage else {
                 throw RecitalArchiveError.inconsistentPerformance
             }
         }
         let options = ScorePreparationOptions.r1ReferencePlayback
         let planningRequest = try PianoPerformancePlanningRequest(
-            configuration: performance.source.jointPlanning, keyboardGeometryBytes: keyboardBytes)
+            configuration: performance.source.jointPlanning, keyboardGeometryBytes: stage.geometryBytes)
         let prepared: PreparedScorePerformance
         // ponytail: 仅复用当前演出已验证的纯值；来源、完整准备与物理参数或计划变化必须重新准备。
         if !handTicket, let previous, previous.options == options,
@@ -315,25 +311,16 @@ actor RecitalArchiveLoader {
                     start: max(note.time, time(at: owner.startTick)), end: min(note.release, time(at: owner.endTick)))
             }
         }
-        if let stage, stage.configuration.piano.geometry.sha256 != keyboardHash {
-            throw RecitalArchiveError.inconsistentSpatialAssets
-        }
-        // The paper belongs to the selected written score, independently of the
-        // motion candidate. Stage-less archive consumers do not need a texture.
-        let scorePaper: RecitalScorePaperContent?
-        if stage != nil {
-            struct Geometry: Decodable { let musicDesk: RecitalScorePaperContent.Layout }
-            let layout = try JSONDecoder().decode(Geometry.self, from: keyboardBytes).musicDesk
-            try layout.validate(pageCount: layout.paperCentersLocal.count)
-            let source = prepared.scoreContext.sourceScore
-            scorePaper = RecitalScorePaperContent(layout: layout,
-                projection: prepared.writtenNotationProjection,
-                measureSpans: prepared.writtenMeasureSpans,
-                attributeTimeline: try prepared.scoreContext.logicalInstrument.attributeTimeline(for: source),
-                title: entry.title, composer: entry.composer)
-        } else {
-            scorePaper = nil
-        }
+        // The paper belongs to the selected written score; its layout belongs to the stage.
+        struct Geometry: Decodable { let musicDesk: RecitalScorePaperContent.Layout }
+        let layout = try JSONDecoder().decode(Geometry.self, from: stage.geometryBytes).musicDesk
+        try layout.validate(pageCount: layout.paperCentersLocal.count)
+        let source = prepared.scoreContext.sourceScore
+        let scorePaper = RecitalScorePaperContent(layout: layout,
+            projection: prepared.writtenNotationProjection,
+            measureSpans: prepared.writtenMeasureSpans,
+            attributeTimeline: try prepared.scoreContext.logicalInstrument.attributeTimeline(for: source),
+            title: entry.title, composer: entry.composer)
         let spatial = try manifest.spatial.map {
             try loadSpatial($0, relativeTo: directory, root: rootURL,
                             performance: performance, performanceHash: manifest.performance.sha256,

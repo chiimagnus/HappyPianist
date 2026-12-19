@@ -65,7 +65,7 @@ extension RecitalArchiveLoader {
         guard !displayName.isEmpty, displayName.utf8.count <= 500 else { throw RecitalArchiveError.invalidCatalog }
         let ownerPath = Self.versionOwnerPath(songID: songID, scoreHash: ownerHash)
         let digest = RecitalStageResources.digest(Data(
-            [manifest.score.sha256, manifest.plan.sha256, manifest.performance.sha256, manifest.keyboard.sha256]
+            [manifest.score.sha256, manifest.plan.sha256, manifest.performance.sha256]
                 .joined(separator: ":").utf8))
         let relative = ownerPath + "/" + digest
         let final = try Self.containedURL(relative, relativeTo: localRootURL, root: localRootURL)
@@ -85,7 +85,7 @@ extension RecitalArchiveLoader {
         try fm.createDirectory(at: staged, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: stageRoot) }
         var filesCopied = Set<String>()
-        for reference in [manifest.score, manifest.plan, manifest.performance, manifest.keyboard] {
+        for reference in [manifest.score, manifest.plan, manifest.performance] {
             guard reference.file != "manifest.json", reference.file != "version.json" else {
                 throw RecitalArchiveError.invalidCatalog
             }
@@ -96,7 +96,7 @@ extension RecitalArchiveLoader {
                 try fm.copyItem(at: url, to: destination)
             }
         }
-        try manifestBytes.write(to: staged.appending(path: "manifest.json"), options: [.atomic])
+        try JSONEncoder().encode(manifest).write(to: staged.appending(path: "manifest.json"), options: [.atomic])
         let entry = RecitalCatalog.Entry(id: manifest.id, title: displayName, composer: "",
             manifest: relative + "/manifest.json")
         let verifier = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),

@@ -55,6 +55,7 @@ struct RecitalStageConfigurationTests {
         #expect(configuration.physicalIdentity == original.configuration.physicalIdentity)
         let stage = LoadedRecitalStage(configuration: configuration, configurationSHA256: RecitalStageResources.digest(bytes),
             performerURL: original.performerURL, pianoURL: original.pianoURL, geometryURL: original.geometryURL,
+            geometryBytes: original.geometryBytes,
             geometry: original.geometry, assets: original.assets, nativeImportContract: original.nativeImportContract)
         let root = try await RecitalStaticStage.load(stage: stage)
         let content = try #require(root.findEntity(named: "RecitalStageContent"))

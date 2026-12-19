@@ -104,6 +104,12 @@ struct MacRecitalLibraryTests {
         let stored = try await reopened.load(first)
         #expect(stored.entry == first)
         #expect(!stored.audioSequence.midiData.isEmpty)
+        let installed = try await archiveFolder(first, loader: reopened)
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: installed.path))
+            == ["manifest.json", "version.json", "score.musicxml", "plan.json", "performance.json"])
+        let stage = try #require(stored.stage)
+        #expect(RecitalStageResources.digest(stage.geometryBytes) == stage.configuration.piano.geometry.sha256)
+        #expect(stored.scorePaper != nil)
 
         let secondFixtureRoot = paths.directory.appending(path: "second-fixture", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: secondFixtureRoot, withIntermediateDirectories: true)
@@ -127,6 +133,43 @@ struct MacRecitalLibraryTests {
         #expect(await session.spatialProgramID != firstProgramID)
         #expect(await session.positionSeconds == 0)
         await session.retire()
+    }
+
+    @Test func anArchiveCannotOverrideTheStageKeyboard() async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let program = try await fixture.loader.load(fixture.entry)
+        let alternate = Data("outside the stage".utf8)
+        let digest = RecitalStageResources.digest(alternate)
+        try alternate.write(to: fixture.directory.appending(path: "keyboard.json"))
+        let manifestURL = fixture.directory.appending(path: "manifest.json")
+        var manifest = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        manifest["keyboard"] = ["file": "keyboard.json", "sha256": digest]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+        let reopened = try await fixture.loader.load(fixture.entry)
+        #expect(reopened.audioSequence.midiData == program.audioSequence.midiData)
+
+        try fixture.rewriteJSON("plan.json", reference: "plan") { object in
+            var physical = object["physicalKeyPlan"] as! [String: Any]
+            var planning = physical["planning"] as! [String: Any]
+            var configuration = planning["configuration"] as! [String: Any]
+            configuration["keyboardSHA256"] = digest
+            planning["configuration"] = configuration
+            physical["planning"] = planning
+            object["physicalKeyPlan"] = physical
+        }
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var source = object["source"] as! [String: Any]
+            var configuration = source["jointPlanning"] as! [String: Any]
+            configuration["keyboardSHA256"] = digest
+            source["jointPlanning"] = configuration
+            source["handAllocation"] = ["keyboardSHA256": digest]
+            object["source"] = source
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
+            _ = try await fixture.loader.load(fixture.entry,
+                reusing: (prepared: program.prepared, options: program.preparationOptions))
+        }
     }
 
     private func scoreFile(in folder: URL) throws -> URL {

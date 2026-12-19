@@ -18,7 +18,7 @@ struct RecitalArchiveIntegrationTests {
 
         let program = try await fixture.loader.load(fixture.entry)
         #expect(program.spatial == nil)
-        #expect(program.scorePaper == nil)
+        #expect(program.scorePaper != nil)
         #expect(!program.audioSequence.midiData.isEmpty)
         #expect(program.duration == program.performance.duration)
         #expect(!program.notationIntervals.isEmpty)
@@ -248,7 +248,7 @@ struct RecitalArchiveIntegrationTests {
         #expect(loaded.prepared.performancePlan == decoded)
         #expect(loaded.prepared.notationProjection == fixture.prepared.notationProjection)
 
-        let keyboardBytes = try Data(contentsOf: fixture.directory.appendingPathComponent("piano-geometry.json"))
+        let keyboardBytes = try await fixture.loader.loadStage().geometryBytes
         let regenerated = try await prepareTestScorePerformance(
             songID: decoded.sourceScoreIdentity.songID,
             from: fixture.directory.appendingPathComponent("score.musicxml"),
@@ -443,40 +443,40 @@ struct RecitalArchiveIntegrationTests {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
-        try fixture.rewriteJSON("piano-geometry.json", reference: "keyboard") { object in
-            var keys = object["keys"] as! [[String: Any]]
-            let changedX = (keys[39]["x"] as! Double) + 0.001
-            keys[39]["x"] = changedX
-            var pivot = keys[39]["pivot"] as! [Double]
-            pivot[0] = changedX
-            keys[39]["pivot"] = pivot
-            object["keys"] = keys
+        let alternateKeyboard = String(repeating: "a", count: 64)
+        try fixture.rewriteJSON("plan.json", reference: "plan") { object in
+            var physical = object["physicalKeyPlan"] as! [String: Any]
+            var planning = physical["planning"] as! [String: Any]
+            var configuration = planning["configuration"] as! [String: Any]
+            configuration["keyboardSHA256"] = alternateKeyboard
+            planning["configuration"] = configuration
+            physical["planning"] = planning
+            object["physicalKeyPlan"] = physical
         }
-        await #expect(throws: RecitalArchiveError.inconsistentPerformance) {
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var source = object["source"] as! [String: Any]
+            var configuration = source["jointPlanning"] as! [String: Any]
+            configuration["keyboardSHA256"] = alternateKeyboard
+            source["jointPlanning"] = configuration
+            source["handAllocation"] = ["keyboardSHA256": alternateKeyboard]
+            object["source"] = source
+        }
+        await #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
             _ = try await fixture.loader.load(fixture.entry, reusing: previous)
         }
     }
 
     @Test(arguments: [false, true])
-    func missingKeyboardOrPlanningCannotEnterCurrentArchive(_ reuse: Bool) async throws {
-        for missing in ["keyboard", "jointPlanning"] {
-            let fixture = try await makeRecitalArchiveFixture()
-            defer { try? FileManager.default.removeItem(at: fixture.directory) }
-            let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
-            if missing == "keyboard" {
-                let url = fixture.directory.appendingPathComponent("manifest.json")
-                var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-                manifest.removeValue(forKey: "keyboard")
-                try JSONSerialization.data(withJSONObject: manifest).write(to: url)
-            } else {
-                try fixture.rewriteJSON("performance.json", reference: "performance") { object in
-                    var source = object["source"] as! [String: Any]
-                    source.removeValue(forKey: "jointPlanning")
-                    object["source"] = source
-                }
-            }
-            await #expect(throws: DecodingError.self) { _ = try await fixture.loader.load(fixture.entry, reusing: previous) }
+    func missingPlanningCannotEnterCurrentArchive(_ reuse: Bool) async throws {
+        let fixture = try await makeRecitalArchiveFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let previous = try await recitalPreparationForReuse(fixture, enabled: reuse)
+        try fixture.rewriteJSON("performance.json", reference: "performance") { object in
+            var source = object["source"] as! [String: Any]
+            source.removeValue(forKey: "jointPlanning")
+            object["source"] = source
         }
+        await #expect(throws: DecodingError.self) { _ = try await fixture.loader.load(fixture.entry, reusing: previous) }
     }
 
     @Test(arguments: [false, true])
@@ -649,7 +649,7 @@ struct RecitalArchiveIntegrationTests {
         try #require(changed != source)
         let changedBytes = Data(changed.utf8)
         try changedBytes.write(to: scoreURL)
-        let keyboardBytes = try Data(contentsOf: fixture.directory.appendingPathComponent("piano-geometry.json"))
+        let keyboardBytes = try await fixture.loader.loadStage().geometryBytes
         let regenerated = try await prepareTestScorePerformance(
             songID: first.prepared.identity.songID, from: scoreURL,
             options: first.preparationOptions,

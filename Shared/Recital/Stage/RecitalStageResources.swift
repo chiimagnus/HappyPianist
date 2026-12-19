@@ -9,6 +9,7 @@ struct LoadedRecitalStage: Sendable {
     let performerURL: URL
     let pianoURL: URL
     let geometryURL: URL
+    let geometryBytes: Data
     let geometry: PianoGeometry
     let assets: RecitalSpatialAssets?
     let nativeImportContract: RecitalNativeImportContract?
@@ -40,19 +41,34 @@ enum RecitalStageResources {
     struct Piano: Sendable {
         let modelURL: URL
         let geometryURL: URL
+        let geometryBytes: Data
         let geometry: PianoGeometry
     }
 
     private static func resolvePiano(configuration: RecitalStageConfiguration, root: URL) throws -> Piano {
         let piano = try validated(configuration.piano.model, root: root, limit: 256 * 1_048_576)
-        let geometryURL = try validated(configuration.piano.geometry, root: root, limit: 1_048_576)
-        let geometry = try JSONDecoder().decode(PianoGeometry.self, from: Data(contentsOf: geometryURL))
+        let geometryReference = configuration.piano.geometry
+        let geometryURL = try geometryReference.resolvedURL(relativeTo: root)
+        let attributes = try geometryURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard attributes.isRegularFile == true, let size = attributes.fileSize, size > 0 else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
+        let limit = 1_048_576
+        guard size <= limit else { throw RecitalArchiveError.fileTooLarge }
+        let handle = try FileHandle(forReadingFrom: geometryURL)
+        defer { try? handle.close() }
+        let geometryBytes = try handle.read(upToCount: limit + 1) ?? Data()
+        guard geometryBytes.count <= limit else { throw RecitalArchiveError.fileTooLarge }
+        guard digest(geometryBytes) == geometryReference.sha256 else {
+            throw RecitalArchiveError.hashMismatch(geometryURL.lastPathComponent)
+        }
+        let geometry = try JSONDecoder().decode(PianoGeometry.self, from: geometryBytes)
         do {
             try geometry.validate()
         } catch PianoGeometry.Failure.invalid {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
-        return Piano(modelURL: piano, geometryURL: geometryURL, geometry: geometry)
+        return Piano(modelURL: piano, geometryURL: geometryURL, geometryBytes: geometryBytes, geometry: geometry)
     }
 
     static func resolve(configurationURL: URL, allowResearchMotions: Bool) throws -> LoadedRecitalStage {
@@ -64,7 +80,8 @@ enum RecitalStageResources {
         let native = try binding(configuration: configuration, performerRoot: root)
         try Task.checkCancellation()
         return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
-            performerURL: performer, pianoURL: piano.modelURL, geometryURL: piano.geometryURL, geometry: piano.geometry,
+            performerURL: performer, pianoURL: piano.modelURL, geometryURL: piano.geometryURL,
+            geometryBytes: piano.geometryBytes, geometry: piano.geometry,
             assets: native.assets, nativeImportContract: native.contract, rigURL: native.rigURL)
     }
 
