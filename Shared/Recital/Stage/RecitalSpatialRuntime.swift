@@ -19,16 +19,18 @@ struct RecitalPianoMotion: Sendable {
     init(performance: RecitalPerformance) throws {
         strokes = try performance.notes.map { note in
             let start = note.attackStart, end = note.releaseEnd, release = note.release
-            guard (21...108).contains(note.midi), [start, release, end].allSatisfy(\.isFinite),
-                  note.time.isFinite, note.release.isFinite, start >= 0, start < note.time,
-                  release >= note.time, end > release else {
+            let validStroke = note.finger == nil
+                ? (start == note.time && end == release && release > note.time)
+                : (start < note.time && release >= note.time && end > release)
+            guard (21...108).contains(note.midi), [start, note.time, release, end].allSatisfy(\.isFinite),
+                  start >= 0, validStroke else {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
             return Stroke(midi: note.midi, start: start, strike: note.time,
                           leftHand: note.hand == .left, release: release, end: end)
         }
-        for midi in 21...108 {
-            let ordered = strokes.filter { $0.midi == midi }.sorted { $0.strike < $1.strike }
+        for perKey in Dictionary(grouping: strokes.filter { $0.start < $0.strike }, by: \.midi).values {
+            let ordered = perKey.sorted { $0.strike < $1.strike }
             for pair in zip(ordered, ordered.dropFirst()) where pair.0.end > pair.1.start + 0.0000001 {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
@@ -50,9 +52,11 @@ struct RecitalPianoMotion: Sendable {
             let depth: Double
             if seconds < stroke.strike {
                 depth = Self.smooth((seconds - stroke.start) / (stroke.strike - stroke.start))
-            } else if seconds <= stroke.release {
+            } else if seconds < stroke.release {
                 depth = 1
-                if seconds < stroke.release { pressedKey(stroke) }
+                pressedKey(stroke)
+            } else if stroke.release == stroke.end {
+                depth = 0
             } else {
                 depth = 1 - Self.smooth((seconds - stroke.release) / (stroke.end - stroke.release))
             }
@@ -109,6 +113,7 @@ final class RecitalSpatialRuntime {
     private var imported: RecitalNativeImportContract.Prepared?
     private var restTransforms: [[Transform]] = []
     private var performerPose: RecitalPerformerPose?
+    private var appliedClipPose = false
     private var request: Task<Void, Never>?
     private var generation = 0
     private var stopped = false
@@ -206,7 +211,7 @@ final class RecitalSpatialRuntime {
         motion = nextMotion
         performerPose = nextPose
         do {
-            try apply(at: max(next.researchPlaybackRange?.lowerBound ?? 0, seconds))
+            try apply(at: seconds)
             root.components.set(RecitalFrameComponent(runtime: self))
         } catch {
             clearProgram()
@@ -241,12 +246,8 @@ final class RecitalSpatialRuntime {
         request?.cancel()
         request = nil
         root.components.remove(RecitalFrameComponent.self)
-        if performerPose != nil, let imported {
-            for (index, model) in imported.models.enumerated() {
-                model.entity.jointTransforms = restTransforms[index]
-                model.entity.components.set(model.component)
-            }
-        }
+        if performerPose != nil { restoreRestPose() }
+        appliedClipPose = false
         program = nil
         #if os(macOS)
         referenceReplay = nil
@@ -306,6 +307,14 @@ final class RecitalSpatialRuntime {
         performer = nil
     }
 
+    private func restoreRestPose() {
+        guard let imported else { return }
+        for (index, model) in imported.models.enumerated() {
+            model.entity.jointTransforms = restTransforms[index]
+            model.entity.components.set(model.component)
+        }
+    }
+
     private func apply(at seconds: Double) throws {
         guard seconds.isFinite, let motion else { return }
         #if os(macOS)
@@ -321,10 +330,14 @@ final class RecitalSpatialRuntime {
             try performerPose.apply(pose)
         }
         if let clip = program.researchMotion {
-            guard let performerPose, let pose = try clip.pose(at: seconds) else {
-                throw RecitalCompleteMotionError.coverage
+            if let pose = try clip.pose(at: seconds) {
+                guard let performerPose else { throw RecitalCompleteMotionError.binding }
+                try performerPose.apply(pose)
+                appliedClipPose = true
+            } else if appliedClipPose {
+                restoreRestPose()
+                appliedClipPose = false
             }
-            try performerPose.apply(pose)
         }
         applyMechanics(motion, at: seconds)
         updateNoteBeams(at: seconds)
@@ -349,7 +362,8 @@ final class RecitalSpatialRuntime {
 
     func updateTouches(at seconds: Double) {
         guard session?.touchesEnabled == true, let program,
-              let track = program.researchMotion?.touches, let piano else {
+              let clip = program.researchMotion, clip.window.contains(seconds),
+              let track = clip.touches, let piano else {
             touchMarkers?.root.removeFromParent()
             touchMarkers = nil
             return
@@ -373,7 +387,7 @@ final class RecitalSpatialRuntime {
             piano.entity.addChild(beams.root)
             noteBeams = beams
         }
-        noteBeams?.apply(motion.strokes, at: seconds, until: program.researchPlaybackRange?.upperBound ?? program.duration)
+        noteBeams?.apply(motion.strokes, at: seconds, until: program.duration)
     }
 
     private static func seconds(_ duration: Duration) -> Double {

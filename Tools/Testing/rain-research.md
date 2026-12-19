@@ -95,7 +95,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 source-export 只连接原时间格中相邻且有效的真实候选，保留断格、孤点、取消及未算范围。
 `motion-N.json` 采用紧凑 JSON，单个文件不超过 64 MiB；来源哈希对应报告字节，而非检查点。
 
-将实际候选保存为外部文件，在同版舞台选曲并按[运行时动作](../../docs/configuration.md#运行时动作)导入。
+按[运行时动作](../../docs/configuration.md#运行时动作)将实际候选与同一份演奏计划封入演奏文件，在原谱下导入。单独的研究 JSON 不是产品导入格式。
 核对 App bundle 未包含候选，文件身份不匹配时拒绝；通过 Roamer 验证播放、暂停、seek、切换与关闭。
 
 首／中／尾加载验证不能代替几何中点或 GPU 观察。Debug 研究候选必须明确实际范围及接触残差，不能提升为正式完整动作。

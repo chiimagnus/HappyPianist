@@ -183,7 +183,7 @@ struct RecitalVolumeStageView: View {
         let programIdentity = ProgramIdentity(stage: runtime.map(ObjectIdentifier.init),
             program: session.spatialProgramID, loaded: session.program != nil)
         let paperIdentity = PaperIdentity(stage: runtime.map(ObjectIdentifier.init),
-            score: session.program?.manifest.score.sha256, request: requestID)
+            score: session.program?.scoreHash, request: requestID)
         let identity = StageIdentity(requestID: requestID, attempt: attempt)
         PianoVolumeStage(container: container, stageBounds: stageBounds, stagePresentationScale: stagePresentationScale,
                          settings: settings, rotation: RecitalVolumeLayout.stageRotation,
@@ -229,7 +229,7 @@ struct RecitalVolumeStageView: View {
             @MainActor func isCurrent() -> Bool {
                 !Task.isCancelled && session.ownsStage(owner)
                     && paperIdentity.stage == runtime.map(ObjectIdentifier.init)
-                    && paperIdentity.score == session.program?.manifest.score.sha256
+                    && paperIdentity.score == session.program?.scoreHash
                     && graph.libraryRequest?.id == paperIdentity.request
                     && root.parent === container
             }

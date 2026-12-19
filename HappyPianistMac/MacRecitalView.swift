@@ -42,7 +42,7 @@ struct MacRecitalView: View {
             await updateImportedChoices()
         }
         .onChange(of: programID) { bindCurrentProgram() }
-        .task(id: session.program?.manifest.score.sha256) { await updatePaper() }
+        .task(id: session.program?.scoreHash) { await updatePaper() }
         .onDisappear {
             session.releaseStage(owner: owner, transferring: false)
             stage = nil
@@ -151,7 +151,7 @@ struct MacRecitalView: View {
         for score in library.viewModel.entries {
             guard !Task.isCancelled else { return }
             guard case let .success(resolved) = await library.resolver.resolve(songID: score.id),
-                  let archives = try? await loader.catalog(matching: resolved.scoreURL, songID: score.id),
+                  let archives = try? await loader.libraryChoices(for: resolved.scoreURL, songID: score.id, title: score.resourceTitle),
                   !archives.isEmpty else { continue }
             choices.append(ScoreChoice(id: score.id, title: score.resourceTitle,
                                       archives: archives))
@@ -180,7 +180,9 @@ struct MacRecitalView: View {
                             versionToggle(first, title: choice.title)
                         } else {
                             Menu {
-                                ForEach(choice.archives) { version in versionToggle(version) }
+                                ForEach(choice.archives) { version in
+                                    versionToggle(version, title: version.source?.performanceFile == nil ? "按谱播放" : nil)
+                                }
                             } label: {
                                 if choice.archives.contains(where: session.requests) {
                                     Label(choice.title, systemImage: "checkmark").accessibilityAddTraits(.isSelected)

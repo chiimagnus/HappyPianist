@@ -28,7 +28,7 @@ struct RecitalTouchExportTests {
         let catalog = try await loader.catalog()
         for entry in catalog {
             let loaded = try await loader.load(entry)
-            guard identities.matches(score: loaded.manifest.score.sha256, plan: loaded.manifest.plan.sha256) else { continue }
+            guard identities.matches(score: loaded.scoreHash, plan: loaded.planHash ?? "") else { continue }
             let stage = try #require(loaded.stage)
             let clip = try RecitalResearchMotion(document: document, stage: stage, program: loaded)
             let piano = try RecitalPianoMotion(performance: loaded.performance)

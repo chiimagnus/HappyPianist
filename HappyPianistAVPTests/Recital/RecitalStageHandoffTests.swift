@@ -80,8 +80,8 @@ struct RecitalStageHandoffTests {
         var bound = Set<String>()
         for program in programs {
             let matching = registry.filter {
-                program.spatial == nil && $0.matches(score: program.manifest.score.sha256,
-                    plan: program.manifest.plan.sha256)
+                program.spatial == nil && $0.matches(score: program.scoreHash,
+                    plan: program.planHash ?? "")
             }
             let matchingIDs = Set(matching.map(\.id))
             #expect(Set(program.availableResearchMotions.map(\.id)) == matchingIDs)

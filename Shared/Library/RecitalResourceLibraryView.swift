@@ -179,7 +179,6 @@ private struct RecitalResourceDetail: View {
 
     @State private var baseWritten: PreparedWrittenScore?
     @State private var written: PreparedWrittenScore?
-    @State private var additionalResourceIsMotion = false
     @State private var showAdditionalPicker = false
     @State private var editInFlight = false
     @State private var editError: String?
@@ -203,7 +202,10 @@ private struct RecitalResourceDetail: View {
             }
             if versions.count > 1 {
                 Picker("演奏版本", selection: $choice) {
-                    ForEach(versions) { version in Text(verbatim: version.title).tag(Optional(version.id)) }
+                    ForEach(versions) { version in
+                        Text(verbatim: version.source?.performanceFile == nil && version.source != nil
+                            ? "按谱播放" : version.title).tag(Optional(version.id))
+                    }
                 }
                 .pickerStyle(.menu)
                 .disabled(editInFlight)
@@ -246,19 +248,13 @@ private struct RecitalResourceDetail: View {
         .navigationTitle("曲谱详情")
         .toolbar {
             ToolbarItem {
-                Menu("添加到此曲谱", systemImage: "plus.circle") {
-                    Button("导入演奏版本…", systemImage: "folder") { openAdditionalPicker(isMotion: false) }
-                        .disabled(baseWritten == nil)
-                    Button("导入动作…", systemImage: "figure.seated.side") { openAdditionalPicker(isMotion: true) }
-                        .disabled(selectedVersion == nil || motion?.hasPreparedMusic != true)
-                }
-                .disabled(editInFlight)
+                Button("添加演奏版本…", systemImage: "plus.circle") { showAdditionalPicker = true }
+                    .disabled(editInFlight || baseWritten == nil)
             }
         }
-        .fileImporter(isPresented: $showAdditionalPicker, allowedContentTypes: [additionalResourceIsMotion ? .json : .folder]) { result in
-            let isMotion = additionalResourceIsMotion
-            let archive = selectedVersion
-            Task { await importResource(result, isMotion: isMotion, archive: archive) }
+        .fileImporter(isPresented: $showAdditionalPicker,
+                      allowedContentTypes: [UTType(filenameExtension: RecitalPerformanceFile.fileExtension) ?? .data]) { result in
+            Task { await importPerformance(result) }
         }
         .alert("导入未完成", isPresented: Binding(get: { editError != nil }, set: { if !$0 { editError = nil } })) {
             Button("好", role: .cancel) {}
@@ -266,14 +262,13 @@ private struct RecitalResourceDetail: View {
             Text(editError ?? "")
         }
         .task(id: entry.scoreFileVersionID) { await loadScore() }
-        .task(id: LoadKey(versionID: choice, motionRevision: session.motionLibraryRevision, refresh: refresh)) {
+        .task(id: LoadKey(versionID: choice, refresh: refresh)) {
             await inspectMotion()
         }
     }
 
     private struct LoadKey: Equatable {
         let versionID: String?
-        let motionRevision: UInt
         let refresh: Int
     }
 
@@ -293,11 +288,10 @@ private struct RecitalResourceDetail: View {
             written = score
             let loader = session.loader
             do {
-                let matches = try await loader.catalog(matching: resolved.scoreURL, songID: entry.id)
+                let matches = try await loader.libraryChoices(for: resolved.scoreURL, songID: entry.id, title: entry.resourceTitle)
                 try Task.checkCancellation()
                 versions = matches
                 choice = matches.first?.id
-                if matches.isEmpty { motion = .scoreOnly }
             } catch is CancellationError { return }
             catch {
                 guard !Task.isCancelled else { return }
@@ -318,9 +312,7 @@ private struct RecitalResourceDetail: View {
         motion = nil
         do {
             let loader = session.loader
-            let score = try await loader.readVersionScore(selectedVersion, songID: entry.id)
-            try Task.checkCancellation()
-            written = score
+            written = baseWritten
             let result = try await RecitalResourceMotion.inspect(selectedVersion, using: loader)
             try Task.checkCancellation()
             motion = result
@@ -331,36 +323,23 @@ private struct RecitalResourceDetail: View {
         }
     }
 
-    private func openAdditionalPicker(isMotion: Bool) {
-        additionalResourceIsMotion = isMotion
-        showAdditionalPicker = true
-    }
-
-    private func importResource(_ result: Result<URL, any Error>, isMotion: Bool,
-                                archive: RecitalCatalog.Entry?) async {
+    private func importPerformance(_ result: Result<URL, any Error>) async {
         guard !editInFlight else { return }
         editInFlight = true
         defer { editInFlight = false }
         do {
             let url = try result.get()
-            if isMotion {
-                guard let archive else { return }
-                let loader = session.loader
-                let program = try await loader.load(archive)
-                _ = try await RecitalMotionLibrary().importMotion(from: url, for: program)
-                refresh += 1
-            } else {
-                let owner = try await resolver.resolve(songID: entry.id).get()
-                let loader = session.loader
-                let imported = try await loader.importVersion(from: url, for: entry.id, ownerScoreURL: owner.scoreURL)
-                versions = try await loader.catalog(matching: owner.scoreURL, songID: entry.id)
-                choice = imported.id
-                refresh += 1
-                onVersionImported()
-            }
+            let owner = try await resolver.resolve(songID: entry.id).get()
+            let loader = session.loader
+            let imported = try await loader.importVersion(from: url, for: entry.id, ownerScoreURL: owner.scoreURL)
+            versions = try await loader.libraryChoices(for: owner.scoreURL, songID: entry.id, title: entry.resourceTitle)
+            choice = imported.id
+            refresh += 1
+            onVersionImported()
         } catch is CancellationError { return }
         catch { editError = error.localizedDescription }
     }
+
 }
 
 private struct LibraryImportStatusView: View {

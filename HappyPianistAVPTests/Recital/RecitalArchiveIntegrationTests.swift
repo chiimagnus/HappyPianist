@@ -253,7 +253,7 @@ struct RecitalArchiveIntegrationTests {
             songID: decoded.sourceScoreIdentity.songID,
             from: fixture.directory.appendingPathComponent("score.musicxml"),
             options: loaded.preparationOptions,
-            planning: .init(configuration: loaded.planningConfiguration,
+            planning: .init(configuration: try #require(loaded.planningConfiguration),
                 keyboardLayout: try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)))
         #expect(regenerated.performancePlan == decoded)
         #expect(regenerated.notationProjection == loaded.prepared.notationProjection)
@@ -574,7 +574,7 @@ struct RecitalArchiveIntegrationTests {
             let changed = try #require(changedPlan.physicalKeyPlan?.planning?.configuration)
             #expect(changed.candidateIndex == (difference == "configuration" ? 1 : 0))
             #expect(changed.keyboardSHA256 == (difference == "geometry"
-                ? String(repeating: "0", count: 64) : first.planningConfiguration.keyboardSHA256))
+                ? String(repeating: "0", count: 64) : first.planningConfiguration?.keyboardSHA256))
             value = replacingRecitalPreparation(value, performancePlan: changedPlan)
         }
         let result = try await loader.load(fixture.entry, reusing: (prepared: value, options: options))
@@ -634,7 +634,7 @@ struct RecitalArchiveIntegrationTests {
         let regenerated = try await prepareTestScorePerformance(
             songID: first.prepared.identity.songID, from: scoreURL,
             options: first.preparationOptions,
-            planning: .init(configuration: first.planningConfiguration,
+            planning: .init(configuration: try #require(first.planningConfiguration),
                 keyboardLayout: try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)))
         let planObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(regenerated.performancePlan)) as! [String: Any]
         try fixture.rewriteJSON("plan.json", reference: "plan") { $0 = planObject }
