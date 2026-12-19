@@ -38,13 +38,6 @@ struct RecitalPianoMotion: Sendable {
         pedals = performance.pedals
     }
 
-    #if os(macOS)
-    init(referenceStrokes: [Stroke]) {
-        strokes = referenceStrokes
-        pedals = []
-    }
-    #endif
-
     func keyDepths(at seconds: Double, pressedKey: (Stroke) -> Void = { _ in }) -> [Float] {
         var depths = [Float](repeating: 0, count: 88)
         guard seconds.isFinite else { return depths }
@@ -100,9 +93,6 @@ final class RecitalSpatialRuntime {
     private(set) var metrics = Metrics()
     private let stage: LoadedRecitalStage
     private var program: LoadedRecital?
-    #if os(macOS)
-    private var referenceReplay: MacUnravelReplay?
-    #endif
     private var programID: UUID?
     private weak var session: RecitalSession?
     private var motion: RecitalPianoMotion?
@@ -219,26 +209,6 @@ final class RecitalSpatialRuntime {
         }
     }
 
-    #if os(macOS)
-    func bind(_ replay: MacUnravelReplay, id: UUID, at seconds: Double) throws {
-        guard !stopped, let imported, let assets = stage.assets,
-              replay.stageSHA256 == stage.configurationSHA256 else { throw RecitalCompleteMotionError.binding }
-        let pose = try RecitalPerformerPose(imported: imported, assets: assets, binding: replay.rotations.binding)
-        clearProgram()
-        referenceReplay = replay
-        performerPose = pose
-        motion = replay.keys
-        programID = id
-        do {
-            try apply(at: seconds)
-            root.components.set(RecitalFrameComponent(runtime: self))
-        } catch {
-            clearProgram()
-            throw error
-        }
-    }
-    #endif
-
     /// Release only music-specific state. Preserve model identity and GPU resources
     /// while the same stage is handed between the library and the recital volume.
     func clearProgram() {
@@ -249,9 +219,6 @@ final class RecitalSpatialRuntime {
         if performerPose != nil { restoreRestPose() }
         appliedClipPose = false
         program = nil
-        #if os(macOS)
-        referenceReplay = nil
-        #endif
         programID = nil
         performerPose = nil
         motion = nil
@@ -317,13 +284,6 @@ final class RecitalSpatialRuntime {
 
     private func apply(at seconds: Double) throws {
         guard seconds.isFinite, let motion else { return }
-        #if os(macOS)
-        if let replay = referenceReplay, let performerPose {
-            try performerPose.apply(replay.pose(at: seconds))
-            applyMechanics(motion, at: seconds)
-            return
-        }
-        #endif
         guard let program else { return }
         if let track = program.spatial?.motion.track, let pose = try track.pose(at: seconds) {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }

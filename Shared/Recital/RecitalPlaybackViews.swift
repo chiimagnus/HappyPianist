@@ -125,7 +125,7 @@ struct RecitalPlaybackProgress: View {
                 if isSeeking { seekPosition = value }
                 else { session.seek(to: value) }
             }),
-                   in: session.playbackStartSeconds...max(session.playbackStartSeconds + 0.001, session.durationSeconds),
+                   in: 0...max(0.001, session.durationSeconds),
                    onEditingChanged: { editing in
                 if editing { seekPosition = session.positionSeconds }
                 isSeeking = editing

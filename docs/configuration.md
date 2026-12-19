@@ -77,11 +77,6 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 它会打印上一个包的备份路径，不把新旧资源混拷，不重置人物、曲库或设置。真实验收确认运行的是新版。
 安装与重开只确认正式包和启动入口；行为验证走[测试入口](testing.md#运行入口)。
 
-Mac App 从自己的 Application Support 中读取 `HappyPianist/UnravelReference/replay.json`；存在且匹配当前舞台时可回放，
-该索引指定同目录 `unravel-timeline.json` 和 `motion.json` 的 SHA-256。文件不进 App 包。
-该入口使用视频对齐的参考演奏事实来合成钢琴声音、回放琴键和驱动人物。它不是 MusicXML 曲库档案，不使用原视频音轨，不代表原演奏指法或触键验收。
-只有真实完成 0–248 秒并通过舞台绑定的动作可随该曲播放；本地参考素材不加入仓库或发布包。
-
 ## 曲谱资源库
 
 在 Mac 上，用「曲谱 → 曲谱资源库」（⇧⌘L）打开；在 Vision Pro 上，曲谱资源库是主窗口。

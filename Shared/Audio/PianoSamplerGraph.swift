@@ -4,9 +4,7 @@ import Foundation
 
 struct PianoSamplerGraph {
     let engine: AVAudioEngine
-    let samplers: [AVAudioUnitSampler]
-    var sampler: AVAudioUnitSampler { samplers[0] }
-    let mixer: AVAudioMixerNode
+    let sampler: AVAudioUnitSampler
     let sequencer: AVAudioSequencer
 
     static let soundFontResourceName = "YDP-GrandPiano"
@@ -33,12 +31,11 @@ struct PianoSamplerGraph {
         userVolume * 0.89
     }
 
-    static func offline(format: AVAudioFormat, maximumFrameCount: AVAudioFrameCount,
-                        independentTracks: Int = 1) throws -> Self {
+    static func offline(format: AVAudioFormat, maximumFrameCount: AVAudioFrameCount) throws -> Self {
         let engine = AVAudioEngine()
         // Enter manual rendering before creating the mixer or connecting nodes.
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: maximumFrameCount)
-        let samplers = (0..<independentTracks).map { _ in AVAudioUnitSampler() }
+        let sampler = AVAudioUnitSampler()
         let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
             componentType: kAudioUnitType_Effect,
             componentSubType: kAudioUnitSubType_PeakLimiter,
@@ -49,24 +46,13 @@ struct PianoSamplerGraph {
         limiter.auAudioUnit.parameterTree?.parameter(withAddress: AUParameterAddress(kLimiterParam_AttackTime))?.value = 0.001
         engine.attach(limiter)
         let mixer = engine.mainMixerNode
-        if independentTracks == 1 {
-            engine.attach(samplers[0])
-            engine.connect(samplers[0], to: limiter, format: nil)
-        } else {
-            let voices = AVAudioMixerNode()
-            engine.attach(voices)
-            for sampler in samplers {
-                engine.attach(sampler)
-                engine.connect(sampler, to: voices, format: nil)
-            }
-            engine.connect(voices, to: limiter, format: nil)
-        }
+        engine.attach(sampler)
+        engine.connect(sampler, to: limiter, format: nil)
         engine.connect(limiter, to: mixer, format: nil)
         mixer.outputVolume = outputVolume(for: 1)
         return Self(
             engine: engine,
-            samplers: samplers,
-            mixer: mixer,
+            sampler: sampler,
             sequencer: AVAudioSequencer(audioEngine: engine)
         )
     }

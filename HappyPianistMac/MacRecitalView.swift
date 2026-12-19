@@ -104,11 +104,7 @@ struct MacRecitalView: View {
         guard let stage, session.ownsStage(owner), session.hasSelection else { return }
         let id = session.spatialProgramID
         do {
-            if let replay = session.referenceReplay {
-                try stage.bind(replay, id: id, at: session.positionSeconds)
-            } else {
-                try stage.bind(session.program, id: id, at: session.positionSeconds)
-            }
+            try stage.bind(session.program, id: id, at: session.positionSeconds)
             session.spatialState = .open
         } catch {
             session.spatialError = error.localizedDescription
@@ -185,17 +181,6 @@ struct MacRecitalView: View {
                             Button(song.resourceTitle) { openLibrary(song.id) }
                         }
                     }
-                    if let reference = MacUnravelReplay.local {
-                        Toggle(MacUnravelReplay.title, isOn: Binding(
-                            get: { session.referenceReplay != nil },
-                            set: { selected in
-                                if selected {
-                                    showsScore = false
-                                    session.selectReference(reference)
-                                }
-                            }
-                        ))
-                    }
                 } label: {
                     Text(selectionTitle).font(.headline).lineLimit(1)
                 }
@@ -203,9 +188,6 @@ struct MacRecitalView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("曲目与版本")
                 Spacer(minLength: 0)
-                if session.referenceReplay != nil {
-                    Text("动作重演 · 触键未核验").foregroundStyle(.secondary)
-                }
                 if let program = session.program {
                     RecitalMotionControls(session: session)
                     Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
@@ -257,7 +239,6 @@ struct MacRecitalView: View {
     }
 
     private var selectionTitle: String {
-        if session.referenceReplay != nil { return MacUnravelReplay.title }
-        return session.requestedArchive?.title ?? "曲目"
+        session.requestedArchive?.title ?? "曲目"
     }
 }

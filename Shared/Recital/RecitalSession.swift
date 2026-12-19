@@ -37,16 +37,12 @@ final class RecitalSession {
     }
     private(set) var requestedArchive: RecitalCatalog.Entry?
     private(set) var program: LoadedRecital?
-    #if os(macOS)
-    private(set) var referenceReplay: MacUnravelReplay?
-    #endif
     private(set) var isLoading = false
     private(set) var isPlaying = false
     private(set) var playbackRate = RecitalPlaybackRate.normal
     private(set) var isBusy = false
     private(set) var positionSeconds = 0.0
     private(set) var durationSeconds = 0.0
-    private(set) var playbackStartSeconds = 0.0
     private(set) var errorMessage: String?
     private(set) var spatialProgramID = UUID()
     private(set) var presentationID: UUID?
@@ -93,13 +89,7 @@ final class RecitalSession {
         sharedStage?.updateNoteBeams(at: positionSeconds)
     }
 
-    var hasSelection: Bool {
-        #if os(macOS)
-        return program != nil || referenceReplay != nil
-        #else
-        return program != nil
-        #endif
-    }
+    var hasSelection: Bool { program != nil }
 
     var canPlay: Bool { hasSelection && !isBusy }
 
@@ -271,20 +261,19 @@ final class RecitalSession {
 
     @discardableResult
     func select(_ entry: RecitalCatalog.Entry) -> Task<Void, Never>? {
-        let previousPreparation = program.map { (prepared: $0.prepared, options: $0.preparationOptions) }
+        let previousPreparation = (entry.source == nil ? program : nil).map { (prepared: $0.prepared, options: $0.preparationOptions) }
         let oldAudio = beginSelection(entry)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
             guard let self else { return }
             let loaded = try await loader.load(entry, reusing: previousPreparation)
             try Task.checkCancellation()
             let nextAudio = RecitalAudioPlayer(playbackRate: playbackRate)
-            let playbackRange: ClosedRange<Double>
+            let format: PianoAudioFormat
             let render: RecitalAudioRender?
             do {
-                let format = try await nextAudio.prepare(midiData: loaded.audioSequence.midiData,
+                format = try await nextAudio.prepare(midiData: loaded.audioSequence.midiData,
                     minimumDuration: loaded.duration, reusing: preparedAudio)
                 try Task.checkCancellation()
-                playbackRange = 0...format.duration
                 if initiallyMuted { await nextAudio.setVolume(0) }
                 render = await nextAudio.preparedRender
                 try Task.checkCancellation()
@@ -296,9 +285,7 @@ final class RecitalSession {
             audio = nextAudio
             if presentationID != nil { spatialState = .opening }
             program = loaded
-            playbackStartSeconds = playbackRange.lowerBound
-            durationSeconds = playbackRange.upperBound
-            positionSeconds = playbackRange.lowerBound
+            durationSeconds = format.duration
             isLoading = false
             try await refresh(nextAudio)
             rememberLibrarySelection(loaded.entry)
@@ -306,19 +293,15 @@ final class RecitalSession {
         return operationTask
     }
 
-    private func beginSelection(_ entry: RecitalCatalog.Entry?) -> RecitalAudioPlayer? {
+    private func beginSelection(_ entry: RecitalCatalog.Entry) -> RecitalAudioPlayer? {
         spatialProgramID = UUID()
         sharedStage?.clearProgram()
         spatialError = nil
         requestedArchive = entry
         isLoading = true
         program = nil
-        #if os(macOS)
-        referenceReplay = nil
-        #endif
         positionSeconds = 0
         durationSeconds = 0
-        playbackStartSeconds = 0
         isPlaying = false
         observationTask?.cancel()
         observationTask = nil
@@ -326,42 +309,6 @@ final class RecitalSession {
         audio = nil
         return oldAudio
     }
-
-    #if os(macOS)
-    func selectReference(_ url: URL) {
-        let oldAudio = beginSelection(nil)
-        enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
-            guard let self else { return }
-            let stage = try await loader.loadStage()
-            let loaded = try await MacUnravelReplay.load(index: url, stage: stage)
-            try Task.checkCancellation()
-            let nextAudio = RecitalAudioPlayer(playbackRate: playbackRate)
-            let range: ClosedRange<Double>
-            let render: RecitalAudioRender?
-            do {
-                _ = try await nextAudio.prepare(midiData: loaded.midiData, minimumDuration: MacUnravelReplay.duration,
-                    independentTracks: loaded.audioTracks, reusing: preparedAudio)
-                try Task.checkCancellation()
-                range = try await nextAudio.setPlaybackRange(0...MacUnravelReplay.duration)
-                if initiallyMuted { await nextAudio.setVolume(0) }
-                render = await nextAudio.preparedRender
-                try Task.checkCancellation()
-            } catch {
-                await nextAudio.close()
-                throw error
-            }
-            preparedAudio = render
-            audio = nextAudio
-            referenceReplay = loaded
-            if presentationID != nil { spatialState = .opening }
-            playbackStartSeconds = range.lowerBound
-            durationSeconds = range.upperBound
-            positionSeconds = range.lowerBound
-            isLoading = false
-            try await refresh(nextAudio)
-        }
-    }
-    #endif
 
     func togglePlayback() {
         guard let audio, hasSelection else { return }
@@ -393,7 +340,7 @@ final class RecitalSession {
         guard let audio, seconds.isFinite, seconds >= 0, hasSelection else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            try await audio.seek(to: max(playbackStartSeconds, min(seconds, durationSeconds)))
+            try await audio.seek(to: max(0, min(seconds, durationSeconds)))
             try Task.checkCancellation()
             try await refresh(audio)
         }
@@ -403,7 +350,7 @@ final class RecitalSession {
         guard let audio else { return }
         enqueue { [weak self] in
             guard let self else { return }
-            try await audio.seek(to: playbackStartSeconds)
+            try await audio.seek(to: 0)
             try Task.checkCancellation()
             try await audio.play()
             try Task.checkCancellation()
@@ -445,15 +392,11 @@ final class RecitalSession {
         audio = nil
         preparedAudio = nil
         program = nil
-        #if os(macOS)
-        referenceReplay = nil
-        #endif
         requestedArchive = nil
         isPlaying = false
         isLoading = false
         positionSeconds = 0
         durationSeconds = 0
-        playbackStartSeconds = 0
         enqueue(cleanup: { await oldAudio?.close() }) {}
     }
 

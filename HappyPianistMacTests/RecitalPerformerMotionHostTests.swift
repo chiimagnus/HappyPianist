@@ -117,7 +117,9 @@ struct RecitalPerformerMotionHostTests {
         let program = try #require(session.program)
         let clip = try #require(program.researchMotion)
         #expect(session.positionSeconds == 0)
-        #expect(abs(session.durationSeconds - program.duration) <= 1.0 / 44_100)
+        // The rendered audio includes the sampler's natural decay after the score.
+        #expect(session.durationSeconds >= program.duration)
+        #expect(session.durationSeconds - program.duration <= 30)
         #expect(clip.window.upperBound < program.duration)
         let inside = try #require(program.performance.notes.first {
             clip.window.contains($0.attackStart) && clip.window.contains($0.releaseEnd)
@@ -125,11 +127,12 @@ struct RecitalPerformerMotionHostTests {
         let after = try #require(program.performance.notes.first { $0.time > clip.window.upperBound })
         let stage = try #require(program.stage)
         let runtime = try await session.acquireStage(owner: UUID())
+        let model = try #require(runtime.models.first)
+        // A clip may start at time zero with a pose different from the stage rest pose.
+        let restPose = model.jointTransforms.map(\.matrix)
         let id = session.spatialProgramID
         try runtime.bind(program, id: id, at: 0)
         session.spatialState = .open
-        let model = try #require(runtime.models.first)
-        let restPose = model.jointTransforms.map(\.matrix)
         let spec = try #require(stage.geometry.keys.first { $0.midi == after.midi })
         let key = try #require(runtime.root.findEntity(named: spec.node))
         let restAngle = key.orientation.angle
