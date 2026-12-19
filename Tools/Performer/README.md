@@ -4,15 +4,16 @@
 
 ## Rain 默认人物
 
-[Rain 署名与许可](../../Resources/Performer/Rain/ATTRIBUTION.md) 单独管理。官方原始 `rain-v3.4.blend` 与生成的 `performer.usdz` 均由 Git LFS 管理。先执行 `git lfs pull`，再按以下命令转换：
+[Rain 署名与许可](../../Resources/Performer/Rain/ATTRIBUTION.md) 单独管理。作者原始 `rain-v3.4.blend` 与两端默认直接装配的 `performer.usdz` 均由 Git LFS 管理，不从 `.build` 取资产。正常构建不启动 Blender；重建候选时先执行 `git lfs pull`，再按当前配方离线导出：
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --threads 4 --disable-autoexec \
   Resources/Performer/Rain/rain-v3.4.blend --python-exit-code 1 \
-  --python Tools/Performer/native/export_rain_preview.py -- NEW_DIRECTORY
+  --python Tools/Performer/native/export_rain_preview.py -- NEW_DIRECTORY \
+  --portrait-study --hand-study --forward-gaze --skin-finish reference-soft
 ```
 
-实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，烘焙原基础色；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。贴图烘焙后只保留实际非零的变形骨骼权重与最终 UV；不导出制作阶段的遮罩、重复顶点组及无用属性。重新转换的不同字节必须重新核验，不能冒用已有标定身份。
+实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，独立烘焙暖米肤色与分区粗糙度；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。贴图烘焙后只保留实际非零的变形骨骼权重与最终 UV；不导出制作阶段的遮罩、重复顶点组及无用属性。重新转换的不同字节必须重新核验，不能冒用已有标定身份。
 
 Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。
 [坐姿标定](native/rain_stage_fit.py) 直接应用已选的米制骨盆、躯干与琴凳标定；常规重导不重新搜索候选。
@@ -24,7 +25,7 @@ Rain 绑定姿态应为刚体变换；导出时把 Blender 的微量数值误差
 
 更新生成物时，同步 `rig.json` 的模型身份及两份舞台配置中的模型、标定、rig 和琴凳，
 用[研究绑定](#rain-研究绑定)重新捕获、比对并固定合同，再按[舞台配置](../../docs/configuration.md#选择研发舞台)核对实际打包。
-旧动作绑定原物理身份，不沿用。只回归当前发行资产时，不打开作者 Blend、不重导贴图：
+旧动作绑定原物理身份，不沿用。上一版可沿 Git 与 Git LFS 历史恢复。只回归当前发行资产时，不打开作者 Blend、不重导贴图：
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
@@ -118,7 +119,7 @@ CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读�
 
 `Tools/Build/stage-rain-research.json` 选择同版 Rain 与钢琴，引用
 `Resources/Performer/Rain/native-import-contract.json`，用于明确选用的离线研究输入。
-默认舞台也使用此同版绑定；可信导入绑定不等于完整动作或演出验收。
+默认舞台也使用此同版绑定。保留研究配置是因为定向对照与研究改指要求 `localResearch`，不是第二套人物。可信导入绑定不等于完整动作或演出验收。
 
 绑定来自两次独立读取：`capture_rain_binding.swift` 用 RealityKit 捕获实际原生数据，
 `export_rain_binding.py` 用 OpenUSD 对照同版 USDZ 和 `rig.json`。

@@ -8,16 +8,13 @@ import Testing
 
 @MainActor
 struct RecitalPerformerHostTests {
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_VISUAL_RAIN_SHA256"] != nil))
-    func bundledVisualRainLoadsThroughTheDefaultStageWithForwardEyes() async throws {
+    @Test func bundledVisualRainLoadsThroughTheDefaultStageWithForwardEyes() async throws {
         // Use the same Bundle.main entry as the App, with embedded research motion disabled.
         let session = RecitalSession()
         let bundledURL = try #require(RecitalStageResources.bundledConfigurationURL)
         let stage = try await session.loader.loadStage()
-        #expect(stage.configuration.scope == .localResearch)
+        #expect(stage.configuration.scope == .distribution)
         #expect(stage.configuration.performer.title == "Rain")
-        #expect(stage.configuration.performer.model.sha256 ==
-            ProcessInfo.processInfo.environment["HAPPYPIANIST_VISUAL_RAIN_SHA256"])
         #expect(stage.configuration.researchMotions == nil)
         let receipt = try #require(stage.configuration.performer.calibration)
         let receiptURL = try receipt.resolvedURL(relativeTo: bundledURL.deletingLastPathComponent())
@@ -29,26 +26,25 @@ struct RecitalPerformerHostTests {
             let modelSHA256: String
             let staticFit: Fit
             struct SkinFinish: Decodable { let profile: String }
-            let skinFinish: SkinFinish?
+            let skinFinish: SkinFinish
         }
         let verified = try JSONDecoder().decode(Receipt.self, from: Data(contentsOf: receiptURL))
         #expect(verified.modelSHA256 == stage.configuration.performer.model.sha256)
         #expect(verified.staticFit.gaze.mode == "forwardNeutral")
+        #expect(verified.skinFinish.profile == "reference-soft")
         let runtime = try await session.acquireStage(owner: UUID())
         defer { runtime.stop() }
         let performer = try #require(runtime.performer)
         let stageRoot = try #require(performer.parent)
         let model = try #require(runtime.models.first)
-        if let skin = verified.skinFinish {
-            let component = try #require(model.model)
-            for meshID in ["GEO_rain_head_001", "GEO_rain_body_001"] {
-                let mesh = try #require(component.mesh.contents.models.first { $0.id == meshID })
-                let part = try #require(mesh.parts.first)
-                let material = try #require(component.materials[part.materialIndex] as? PhysicallyBasedMaterial)
-                #expect(material.baseColor.texture != nil)
-                #expect(material.roughness.texture != nil)
-                print("BUNDLED_VISUAL_RAIN_SKIN", skin.profile, meshID)
-            }
+        let component = try #require(model.model)
+        for meshID in ["GEO_rain_head_001", "GEO_rain_body_001"] {
+            let mesh = try #require(component.mesh.contents.models.first { $0.id == meshID })
+            let part = try #require(mesh.parts.first)
+            let material = try #require(component.materials[part.materialIndex] as? PhysicallyBasedMaterial)
+            #expect(material.baseColor.texture != nil)
+            #expect(material.roughness.texture != nil)
+            print("BUNDLED_VISUAL_RAIN_SKIN", verified.skinFinish.profile, meshID)
         }
         let locals = Dictionary(uniqueKeysWithValues: zip(model.jointNames, model.jointTransforms.map(\.matrix)))
         func world(_ name: String) throws -> simd_float4x4 {
