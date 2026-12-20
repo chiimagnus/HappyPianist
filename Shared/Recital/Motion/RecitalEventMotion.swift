@@ -1114,16 +1114,31 @@ enum RecitalEventMotion {
         func carry(_ point: V) -> V { bearing + turn.act(point - bearing) }
     }
 
+    /// Keep the incoming stroke distinct from the earlier bearing stroke
+    /// through the actual key's descent. At the old release boundary the
+    /// previous support still guides the approach, but owns no new contact.
+    static func handoffDuties(_ goal: Goal, from start: Double) -> (held: Target, incoming: Target)? {
+        let precise = goal.targets.compactMap { $0 }
+        let arriving = goal.sharedSupportTargets.filter {
+            start < $0.event.start || $0.event.handDuty(at: start) == .press
+        }
+        for next in arriving.sorted(by: { $0.event.start < $1.event.start }) {
+            guard arriving.filter({ $0.event.start == next.event.start }).count == 1 else { continue }
+            let anchors = precise.filter {
+                $0.event.finger != next.event.finger && $0.event.start < next.event.start &&
+                $0.event.handDuty(at: start).requiresContact && goal.t <= $0.event.release
+            }
+            if anchors.count == 1, let held = anchors.first { return (held, next) }
+        }
+        return nil
+    }
+
     /// Propose a small movement of the *whole* hand around a finger
     /// that is still bearing. This is only a palm guide: both actual
     /// contacts and the path between them must pass the native review.
     static func supportedHandoff(_ hand: Hand, _ goal: Goal, from source: State, at start: Double) throws
     -> SupportedHandoff? {
-        let old = goal.supportTargets.filter { $0.event.handDuty(at: start).requiresContact }
-        guard old.count == 1, let held = old.first,
-              let next = goal.sharedSupportTargets.filter({
-                  $0.event.finger != held.event.finger && start < $0.event.start
-              }).min(by: { $0.event.start < $1.event.start }) else { return nil }
+        guard let (held, next) = handoffDuties(goal, from: start) else { return nil }
 
         func pad(_ target: Target) -> V {
             let digit = target.event.finger - 1
@@ -1308,7 +1323,7 @@ enum RecitalEventMotion {
                     let coasting = repeating.indices.contains(side) &&
                         repeating[side].contains { $0.contains(clock[start]) && $0.contains(clock[end]) }
                     var choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .followKeyTravel]
-                    if plan[end].sharedSupportTargets.count > 1 { choices.append(.shareSupport) }
+                    if handoffDuties(plan[end], from: clock[start]) != nil { choices.append(.shareSupport) }
                     // Coasting does not displace the ordinary candidates:
                     // another finger of this hand can need a new support.
                     if coasting { choices.insert(.continueTravel, at: 0) }

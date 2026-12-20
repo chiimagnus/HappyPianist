@@ -239,6 +239,49 @@ struct RecitalPerformerMotionHostTests {
         #expect(abs(simd_distance(handoff.carry(ready.p), handoff.bearing)
                   - simd_distance(ready.p, handoff.bearing)) < 1e-10)
 
+        let handover = try G.Event(id: "handover", attackEventIDs: ["handover"], midi: other.midi, hand: .right,
+            finger: other.finger, start: event.release - 0.035, strike: event.release,
+            release: event.release + 0.15, end: event.release + 0.195)
+        func crossing(at time: Double) -> A.Goal {
+            var roles = baseline.targets
+            roles[1] = .init(event: event, key: key, cap: cap, turn: down, weight: 1,
+                center: key.restingContact(finger: 2), normal: -A.down, phase: 0,
+                duty: event.handDuty(at: time), followsRearm: false)
+            roles[3] = .init(event: handover, key: otherKey, cap: otherCap, turn: halfway, weight: 1,
+                center: otherKey.restingContact(finger: other.finger), normal: -A.down, phase: 0,
+                duty: handover.handDuty(at: time), followsRearm: false)
+            return .init(t: time, blackFront: key.front, whiteTop: key.top, blackTop: key.top, targets: roles,
+                         anchor: true, seed: .init(), nominal: baseline.nominal, carry: 0, transport: false,
+                         bearingInterval: nil)
+        }
+        let descent = crossing(at: handover.start + 0.02)
+        let release = crossing(at: event.release)
+        #expect(A.handoffDuties(descent, from: handover.start)?.held.event.id == "remote")
+        #expect(A.handoffDuties(descent, from: handover.start)?.incoming.event.id == "handover")
+        #expect(release.supportTargets.map(\.event.id) == ["handover"])
+        #expect(A.handoffDuties(release, from: handover.start)?.held.event.id == "remote")
+        #expect(A.handoffDuties(release, from: event.release) == nil)
+
+        let companion = try G.Event(id: "companion", attackEventIDs: ["companion"], midi: 43, hand: .right,
+            finger: 5, start: handover.start, strike: handover.strike, release: handover.release, end: handover.end)
+        let companionKey = A.Key(stage.geometry.keys[companion.midi - 21])
+        let companionCap = try A.ContactCap(engine.keyboard.keys[companion.midi - 21])
+        var chord = descent
+        chord.targets[4] = .init(event: companion, key: companionKey, cap: companionCap, turn: halfway, weight: 1,
+            center: companionKey.restingContact(finger: companion.finger), normal: -A.down, phase: 0,
+            duty: companion.handDuty(at: descent.t), followsRearm: false)
+        #expect(A.handoffDuties(chord, from: handover.start) == nil)
+
+        let retap = try G.Event(id: "retap", attackEventIDs: ["retap"], midi: event.midi, hand: .right,
+            finger: event.finger, start: event.end, strike: event.end + 0.035,
+            release: event.end + 0.15, end: event.end + 0.195)
+        var reattack = baseline
+        reattack.targets[1] = .init(event: retap, key: key, cap: cap, turn: atRest, weight: 1,
+            center: key.restingContact(finger: retap.finger), normal: -A.down, phase: 0,
+            duty: .press, followsRearm: false)
+        #expect(A.handoffDuties(reattack, from: event.end.nextDown) == nil)
+
+
 
 
     }
