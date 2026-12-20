@@ -13,7 +13,7 @@
   --portrait-study --hand-study --forward-gaze --skin-finish reference-soft
 ```
 
-实际用 Blender 5.1.1 转换由 5.2 开发版制作的源文件；存在版本兼容警告。转换结果 16 个源网格、392 个原变形骨骼及一个新增根骨，macOS RealityKit 实际读回 393 个骨骼节点。皮肤 UDIM 转为普通 UV 图集，独立烘焙暖米肤色与分区粗糙度；不把离线控制器、形态驱动、复杂着色器伪称为原生等价实现。贴图烘焙后只保留实际非零的变形骨骼权重与最终 UV；不导出制作阶段的遮罩、重复顶点组及无用属性。重新转换的不同字节必须重新核验，不能冒用已有标定身份。
+转换使用 Blender 5.1.1；源文件由 5.2 开发版制作，打开时可能警告。生成物保留实际变形骨骼及烘焙后的 UV／材质，不带作者的控制器或着色器网络。重导后重新核验资产与绑定，不能沿用旧字节身份。
 
 Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。
 [坐姿标定](native/rain_stage_fit.py) 直接应用已选的米制骨盆、躯干与琴凳标定；常规重导不重新搜索候选。
@@ -34,21 +34,12 @@ Rain 绑定姿态应为刚体变换；导出时把 Blender 的微量数值误差
 
 ### Rain 局部造型研究
 
-离线导出可加 `--portrait-study` 与／或 `--hand-study`，仅写新候选目录，不更改作者原件、正式认证资产或 App。
-面部研究独立调眼周、鼻梁和颊颌过渡，保留发型和眼睛原骨架。默认沿用源肤色；
-`--skin-finish warm-neutral` 独立烘焙面部、耳颈和双手肤色及分区粗糙度图集，保留原雀斑、衣饰和几何；
-`--skin-finish ivory-warm` 重建浅暖象牙肤色，保留唇、耳颊、指节及甲面的色差；`soft-matte` 是低饱和对照。
-`--skin-finish reference-soft` 用暖米底、薄暖颧颊及灰暖手背替代统一橙黄，添加无周期微纹理；`reference-neutral` 是偏中性对照。这两个处理不使用参考项目的模型或纹理。
-导出回执记录各部位 UV 像素覆盖与实际色差，正式灯光下再用原生离屏截图对照。
-手部研究在腕外逐渐加宽掌与手指、适量加长手指，同时重建相同指关节的绑定位置；
-腕、前臂、身体、钢琴尺寸及放松姿态的指腹高度保持不变。
-`--forward-gaze` 在坐姿标定后把双眼定向到前方略低处，眼睑轻随；不改变头骨、默认取景或按键动作。
-候选使用独立的模型与绑定身份；旧动作文件保留，但不能自动用于新模型。
+`--portrait-study` 调整面部但保留原发型和眼骨；`--skin-finish reference-soft` 烘焙暖米肤色和分区粗糙度，不借用参考项目的纹理或模型。
+`--hand-study` 只调整腕外手型和指关节绑定；`--forward-gaze` 让坐姿视线略向下，不改头骨、取景或按键。
+其余对照配方由[导出脚本](native/export_rain_preview.py)定义。候选只写新目录，旧动作不自动适配。
 
-使用 Blender 随附 Python 运行 `tests/test_rain_local_proportions.py` 和 `tests/test_rain_skin_finish.py`。
-材质验收同时核对成品 USDZ 的头／身颜色与粗糙度引用，以及 Mac 默认舞台的 RealityKit 材质。
-在替换正式资产前，按下文重新生成新模型的原生绑定，比较正面、侧面、三分之四视角与自然手型。
-把真实琴键上的左右手白键、黑键八度与非活动手指一起验收；够到两个键面不等于真实按、持、松，也不保证任意曲目或原动作可继续使用。
+用 Blender 随附 Python 运行 `Tools/Performer/tests/test_rain_local_proportions.py` 和 `Tools/Performer/tests/test_rain_skin_finish.py`。
+看成品 USDZ 与 Mac 原生舞台的材质和多角度手型。左右手白键、黑键八度与闲指须一起检查；静态够到两键不代表能连续演奏。
 
 ### 从无骨架的 T-pose 制作静态坐姿
 
@@ -68,15 +59,10 @@ blender_python=/Applications/Blender.app/Contents/Resources/5.1/python/bin/pytho
 `blend` 记录平滑混合区间 `[起点, 宽度]`；`support` 在明确的横向、高度、深度范围内限制下沉的座面表皮。
 输出保留原模型纹理和三角拓扑，但不含可用于演奏的骨骼。制作后必须执行下方的实际几何检查。
 
-### Peppermint 本机坐姿与演奏研究
+### Peppermint 本机复现（不在当前范围）
 
-原预览 USDZ 没有骨架，原始 `Peppermint.blend` 有作者的全身及十指骨骼和蒙皮。
-用原骨架制作坐姿并在该姿态重绑，不从预览形状猜权重。
-生成时略去武器、垂带及原渲染器专用轮廓；保留原始比例和有效蒙皮。
-删除完全重合的渲染面，优先保留底材而非描线。
-露指手套、指端皮肤和前臂接缝合并为连续外表面，再按原表面映射材质、UV 和蒙皮并平滑指根权重。
-保持原关节及指链，不放宽动作求解器的表面拓扑与触键校验。
-素材许可未核实可再分发，只使用本机已有原件，模型、贴图和完整捕获不进 Git 或发行包。
+Peppermint 不用于默认舞台。只能使用已有的作者 `Peppermint.blend` 和原骨架制作，不从无骨预览猜权重。
+素材未核实再分发许可；模型、贴图和完整捕获不进 Git 或发行包。
 
 ```sh
 blender=/Applications/Blender.app/Contents/MacOS/Blender
@@ -87,12 +73,7 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
 生成目录与模型、坐姿标定一起用于[内部舞台配置](../../docs/configuration.md#performer-import)。
 目录旁的 Blender 文件可编辑骨架，原件不改。仅数出骨骼或观察手靠近键盘不算演奏。
 
-动态研究沿用下方的 RealityKit 捕获和独立 USD 对照。
-用同版导出模型、`rig.json`、坐姿配置和当前钢琴建立离线研究舞台，
-把待验证配置通过 `export_rain_binding.py --source-profile` 显式传入。
-生成的合同只核实原生关节、网格、蒙皮和位姿身份；
-随后用[Mac 宿主动作测试](../../docs/testing.md#运行入口)生成并检查真实音乐窗口。
-未经同角色的触键及连续性检查，不发布动作、不复用 Rain 的候选。
+需复现绑定时，在下方流程中用 `export_rain_binding.py --source-profile` 显式提供同版候选舞台。绑定合同不代表能演奏；不复用 Rain 动作。
 
 ### 检查候选人物的静态坐姿
 
