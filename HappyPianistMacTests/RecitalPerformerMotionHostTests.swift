@@ -165,6 +165,25 @@ struct RecitalPerformerMotionHostTests {
         #expect(Array(first.values[38..<42]) != Array(last.values[38..<42]))
     }
 
+    @Test func fingerSpeedConstraintChecksTheActualRoundedAngles() async throws {
+        typealias A = RecitalEventMotion
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
+        let hand = hands[1]
+        var a = A.State(), b = A.State()
+        a.x[13] = 0.5
+        b.x[13] = 0.7
+        a.refreshArm(hand)
+        b.refreshArm(hand)
+        let dt = 32.57651785714286 - 32.572142857142865
+        let next = A.connectedFingers(from: a, toward: b, over: dt)
+        #expect(next.x[13] > a.x[13])
+        #expect(next.x[13] < b.x[13])
+        #expect((0..<7).allSatisfy { next.x[$0] == b.x[$0] })
+        #expect(A.canConnect(hand, a, next, dt))
+    }
+
     @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {
         let piano = Entity()
         #expect(throws: RecitalPianoContactSurface.Failure.invalidFrontRail) {

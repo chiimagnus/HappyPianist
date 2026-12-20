@@ -1468,6 +1468,10 @@ enum RecitalNativeMotionGeneration {
                     spreadIDs: spreadIDs, spread: spread,
                     evidence: { a, b in
                         try checkBudget()
+                        // Rate failure is local infeasibility. It does not
+                        // prevent the author from testing another segment.
+                        guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
+                        else { return 0 }
                         let first = try examine(a, source), last = try examine(b, source)
                         let startOK = first.eventVerified(for: events)
                         let endOK = last.eventVerified(for: events)

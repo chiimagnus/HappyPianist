@@ -1089,16 +1089,44 @@ enum RecitalEventMotion {
         return reachable
     }
 
-    private static func connectedFingers(from a: State, toward b: State, over elapsed: Double) -> State {
+    private static func fingerTravel(_ delta: Vars, at j: Int) -> Double {
+        max(hypot(delta[j], delta[j + 1]), abs(delta[j + 2]), abs(delta[j + 3]))
+    }
+
+    static func connectedFingers(from a: State, toward b: State, over elapsed: Double) -> State {
         let limit = correctionSpeed * (elapsed / 1.25)
+        let delta = b.x - a.x
         var state = b
         for j in stride(from: 7, to: 27, by: 4) {
-            let extent = max(hypot(b.x[j] - a.x[j], b.x[j + 1] - a.x[j + 1]),
-                             abs(b.x[j + 2] - a.x[j + 2]), abs(b.x[j + 3] - a.x[j + 3]))
-            if extent > limit {
-                let fraction = (limit / extent).nextDown
-                for i in j..<(j + 4) { state.x[i] = a.x[i] + (b.x[i] - a.x[i]) * fraction }
+            let extent = fingerTravel(delta, at: j)
+            guard extent > limit else { continue }
+            let axes = j..<(j + 4)
+            func pose(_ fraction: Double) -> Vars {
+                var candidate = state.x
+                for i in axes { candidate[i] = a.x[i] + delta[i] * fraction }
+                return candidate
             }
+            let fraction = limit / extent
+            let proposed = pose(fraction)
+            if fingerTravel(proposed - a.x, at: j) <= limit {
+                state.x = proposed
+                continue
+            }
+            // Test the angles actually written, as subtracting them again
+            // need not recover the step that was computed before rounding.
+            var low = 0.0, high = fraction
+            var reachable = pose(low)
+            for _ in 0..<16 {
+                let scale = (low + high) / 2
+                let candidate = pose(scale)
+                if fingerTravel(candidate - a.x, at: j) <= limit {
+                    reachable = candidate
+                    low = scale
+                } else {
+                    high = scale
+                }
+            }
+            state.x = reachable
         }
         return state
     }
@@ -1213,7 +1241,7 @@ enum RecitalEventMotion {
         guard dt > 0, armCost(h, u.x, v.x) <= dt, wristRate(h, u.x, v.x, dt).upper <= 6 else { return false }
         let d = v.x - u.x
         for j in stride(from: 7, to: 27, by: 4) {
-            guard max(hypot(d[j], d[j + 1]), abs(d[j + 2]), abs(d[j + 3])) <= correctionSpeed * dt else { return false }
+            guard fingerTravel(d, at: j) <= correctionSpeed * dt else { return false }
         }
         return true
     }
