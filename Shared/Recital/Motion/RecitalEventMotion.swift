@@ -80,12 +80,17 @@ enum RecitalEventMotion {
 
     typealias SegmentEvidence = (_ before: Sample, _ after: Sample) throws -> Int
 
-    static func candidate(
+    struct GestureScore {
+        let clock: [Double]
+        let goals: [[Goal]]
+        let repeating: [[ClosedRange<Double>]]
+    }
+
+    static func gestureScore(
         _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry,
         keyboard: RecitalPianoContactSurface, duration: Double,
-        spreadIDs: Set<String> = [], spread: Double = 0.05,
-        evidence: SegmentEvidence, checkBudget: () throws -> Void
-    ) throws -> [Sample] {
+        spreadIDs: Set<String> = [], spread: Double = 0.05, checkBudget: () throws -> Void
+    ) throws -> GestureScore {
         guard hands.count == 2, hands[0].left, !hands[1].left,
               duration.isFinite, duration >= request.window.upperBound, !request.events.isEmpty,
               request.events.allSatisfy({ $0.end <= duration }) else {
@@ -114,7 +119,19 @@ enum RecitalEventMotion {
                 return event.end...next.start
             }
         }
-        let path = try author(hands, goals, clock, repeating: repeating, evidence: evidence, checkBudget: checkBudget)
+        return .init(clock: clock, goals: goals, repeating: repeating)
+    }
+
+    static func candidate(
+        _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry,
+        keyboard: RecitalPianoContactSurface, duration: Double,
+        spreadIDs: Set<String> = [], spread: Double = 0.05,
+        evidence: SegmentEvidence, checkBudget: () throws -> Void
+    ) throws -> [Sample] {
+        let score = try gestureScore(hands, request: request, geometry: geometry, keyboard: keyboard,
+                                     duration: duration, spreadIDs: spreadIDs, spread: spread, checkBudget: checkBudget)
+        let path = try author(hands, score.goals, score.clock, repeating: score.repeating,
+                              evidence: evidence, checkBudget: checkBudget)
         return path.filter { request.window.contains($0.time) }
     }
 
