@@ -34,4 +34,4 @@ Staff mappings are explicit, and instrument-specific defaults belong to the cons
 Source-note and note-occurrence identities must be unique within a projection. A static projection uses each source note once with no performance-event IDs; the caller may supply an explicit occurrence mapping when one exists.
 Static barline visits include both associated and unresolved written facts. An explicit visit collection, including an empty one, is used as supplied; unresolved visit order and duplicates remain available for diagnostics.
 
-The package uses the repository's existing visionOS deployment declaration; native acceptance is on visionOS 27.2. The existing offline macOS export tool is tested separately. Public distribution and additional platform support are not claimed.
+Run `swift test --package-path Packages/MusicCore` from the repository root on macOS. [Shared integration tests](../../docs/testing.md#运行入口) are separate from this package.

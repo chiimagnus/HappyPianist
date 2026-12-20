@@ -51,7 +51,7 @@ ScorePerformance 不复制或重新导出这些通用音乐事实。
 按 tick 查询已调度事件或锚点；任意边界查询同时适用于无事件的休止、范围外及尾部时间。
 不依赖练习步骤、具体格式、音频设备或活跃时钟；SMF 编码由实际音频适配者负责。
 
-## 验证与后续迁移
+## 验证
 
 ```sh
 swift test --package-path Packages/PianoPerformance
@@ -62,8 +62,5 @@ python3 Tools/Build/test-check-spm-dependencies.py
 独立测试验证归档值、无效物理计划、来源手别、机械参数和规划合同，以及指法、运动学、接触与数值求解。
 ScorePreparation 只消费 ScorePerformance 的中立事实；原生归档与离线工具在实际装配点显式接续 PianoPerformance。业务和真实资产夹具的集成测试留在消费者端。
 
-指法 v3 验收：同键 83 毫秒复奏可轮指，70 毫秒且其余手指仍持键时保留同指；实际 MusicXML 验证了原声部 `01` 与 `1` 分开、缩短重击准备不拆和弦。离线导出中 K.2（176）、BWV 846（549）、布格缪勒 Op.100 No.2（480）和《第一号吉姆诺佩迪》（455）的指号、手别、键号、力度与时钟逐值不变；这四首没有符合本轮窄定义的快复奏。K.2 的 MusicXML/MXL 事实一致，现有 11 份研究归档及 12 条动作经原生加载器冷读通过。未验证新指法的人体可演奏性或动作。
-
-离线工具直接投影专业引擎的选定手别、指法、机械 gate 与物理 release；不再维护旧改写入口。Library/静态准备和求解器的依赖分离由 P2-T4 负责。
-长期职责与完整独立能力判据见[架构](../../docs/architecture.md#target-package-boundaries)
-和[测试](../../docs/testing.md#independent-capability-acceptance)。
+[架构](../../docs/architecture.md#target-package-boundaries)说明静态准备和运动求解的边界，[独立能力验收](../../docs/testing.md#independent-capability-acceptance)说明如何验证。
+规划测试不证明人体可演奏性；演出以[完整回放](../../docs/testing.md#r1-quality)验收。

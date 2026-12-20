@@ -130,10 +130,4 @@ swift test --package-path Packages/MIDIFile -c release
 ```
 
 The tests read original SMF fixtures and check encoded files against expected bytes and decoded events.
-The package retains the repository's existing deployment targets.
-For separate native integration on visionOS 27.2, follow the [project test instructions](../../docs/testing.md).
-
-```sh
-cd Packages/MIDIFile
-xcodebuild test -scheme MIDIFile -destination 'platform=visionOS Simulator,id=<visionOS-27.2-device-UUID>,OS=27.2' -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
-```
+For separate platform integration, follow the [project test entry points](../../docs/testing.md#运行入口).

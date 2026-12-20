@@ -99,12 +99,12 @@ Staff, print and measure-style resolution is typed. `referenceAttributeVisits()`
 
 The default safety policy keeps the existing 64 MiB raw file limit, 32 MiB per archive entry, 128 archive entries, 64 MiB total uncompressed archive size, and compression-ratio limit of 100. The Data entry point also enforces its raw limit. Import-candidate validation remains a distinct boundary from typed parsing.
 
-The package implements the existing supported MusicXML subset. It is not an XSD conformance validator, general XML editor, glyph catalog, or MusicXML writer. The retained original bytes cover source information outside the interpreted subset. Malformed XML, invalid part metadata, written-rhythm failures, cancellation and unsafe input remain explicit errors.
+This is a typed reader, not an XSD validator or general MusicXML editor. The retained bytes include source facts outside the interpreted subset. Malformed XML, invalid part metadata, written-rhythm failures, cancellation and unsafe input remain explicit errors.
 
 ## Build and tests
 
 ```sh
-swift build --package-path Packages/MusicXML --target MusicXML
+swift test --package-path Packages/MusicXML
 ```
 
-Native validation targets visionOS 27.2. The package's existing deployment declarations are unchanged; they are not a promise of validation on older native runtimes. Tests construct their own XML and ZIP inputs. No private library scores are distributed with this package. ZIPFoundation's license is supplied by its source package.
+Run on macOS; [cross-package and device checks](../../docs/testing.md#运行入口) are separate. Tests construct XML and ZIP inputs rather than distributing private scores. ZIPFoundation's license is supplied by its source package.

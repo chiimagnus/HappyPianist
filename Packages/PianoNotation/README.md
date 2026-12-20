@@ -34,7 +34,7 @@ These are rolling-layout limits, not alterations of written or playback facts.
 
 ## Verification
 
-The engine is developed and accepted independently on macOS, without an App or Simulator. The deployment declarations remain unchanged; visionOS-specific product integration is verified separately by R1.
+Run the independent suite on macOS, without an App or Simulator. Vision Pro integration is separate from this suite.
 
 ```sh
 swift test --package-path Packages/PianoNotation

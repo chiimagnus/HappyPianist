@@ -64,8 +64,7 @@ Inspect and select in a worker task. Both operations check task cancellation.
 
 ## Reading the rhythm
 
-Call the rhythmic reader on the selected timeline in the same worker task.
-Keep the timeline for playback and rerun the reader when the interpretation changes.
+Keep the selected timeline for playback. Run this reader on the same worker task when its configuration changes.
 
 ```swift
 import MusicCore
@@ -165,5 +164,4 @@ func readVoices(_ rhythm: MIDIPianoRhythm,
   or change the key. Overlapping voice assignments, unknown inputs and more than 128 simultaneous
   independent lines raise explicit errors instead of creating partial output.
 
-From the repository root, run `swift test --package-path Packages/MusicTranscription -j 2`.
-The target declares visionOS 27.2 and supports independent macOS tests.
+From the repository root, run the independent test suite on macOS: `swift test --package-path Packages/MusicTranscription -j 2`.

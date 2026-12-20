@@ -19,12 +19,10 @@ Use `midi2EventsStream()` for native MIDI 2.0 input and `CoreMIDIOutputService` 
 
 ## Verification
 
-The package retains the repository's deployment declaration; acceptance uses visionOS 27.2 only.
+Run from the repository root on macOS:
 
 ```sh
-cd Packages/MIDIIO
-xcodebuild test -scheme MIDIIO -destination 'platform=visionOS Simulator,id=<udid>,OS=27.2' \
-  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+swift test --package-path Packages/MIDIIO
 ```
 
-Native port and enumeration tests do not send to connected physical devices. Virtual source/destination loopback tests are opt-in with `TEST_RUNNER_MIDIIO_VIRTUAL_ENDPOINT_PROBE=1` on a test runner with virtual endpoint creation permission. The current visionOS 27.2 simulator returned `kMIDINotPermitted (-10844)` for both virtual endpoint creation APIs; those loopback tests and actual hardware output remain unverified, not passed. No permission or device configuration is changed by the tests.
+Default port and enumeration tests do not send to connected devices. To test virtual source and destination loopback on a runner that permits virtual endpoints, set `MIDIIO_VIRTUAL_ENDPOINT_PROBE=1` for SwiftPM or `TEST_RUNNER_MIDIIO_VIRTUAL_ENDPOINT_PROBE=1` for Xcode test injection. A disabled probe or a permission failure is not loopback or hardware coverage; the test does not change system permissions. See [platform test entry points](../../docs/testing.md#运行入口).
