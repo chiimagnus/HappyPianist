@@ -65,6 +65,41 @@ public enum PianoHandContactSolver {
         return try sampleContact(vertices: vertices[...], triangles: triangles, cap: cap)
     }
 
+    /// A coupled travel limit for two axes on the same joint, measured
+    /// from the initial pose, not from the previous nonlinear iteration.
+    public struct JointPairTravel: Sendable {
+        public let axes: SIMD2<Int>
+        public let radius: Double
+
+        public init(axes: SIMD2<Int>, radius: Double) {
+            self.axes = axes
+            self.radius = radius
+        }
+
+        public static func extent(_ delta: SIMD2<Double>) -> Double { hypot(delta.x, delta.y) }
+
+        func admissible(_ proposal: SIMD2<Double>, from origin: SIMD2<Double>) -> SIMD2<Double> {
+            let delta = proposal - origin
+            let norm = Self.extent(delta)
+            guard norm > radius else { return proposal }
+            var high = radius / norm
+            let boundary = origin + high * delta
+            if Self.extent(boundary - origin) <= radius { return boundary }
+            var low = 0.0
+            var result = origin
+            // Check the value after writing the angles, not the unrounded step.
+            for _ in 0...Double.significandBitCount {
+                let middle = (low + high) * 0.5
+                let candidate = origin + middle * delta
+                if Self.extent(candidate - origin) <= radius {
+                    low = middle
+                    result = candidate
+                } else { high = middle }
+            }
+            return result
+        }
+    }
+
     public struct ClearanceGroup: Hashable, Sendable {
         public let pointIndices: [Int]
         public let surfaceIndex: Int
@@ -103,6 +138,7 @@ public enum PianoHandContactSolver {
     public enum Failure: Error, Equatable, Sendable {
         case emptyProblem
         case invalidIterationBudget
+        case invalidJointTravel
         case invalidModelToContact
         case invalidContact(Int)
         case invalidPointTarget(Int)
@@ -332,10 +368,19 @@ public enum PianoHandContactSolver {
         modelToContact: simd_double4x4 = matrix_identity_double4x4,
         pointTargets: [PointTarget] = [],
         maximumIterations: Int = 80,
-        surfaceConstraints: PianoHandSurfaceConstraints? = nil
+        surfaceConstraints: PianoHandSurfaceConstraints? = nil,
+        jointTravel: [JointPairTravel] = []
     ) throws -> Result {
         try Task.checkCancellation()
         guard maximumIterations >= 0 else { throw Failure.invalidIterationBudget }
+        var occupied = Set<Int>()
+        for travel in jointTravel {
+            let a = travel.axes.x, b = travel.axes.y
+            guard kinematics.rotations.indices.contains(a), kinematics.rotations.indices.contains(b),
+                  kinematics.rotations[a].joint == kinematics.rotations[b].joint,
+                  travel.radius.isFinite, travel.radius >= 0,
+                  occupied.insert(a).inserted, occupied.insert(b).inserted else { throw Failure.invalidJointTravel }
+        }
         try validate(modelToContact)
         let geometry = try clearanceGeometry.map { try validated($0) }
         guard !contacts.isEmpty || !pointTargets.isEmpty || geometry?.groups.isEmpty == false || surfaceConstraints != nil else {
@@ -413,12 +458,12 @@ public enum PianoHandContactSolver {
             additionalCouplings: surfaceCouplings(surfaceRuntime, offset: surfaceOffset))
         guard !dependencies.parameters.isEmpty else { return result(values, current, 0, .noEffectiveStep) }
 
-        if !contacts.isEmpty || geometry?.groups.isEmpty == false || surfaceRuntime != nil {
+        if !contacts.isEmpty || geometry?.groups.isEmpty == false || surfaceRuntime != nil || !jointTravel.isEmpty {
             return try solvePhysical(kinematics: kinematics, initial: initial, contacts: contacts,
                 geometry: geometry, modelToContact: modelToContact, pointTargets: pointTargets,
                 points: points, contactRanges: contactRanges, tangentialReferences: tangentialReferences,
                 dependencies: dependencies, current: current, maximumIterations: maximumIterations,
-                surfaceRuntime: surfaceRuntime, surfaceSnapshot: surfaceSnapshot)
+                surfaceRuntime: surfaceRuntime, surfaceSnapshot: surfaceSnapshot, jointTravel: jointTravel)
         }
         // Pure point-anchor preparation retains its existing bounded least-squares path.
         // A rejected contact search never enters this branch.
@@ -1124,7 +1169,8 @@ public enum PianoHandContactSolver {
         points: [MaterialPoint], contactRanges: [Range<Int>], tangentialReferences: [TangentialReference?],
         dependencies initialDependencies: SearchDependencies, current initialState: State, maximumIterations: Int,
         surfaceRuntime initialSurfaceRuntime: PianoHandSurfaceConstraints.Runtime?,
-        surfaceSnapshot initialSurfaceSnapshot: PianoHandSurfaceConstraints.Snapshot?
+        surfaceSnapshot initialSurfaceSnapshot: PianoHandSurfaceConstraints.Snapshot?,
+        jointTravel: [JointPairTravel]
     ) throws -> Result {
         var values = initial, current = initialState
         var dependencies = initialDependencies, surfaceRuntime = initialSurfaceRuntime
@@ -1292,6 +1338,13 @@ public enum PianoHandContactSolver {
                         if proposed - values[parameter] < -maximumAngularStepRadians { proposed = proposed.nextUp }
                     }
                     return proposed
+                }
+                for travel in jointTravel {
+                    let a = travel.axes.x, b = travel.axes.y
+                    let from = SIMD2(initial[a], initial[b])
+                    let next = travel.admissible(SIMD2(trialValues[a], trialValues[b]), from: from)
+                    trialValues[a] = next.x
+                    trialValues[b] = next.y
                 }
                 if trialValues == values { break }
                 let proposedValues = trialValues

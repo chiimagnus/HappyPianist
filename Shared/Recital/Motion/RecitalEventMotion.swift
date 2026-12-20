@@ -1499,11 +1499,16 @@ enum RecitalEventMotion {
     }
 
     private static func fingerTravel(_ delta: Vars, at j: Int) -> Double {
-        max(hypot(delta[j], delta[j + 1]), abs(delta[j + 2]), abs(delta[j + 3]))
+        max(PianoHandContactSolver.JointPairTravel.extent(.init(delta[j], delta[j + 1])),
+            abs(delta[j + 2]), abs(delta[j + 3]))
+    }
+
+    static func allowedFingerTravel(over elapsed: Double) -> Double {
+        correctionSpeed * (elapsed / 1.25)
     }
 
     static func connectedFingers(from a: State, toward b: State, over elapsed: Double) -> State {
-        let limit = correctionSpeed * (elapsed / 1.25)
+        let limit = allowedFingerTravel(over: elapsed)
         let delta = b.x - a.x
         var state = b
         for j in stride(from: 7, to: 27, by: 4) {
@@ -1650,7 +1655,7 @@ enum RecitalEventMotion {
         guard dt > 0, armCost(h, u.x, v.x) <= dt, wristRate(h, u.x, v.x, dt).upper <= 6 else { return false }
         let d = v.x - u.x
         for j in stride(from: 7, to: 27, by: 4) {
-            guard fingerTravel(d, at: j) <= correctionSpeed * dt else { return false }
+            guard fingerTravel(d, at: j) <= allowedFingerTravel(over: elapsed) else { return false }
         }
         return true
     }

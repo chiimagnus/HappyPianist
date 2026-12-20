@@ -37,6 +37,33 @@ func handContactSolverRecoversKnownReachableTwoJointFKFromDifferentInitialPoses(
 }
 
 @Test
+func handContactSolverRespectsCoupledTravelOnThePoseItActuallyEvaluates() throws {
+    let original = [0.5, -0.23]
+    let radius = 11.85 * (0.004375 / 1.25)
+    let axes = try ContactKinematics(joints: [solverJoint()], rotations: [
+        .init(joint: 0, axis: [1, 0, 0], range: 0.4...0.6),
+        .init(joint: 0, axis: [0, 0, 1], range: -0.33 ... -0.13)
+    ])
+    let material = solverPoint([0, 0.6, 0])
+    let motion = ContactSolver.JointPairTravel(axes: [0, 1], radius: radius)
+    func finish(_ change: SIMD2<Double>) throws -> ContactSolver.Result {
+        let angles = zip(original, [change.x, change.y]).map(+)
+        let target = try axes.positions(values: angles, points: [material])[0]
+        return try ContactSolver.solve(kinematics: axes, initial: original, contacts: [],
+            pointTargets: [.init(point: material, target: target)], jointTravel: [motion])
+    }
+    let legal = try finish([0.024, -0.026])
+    #expect(legal.termination == .residualThresholdsReached)
+    let diagonal = try finish([0.039, -0.039])
+    #expect(diagonal.termination != .residualThresholdsReached)
+    #expect(!diagonal.steps.isEmpty)
+    for state in diagonal.steps.map(\.values) + [legal.values, diagonal.values] {
+        let actual = SIMD2(state[0] - original[0], state[1] - original[1])
+        #expect(ContactSolver.JointPairTravel.extent(actual) <= radius)
+    }
+}
+
+@Test
 func handContactSolverUsesActualMaterialTriangleAndFiniteCapFromDifferentInitialPoses() throws {
     let kinematics = try solverHinge()
     let cap = try solverCap()
