@@ -32,10 +32,11 @@ SwiftPM 与宿主使用 Swift Testing；独立 UI 目标使用 XCTest/XCUIAutoma
 不把外部资产提交为夹具。成功装配不证明坐姿或动作已通过验收。
 
 Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解器。
+默认只验证第一个完整机械音，是局部回归，不代替[完整演出验收](#r1-quality)。
 以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入宿主沙盒中已装配的
 `R1Stage.bundle/configuration.json`，以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_OUTPUT`
-指定沙盒中的空输出目录；用 `TEST_RUNNER_HAPPYPIANIST_TEST_RECITAL_ROOT` 指定包含 `catalog.json` 与一首同版归档的独立目录。默认验证第一个完整机械音；可用
-`TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
+指定沙盒中的空输出目录；用 `TEST_RUNNER_HAPPYPIANIST_TEST_RECITAL_ROOT` 指定包含 `catalog.json` 与一首同版归档的独立目录。
+可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
 也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
 报告和拒绝原因会保留；只有覆盖所请求的完整演奏区间，才导出动作并回放首音的按、持、松。
 琴键前木条取证可用 `TEST_RUNNER_HAPPYPIANIST_FRONT_RAIL_ARCHIVE` 指向 K.2 Trinity 的 `fingers-contact.hpperformance`；
@@ -248,12 +249,13 @@ PCM、音视频身份及同乐段对齐。
 ### 人物动作开发与验收
 
 - 先做出整曲可回放的人物动作初版，再从代表性乐段找反复出现的问题。修后回看整曲，不围着一两秒反复调。
-- 用 Mac 上原速、连续的整曲有声视频独立审看与听评。慢放和数表辅助定位，不替代原速验收。
-- 手型通常朝向琴键纵深。换指时看手指相对手掌怎么动：刚离键或暂不按键的手指明显抬高、单独向键深伸出，再大幅回落，
-  与接棒指先后摆动，这就是这里说的「迈腿」。不是说换指、自然跨指或整手横移都不该发生。
+- 固定同一曲谱和音乐，用 Mac 上原速、连续的整曲有声视频独立审看与听评，有参考时对照其动作风格。
+  慢放、关键帧和数表只用于定位，不替代原速验收。
+- 前臂可以斜向琴键，手掌和长指通常仍朝向琴键纵深，不应长时间跟着前臂一起斜向键盘侧边。
+  跨指或大跳时可短暂转向，落位后自然朝向所弹键区，不把腕锁在固定角度。
 - 手掌不能穿进琴身，身体不能大面积穿模。手指轻微偏离落点或与目标琴键小范围交叠可以接受，但不能明显按错键。
 
-**反例：K.2 原轨。** [看原速短片（静音）](media/k2-finger-handoff.mp4)，原曲 10.30–11.20 秒。演奏者右手在画面左侧。
+**另一种反例：闲指与接棒指交替大幅抬落。** [K.2 原轨原速短片（静音）](media/k2-finger-handoff.mp4)，原曲 10.30–11.20 秒。演奏者右手在画面左侧。
 
 ![K.2 右手换指的四帧，以及无名指指腹与腕部的竖直高度对照](media/k2-finger-handoff-frames.jpg)
 
