@@ -225,6 +225,19 @@ struct RecitalPerformerMotionHostTests {
         let sameFinger = try #require(baseline.targets[1])
         preparing.upcoming = [sameFinger]
         #expect(preparing.sharedSupportTargets.map(\.event.id) == ["remote"])
+        #expect(try A.supportedHandoff(hands[1], preparing, from: ready, at: event.start) == nil)
+
+        let upcoming = try G.Event(id: "arrival", attackEventIDs: ["arrival"], midi: 41, hand: .right, finger: 4,
+            start: event.start + 0.035, strike: event.strike + 0.035,
+            release: event.release + 0.035, end: event.end + 0.035)
+        preparing.upcoming = [.init(event: upcoming, key: otherKey, cap: otherCap, turn: atRest, weight: 0,
+            center: otherKey.restingContact(finger: 4), normal: -A.down, phase: 0.035, duty: .free, followsRearm: false)]
+        let handoff = try #require(try A.supportedHandoff(hands[1], preparing, from: ready, at: event.start))
+        #expect(preparing.supportTargets.map(\.event.id) == ["remote"])
+        #expect(handoff.carry(handoff.bearing) == handoff.bearing)
+        #expect(simd_distance(handoff.carry(ready.p), ready.p) > 0)
+        #expect(abs(simd_distance(handoff.carry(ready.p), handoff.bearing)
+                  - simd_distance(ready.p, handoff.bearing)) < 1e-10)
 
 
 

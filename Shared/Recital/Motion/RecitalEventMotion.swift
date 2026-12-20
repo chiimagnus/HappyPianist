@@ -1107,33 +1107,60 @@ enum RecitalEventMotion {
         return combined
     }
 
-    private static func smallSharedTurn(_ hand: Hand, _ goal: Goal, from source: State) -> State {
-        let members = goal.sharedSupportTargets.sorted { $0.event.midi < $1.event.midi }
-        guard let first = members.first, let last = members.last, first.event.finger != last.event.finger else {
-            return source
-        }
-        var form = source
-        for j in 7..<27 { form.x[j] = goal.seed.x[j] }
+    struct SupportedHandoff {
+        let bearing: V
+        let turn: Q
+
+        func carry(_ point: V) -> V { bearing + turn.act(point - bearing) }
+    }
+
+    /// Propose a small movement of the *whole* hand around a finger
+    /// that is still bearing. This is only a palm guide: both actual
+    /// contacts and the path between them must pass the native review.
+    static func supportedHandoff(_ hand: Hand, _ goal: Goal, from source: State, at start: Double) throws
+    -> SupportedHandoff? {
+        let old = goal.supportTargets.filter { $0.event.handDuty(at: start).requiresContact }
+        guard old.count == 1, let held = old.first,
+              let next = goal.sharedSupportTargets.filter({
+                  $0.event.finger != held.event.finger && start < $0.event.start
+              }).min(by: { $0.event.start < $1.event.start }) else { return nil }
+
         func pad(_ target: Target) -> V {
-            let f = target.event.finger - 1
-            return form.forward(hand, f).samples(hand.digits[f], target.normal).mark
+            let digit = target.event.finger - 1
+            return source.forward(hand, digit).samples(hand.digits[digit], target.normal).hit
         }
-        var actual = pad(last) - pad(first)
-        var wanted = last.center - first.center
-        actual.y = 0
-        wanted.y = 0
-        let angle = atan2(simd_dot(simd_cross(actual, wanted), down), simd_dot(actual, wanted))
-        var alternative = source
-        let available = (hand.upper[6] - hand.lower[6]) / 4
-        alternative.x[6] += clamp(angle, -available, available)
-        alternative.limit(hand)
-        return alternative
+        func finiteSite(_ target: Target, near point: V, favorInterior: Bool) throws -> V {
+            let local = target.turn.inverse.act(point - target.cap.origin)
+            let cap = target.cap.surface
+            if let surface = try cap.verticalContact(at: local) {
+                return target.cap.origin + target.turn.act(surface.point)
+            }
+            let side = try cap.projectedMargin(at: local)
+            // Keep the approaching pad near its current key depth. Only
+            // move in from the actual outline, not to a nominal centerline.
+            let aim = side.closestBoundaryPoint + side.gradient * (favorInterior ? target.key.width / 8 : 0)
+            let site = try cap.verticalContact(at: aim)?.point ?? cap.closestContact(to: local).point
+            return target.cap.origin + target.turn.act(site)
+        }
+        let bearing = try finiteSite(held, near: pad(held), favorInterior: false)
+        let arriving = pad(next)
+        let target = try finiteSite(next, near: arriving, favorInterior: true)
+        let before = arriving - bearing, after = target - bearing
+        let axis = simd_cross(before, after)
+        let norm = simd_length(axis)
+        guard norm > 1e-10 else { return nil }
+        let angle = atan2(norm, simd_dot(before, after))
+        let lead = 1 - smooth(max(0, next.event.start - goal.t) / approachHorizon)
+        let room = min(hand.upper[5] - hand.lower[5], hand.upper[6] - hand.lower[6]) / 2
+        let turn = min(room, angle * lead)
+        guard turn > 1e-6 else { return nil }
+        return .init(bearing: bearing, turn: Q(angle: turn, axis: axis / norm))
     }
 
     /// The wrist is a world-space decision, made without a fingertip
     /// Jacobian. Contact feasibility can reject this complete palm choice.
-    private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, _ choice: PalmChoice,
-                                 _ update: inout Update) -> State {
+    private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, at time: Double, _ choice: PalmChoice,
+                                 _ update: inout Update) throws -> State {
         guard choice != .stay, choice != .continueTravel else { return start }
         var target = goal.nominal
         if choice == .nearSide, let span = goal.bearingInterval {
@@ -1142,31 +1169,28 @@ enum RecitalEventMotion {
         // This is an alternative whole-arm path, chosen before any finger
         // is solved. Its small down/up motion follows the real key stroke.
         if choice == .followKeyTravel { target.y -= goal.keyTravel }
-        let approach = choice == .shareSupport
-        let orientation = approach ? smallSharedTurn(h, goal, from: start) : start
-        var state = orientation
-        let support = palmRegion(h, goal, at: orientation)
-        if approach, goal.sharedSupportTargets.count > 1 {
-            let anticipated = palmRegion(h, shape: goal.seed, targets: goal.sharedSupportTargets, at: orientation)
-            if let anticipated {
-                let gap = goal.upcoming.first?.phase ?? 0
-                let lead = 1 - smooth(gap / approachHorizon)
-                let next = anticipated.project(start.p)
-                target += (next - target) * lead
-            }
+        let approach = choice == .shareSupport ? try supportedHandoff(h, goal, from: start, at: time) : nil
+        if let approach {
+            target = approach.carry(start.p)
+        } else if let support = palmRegion(h, goal, at: start) {
+            target = support.project(target)
         }
-        if let support { target = support.project(target) }
         let anterior = h.digits[2].pivots[0] - h.wrist
-        let lateral = approach ? orientation.q.act(anterior).x : 0
+        let direction = approach.map { $0.turn.act(start.q.act(anterior)) }
+        let axes = [keyAxis, -down, V(0, 0, 1)]
+        var state = start
         for _ in 0..<9 {
-            update.reset((orientation.x - state.x) / scales)
+            update.reset((start.x - state.x) / scales)
             let arm = ArmFrame(h, state.x)
-            for axis in [keyAxis, -down, V(0, 0, 1)] {
+            for axis in axes {
                 update.add(arm.jacobian(h, arm.wrist, axis), simd_dot(target - arm.wrist, axis), 0.037, 0)
             }
-            let knuckle = arm.wrist + arm.qH.act(anterior)
-            update.add(arm.jacobian(h, knuckle, keyAxis) - arm.jacobian(h, arm.wrist, keyAxis),
-                       lateral + arm.wrist.x - knuckle.x, 0.061, 0)
+            let actual = arm.qH.act(anterior)
+            let knuckle = arm.wrist + actual
+            for axis in direction == nil ? [keyAxis] : axes {
+                update.add(arm.jacobian(h, knuckle, axis) - arm.jacobian(h, arm.wrist, axis),
+                           simd_dot((direction ?? .zero) - actual, axis), 0.061, 0)
+            }
             let step = update.step(h, state)
             for j in 0..<7 { state.x[j] += step[j] * 0.80 }
             state.limit(h)
@@ -1257,7 +1281,7 @@ enum RecitalEventMotion {
                 let hand = hands[side], g = goals[side][0]
                 var seed = g.seed
                 seed.limit(hand)
-                let palm = palmPose(hand, g, seed, .lead, &update)
+                let palm = try palmPose(hand, g, seed, at: g.t, .lead, &update)
                 return try fingerPose(hand, g, palm, palm, steps: 10, &update)
             }
         }
@@ -1291,7 +1315,7 @@ enum RecitalEventMotion {
                     var result: [HandSegment] = []
                     for choice in choices {
                         try checkBudget()
-                        var endArm = palmPose(hand, plan[end], initial, choice, &update)
+                        var endArm = try palmPose(hand, plan[end], initial, at: clock[start], choice, &update)
                         var outgoing = Vars.zero
                         if choice == .continueTravel {
                             guard let linear = PalmSegment.coasting(first: initial.x, velocity: previous, over: elapsed,
@@ -1310,7 +1334,7 @@ enum RecitalEventMotion {
                             endArm = connectedPalm(hand, from: initial, toward: endArm, over: elapsed)
                             if next > end {
                                 let dt = clock[next] - clock[end]
-                                let future = palmPose(hand, plan[next], endArm, choice, &update)
+                                let future = try palmPose(hand, plan[next], endArm, at: clock[end], choice, &update)
                                 for j in 0..<7 {
                                     let v = PalmSegment.tangent(chord: (endArm.x[j] - initial.x[j]) / elapsed,
                                                                 next: (future.x[j] - endArm.x[j]) / dt)
