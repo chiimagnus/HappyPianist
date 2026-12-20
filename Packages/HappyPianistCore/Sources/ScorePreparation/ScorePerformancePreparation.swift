@@ -4,7 +4,8 @@ import ScorePerformance
 
 public extension ScorePreparationInput {
     /// Applies product interpretation to the neutral hand decisions chosen by the caller.
-    func preparePerformance(handAssignments: [ScoreSourceNoteID: ScoreHandAssignment]) throws -> ScorePerformancePreparation {
+    func preparePerformance(handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
+                            repeatTurn: PianoPerformancePlanningConfiguration.RepeatTurn? = nil) throws -> ScorePerformancePreparation {
         try Task.checkCancellation()
         let expressivityOptions = MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true,
             fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true)
@@ -24,7 +25,7 @@ public extension ScorePreparationInput {
             interpretationProfile: options.interpretationProfile)
         let velocityResolver = MusicXMLVelocityResolver(dynamicEvents: preparedScore.dynamicEvents,
             wedgeEvents: preparedScore.wedgeEvents, wedgeEnabled: expressivityOptions.wedgeEnabled)
-        let performancePlan = ScorePerformancePlanBuilder().build(
+        let sourcePlan = ScorePerformancePlanBuilder().build(
             sourceIdentity: ScorePerformanceSourceIdentity(songID: identity.songID,
                 scoreRevision: identity.scoreRevision, logicalInstrumentID: logicalInstrument.id),
             order: orderSelection, logicalInstrument: logicalInstrument, notes: preparedScore.notes,
@@ -32,13 +33,17 @@ public extension ScorePreparationInput {
             handAssignments: handAssignments, tempoMap: tempoMap, pedalTimeline: pedalTimeline,
             tempoAnnotations: wordsSemantics.tempoAnnotations, fermataTimeline: fermataTimeline,
             interpretationProfile: options.interpretationProfile, sourceNotes: sourceScore.notes)
+        let performancePlan = try repeatTurn.map {
+            try performRepeatTurn($0, in: sourcePlan, tempo: tempoMap)
+        } ?? sourcePlan
         let physicalIssues = performancePlan.physicalKeyValidationIssues
         guard physicalIssues.isEmpty else {
             throw ScorePreparationError.unexpected(stage: "physicalKeyPlan",
                 reason: physicalIssues.map { "\($0.reason):\($0.eventIdentity ?? "plan")" }.joined(separator: "; "))
         }
         let unsupportedNoteCount = performancePlan.noteEvents.filter { !(21...108).contains($0.midiNote) }.count
-        return ScorePerformancePreparation(performancePlan: performancePlan, identity: identity,
+        return ScorePerformancePreparation(performancePlan: performancePlan,
+            repeatTurnBasis: repeatTurn == nil ? nil : sourcePlan, identity: identity,
             attributeTimeline: attributeTimeline, unsupportedNoteCount: unsupportedNoteCount,
             scoreContext: PreparedScoreContext(sourceScore: sourceScore, preparedScore: preparedScore,
                 logicalInstrument: logicalInstrument, structuralPartID: structuralPartID,

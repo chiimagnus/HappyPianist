@@ -23,6 +23,8 @@ Rain is the default stage. Add `--title` to label the version, then put the `.hp
 
 Do not combine joint fingering and sustain with `--motion` or `--research-projection`. If a joint file from an older version is rejected, export it again from its unchanged score. See the [native file and planning contract](../../docs/architecture.md#r1-欣赏归档与播放).
 
+To leave room for a hand move at one backward repeat, add `"repeatTurn": {"releasingOccurrenceID": "...", "usesSustain": true}` to the planning configuration. Use the departing note’s performed `occurrenceID` from [the source candidate](#prepare-a-private-source-candidate), not its written note ID. The export keeps the written duration, all attacks and all finger assignments; only the selected note releases earlier. Set `usesSustain` to `false` for a dry comparison. The tool rejects a different-hand arrival, insufficient move time or a pedal window that would catch another release. This option does not generate hand motion.
+
 ## Prepare a private source candidate
 
 Use the read-only projection to explain the chosen hand, finger and physical stroke, not as an input plan. It does not alter, publish or confer rights to the source.

@@ -390,17 +390,21 @@ actor RecitalArchiveLoader {
                                                     folder: entry.source?.folderURL, options: options)
             guard input.identity.scoreRevision == scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
             let handAssignments = PianoHandRouter().assignments(for: input.handRoutingInput)
-            let facts = try input.preparePerformance(handAssignments: handAssignments)
+            let facts = try input.preparePerformance(handAssignments: handAssignments, repeatTurn: configuration.repeatTurn)
             bridges = configuration.couplesFingeringAndDamper
                 ? facts.fingerDamperBridges(keyCenters: planningRequest.keyboardLayout.centersByMIDI) : [:]
             if rebuild {
                 let planned = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: planningRequest,
                     writtenVoices: facts.writtenPlanningVoices, damperBridges: bridges)
+                try PianoPerformancePlanPreparation.verifyRepeatTurnFingering(planned,
+                    basis: facts.repeatTurnBasis, request: planningRequest, writtenVoices: facts.writtenPlanningVoices)
                 prepared = try facts.project(performancePlan: planned)
             } else {
                 do {
                     try PianoPerformancePlanPreparation.validateFrozen(plan, against: facts.performancePlan,
                                                                      request: planningRequest, damperBridges: bridges)
+                    try PianoPerformancePlanPreparation.verifyRepeatTurnFingering(plan,
+                        basis: facts.repeatTurnBasis, request: planningRequest, writtenVoices: facts.writtenPlanningVoices)
                     prepared = try facts.project(performancePlan: plan)
                 } catch is CancellationError {
                     throw CancellationError()

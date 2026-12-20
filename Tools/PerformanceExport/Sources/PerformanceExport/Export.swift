@@ -27,12 +27,15 @@ func prepareExportSource(at input: URL,
         songID: UUID(uuidString: "DF4C6C32-22C2-4E8A-AB4B-55B6A58D2211")!,
         parsedScore: score, options: .r1ReferencePlayback)
     let hands = PianoHandRouter().assignments(for: source.handRoutingInput)
-    let facts = try source.preparePerformance(handAssignments: hands)
+    let facts = try source.preparePerformance(handAssignments: hands,
+        repeatTurn: pianoPerformancePlanning.configuration.repeatTurn)
     let bridges = pianoPerformancePlanning.configuration.couplesFingeringAndDamper
         ? facts.fingerDamperBridges(keyCenters: pianoPerformancePlanning.keyboardLayout.centersByMIDI) : [:]
     let plan = try PianoPerformancePlanPreparation.prepare(
         facts.performancePlan, request: pianoPerformancePlanning, writtenVoices: facts.writtenPlanningVoices,
         damperBridges: bridges)
+    try PianoPerformancePlanPreparation.verifyRepeatTurnFingering(plan,
+        basis: facts.repeatTurnBasis, request: pianoPerformancePlanning, writtenVoices: facts.writtenPlanningVoices)
     return (try facts.project(performancePlan: plan), bridges)
 }
 

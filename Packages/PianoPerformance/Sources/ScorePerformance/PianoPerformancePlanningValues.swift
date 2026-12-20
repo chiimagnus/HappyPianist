@@ -34,6 +34,18 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
     public let search: PianoFingeringSearchOptions
     public let candidateIndex: Int
     public let retaining: RetainedCandidate?
+    public let repeatTurn: RepeatTurn?
+
+    /// An explicitly chosen performed occurrence, not every visit to a written note.
+    public struct RepeatTurn: Codable, Equatable, Sendable {
+        public let releasingOccurrenceID: String
+        public let usesSustain: Bool
+
+        public init(releasingOccurrenceID: String, usesSustain: Bool) {
+            self.releasingOccurrenceID = releasingOccurrenceID
+            self.usesSustain = usesSustain
+        }
+    }
 
     /// Fixed baseline for a focused, same-score change. No hand or finger overrides are encoded.
     public struct RetainedCandidate: Codable, Equatable, Sendable {
@@ -69,7 +81,8 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
 
     private init(algorithmID: String, keyboardSHA256: String, leadInSeconds: Double,
                  mechanicalTiming: PianoMechanicalTiming, motionLimits: PianoFingeringMotionLimits,
-                 search: PianoFingeringSearchOptions, candidateIndex: Int, retaining: RetainedCandidate?) {
+                 search: PianoFingeringSearchOptions, candidateIndex: Int, retaining: RetainedCandidate?,
+                 repeatTurn: RepeatTurn? = nil) {
         self.algorithmID = algorithmID
         self.keyboardSHA256 = keyboardSHA256
         self.leadInSeconds = leadInSeconds
@@ -78,24 +91,31 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
         self.search = search
         self.candidateIndex = candidateIndex
         self.retaining = retaining
+        self.repeatTurn = repeatTurn
+    }
+
+    public func interpretingRepeatTurn(_ turn: RepeatTurn?) -> Self {
+        Self(algorithmID: algorithmID, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
+             mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
+             candidateIndex: candidateIndex, retaining: retaining, repeatTurn: turn)
     }
 
     public func couplingFingeringAndDamper() -> Self {
         Self(algorithmID: Self.coupledDamperAlgorithmID, keyboardSHA256: keyboardSHA256,
              leadInSeconds: leadInSeconds, mechanicalTiming: mechanicalTiming, motionLimits: motionLimits,
-             search: search, candidateIndex: candidateIndex, retaining: retaining)
+             search: search, candidateIndex: candidateIndex, retaining: retaining, repeatTurn: repeatTurn)
     }
 
     package func selecting(_ index: Int) -> Self {
         Self(algorithmID: algorithmID, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
              mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
-             candidateIndex: index, retaining: retaining)
+             candidateIndex: index, retaining: retaining, repeatTurn: repeatTurn)
     }
 
     package func rebuildingBasis(index: Int, search: PianoFingeringSearchOptions) -> Self {
         Self(algorithmID: basisAlgorithmID, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
              mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
-             candidateIndex: index, retaining: nil)
+             candidateIndex: index, retaining: nil, repeatTurn: repeatTurn)
     }
 
     package func retaining(_ origin: RetainedCandidate, search: PianoFingeringSearchOptions,
@@ -105,7 +125,7 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
             : basisAlgorithmID
         return Self(algorithmID: algorithm, keyboardSHA256: keyboardSHA256, leadInSeconds: leadInSeconds,
                     mechanicalTiming: mechanicalTiming, motionLimits: motionLimits, search: search,
-                    candidateIndex: 0, retaining: origin)
+                    candidateIndex: 0, retaining: origin, repeatTurn: repeatTurn)
     }
 
     public var isValid: Bool {
@@ -119,6 +139,8 @@ public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendabl
             && leadInSeconds.isFinite && leadInSeconds >= mechanicalTiming.attackSeconds
             && mechanicalTiming == .r1 && motionLimits == .init()
             && search.isValid && (0..<search.maximumCandidates).contains(candidateIndex)
+            && (repeatTurn.map { !$0.releasingOccurrenceID.isEmpty && !couplesFingeringAndDamper
+                && retaining == nil && search.explorationOccurrenceIDs.isEmpty } ?? true)
             && (retaining.map { (0..<search.maximumCandidates).contains($0.index)
                 && $0.explorationOccurrenceIDs == $0.explorationOccurrenceIDs.sorted()
                 && PianoFingeringSearchOptions(explorationOccurrenceIDs: $0.explorationOccurrenceIDs).isValid

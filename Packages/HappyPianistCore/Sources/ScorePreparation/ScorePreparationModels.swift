@@ -47,6 +47,7 @@ public struct ScorePreparationInput: Sendable {
 /// Prepared musical facts awaiting the caller's optional professional planning and final projection.
 public struct ScorePerformancePreparation: Sendable {
     public let performancePlan: ScorePerformancePlan
+    public let repeatTurnBasis: ScorePerformancePlan?
     let identity: ScorePreparationIdentity
     let attributeTimeline: ScoreAttributeTimeline?
     let unsupportedNoteCount: Int

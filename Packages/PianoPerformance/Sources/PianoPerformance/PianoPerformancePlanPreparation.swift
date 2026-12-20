@@ -92,6 +92,36 @@ public enum PianoPerformancePlanPreparation {
                      damperBridges: damperBridges)[0]
     }
 
+    /// A local repeat interpretation must not turn the rest of the performance into a new fingering plan.
+    public static func verifyRepeatTurnFingering(_ plan: ScorePerformancePlan, basis: ScorePerformancePlan?,
+                                                request: PianoPerformancePlanningRequest,
+                                                writtenVoices: [ScoreSourceNoteID: String]) throws {
+        guard let turn = request.configuration.repeatTurn else { return }
+        let configuration = request.configuration.interpretingRepeatTurn(nil)
+        guard let basis, let played = plan.physicalKeyPlan?.strokes,
+              let departure = basis.noteEvents.first(where: { $0.id.description == turn.releasingOccurrenceID }),
+              let arrival = basis.noteEvents.first(where: {
+                  $0.sourceNoteID.partID == departure.sourceNoteID.partID && $0.staff == departure.staff &&
+                  $0.voice == departure.voice && $0.performedOnTick == departure.performedOffTick
+              }),
+              let from = played.first(where: { $0.id == departure.id }),
+              let to = played.first(where: { $0.id == arrival.id }),
+              from.handAssignment.hand == to.handAssignment.hand else {
+            throw PianoPerformancePlanningFailure.invalidInput
+        }
+        let reference = try prepare(basis, request: .init(configuration: configuration, keyboardLayout: request.keyboardLayout),
+                                    writtenVoices: writtenVoices)
+        guard let original = reference.physicalKeyPlan?.strokes, original.count == played.count,
+              zip(original, played).allSatisfy({ a, b in
+                  guard a.id == b.id, let before = a.performance, let after = b.performance else { return false }
+                  if a.id.description != turn.releasingOccurrenceID { return a == b }
+                  return a.handAssignment == b.handAssignment && before.finger == after.finger &&
+                      before.fingeringSource == after.fingeringSource &&
+                      before.mechanicalGate.attackStart == after.mechanicalGate.attackStart &&
+                      before.mechanicalGate.noteOn == after.mechanicalGate.noteOn
+              }) else { throw PianoPerformancePlanningFailure.invalidInput }
+    }
+
     /// Validates an already chosen performance without searching for, ranking, or replacing its fingers.
     /// The authored score preparation still owns the original logical and physical facts.
     public static func validateFrozen(_ plan: ScorePerformancePlan, against source: ScorePerformancePlan,
