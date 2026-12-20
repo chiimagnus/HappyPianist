@@ -110,7 +110,7 @@ public struct RecitalMIDISequenceBuilder {
             switch controller {
             case 64, 66, 67:
                 // The recital's local sampler uses binary pedal states.
-                renderedValue = value >= 64 ? 127 : 0
+                renderedValue = PianoPedalSwitch.binaryOutputValue(value)
             default:
                 renderedValue = value
             }

@@ -321,7 +321,10 @@ public extension ScorePhysicalKeyPlan {
             $0.element.tick == $1.element.tick ? $0.offset < $1.offset : $0.element.tick < $1.element.tick
         }
         // Note-off precedes CC64 at the same tick, so sustain must already be down.
-        guard (ordered.last(where: { $0.element.tick < start })?.element.value ?? 0) >= 64 else { return false }
-        return !ordered.contains { $0.element.tick >= start && $0.element.tick < end && $0.element.value < 64 }
+        guard PianoPedalSwitch.isDown(ordered.last(where: { $0.element.tick < start })?.element.value ?? 0)
+        else { return false }
+        return !ordered.contains {
+            $0.element.tick >= start && $0.element.tick < end && !PianoPedalSwitch.isDown($0.element.value)
+        }
     }
 }

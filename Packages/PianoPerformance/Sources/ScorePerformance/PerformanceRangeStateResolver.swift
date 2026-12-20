@@ -167,7 +167,7 @@ struct PerformanceRangeStateResolver {
         // 发声中的音符以 MIDI CC64 的开关点重建；回放仍转发精确值。
         var intervalStart: Int?
         for event in events.lazy.map(\.element) where event.tick <= startTick {
-            if event.value >= 64 {
+            if PianoPedalSwitch.isDown(event.value) {
                 intervalStart = intervalStart ?? event.tick
             } else {
                 intervalStart = nil

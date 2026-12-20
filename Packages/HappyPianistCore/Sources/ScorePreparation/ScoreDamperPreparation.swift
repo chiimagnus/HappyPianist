@@ -112,7 +112,7 @@ private enum ScoreFingerDamperPreparation {
             return nil
         }
         let boundaries = (phraseBreaks + pauseStarts + jumps).sorted()
-        let windows = hasWrittenPedal ? fullSustainWindows(
+        let windows = hasWrittenPedal ? authoredSustainWindows(
             schedule.channelEvents(tickToSeconds: tempo.timeSeconds(atTick:)),
             lastRelease: entries.map { $0.note.release }.max() ?? 0
         ) : PianoDamperForecast.windows(notes: entries.map(\.note), phraseBoundaries: boundaries)
@@ -158,20 +158,21 @@ private enum ScoreFingerDamperPreparation {
         return bridges
     }
 
-    private static func fullSustainWindows(_ events: [ScorePerformanceChannelEvent],
-                                           lastRelease: Double) -> [ClosedRange<Double>] {
+    private static func authoredSustainWindows(_ events: [ScorePerformanceChannelEvent],
+                                               lastRelease: Double) -> [ClosedRange<Double>] {
         var windows: [ClosedRange<Double>] = []
         var down: Double?
+        // 与本机音源使用相同的开关点。开启时只换深度不等于抬踏；源 CC 原样保留。
         for event in events {
             guard case let .controlChange(controller: 64, value: value) = event.kind else { continue }
-            if value == 127 {
+            if PianoPedalSwitch.isDown(value) {
                 down = down ?? event.timeSeconds
             } else if let start = down {
                 if start < event.timeSeconds { windows.append(start...event.timeSeconds) }
                 down = nil
             }
         }
-        // 连续半踏的音响取决于设备；保留原值，但不用作指法接续证据。
+        // 只界定模型分析到曲尾的区间，不补写作者没写的抬踏。
         if let down, down < lastRelease { windows.append(down...lastRelease) }
         return windows
     }

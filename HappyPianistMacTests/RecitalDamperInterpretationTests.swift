@@ -66,12 +66,12 @@ struct RecitalDamperInterpretationTests {
     func scoreAuthorityAndUnclearConnectionsStayOutOfPrediction(_ block: String) async throws {
         let fixture = try await fixture(block: block)
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        #expect(fixture.bridgeCount == (["interveningVoice", "words"].contains(block) ? 1 : 0))
+        #expect(fixture.bridgeCount == (["interveningVoice", "words", "damper-pedal"].contains(block) ? 1 : 0))
         let original = try await fixture.load(title: "Dry")
         let joint = try await fixture.load(title: "Joint")
         #expect(joint.audioSequence.events == original.audioSequence.events)
-        if block == "words" {
-            // The source resolver has converted an explicit Ped. marking to full CC64.
+        if ["words", "damper-pedal"].contains(block) {
+            // 文字谱标与当前音源同样读为开启的深度都能提供音响接续。
             #expect(joint.performance.notes.first { $0.midi == 67 }?.finger == 2)
         } else {
             #expect(joint.performance.notes.map(\.finger) == original.performance.notes.map(\.finger))
@@ -102,6 +102,156 @@ struct RecitalDamperInterpretationTests {
         #expect(dry.prepared.performancePlan.controllerEvents == joint.prepared.performancePlan.controllerEvents)
         #expect(dry.performance.notes.map(\.time) == joint.performance.notes.map(\.time))
         #expect(dry.performance.notes.map(\.release) == joint.performance.notes.map(\.release))
+    }
+
+    @Test(arguments: [UInt8(63), 64, 76, 126, 127])
+    func authoredDamperUsesTheSameThresholdAsPlaybackWithoutQuantizingTheScore(_ depth: UInt8) async throws {
+        let fixture = try await fixture(authoredEdges: [.init(0, depth), .init(56, 0)])
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let reference = try await fixture.load(title: "Dry")
+        let joint = try await fixture.load(title: "Joint")
+        #expect(fixture.bridgeCount == (depth >= 64 ? 1 : 0))
+        let g = try #require(joint.performance.notes.first { $0.midi == 67 })
+        #expect(fixture.fingersWithoutBridges[g.id] == 3)
+        #expect(g.finger == (depth >= 64 ? 2 : 3))
+        try expectUnchangedMusic(reference, joint, authored: [depth, 0])
+
+        let raw = joint.audioSequence.events.compactMap { event -> UInt8? in
+            guard case let .controlChange(controller: 64, value: value) = event.kind else { return nil }
+            return value
+        }
+        #expect(raw == [depth, 0])
+        let expectedBinary: UInt8 = depth >= 64 ? 127 : 0
+        if depth != expectedBinary {
+            #expect(joint.audioSequence.outputApproximations == [.init(controllerNumber: 64,
+                sourceValue: depth, renderedValue: expectedBinary)])
+        } else {
+            #expect(joint.audioSequence.outputApproximations.isEmpty)
+        }
+    }
+
+    @Test(arguments: [
+        WrittenPedalCase("different open depths", [.init(0, 64), .init(20, 76), .init(25, 122), .init(56, 0)], true),
+        WrittenPedalCase("below threshold interrupts", [.init(0, 127), .init(20, 63), .init(21, 127), .init(56, 0)], false),
+        WrittenPedalCase("same-tick up then down", [.init(0, 127), .init(20, 0), .init(20, 127), .init(56, 0)], false),
+        WrittenPedalCase("opens at note-off", [.init(13, 64), .init(56, 0)], false),
+        WrittenPedalCase("closes at next note-on", [.init(0, 64), .init(0, 0, atNextAttack: true)], false),
+        WrittenPedalCase("closes one score tick after", [.init(0, 64), .init(31, 0)], true),
+        WrittenPedalCase("author leaves pedal down", [.init(0, 64)], true),
+    ])
+    func authoredDamperMustStayOnThroughBothNotes(_ item: WrittenPedalCase) async throws {
+        let fixture = try await fixture(authoredEdges: item.edges)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let reference = try await fixture.load(title: "Dry")
+        let joint = try await fixture.load(title: "Joint")
+        #expect((fixture.bridgeCount == 1) == item.supported, Comment(rawValue: item.name))
+        try expectUnchangedMusic(reference, joint, authored: item.edges.map(\.value))
+
+        let e = try #require(joint.prepared.performancePlan.noteEvents.first { $0.midiNote == 64 })
+        let g = try #require(joint.prepared.performancePlan.noteEvents.first { $0.midiNote == 67 })
+        let cc = joint.prepared.performancePlan.controllerEvents
+        switch item.name {
+        case "opens at note-off": #expect(cc.first?.tick == e.performedOffTick)
+        case "closes at next note-on": #expect(cc.last?.tick == g.performedOnTick)
+        case "closes one score tick after": #expect(cc.last?.tick == g.performedOnTick + 1)
+        case "same-tick up then down":
+            try #require(cc.count == 4)
+            #expect(cc[1].tick == cc[2].tick)
+        default: break
+        }
+    }
+
+    private func expectUnchangedMusic(_ reference: LoadedRecital, _ joint: LoadedRecital, authored: [UInt8]) throws {
+        let a = reference.prepared.performancePlan
+        let b = joint.prepared.performancePlan
+        #expect(a.noteEvents == b.noteEvents && a.tempoEvents == b.tempoEvents)
+        #expect(a.controllerEvents == b.controllerEvents && b.controllerEvents.map(\.value) == authored)
+        let before = try #require(a.physicalKeyPlan).strokes
+        let after = try #require(b.physicalKeyPlan).strokes
+        #expect(before.map(\.owners) == after.map(\.owners))
+        #expect(before.map(\.velocity) == after.map(\.velocity))
+        #expect(before.map(\.performance?.mechanicalGate) == after.map(\.performance?.mechanicalGate))
+        #expect(reference.audioSequence.events == joint.audioSequence.events)
+        #expect(reference.audioSequence.midiData == joint.audioSequence.midiData)
+    }
+
+    struct WrittenPedalCase: Sendable {
+        let name: String
+        let edges: [WrittenPedalEdge]
+        let supported: Bool
+        init(_ name: String, _ edges: [WrittenPedalEdge], _ supported: Bool) {
+            self.name = name
+            self.edges = edges
+            self.supported = supported
+        }
+    }
+
+    struct WrittenPedalEdge: Sendable {
+        let offset: Int
+        let value: UInt8
+        let atNextAttack: Bool
+        init(_ offset: Int, _ value: UInt8, atNextAttack: Bool = false) {
+            self.offset = offset
+            self.value = value
+            self.atNextAttack = atNextAttack
+        }
+        var xml: String {
+            let percentage = String(format: "%.9f", locale: Locale(identifier: "en_US_POSIX"),
+                                    Double(value) * 100 / 127)
+            let timing = atNextAttack ? "" : "<offset sound=\"yes\">\(offset)</offset>"
+            return """
+            <direction>\(timing)<sound damper-pedal="\(percentage)"/></direction>
+            """
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_CC64_FREEZE_FIXTURES"] != nil),
+          arguments: [UInt8(63), 64, 127])
+    @MainActor func oldV2MustMatchCurrentAuthoredCoverageBeforeColdPlayback(_ depth: UInt8) async throws {
+        let root = try #require(ProcessInfo.processInfo.environment["HAPPYPIANIST_CC64_FREEZE_FIXTURES"])
+        let directory = URL(fileURLWithPath: root).appending(path: String(depth))
+        let score = directory.appending(path: "score.musicxml")
+        let original = try Data(contentsOf: score)
+        let beforeFile = directory.appending(path: "Before.hpperformance")
+        let afterFile = directory.appending(path: "After.hpperformance")
+        let beforeBytes = try Data(contentsOf: beforeFile)
+        let before = try JSONDecoder().decode(RecitalPerformanceFile.self, from: beforeBytes)
+        let after = try JSONDecoder().decode(RecitalPerformanceFile.self, from: Data(contentsOf: afterFile))
+        func select(_ title: String) async throws -> (program: LoadedRecital?, canPlay: Bool, error: String?) {
+            let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+            let options = try await loader.libraryChoices(for: score, songID: UUID(), title: "Score")
+            let entry = try #require(options.first { $0.title == title })
+            let session = RecitalSession(loader: loader, initiallyMuted: true)
+            await session.select(entry)?.value
+            let result = (session.program, session.canPlay, session.errorMessage)
+            await session.retire()
+            return result
+        }
+        let newSelection = try await select("After")
+        let refreshed = try #require(newSelection.program, Comment(rawValue: newSelection.error ?? "演奏没有准备好"))
+        #expect(newSelection.canPlay && newSelection.error == nil)
+        #expect(refreshed.prepared.performancePlan.controllerEvents.map(\.value) == [depth, 0])
+        let oldSelection = try await select("Before")
+        if depth == 64 {
+            #expect(before.planJSON != after.planJSON)
+            #expect(oldSelection.program == nil && !oldSelection.canPlay)
+            #expect(oldSelection.error == RecitalArchiveError.inconsistentPerformance.localizedDescription)
+            let legacy = try JSONDecoder().decode(ScorePerformancePlan.self, from: Data(before.planJSON.utf8))
+            let current = refreshed.prepared.performancePlan
+            #expect(legacy.noteEvents == current.noteEvents && legacy.controllerEvents == current.controllerEvents)
+            #expect(legacy.physicalKeyPlan?.strokes.map(\.performance?.mechanicalGate) ==
+                current.physicalKeyPlan?.strokes.map(\.performance?.mechanicalGate))
+            #expect(legacy.physicalKeyPlan?.strokes.first { $0.midiNote == 67 }?.performance?.finger == 3)
+            #expect(current.physicalKeyPlan?.strokes.first { $0.midiNote == 67 }?.performance?.finger == 2)
+        } else {
+            #expect(before.planJSON == after.planJSON)
+            let stillValid = try #require(oldSelection.program, Comment(rawValue: oldSelection.error ?? "演奏没有准备好"))
+            #expect(oldSelection.canPlay && oldSelection.error == nil)
+            #expect(stillValid.prepared.performancePlan == refreshed.prepared.performancePlan)
+            #expect(stillValid.audioSequence.midiData == refreshed.audioSequence.midiData)
+        }
+        #expect(try Data(contentsOf: score) == original)
+        #expect(try Data(contentsOf: beforeFile) == beforeBytes)
     }
 
     @Test func actualSecondHandDoesNotBlockTheOtherHandsPedalConnection() async throws {
@@ -352,12 +502,13 @@ struct RecitalDamperInterpretationTests {
         }
     }
 
-    private func fixture(repeated: Bool = false, leadIn: Double = 1, block: String? = nil) async throws -> Fixture {
+    private func fixture(repeated: Bool = false, leadIn: Double = 1, block: String? = nil,
+                         authoredEdges: [WrittenPedalEdge]? = nil) async throws -> Fixture {
         let folder = FileManager.default.temporaryDirectory.appending(path: "hp-joint-\(UUID())", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         do {
             let scoreURL = folder.appending(path: "Broken chords.musicxml")
-            let pedal = switch block {
+            let blockPedal = switch block {
             case "words": "<direction><direction-type><words>Ped.</words></direction-type></direction>"
             case "damper-pedal": "<direction><sound damper-pedal=\"60\"/></direction>"
             case "authorFull": "<direction><sound damper-pedal=\"yes\"/></direction>"
@@ -365,7 +516,9 @@ struct RecitalDamperInterpretationTests {
                 "<direction><sound \(name)=\"yes\"/></direction>"
             default: ""
             }
-            let authored = !pedal.isEmpty
+            let pedal = authoredEdges?.filter { !$0.atNextAttack }.map(\.xml).joined(separator: "\n") ?? blockPedal
+            let atNextAttack = authoredEdges?.filter(\.atNextAttack).map(\.xml).joined(separator: "\n") ?? ""
+            let authored = authoredEdges == nil && !pedal.isEmpty
             let writtenRest = block == "writtenRest"
             let grid = block == "leftIntervening"
             let eRelease = grid ? -14 : writtenRest || block == "overlap" ? 0 : block == "hastyTransfer" ? -9 : -18
@@ -406,6 +559,7 @@ struct RecitalDamperInterpretationTests {
                   <duration>\(grid ? 19 : writtenRest ? 5 : 23)</duration><voice>1</voice><type>eighth</type><staff>1</staff>
                   <notations><technical><fingering>2</fingering></technical></notations></note>
                 \(writtenRest ? "<note><rest/><duration>18</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>" : "")
+                \(atNextAttack)
                 <note release="\(grid ? -8 : block == "hastyTransfer" ? -19 : -10)"><pitch><step>G</step><octave>4</octave></pitch><duration>\(grid ? 24 : 30)</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
                 \(authoredLift)
                 <note><pitch><step>A</step><octave>4</octave></pitch><duration>\(grid ? 18 : 22)</duration><voice>1</voice><type>eighth</type><staff>1</staff>
