@@ -14,6 +14,6 @@ body:
     id: why
     attributes:
       label: Why does it belong in HappyPianist?
-      description: Explain how this improves the spatial piano listening, learning, or collaborative music experience on Apple Vision Pro.
+      description: Explain how this helps someone listen to or watch a piano recital in HappyPianist.
     validations:
       required: true

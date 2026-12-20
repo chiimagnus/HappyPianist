@@ -3,14 +3,11 @@
 HappyPianist 面向 Apple Vision Pro，目标是让虚拟演奏者正确、自然、有表现力地演奏钢琴。
 
 <a id="current-scope"></a>
-## 当前工作范围
-
-指法和踏板作为一次联合规划，在 Mac 上[整曲验收](testing.md#fingering-pedal-review)。
-
 ## 原生欣赏
 
-从真实曲谱播放音乐、琴键与乐谱，并让同版人物演出自然、同步。
-正式人物演出须通过[完整演出验收](testing.md#r1-quality)。现用 Rain；其他人物只供内部替换，不继承其验收。
+从真实曲谱播放音乐、琴键与乐谱，让同版人物演出自然、同步。
+[指法与踏板](testing.md#fingering-pedal-review)联合规划，[人物动作](testing.md#r1-quality)以原速有声整曲验收，两者不是同一个验收结果。
+现用 Rain；其他人物只供内部替换，不继承其验收。
 [记谱引擎](architecture.md#曲谱与参考演奏)是独立能力，不随演出任务自动启动。
 
 ## 范围

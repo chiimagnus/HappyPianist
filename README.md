@@ -3,22 +3,18 @@
 [English](./README.en.md) | 中文
 
 HappyPianist 是面向 Apple Vision Pro 的原生空间钢琴应用。
-当前聚焦原生钢琴欣赏：曲库、乐谱、钢琴、音频和人物演出。未来方向见 [Roadmap](docs/roadmap.md)。
-保留 visionOS 27.2 目标；当前日常开发与验收用 macOS，不承诺旧系统兼容性。
+打开曲谱，即可听演奏、看乐谱和琴键。当前在 Mac 开发和验收；产品方向见[路线图](docs/roadmap.md)。
 
 ## 使用方法
 
-1. 在[曲谱资源库](docs/configuration.md#曲谱资源库)点「选择曲谱文件夹…」。App 直接读取该目录里的 MusicXML/MXL，不复制原件；
-   放在原谱旁边的同谱 `.hpperformance` 会显示为可选演奏版本。
-2. 选中曲谱后点「欣赏」，即可查看乐谱、听音乐和看琴键。没有匹配的动作时人物保持停姿；完整人物演出尚未通过验收。
+1. 在 Mac 菜单「曲谱 → 曲谱资源库」（⇧⌘L）中，选择存放 MusicXML/MXL 的文件夹。
+2. 选中一首曲谱，点「欣赏」。同谱的演奏文件可作为可选版本；没有匹配的动作时，音乐继续播放，人物保持停姿。
 
-波形按钮可单独开关「音符光柱」（默认关闭，左手蓝色、右手绿色；提前最多 3.2 秒显示，松键消失）。
-它显示计划击键而非人物实际触键。开发候选见[运行配置](docs/configuration.md#r1-欣赏资源)。
+详见[曲谱和演奏版本](docs/configuration.md#曲谱资源库)与[播放和视角](docs/configuration.md#mac-recital)。完整人物演出尚未通过验收。
 
 ## 开发
 
-开发使用 Xcode 27.2 与对应 SDK。用 `make doctor` 检查环境，再按 [Mac 本机运行流程](docs/configuration.md#mac-recital)验证。
-Vision Pro 设备或模拟器仅在明确恢复该平台验收时使用。
+先运行 `make doctor`，再按 [Mac 本机运行流程](docs/configuration.md#mac-recital)验证。工具链和平台边界见[配置](docs/configuration.md#vision-pro)。
 
 [架构与数据契约](docs/architecture.md) · [配置](docs/configuration.md) · [验证与测试](docs/testing.md)
 · [开发规范](AGENTS.md)

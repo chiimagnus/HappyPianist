@@ -3,27 +3,18 @@
 [中文](./README.md) | English
 
 HappyPianist is a native spatial piano app for Apple Vision Pro.
-It currently focuses on native spatial piano recitals, including the score library, notation,
-piano, audio and performer.
-See the [roadmap](docs/roadmap.md) for the product direction.
-The app targets visionOS 27.2. Day-to-day development and acceptance currently use macOS; older releases are not supported by this workflow.
+Open a score to hear it and see the notation and keys. Development and testing currently use macOS; see the [roadmap](docs/roadmap.md) for product direction.
 
 ## How to use
 
-1. In the [score library](docs/configuration.md#曲谱资源库), select “选择曲谱文件夹…” (Choose Score Folder).
-   The app reads MusicXML/MXL files in place. A matching `.hpperformance` beside a score appears as an optional performance version.
-2. Select a score and choose “欣赏” to see the notation and watch the keys as the music plays.
-   The performer remains still without matching motion; a full-length animated performance has not yet passed acceptance.
+1. On Mac, open “曲谱 → 曲谱资源库” (Score Library, ⇧⌘L) and choose the folder that contains your MusicXML/MXL files.
+2. Select a score and choose “欣赏” to listen. A matching performance file appears as an optional version. Without matching motion, the music still plays and the performer stays still.
 
-The waveform button toggles note beams (off by default; blue for the left hand, green for the right).
-They appear up to 3.2 seconds before a strike and disappear on release,
-indicating planned keys rather than actual fingertip contact.
-See [configuration](docs/configuration.md#r1-欣赏资源) for research builds.
+See [scores and performance versions](docs/configuration.md#曲谱资源库) and [playback and views](docs/configuration.md#mac-recital). Full-length performer animation has not yet passed acceptance.
 
 ## Development
 
-Use Xcode 27.2 and its SDK. Run `make doctor`, then follow the [Mac setup](docs/configuration.md#mac-recital).
-Use a Vision Pro or its simulator only when acceptance on that platform is explicitly resumed.
+Run `make doctor`, then follow the [Mac setup](docs/configuration.md#mac-recital). See [configuration](docs/configuration.md#vision-pro) for the toolchain and platform limits.
 
 [Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [Testing](docs/testing.md)
 · [Development rules](AGENTS.md)

@@ -51,7 +51,7 @@ body:
   - type: input
     id: environment
     attributes:
-      label: visionOS + device + input method
-      placeholder: visionOS 27.2 · Apple Vision Pro · Bluetooth MIDI
+      label: OS version, device, and input method
+      placeholder: "Example: macOS 27.3 · MacBook Pro · trackpad"
     validations:
       required: true
