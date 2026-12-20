@@ -17,13 +17,16 @@ public struct PianoFingerDamperBridge: Codable, Equatable, Sendable {
         self.authoredSupport = authoredSupport
     }
 
-    public func usesPedal(fromHand: ScoreHand, fromFinger: Int, toHand: ScoreHand, toFinger: Int) -> Bool {
-        fromHand == toHand && fromHand != .unknown && fromFinger == toFinger
+    public func activatedPrediction(after previous: String, hand: ScoreHand,
+                                    fromFinger: Int, toFinger: Int) -> ClosedRange<Double>? {
+        guard authoredSupport == nil, from == previous, hand != .unknown, fromFinger == toFinger
+        else { return nil }
+        return window
     }
 
-    public func predictedEvents(leadInSeconds: Double) -> [ScorePerformanceChannelEvent] {
-        guard authoredSupport == nil else { return [] }
-        return [
+    public static func events(for window: ClosedRange<Double>,
+                              leadInSeconds: Double) -> [ScorePerformanceChannelEvent] {
+        [
             .init(timeSeconds: window.lowerBound + leadInSeconds, kind: .controlChange(controller: 64, value: 127)),
             .init(timeSeconds: window.upperBound + leadInSeconds, kind: .controlChange(controller: 64, value: 0)),
         ]

@@ -202,10 +202,11 @@ parameters, pass `--planning-configuration`; for a selected stage, pass
 `--stage-configuration` and `--stage-asset-root`.
 
 For a fingering-and-damper rendition, use
-`--damper-interpretation joint-fingering-pedal-v1` instead of `--motion`.
-For a delivery comparison, export the reference and joint plans against the same score.
-Written fingerings, authored pedals and mechanical key timing are unchanged.
-Zero predicted pedal intervals is valid.
+`--damper-interpretation joint-fingering-pedal-v2` instead of `--motion`.
+Either hand can activate the same permitted window; a shared window produces one press and one release.
+Compare a reference and a joint plan against the same score. Written fingerings, authored pedals,
+mechanical key timing and velocity stay unchanged. Zero predicted pedal intervals is valid.
+Regenerate older joint renditions from the original score; ordinary non-joint files are unchanged.
 
 Raw `--recital-plan <score> <plan.json>` and the separate optional
 `--research-projection <projection.json>` are for analysis, not import.

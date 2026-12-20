@@ -3,9 +3,13 @@ import Foundation
 public struct PianoPerformancePlanningConfiguration: Codable, Equatable, Sendable {
     public static let currentAlgorithmID = "r1-bimanual-fingering-v3"
     public static let retainedHandAlgorithmID = "r1-retained-hand-fingering-v2"
-    public static let coupledDamperAlgorithmID = "r1-fingering-damper-v1"
+    public static let coupledDamperAlgorithmID = PianoDamperInterpretation.jointFingeringV2.planningAlgorithmID
 
     public var couplesFingeringAndDamper: Bool { algorithmID == Self.coupledDamperAlgorithmID }
+
+    public func matchesDamperInterpretation(_ interpretation: PianoDamperInterpretation?) -> Bool {
+        isValid && (couplesFingeringAndDamper ? .jointFingeringV2 : nil) == interpretation
+    }
     // 旧归档会从原谱重算并逐值比对；只保留仍在读取的规划身份。
     private static let archivedAlgorithmID = "r1-bimanual-fingering-v2"
     private static let archivedRetainedHandAlgorithmID = "r1-retained-hand-fingering-v1"

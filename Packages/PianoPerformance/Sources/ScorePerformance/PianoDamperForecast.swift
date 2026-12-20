@@ -2,7 +2,13 @@ import Foundation
 
 /// An explicitly selected performance interpretation, not a source-score controller.
 public enum PianoDamperInterpretation: String, Codable, Sendable {
-    case jointFingeringV1 = "joint-fingering-pedal-v1"
+    case jointFingeringV2 = "joint-fingering-pedal-v2"
+
+    public var planningAlgorithmID: String {
+        switch self {
+        case .jointFingeringV2: "r1-fingering-damper-v2"
+        }
+    }
 }
 
 /// Conservative harmonic permission, not a performance decision. A permitted window

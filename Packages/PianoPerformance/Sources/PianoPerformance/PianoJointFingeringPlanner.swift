@@ -2,6 +2,23 @@ import Foundation
 import MusicCore
 import ScorePerformance
 
+/// 同一个展开后的踏板窗只记一次，最后一个候选实际开始预按后不再占搜索状态。
+struct PianoDamperWindowLedger {
+    static let activationBenefit = 0.08 - 0.035
+    let lastAttackByWindow: [Double]
+
+    func advance(paidWindows: Set<Int>, left: Int?, right: Int?, onset: Double)
+        -> (benefit: Double, stillOpen: Set<Int>) {
+        guard !paidWindows.isEmpty || left != nil || right != nil else { return (0, []) }
+        var paid = paidWindows
+        var activations = 0
+        if let left, paid.insert(left).inserted { activations += 1 }
+        if let right, paid.insert(right).inserted { activations += 1 }
+        return (Double(activations) * Self.activationBenefit,
+            paid.filter { lastAttackByWindow[$0] > onset })
+    }
+}
+
 public extension PianoFingeringPlanner {
     enum JointSearchStatus: String, Codable, Equatable, Sendable {
         case complete
@@ -197,9 +214,22 @@ public extension PianoFingeringPlanner {
                 examinedTransitions: 0, prunedStates: 0,
                 failedOccurrenceIDs: witness.contacts.map(\.occurrenceID), constraintWitness: witness)
         }
+        let authoredBridges = damperBridges.filter { $0.value.authoredSupport != nil }
+        let predictedBridges = damperBridges.filter { $0.value.authoredSupport == nil }
+        let predictionWindows = Set(predictedBridges.values.map(\.window)).sorted {
+            ($0.lowerBound, $0.upperBound) < ($1.lowerBound, $1.upperBound)
+        }
+        let windowIDs = Dictionary(uniqueKeysWithValues: predictionWindows.enumerated().map { ($1, $0) })
+        var lastPossibleActivation = Array(repeating: -Double.infinity, count: predictionWindows.count)
+        for input in inputs {
+            if let edge = predictedBridges[id(of: input)], let window = windowIDs[edge.window] {
+                lastPossibleActivation[window] = max(lastPossibleActivation[window], input.onset)
+            }
+        }
+        let damperLedger = PianoDamperWindowLedger(lastAttackByWindow: lastPossibleActivation)
         let context = usesTransitionContext ? try jointContext(groups, voices: voiceByOccurrence) : []
         var states = [JointState(left: nil, right: nil, cost: 0, path: nil, added: nil, key: "", handKey: "",
-                                 explorationKey: "", explorationHandKey: "", remembered: [:])]
+                                 explorationKey: "", explorationHandKey: "", remembered: [:], paidWindows: [])]
         var paths: [JointPath] = []
         let explorationIDs = Set(options.explorationOccurrenceIDs)
         var examined = retaining?.planning?.examinedTransitions ?? 0
@@ -268,13 +298,17 @@ public extension PianoFingeringPlanner {
                     let left = try jointShapes(contacts: allocation.left, newCount: allocation.newLeft,
                         previous: state.left, onset: onset, hand: .left,
                         retainedDigits: required, context: links, remembered: state.remembered,
-                        damperBridges: damperBridges, handSwitchCost: options.changedHeuristicHandCost,
+                        damperBridges: authoredBridges, predictions: predictedBridges,
+                        windowIDs: windowIDs, paidWindows: state.paidWindows,
+                        handSwitchCost: options.changedHeuristicHandCost,
                         limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &leftGroups)
                     guard !left.isEmpty else { continue }
                     let right = try jointShapes(contacts: allocation.right, newCount: allocation.newRight,
                         previous: state.right, onset: onset, hand: .right,
                         retainedDigits: required, context: links, remembered: state.remembered,
-                        damperBridges: damperBridges, handSwitchCost: options.changedHeuristicHandCost,
+                        damperBridges: authoredBridges, predictions: predictedBridges,
+                        windowIDs: windowIDs, paidWindows: state.paidWindows,
+                        handSwitchCost: options.changedHeuristicHandCost,
                         limit: options.maximumStatesPerHandConfiguration, pruned: &pruned, groups: &rightGroups)
                     for l in left {
                         for r in right {
@@ -324,15 +358,22 @@ public extension PianoFingeringPlanner {
                                     }
                                 }
                             }
+                            let payment = damperLedger.advance(paidWindows: state.paidWindows,
+                                left: l.newWindow, right: r.newWindow, onset: onset)
+                            let paidWindows = payment.stillOpen
+                            let windowKey = paidWindows.isEmpty ? "" : "|W:" + paidWindows.sorted()
+                                .map(String.init).joined(separator: ",")
                             let key = "L:" + l.tieBreak + "|R:" + r.tieBreak + "|E:" + explorationKey
-                                + jointMemoryKey(remembered)
+                                + jointMemoryKey(remembered) + windowKey
+                            // 同一个音响窗只承担一次收益与浑浊开销，不取决于用了几只手。
                             let cost = state.cost + l.cost + r.cost + allocation.handCost
+                                - payment.benefit
                             if let previous = nextByKey[key], previous.cost <= cost { continue }
-                            let handKey = "L:" + l.activeKey + "|R:" + r.activeKey + "|E:" + explorationHandKey
+                            let handKey = "L:" + l.activeKey + "|R:" + r.activeKey + "|E:" + explorationHandKey + windowKey
                             nextByKey[key] = JointState(left: l.shape, right: r.shape, cost: cost,
                                 path: state.path, added: added,
                                 key: key, handKey: handKey, explorationKey: explorationKey,
-                                explorationHandKey: explorationHandKey, remembered: remembered)
+                                explorationHandKey: explorationHandKey, remembered: remembered, paidWindows: paidWindows)
                         }
                     }
                 }
@@ -367,7 +408,8 @@ public extension PianoFingeringPlanner {
                 return JointState(left: candidate.left, right: candidate.right, cost: candidate.cost,
                                   path: paths.count - 1, added: nil, key: candidate.key, handKey: candidate.handKey,
                                   explorationKey: candidate.explorationKey,
-                                  explorationHandKey: candidate.explorationHandKey, remembered: candidate.remembered)
+                                  explorationHandKey: candidate.explorationHandKey, remembered: candidate.remembered,
+                                  paidWindows: candidate.paidWindows)
             }
         }
         var seenExplorations = Set<String>()
@@ -425,6 +467,7 @@ private extension PianoFingeringPlanner {
         let explorationKey: String
         let explorationHandKey: String
         let remembered: [String: JointChoice]
+        let paidWindows: Set<Int>
     }
     struct JointChoice {
         let hand: ScoreHand
@@ -541,6 +584,7 @@ private extension PianoFingeringPlanner {
         let cost: Double
         let tieBreak: String
         let activeKey: String
+        let newWindow: Int?
     }
     struct JointCandidateShape {
         let shape: Shape
@@ -612,12 +656,13 @@ private extension PianoFingeringPlanner {
     func jointShapes(contacts: [ResolvedContact], newCount: Int, previous: Shape?, onset: Double,
                      hand: ScoreHand, retainedDigits: [String: Int], context: JointContext,
                      remembered: [String: JointChoice], damperBridges: [String: PianoFingerDamperBridge],
-                     handSwitchCost: Double,
+                     predictions: [String: PianoFingerDamperBridge], windowIDs: [ClosedRange<Double>: Int],
+                     paidWindows: Set<Int>, handSwitchCost: Double,
                      limit: Int, pruned: inout Int,
                      groups: inout [[String]: [JointCandidateShape]]) throws -> [JointShape] {
         guard newCount > 0 else {
             return [.init(shape: previous, cost: 0, tieBreak: jointShapeKey(previous),
-                          activeKey: jointActiveKey(previous, onset: onset))]
+                          activeKey: jointActiveKey(previous, onset: onset), newWindow: nil)]
         }
         let identities = contacts.map { $0.contact.occurrenceID }.sorted()
         let generated: [JointCandidateShape]
@@ -671,12 +716,45 @@ private extension PianoFingeringPlanner {
                     if !sameHand { reattackCost += handSwitchCost }
                 }
             }
+            let newWindow = jointPrediction(from: previous, to: shape, hand: hand, predictions: predictions)
+                .flatMap { windowIDs[$0] }.flatMap { paidWindows.contains($0) ? nil : $0 }
             candidates.append(.init(shape: shape, cost: shape.staticCost + transition + reattackCost,
-                                    tieBreak: candidate.tieBreak, activeKey: candidate.activeKey))
+                                    tieBreak: candidate.tieBreak, activeKey: candidate.activeKey,
+                                    newWindow: newWindow))
         }
-        candidates.sort { $0.cost == $1.cost ? $0.tieBreak < $1.tieBreak : $0.cost < $1.cost }
-        pruned += max(0, candidates.count - limit)
-        return Array(candidates.prefix(limit))
+        func potential(_ state: JointShape) -> Double {
+            state.cost - (state.newWindow == nil ? 0 : PianoDamperWindowLedger.activationBenefit)
+        }
+        candidates.sort {
+            let a = potential($0), b = potential($1)
+            return a == b ? $0.tieBreak < $1.tieBreak : a < b
+        }
+        guard candidates.count > limit else { return candidates }
+        guard candidates.contains(where: { $0.newWindow != nil }) else {
+            pruned += candidates.count - limit
+            return Array(candidates.prefix(limit))
+        }
+        // 联合计账前保留该手的两种选择；即使单手只剩一槽，也不能提前假定另一手没踩板。
+        // 双手配对后仍受原有的全局状态与转移预算限制。
+        var signatures = Set<Int?>()
+        let representatives = candidates.filter { signatures.insert($0.newWindow).inserted }
+        let reserved = Set(representatives.map(\.tieBreak))
+        let capacity = max(limit, representatives.count)
+        let retained = Array((representatives + candidates.filter { !reserved.contains($0.tieBreak) }).prefix(capacity))
+        pruned += candidates.count - retained.count
+        return retained
+    }
+
+    func jointPrediction(from previous: Shape?, to current: Shape, hand: ScoreHand,
+                         predictions: [String: PianoFingerDamperBridge]) -> ClosedRange<Double>? {
+        guard !predictions.isEmpty, let previous else { return nil }
+        let from = previous.assignments.filter { $0.contact.onsetSeconds == previous.onsetSeconds }
+        let to = current.assignments.filter { $0.contact.onsetSeconds == current.onsetSeconds }
+        guard from.count == 1, to.count == 1, let a = from.first, let b = to.first,
+              a.contact.contact.midiNote != b.contact.contact.midiNote,
+              let bridge = predictions[b.contact.contact.occurrenceID] else { return nil }
+        return bridge.activatedPrediction(after: a.contact.contact.occurrenceID,
+                                           hand: hand, fromFinger: a.finger, toFinger: b.finger)
     }
 
     func jointStateOrder(_ lhs: JointState, _ rhs: JointState) -> Bool {

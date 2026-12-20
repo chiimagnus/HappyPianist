@@ -21,7 +21,7 @@ public extension PreparedScorePerformance {
         guard let physical = plan.physicalKeyPlan, physical.planning?.configuration.couplesFingeringAndDamper == true
         else { return [] }
         guard bridges.values.contains(where: { $0.authoredSupport == nil }) else { return [] }
-        var events: [ScorePerformanceChannelEvent] = []
+        var selectedWindows = Set<ClosedRange<Double>>()
         let hands = Dictionary(grouping: physical.strokes, by: \.handAssignment.hand)
         for (hand, strokes) in hands {
             let attacks = Dictionary(grouping: strokes.filter { $0.performance != nil }, by: {
@@ -31,13 +31,17 @@ public extension PreparedScorePerformance {
                 guard previous.value.count == 1, next.value.count == 1,
                       let from = previous.value.first, let to = next.value.first,
                       let a = from.performance, let b = to.performance,
-                      let bridge = bridges[to.id.description], bridge.from == from.id.description,
-                      bridge.usesPedal(fromHand: hand, fromFinger: a.finger, toHand: hand, toFinger: b.finger)
+                      from.midiNote != to.midiNote,
+                      let bridge = bridges[to.id.description],
+                      let window = bridge.activatedPrediction(
+                        after: from.id.description, hand: hand, fromFinger: a.finger, toFinger: b.finger)
                 else { continue }
-                events.append(contentsOf: bridge.predictedEvents(leadInSeconds: leadInSeconds))
+                selectedWindows.insert(window)
             }
         }
-        return ScorePerformanceChannelEvent.playbackOrdered(events)
+        return ScorePerformanceChannelEvent.playbackOrdered(selectedWindows.flatMap { window in
+            PianoFingerDamperBridge.events(for: window, leadInSeconds: leadInSeconds)
+        })
     }
 }
 
@@ -119,8 +123,7 @@ private enum ScoreFingerDamperPreparation {
             for voice in entry.voices { byVoice[voice, default: []].append(entry) }
         }
         let timing = PianoMechanicalTiming.r1
-        var written: [String: PianoFingerDamperBridge] = [:]
-        var forecast: [Int: (bridge: PianoFingerDamperBridge, centerSpeed: Double)] = [:]
+        var bridges: [String: PianoFingerDamperBridge] = [:]
         for entriesInVoice in byVoice.values {
             let attacks = Dictionary(grouping: entriesInVoice, by: { $0.note.onset }).sorted { $0.key < $1.key }
             var windowIndex = 0
@@ -149,21 +152,10 @@ private enum ScoreFingerDamperPreparation {
                 else { continue }
                 let bridge = PianoFingerDamperBridge(from: a.occurrence, to: b.occurrence, window: window,
                                                       authoredSupport: hasWrittenPedal ? .fullSustain : nil)
-                if hasWrittenPedal {
-                    written[bridge.to] = bridge
-                } else if let prior = forecast[windowIndex] {
-                    if centerSpeed < prior.centerSpeed
-                        || (centerSpeed == prior.centerSpeed && bridge.to < prior.bridge.to) {
-                        forecast[windowIndex] = (bridge, centerSpeed)
-                    }
-                } else {
-                    forecast[windowIndex] = (bridge, centerSpeed)
-                }
+                bridges[bridge.to] = bridge
             }
         }
-        // ponytail: 预测窗只取一个代表接续，确定性地选较宽松的换键；原谱窗不重复计踩板。
-        return hasWrittenPedal ? written
-            : Dictionary(uniqueKeysWithValues: forecast.values.map { ($0.bridge.to, $0.bridge) })
+        return bridges
     }
 
     private static func fullSustainWindows(_ events: [ScorePerformanceChannelEvent],

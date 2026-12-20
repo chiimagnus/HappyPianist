@@ -422,16 +422,12 @@ public struct PianoFingeringPlanner: Sendable {
         let preferredCrossover = movingOutward ? thumbUnder : overThumb
         let next = currentAssignment.contact.contact.occurrenceID
         let previousID = previousAssignment.contact.contact.occurrenceID
-        // 有踏板的候选仍走上方同一机械约束；只比较可听接续下的同指重新落键。
-        // 代价包含一次踩板的清晰度开销，不能把湿的同指横移当成无代价。
+        // 写定踏板只改变连续顺指偏好；预测窗的开销由联合状态计一次。
         let bridge = damperBridges[next].flatMap { $0.from == previousID ? $0 : nil }
         let writtenSustain = bridge?.authoredSupport == .fullSustain
-        let predictedSustain = bridge?.authoredSupport == nil && bridge?.usesPedal(
-            fromHand: hand, fromFinger: previousAssignment.finger, toHand: hand, toFinger: currentAssignment.finger
-        ) == true
         // 谱内的满踏已经承担声音接续；手指仍完全释放后才换键，只减轻干奏的连续顺指偏好。
         let directionWeight = writtenSustain ? 0.55 : 1
-        let inversionCost = predictedSustain ? 0.035 : 0.08 * directionWeight
+        let inversionCost = 0.08 * directionWeight
         cost += Double(abs(currentFinger - previousFinger)) * 0.015
         if interval > 0 {
             if currentFinger == previousFinger + 1 {

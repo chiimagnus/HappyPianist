@@ -54,7 +54,7 @@ enum SourceCandidate {
             usage = "--recital-plan source.musicxml private-plan.json"
         case .performance:
             allowed = sharedOptions.union(["--research-projection", "--title", "--motion", "--damper-interpretation"])
-            usage = "--recital-performance source.musicxml title.hpperformance [--title title] [--motion verified-v2.json | --damper-interpretation joint-fingering-pedal-v1]"
+            usage = "--recital-performance source.musicxml title.hpperformance [--title title] [--motion verified-v2.json | --damper-interpretation joint-fingering-pedal-v2]"
         }
         guard arguments.count >= (mode == .projection ? 4 : 2), arguments.count.isMultiple(of: 2) else {
             throw PerformancePreparation.failure("Usage: PerformanceExport " + usage)
@@ -69,7 +69,7 @@ enum SourceCandidate {
         if let requested = options["--damper-interpretation"] {
             guard let mode = PianoDamperInterpretation(rawValue: requested),
                   options["--motion"] == nil, options["--research-projection"] == nil else {
-                throw PerformancePreparation.failure("Choose joint-fingering-pedal-v1 without a motion or research-projection override")
+                throw PerformancePreparation.failure("Choose joint-fingering-pedal-v2 without a motion or research-projection override")
             }
             damperInterpretation = mode
         } else {
@@ -125,8 +125,8 @@ enum SourceCandidate {
         } ?? PianoPerformancePlanningConfiguration(keyboardSHA256: PerformancePreparation.hash(keyboardBytes),
             candidateIndex: candidateIndex)
         let configuration = damperInterpretation == nil ? baseConfiguration : baseConfiguration.couplingFingeringAndDamper()
-        guard configuration.isValid, configuration.keyboardSHA256 == PerformancePreparation.hash(keyboardBytes),
-              configuration.couplesFingeringAndDamper == (damperInterpretation != nil) else {
+        guard configuration.keyboardSHA256 == PerformancePreparation.hash(keyboardBytes),
+              configuration.matchesDamperInterpretation(damperInterpretation) else {
             throw PerformancePreparation.failure("Planning configuration does not identify the supplied keyboard and current mechanical constraints")
         }
         let planning = try PianoPerformancePlanningRequest(configuration: configuration, keyboardGeometryBytes: keyboardBytes)
@@ -139,7 +139,7 @@ enum SourceCandidate {
         let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both)
         try PerformancePreparation.validateMechanicalSourceTiming(prepared, timeline: timeline)
         var predictedDamperEventCount: Int?
-        if damperInterpretation == .jointFingeringV1 {
+        if damperInterpretation == .jointFingeringV2 {
             predictedDamperEventCount = prepared.coupledDamperEvents(bridges: bridges, leadInSeconds: configuration.leadInSeconds).count
         }
         let encoder = JSONEncoder()

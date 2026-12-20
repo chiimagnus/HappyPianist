@@ -345,8 +345,8 @@ actor RecitalArchiveLoader {
         guard plan.sourceScoreIdentity.scoreRevision == scoreHash,
               let physical = plan.physicalKeyPlan,
               physical.interpretationProfileID == MusicXMLInterpretationProfile.r1PianoReference.id,
-              let configuration = physical.planning?.configuration, configuration.isValid,
-              configuration.couplesFingeringAndDamper == (damperInterpretation == .jointFingeringV1),
+              let configuration = physical.planning?.configuration,
+              configuration.matchesDamperInterpretation(damperInterpretation),
               plan.physicalKeyValidationIssues.isEmpty else {
             throw RecitalArchiveError.inconsistentPerformance
         }

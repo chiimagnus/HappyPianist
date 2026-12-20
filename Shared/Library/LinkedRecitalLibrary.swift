@@ -29,13 +29,23 @@ struct RecitalPerformanceFile: Decodable, Sendable {
 
         private struct ScoreIdentity: Decodable {
             struct SourceIdentity: Decodable { let scoreRevision: String }
+            struct Physical: Decodable {
+                struct Planning: Decodable { let configuration: PianoPerformancePlanningConfiguration }
+                let planning: Planning?
+            }
             let sourceScoreIdentity: SourceIdentity
+            let physicalKeyPlan: Physical?
         }
 
         func matchingTitle(scoreHash: String) throws -> String? {
             guard !planJSON.isEmpty, planJSON.utf8.count <= 64 * 1_048_576 else { return nil }
             let plan = try JSONDecoder().decode(ScoreIdentity.self, from: Data(planJSON.utf8))
             guard plan.sourceScoreIdentity.scoreRevision == scoreHash else { return nil }
+            if let configuration = plan.physicalKeyPlan?.planning?.configuration {
+                guard configuration.matchesDamperInterpretation(damperInterpretation) else { return nil }
+            } else if damperInterpretation != nil {
+                return nil
+            }
             return try RecitalPerformanceFile.checkedTitle(title, version: version, damperInterpretation: damperInterpretation)
         }
     }
@@ -96,7 +106,7 @@ struct RecitalPerformanceFile: Decodable, Sendable {
                              damperInterpretation: PianoDamperInterpretation?) throws -> String {
         let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let recognized = switch (version, damperInterpretation) {
-        case (1, nil), (2, .jointFingeringV1?): true
+        case (1, nil), (2, .jointFingeringV2?): true
         default: false
         }
         guard recognized, !text.isEmpty, text.utf8.count <= 500 else {
