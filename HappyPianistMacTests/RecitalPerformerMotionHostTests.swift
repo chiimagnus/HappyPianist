@@ -184,6 +184,21 @@ struct RecitalPerformerMotionHostTests {
         #expect(A.canConnect(hand, a, next, dt))
     }
 
+    @Test func aLongFingerCanOpenAtItsKeyWithoutPreferringAnIsolatedHook() {
+        typealias A = RecitalEventMotion
+        let ready = A.V(0.15, 0.33, 0.17)
+        let compact = A.FingerArc(reference: ready)
+        let opening = ready * 0.55
+        let hook = A.V(0.02, 0.03, 0.46)
+        #expect(compact.loss(opening, followsKey: true) < 1e-12)
+        #expect(compact.loss(opening, followsKey: false) > compact.loss(ready, followsKey: false))
+        #expect(compact.loss(hook, followsKey: true) > compact.loss(opening, followsKey: true))
+
+        let wideChord = A.FingerArc(reference: opening)
+        #expect(wideChord.loss(opening, followsKey: false) < 1e-12)
+        #expect(wideChord.loss(hook, followsKey: false) > wideChord.loss(opening, followsKey: false))
+    }
+
     @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {
         let piano = Entity()
         #expect(throws: RecitalPianoContactSurface.Failure.invalidFrontRail) {

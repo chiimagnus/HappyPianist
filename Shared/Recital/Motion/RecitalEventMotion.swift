@@ -782,6 +782,42 @@ enum RecitalEventMotion {
         }
     }
 
+    /// A long finger can open or curl along the armature's current
+    /// hand form. Bending just one hinge against that form is a different
+    /// motion, even if the fingertip lands in the same place.
+    struct FingerArc {
+        let axis: V
+        let relaxedBend: Double
+
+        init(reference: V) {
+            relaxedBend = simd_length(reference)
+            axis = relaxedBend > 0 ? reference / relaxedBend : .zero
+        }
+
+        func independentBend(_ angles: V) -> V {
+            angles - axis * simd_dot(angles, axis)
+        }
+
+        func loss(_ angles: V, followsKey: Bool) -> Double {
+            let displaced = independentBend(angles)
+            let flattening = followsKey ? 0 : max(0, relaxedBend - simd_dot(angles, axis))
+            return simd_length_squared(displaced) + flattening * flattening
+        }
+    }
+
+    private static func bendAngles(_ x: Vars, _ first: Int) -> V {
+        V(x[first], x[first + 2], x[first + 3])
+    }
+
+    private static func handFormLoss(_ state: State, _ goal: Goal) -> Double {
+        (1..<5).reduce(0) { subtotal, finger in
+            let j = 7 + finger * 4
+            let arc = FingerArc(reference: bendAngles(goal.seed.x, j))
+            let followsKey = goal.targets[finger]?.followsKey == true
+            return subtotal + arc.loss(bendAngles(state.x, j), followsKey: followsKey)
+        }
+    }
+
     private static func fingerPose(
         _ h: Hand, _ goal: Goal, _ start: State, _ prior: State, steps: Int, _ update: inout Update
     ) throws -> State {
@@ -835,6 +871,23 @@ enum RecitalEventMotion {
                         if squeeze > ceiling {
                             update.add(g, -0.56 * sign * (squeeze - ceiling), 0.006, f)
                         }
+                    }
+                }
+                if f > 0 {
+                    // Curvature is relative to the moving palm and to the
+                    // natural arch for this phase, not a single fixed angle.
+                    // Contact remains free to drive actual pressing fingers.
+                    let j = 7 + 4 * f
+                    let arc = FingerArc(reference: bendAngles(goal.seed.x, j))
+                    let deviation = arc.independentBend(bendAngles(s.x, j))
+                    let joints = [j, j + 2, j + 3]
+                    let freedom = tar?.followsKey == true ? 0.16 : 0.065
+                    for k in 0..<3 {
+                        var derivative = Vars.zero
+                        for column in 0..<3 {
+                            derivative[joints[column]] = (k == column ? 1 : 0) - arc.axis[k] * arc.axis[column]
+                        }
+                        update.add(derivative, -deviation[k], freedom, f)
                     }
                 }
                 if let t = tar {
@@ -950,6 +1003,7 @@ enum RecitalEventMotion {
         let section: [Sample]
         let gaps: Int
         let proximity: Int
+        let handForm: Double
     }
 
     /// Select an entire connected prefix. Native rejection is a broken link,
@@ -976,7 +1030,8 @@ enum RecitalEventMotion {
             let palm = palmPose(hand, g, seed, .lead, &update)
             return try fingerPose(hand, g, palm, palm, steps: 10, &update)
         }
-        var tree = [GesturePrefix(parent: nil, tail: rest, section: [sample(0, rest[0], rest[1])], gaps: 0, proximity: 0)]
+        var tree = [GesturePrefix(parent: nil, tail: rest, section: [sample(0, rest[0], rest[1])],
+                                  gaps: 0, proximity: 0, handForm: 0)]
         var frontier = [0]
         for (start, end) in zip(seams, seams.dropFirst()) {
             try checkBudget()
@@ -1033,9 +1088,14 @@ enum RecitalEventMotion {
                             verified += 1
                         }
                         let rejected = verified != offsets.count
+                        let form = offsets.reduce(0.0) { total, i in
+                            let t = start + i
+                            let cost = handFormLoss(left[i], goals[0][t]) + handFormLoss(right[i], goals[1][t])
+                            return total + cost * (clock[t] - clock[t - 1])
+                        }
                         complete.append(.init(parent: parent, tail: [left.last!, right.last!],
                                               section: Array(poses.dropFirst()), gaps: prefix.gaps + (rejected ? 1 : 0),
-                                              proximity: prefix.proximity + checks))
+                                              proximity: prefix.proximity + checks, handForm: prefix.handForm + form))
                     }
                 }
             }
@@ -1043,18 +1103,29 @@ enum RecitalEventMotion {
                 if a.gaps != b.gaps { return a.gaps < b.gaps }
                 // A diagnostic prefix can still be read to explain a
                 // failure. Its partial evidence can never certify an edge.
-                return a.gaps > 0 && a.proximity > b.proximity
+                if a.gaps > 0 && a.proximity != b.proximity { return a.proximity > b.proximity }
+                return a.handForm < b.handForm
             }
-            frontier = []
-            for node in complete {
-                guard node.gaps == complete.first?.gaps else { break }
-                let duplicate = frontier.contains { k in
-                    zip(tree[k].tail, node.tail).allSatisfy { a, b in a.x == b.x }
+            guard let best = complete.first else { throw Generation.Failure.unsupportedPose }
+            frontier = [tree.count]
+            tree.append(best)
+            let ahead = min(end + 1, clock.count - 1)
+            let playing = hands.indices.filter { side in
+                goals[side][ahead].transport || goals[side][ahead].targets.contains { $0?.active == true }
+            }
+            let alternatives = complete.dropFirst().prefix { $0.gaps == best.gaps }.filter { node in
+                zip(best.tail, node.tail).contains { a, b in a.x != b.x }
+            }
+            // Keep a meaningfully different way for the playing hand to
+            // begin the next segment, not just another quiet-hand shape.
+            let alternate = alternatives.first { node in
+                playing.contains { side in
+                    (0..<7).contains { j in node.tail[side].x[j] != best.tail[side].x[j] }
                 }
-                guard !duplicate else { continue }
+            } ?? alternatives.first
+            if let alternate {
                 frontier.append(tree.count)
-                tree.append(node)
-                if frontier.count == 2 { break }
+                tree.append(alternate)
             }
         }
         guard var terminal = frontier.first else { throw Generation.Failure.unsupportedPose }
