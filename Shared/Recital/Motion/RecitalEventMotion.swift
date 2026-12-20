@@ -106,7 +106,15 @@ enum RecitalEventMotion {
             return Self.goals(hand, keys, caps, request.events, clock, depths, spreadIDs, spread,
                               retaps: retaps, bearing: guide)
         }
-        let path = try author(hands, goals, clock, evidence: evidence, checkBudget: checkBudget)
+        let byID = Dictionary(uniqueKeysWithValues: request.events.map { ($0.id, $0) })
+        let repeating = hands.map { hand in
+            request.events.compactMap { event -> ClosedRange<Double>? in
+                guard (event.hand == .left) == hand.left, let nextID = retaps[event.id], let next = byID[nextID],
+                      event.end < next.start else { return nil }
+                return event.end...next.start
+            }
+        }
+        let path = try author(hands, goals, clock, repeating: repeating, evidence: evidence, checkBudget: checkBudget)
         return path.filter { request.window.contains($0.time) }
     }
 
@@ -984,14 +992,14 @@ enum RecitalEventMotion {
     }
 
     private enum PalmChoice: Equatable {
-        case stay, lead, nearSide, followKeyTravel
+        case stay, lead, nearSide, followKeyTravel, continueTravel
     }
 
     /// The wrist is a world-space decision, made without a fingertip
     /// Jacobian. Contact feasibility can reject this complete palm choice.
     private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, _ choice: PalmChoice,
                                  _ update: inout Update) -> State {
-        guard choice != .stay else { return start }
+        guard choice != .stay, choice != .continueTravel else { return start }
         var target = goal.nominal
         if choice == .nearSide, let span = goal.bearingInterval {
             target.x = clamp(start.p.x, span.lowerBound, span.upperBound)
@@ -1018,9 +1026,43 @@ enum RecitalEventMotion {
         return state
     }
 
+    // One tangent belongs to both segments at the join. A change of
+    // pressure phase does not restart the momentum of the whole arm.
+    struct PalmSegment {
+        let first, last, incoming, outgoing: Vars
+        let seconds: Double
+
+        func pose(at u: Double) -> Vars {
+            let a = u * u, b = a * u
+            return first * (2 * b - 3 * a + 1) + incoming * ((b - 2 * a + u) * seconds)
+                + last * (3 * a - 2 * b) + outgoing * ((b - a) * seconds)
+        }
+
+        static func coasting(first: Vars, velocity: Vars, over seconds: Double, following: Double = 0,
+                             lower: Vars, upper: Vars) -> PalmSegment? {
+            let last = first + velocity * seconds
+            let nextHandle = last + velocity * (following / 3)
+            guard [last, nextHandle].allSatisfy({ state in
+                (0..<7).allSatisfy { lower[$0] <= state[$0] && state[$0] <= upper[$0] }
+            }) else { return nil }
+            return .init(first: first, last: last, incoming: velocity, outgoing: velocity, seconds: seconds)
+        }
+
+        static func tangent(chord: Double, next: Double) -> Double {
+            guard chord != 0, next != 0, chord.sign == next.sign else { return 0 }
+            return 2 / (1 / chord + 1 / next)
+        }
+    }
+
+    private struct HandSegment {
+        let poses: [State]
+        let outgoing: Vars
+    }
+
     private struct GesturePrefix {
         let parent: Int?
         let tail: [State]
+        let outgoing: [Vars]
         let section: [Sample]
         let gaps: Int
         let proximity: Int
@@ -1030,7 +1072,7 @@ enum RecitalEventMotion {
     /// Select an entire connected prefix. Native rejection is a broken link,
     /// not a reason to bend a finger harder or move a previously chosen wrist.
     static func author(
-        _ hands: [Hand], _ goals: [[Goal]], _ clock: [Double],
+        _ hands: [Hand], _ goals: [[Goal]], _ clock: [Double], repeating: [[ClosedRange<Double>]] = [],
         evidence: SegmentEvidence, checkBudget: () throws -> Void
     ) throws -> [Sample] {
         var update = Update()
@@ -1051,27 +1093,75 @@ enum RecitalEventMotion {
             let palm = palmPose(hand, g, seed, .lead, &update)
             return try fingerPose(hand, g, palm, palm, steps: 10, &update)
         }
-        var tree = [GesturePrefix(parent: nil, tail: rest, section: [sample(0, rest[0], rest[1])],
+        var tree = [GesturePrefix(parent: nil, tail: rest, outgoing: [.zero, .zero], section: [sample(0, rest[0], rest[1])],
                                   gaps: 0, proximity: 0, handForm: 0)]
         var frontier = [0]
-        for (start, end) in zip(seams, seams.dropFirst()) {
+        for k in seams.indices.dropLast() {
             try checkBudget()
+            let start = seams[k], end = seams[k + 1], elapsed = clock[end] - clock[start]
+            let next = seams[min(k + 2, seams.count - 1)]
             var complete: [GesturePrefix] = []
             for parent in frontier {
                 let prefix = tree[parent]
-                let variants = try hands.indices.map { side -> [[State]] in
+                let variants = try hands.indices.map { side -> [HandSegment] in
                     let hand = hands[side], initial = prefix.tail[side], plan = goals[side]
+                    let previous = prefix.outgoing[side]
                     let transport = (start...end).contains { plan[$0].transport }
-                    let choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .followKeyTravel]
-                    var result: [[State]] = []
+                    let coasting = repeating.indices.contains(side) &&
+                        repeating[side].contains { $0.contains(clock[start]) && $0.contains(clock[end]) }
+                    var choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .followKeyTravel]
+                    // Coasting does not displace the ordinary candidates:
+                    // another finger of this hand can need a new support.
+                    if coasting { choices.insert(.continueTravel, at: 0) }
+                    var result: [HandSegment] = []
                     for choice in choices {
-                        // Author the whole seven-axis arm segment first.
+                        try checkBudget()
+                        var endArm = palmPose(hand, plan[end], initial, choice, &update)
+                        var outgoing = Vars.zero
+                        if choice == .continueTravel {
+                            guard let linear = PalmSegment.coasting(first: initial.x, velocity: previous, over: elapsed,
+                                                                    following: clock[next] - clock[end],
+                                                                    lower: hand.lower, upper: hand.upper) else { continue }
+                            endArm.x = linear.last
+                            endArm.refreshArm(hand)
+                            outgoing = linear.outgoing
+                        } else if choice == .stay {
+                            // To stop, brake over the real interval rather
+                            // than replacing the previous velocity outright.
+                            let displacement = previous * (elapsed * 0.5)
+                            for j in 0..<7 { endArm.x[j] = initial.x[j] + displacement[j] }
+                            endArm.limit(hand)
+                        } else {
+                            endArm = connectedPalm(hand, from: initial, toward: endArm, over: elapsed)
+                            if next > end {
+                                let dt = clock[next] - clock[end]
+                                let future = palmPose(hand, plan[next], endArm, choice, &update)
+                                for j in 0..<7 {
+                                    let v = PalmSegment.tangent(chord: (endArm.x[j] - initial.x[j]) / elapsed,
+                                                                next: (future.x[j] - endArm.x[j]) / dt)
+                                    let low = max((endArm.x[j] - hand.upper[j]) * 3 / elapsed,
+                                                  (hand.lower[j] - endArm.x[j]) * 3 / dt)
+                                    let high = min((endArm.x[j] - hand.lower[j]) * 3 / elapsed,
+                                                   (hand.upper[j] - endArm.x[j]) * 3 / dt)
+                                    outgoing[j] = clamp(v, low, high)
+                                }
+                            }
+                        }
+                        let curve = PalmSegment(first: initial.x, last: endArm.x, incoming: previous,
+                                                outgoing: outgoing, seconds: elapsed)
                         var arm = [initial]
                         for i in (start + 1)...end {
-                            let goal = plan[i], previous = arm.last!
-                            let proposed = palmPose(hand, goal, previous, choice, &update)
-                            arm.append(connectedPalm(hand, from: previous, toward: proposed, over: clock[i] - clock[i - 1]))
+                            var state = initial
+                            let target = curve.pose(at: (clock[i] - clock[start]) / elapsed)
+                            for j in 0..<7 { state.x[j] = target[j] }
+                            state.refreshArm(hand)
+                            arm.append(state)
                         }
+                        // A curve outside calibration bounds is not a pose
+                        // candidate; no downstream finger fit clips its arc.
+                        guard arm.allSatisfy({ state in
+                            (0..<7).allSatisfy { j in hand.lower[j] <= state.x[j] && state.x[j] <= hand.upper[j] }
+                        }) else { continue }
                         // Now give each finger its own duty and freedom in
                         // the chosen palm frame; the arm track is immutable.
                         var span = [initial]
@@ -1086,8 +1176,10 @@ enum RecitalEventMotion {
                             let fitted = try fingerPose(hand, goal, local, preferred, steps: 8, &update)
                             span.append(connectedFingers(from: previous, toward: fitted, over: clock[i] - clock[i - 1]))
                         }
-                        if !result.contains(where: { other in zip(other, span).allSatisfy({ $0.x == $1.x }) }) {
-                            result.append(span)
+                        if !result.contains(where: { other in
+                            other.outgoing == outgoing && zip(other.poses, span).allSatisfy({ $0.x == $1.x })
+                        }) {
+                            result.append(.init(poses: span, outgoing: outgoing))
                         }
                     }
                     return result
@@ -1096,7 +1188,7 @@ enum RecitalEventMotion {
                 for left in variants[0] {
                     for right in variants[1] {
                         try checkBudget()
-                        let poses = (0...end - start).map { i in sample(start + i, left[i], right[i]) }
+                        let poses = (0...end - start).map { i in sample(start + i, left.poses[i], right.poses[i]) }
                         var verified = 0, checks = 0
                         // A clear final pair does not license the preceding
                         // key travel. Continue through all real grid edges
@@ -1111,11 +1203,11 @@ enum RecitalEventMotion {
                         let rejected = verified != offsets.count
                         let form = offsets.reduce(0.0) { total, i in
                             let t = start + i
-                            let cost = handFormLoss(left[i], goals[0][t]) + handFormLoss(right[i], goals[1][t])
+                            let cost = handFormLoss(left.poses[i], goals[0][t]) + handFormLoss(right.poses[i], goals[1][t])
                             return total + cost * (clock[t] - clock[t - 1])
                         }
-                        complete.append(.init(parent: parent, tail: [left.last!, right.last!],
-                                              section: Array(poses.dropFirst()), gaps: prefix.gaps + (rejected ? 1 : 0),
+                        complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
+                                              outgoing: [left.outgoing, right.outgoing], section: Array(poses.dropFirst()), gaps: prefix.gaps + (rejected ? 1 : 0),
                                               proximity: prefix.proximity + checks, handForm: prefix.handForm + form))
                     }
                 }
@@ -1135,7 +1227,7 @@ enum RecitalEventMotion {
                 goals[side][ahead].transport || goals[side][ahead].targets.contains { $0?.active == true }
             }
             let alternatives = complete.dropFirst().prefix { $0.gaps == best.gaps }.filter { node in
-                zip(best.tail, node.tail).contains { a, b in a.x != b.x }
+                best.outgoing != node.outgoing || zip(best.tail, node.tail).contains { a, b in a.x != b.x }
             }
             // Keep a meaningfully different way for the playing hand to
             // begin the next segment, not just another quiet-hand shape.

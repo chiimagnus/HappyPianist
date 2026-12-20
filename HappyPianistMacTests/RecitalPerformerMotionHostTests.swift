@@ -229,6 +229,33 @@ struct RecitalPerformerMotionHostTests {
         #expect(arc.loss(deep) > 0.01)
     }
 
+    @Test func aMechanicalRearmInTheMiddleOfArmTravelKeepsTheVelocityOfThePreviousSegment() throws {
+        typealias A = RecitalEventMotion
+        var velocity = A.Vars.zero
+        velocity[0] = 0.8
+        let end = velocity * 0.08
+        let approach = A.PalmSegment(first: .zero, last: end, incoming: .zero, outgoing: velocity, seconds: 0.10)
+        // Exact gap between the two documented K.2 mechanical strokes.
+        let gap = 8.465 - 8.464921875
+        let across = try #require(A.PalmSegment.coasting(first: end, velocity: velocity, over: gap,
+                                                        lower: .init(repeating: -1), upper: .init(repeating: 1)))
+        let h = 0.000001
+        let fromBefore = (approach.pose(at: 1)[0] - approach.pose(at: 1 - h / approach.seconds)[0]) / h
+        let fromAfter = (across.pose(at: h / gap)[0] - across.pose(at: 0)[0]) / h
+        #expect(abs(fromBefore - fromAfter) < 0.00004)
+        #expect(abs(across.pose(at: 1)[0] - across.pose(at: 0)[0] - velocity[0] * gap) < 1e-12)
+        #expect(across.pose(at: 0.5)[0] > across.pose(at: 0)[0])
+        #expect(A.PalmSegment.tangent(chord: 0.8, next: 1.0) > 0)
+        #expect(A.PalmSegment.tangent(chord: 0.8, next: -1.0) == 0)
+        var bound = A.Vars(repeating: 1)
+        bound[0] = end[0] + 0.00005
+        #expect(A.PalmSegment.coasting(first: end, velocity: velocity, over: gap,
+                                      lower: .init(repeating: -1), upper: bound) == nil)
+        bound[0] = across.last[0]
+        #expect(A.PalmSegment.coasting(first: end, velocity: velocity, over: gap, following: 0.04,
+                                      lower: .init(repeating: -1), upper: bound) == nil)
+    }
+
     @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {
         let piano = Entity()
         #expect(throws: RecitalPianoContactSurface.Failure.invalidFrontRail) {
