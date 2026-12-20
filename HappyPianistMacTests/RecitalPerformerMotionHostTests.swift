@@ -183,6 +183,24 @@ struct RecitalPerformerMotionHostTests {
         #expect(travel(turn: atRest, duty: .release(1)) == 0)
         #expect(travel(turn: down, duty: .free) == 0)
 
+        var ready = A.State()
+        ready.refreshArm(hands[1])
+        let reachable = try #require(A.palmRegion(hands[1], baseline, at: ready))
+        let constrained = reachable.project(baseline.nominal)
+        #expect(constrained != baseline.nominal)
+        #expect(reachable.project(constrained) == constrained)
+
+        let other = try G.Event(id: "other-key", attackEventIDs: ["other-key"], midi: 41, hand: .right,
+            finger: 4, start: event.start, strike: event.strike, release: event.release, end: event.end)
+        let otherKey = A.Key(stage.geometry.keys[other.midi - 21])
+        let otherCap = try A.ContactCap(engine.keyboard.keys[other.midi - 21])
+        var disjoint = baseline
+        disjoint.targets[3] = .init(event: other, key: otherKey, cap: otherCap,
+            turn: A.Q(angle: 0, axis: A.keyAxis), weight: 1, center: otherKey.restingContact(finger: 4),
+            normal: -A.down, phase: 0, duty: .press, followsRearm: false)
+        #expect(A.palmRegion(hands[1], disjoint, at: ready) == nil)
+
+
     }
 
     @Test func fingerSpeedConstraintChecksTheActualRoundedAngles() async throws {

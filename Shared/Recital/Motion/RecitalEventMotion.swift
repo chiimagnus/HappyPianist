@@ -639,12 +639,15 @@ enum RecitalEventMotion {
         let origin: V
         let angle: Float
         let surface: PianoContactGeometry.KeyCap
+        let outline: [V]
 
         init(_ key: RecitalPianoContactSurface.Key) throws {
             let p = key.restTransform.columns.3
             origin = V(Double(p.x), Double(p.y), Double(p.z))
             angle = key.maxAngle
-            surface = try .init(triangles: key.capTriangleIndices.map { key.triangles[$0] })
+            let triangles = key.capTriangleIndices.map { key.triangles[$0] }
+            surface = try .init(triangles: triangles)
+            outline = triangles.flatMap { [$0.a, $0.b, $0.c] }
         }
     }
 
@@ -1012,6 +1015,64 @@ enum RecitalEventMotion {
         case stay, lead, nearSide, followKeyTravel, continueTravel
     }
 
+    struct PalmRegion {
+        var low: V
+        var high: V
+
+        init(low: V, high: V) {
+            self.low = low
+            self.high = high
+        }
+
+        init(points: [V]) {
+            low = points.reduce(V(repeating: .infinity), simd_min)
+            high = points.reduce(V(repeating: -.infinity), simd_max)
+        }
+
+        func overlap(_ other: PalmRegion) -> PalmRegion? {
+            let a = simd_max(low, other.low), b = simd_min(high, other.high)
+            guard (0..<3).allSatisfy({ a[$0] <= b[$0] }) else { return nil }
+            return .init(low: a, high: b)
+        }
+
+        func project(_ p: V) -> V { simd_min(high, simd_max(low, p)) }
+    }
+
+    /// A proposed palm range considers the real key cap and the position
+    /// of the pad in the current palm frame, not the uncurled bind pose.
+    /// The range encloses a few natural bend/spread templates; it's a
+    /// search guide, never proof that the hand fits or the score cannot.
+    static func palmRegion(_ hand: Hand, _ goal: Goal, at palm: State) -> PalmRegion? {
+        var combined: PalmRegion?
+        for (f, target) in goal.targets.enumerated() {
+            guard let target, target.active else { continue }
+            let j = 7 + 4 * f
+            let digit = hand.digits[f]
+            let skin = PalmRegion(points: target.cap.outline.map { target.cap.origin + target.turn.act($0) })
+            var offsets = [V]()
+            for scale in [0.55, 1.0, 1.15] {
+                for spread in [hand.lower[j + 1] / 2, goal.seed.x[j + 1], hand.upper[j + 1] / 2] {
+                    var shape = palm
+                    for bend in [j,j + 2,j + 3] {
+                        shape.x[bend] = clamp(goal.seed.x[bend] * scale, hand.lower[bend], hand.upper[bend])
+                    }
+                    shape.x[j + 1] = clamp(spread, hand.lower[j + 1], hand.upper[j + 1])
+                    let hit = shape.forward(hand, f).samples(digit, target.normal).hit
+                    offsets.append(hit - palm.p)
+                }
+            }
+            let reach = PalmRegion(points: offsets)
+            let range = PalmRegion(low: skin.low - reach.high, high: skin.high - reach.low)
+            if let previous = combined {
+                guard let common = previous.overlap(range) else { return nil }
+                combined = common
+            } else {
+                combined = range
+            }
+        }
+        return combined
+    }
+
     /// The wrist is a world-space decision, made without a fingertip
     /// Jacobian. Contact feasibility can reject this complete palm choice.
     private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, _ choice: PalmChoice,
@@ -1025,6 +1086,9 @@ enum RecitalEventMotion {
         // is solved. Its small down/up motion follows the real key stroke.
         if choice == .followKeyTravel { target.y -= goal.keyTravel }
         var state = start
+        if let region = palmRegion(h, goal, at: start) {
+            target = region.project(target)
+        }
         let anterior = h.digits[2].pivots[0] - h.wrist
         for _ in 0..<9 {
             update.reset((start.x - state.x) / scales)
