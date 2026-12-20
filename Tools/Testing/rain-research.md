@@ -15,16 +15,13 @@
 
 | 变量 | 用途 |
 | --- | --- |
-| `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断；`replay`：旧记录复验；`source-export`：仅导出首音前准备姿态 |
+| `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断 |
 | `HAPPYPIANIST_TEST_RECITAL_ROOT` | 测试专用归档目录，含 `catalog.json`。App 不预载曲目。 |
 | `HAPPYPIANIST_RAIN_MOTION_MANIFEST` | 多曲归档时指定相对 manifest 路径；单曲时可省略。 |
 | `HAPPYPIANIST_RAIN_MOTION_THROUGH` | 完全松开即截止的物理音 ID。默认取首手、另一手、首手首次返回；无此结构时指定实际 ID |
 | `HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT` | 可选，局部改指的独立档案根目录（绝对路径），以计划摘要为子目录；不与原始归档或输出目录重叠 |
 | `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 仅旧求解器每次 0–200 次迭代；不控制事件求解 |
 | `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
-| `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | replay／source-export：已停止追加的原 checkpoint.jsonl 绝对路径 |
-| `HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256` | replay／source-export：原检查点完整 SHA-256 |
-| `HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS` | replay：逗号分隔的原记录 `index`，必须为正整数；0 是 header，不填时间格或编辑器行号 |
 
 ## 执行
 
@@ -66,8 +63,6 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | --- | --- |
 | probe | `RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP`、`RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
 | generate | `native-event/v3` 报告、检查点、恢复摘要和拒绝记录。分别核对求解耗时、检查范围、实际 `motion-N.json` 数量与起止 |
-| replay | `RAIN_NATIVE_REPLAY_STARTED`／`RAIN_NATIVE_REPLAY_COMPLETE`、replay-source.json 和每格 replay-native-record-ID.json；核对原 Attempt 前态、材料身份与实际 TRS，不拼接发布或自动续算 |
-| source-export | `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE`；只接受首音前、无接触的检查点，`newSolverSamples` 和 `newGeometryAudits` 均为 0 |
 
 生成以整曲的音乐和机械时钟为基准，不重写指派和时序。仅诊断当前整曲交付的阻塞：同版播放器回读姿态后验原生蒙皮、键体及边界，不把求解器残差算作接触证据。具体试探和采样由[原生动作生成代码](../../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)定义，几何证据按[皮肤接触诊断](../../docs/testing.md#真实皮肤接触与手部素材)解释。
 
@@ -77,7 +72,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 
 ## 研究动作预览
 
-`source-export` 只提供准备姿态诊断，不导出演奏。生成得到的 `motion-N.json` 是研究片段；其来源哈希绑定原报告字节，而非检查点。
+生成得到的 `motion-N.json` 是研究片段；它绑定原报告字节。旧检查点留作记录，要复现请用当时的源码。
 
 按[运行时动作](../../docs/configuration.md#运行时动作)将候选与同版演奏计划封入 `.hpperformance`，放在[已连接文件夹](../../docs/configuration.md#曲谱资源库)中的原谱旁。研究 JSON 不可单独播放。
 核对 App bundle 未包含候选，文件身份不匹配时拒绝；在实际测试平台核对播放、暂停、定位、切换与关闭。
