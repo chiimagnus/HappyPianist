@@ -9,6 +9,108 @@ import Testing
 
 @MainActor
 struct RecitalPerformerMotionHostTests {
+    @Test func onlyTheReleasingFingerMayLeaveDuringTheOtherHandsHold() throws {
+        typealias G = RecitalNativeMotionGeneration
+        let arriving = try G.Event(id: "arriving", attackEventIDs: ["arriving"], midi: 50, hand: .left,
+            finger: 2, start: 0.965, strike: 1, release: 1.5, end: 1.545)
+        let departing = try G.Event(id: "departing", attackEventIDs: ["departing"], midi: 55, hand: .left,
+            finger: 1, start: 0.1, strike: 0.135, release: 1, end: 1.045)
+        let held = try G.Event(id: "held", attackEventIDs: ["held"], midi: 66, hand: .right,
+            finger: 2, start: 0.2, strike: 0.235, release: 1.2, end: 1.245)
+        let events = [departing, held, arriving]
+
+        func observed(_ t: Double, missing: Set<String>, onRail: Bool = false) throws -> G.Measurement {
+            let status = onRail ? "violation" : "clear"
+            let surface = try JSONDecoder().decode(G.SurfaceReview.self, from: Data(
+                #"{"clear":true,"skinStatus":"clear","crossingPairs":[],"crossingKinds":[],"keyWitnesses":[],"issues":[],"reviewedKeyFaces":0,"depthBoundFacetTests":0,"frontRail":{"status":"\#(status)","intersections":[],"issues":[],"testedPairs":0}}"#.utf8))
+            let contacts = events.filter { $0.start <= t && t <= $0.end }.map { e in
+                let distance = missing.contains(e.id) ? 0.03 : 0.00018
+                return G.ContactMeasurement(occurrenceID: e.id, hand: e.hand.rawValue, finger: e.finger,
+                    midi: e.midi, depth: 1, coreDistanceMeters: distance, nativeDistanceMeters: distance,
+                    coreProjectionInside: distance < 0.0004, nativeProjectionInside: distance < 0.0004,
+                    coreNormalDot: -1, nativeNormalDot: -1, coreNormalY: -1, nativeNormalY: -1, duty: e.handDuty(at: t),
+                    compactTriangleIndex: 0, sourceModelID: "fixture", sourcePartID: "fixture",
+                    sourceTriangle: 0, sourceKeyCapTriangle: 0)
+            }
+            return .init(maximumCoreNativeDifferenceMeters: 0, lowestCoreVertexY: 1, lowestNativeVertexY: 1,
+                highestKeyCapY: 0, contacts: contacts, surface: surface)
+        }
+
+        #expect(arriving.handDuty(at: 0.9) == .free)
+        #expect(arriving.handDuty(at: 0.965) == .press)
+        #expect(!((try observed(1.0.nextDown, missing: ["departing"])).passesGeometry))
+        let released = try observed(1, missing: ["departing"])
+        #expect(released.contacts.count == 3)
+        #expect(released.covers(events, at: 1))
+        #expect(released.passesGeometry)
+        #expect(!((try observed(1, missing: ["held"])).passesGeometry))
+        #expect(!((try observed(1, missing: ["arriving"])).passesGeometry))
+        #expect(!((try observed(1, missing: ["departing"], onRail: true)).passesGeometry))
+
+        let lower = 1.014, upper = 1.016
+        let t = (lower + upper) / 2
+        let between = try observed(t, missing: ["departing"])
+        let edge = G.InterpolationSample(time: t, lowerTime: lower, upperTime: upper,
+            measurement: between, failure: nil)
+        #expect(edge.verified(for: events))
+        let lostHold = try observed(t, missing: ["held"])
+        let rejectedEdge = G.InterpolationSample(time: t, lowerTime: lower, upperTime: upper,
+            measurement: lostHold, failure: nil)
+        #expect(!rejectedEdge.verified(for: events))
+        let wrongTime = G.InterpolationSample(time: t.nextUp, lowerTime: lower, upperTime: upper,
+            measurement: between, failure: nil)
+        #expect(!wrongTime.verified(for: events))
+        let fakePhase = try observed(1.0.nextDown, missing: [])
+        #expect(!fakePhase.covers(events, at: 1))
+
+        let unknownRail = try JSONDecoder().decode(G.SurfaceReview.self, from: Data(
+            #"{"clear":true,"skinStatus":"clear","crossingPairs":[],"crossingKinds":[],"keyWitnesses":[],"issues":[],"reviewedKeyFaces":0,"depthBoundFacetTests":0}"#.utf8))
+        let withoutEvidence = G.Measurement(maximumCoreNativeDifferenceMeters: 0, lowestCoreVertexY: 1,
+            lowestNativeVertexY: 1, highestKeyCapY: 0, contacts: released.contacts, surface: unknownRail)
+        #expect(!withoutEvidence.passesGeometry)
+
+        let repeated = try G.Event(id: "repeat", attackEventIDs: ["repeat"], midi: departing.midi, hand: .left,
+            finger: 1, start: departing.end, strike: 1.08, release: 1.16, end: 1.205)
+        #expect(departing.handDuty(at: repeated.start) == .release(1))
+        #expect(repeated.handDuty(at: repeated.start).requiresContact)
+        #expect(repeated.handDuty(at: repeated.strike) == .hold)
+        #expect(RecitalEventMotion.fingerCursor([departing, repeated], from: 0, at: repeated.start.nextDown) == 0)
+        #expect(RecitalEventMotion.fingerCursor([departing, repeated], from: 0, at: repeated.start) == 1)
+
+        let tap = try G.Event(id: "tap", attackEventIDs: ["tap"], midi: 70, hand: .right,
+            finger: 3, start: 0.165, strike: 0.2, release: 0.2, end: 0.245)
+        #expect(tap.handDuty(at: tap.strike) == .hold)
+        #expect(!tap.handDuty(at: tap.strike.nextUp).requiresContact)
+    }
+
+    @Test func onlyImmediateSameFingerRetapsShareTheReturnOfThePhysicalKey() throws {
+        typealias G = RecitalNativeMotionGeneration
+        func event(_ id: String, key: Int = 67, finger: Int = 3,
+                   start: Double, strike: Double, release: Double, end: Double) throws -> G.Event {
+            try .init(id: id, attackEventIDs: [id], midi: key, hand: .right,
+                      finger: finger, start: start, strike: strike, release: release, end: end)
+        }
+        let first = try event("first", start: 0.1, strike: 0.135, release: 0.48, end: 0.525)
+        let next = try event("next", start: 0.525078125, strike: 0.560078125, release: 0.8, end: 0.845)
+        let pause = try event("pause", start: 0.565, strike: 0.6, release: 0.8, end: 0.845)
+        let alternate = try event("alternate", finger: 4, start: 0.525078125, strike: 0.560078125,
+                                  release: 0.8, end: 0.845)
+        let differentKey = try event("other", key: 69, start: 0.525078125, strike: 0.560078125,
+                                     release: 0.8, end: 0.845)
+        // A compressed stroke of another finger breaks the relationship
+        // even if the two surrounding same-finger gates are very close.
+        let intervening = try event("between", finger: 4, start: 0.5251, strike: 0.5252,
+                                    release: 0.5253, end: 0.5254)
+        let following = try event("following", start: 0.5255, strike: 0.5605, release: 0.8, end: 0.845)
+        #expect(RecitalEventMotion.sharedRearms([first, next]) == ["first": "next"])
+        #expect(RecitalEventMotion.sharedRearms([first, pause]).isEmpty)
+        #expect(RecitalEventMotion.sharedRearms([first, alternate]).isEmpty)
+        #expect(RecitalEventMotion.sharedRearms([first, differentKey]).isEmpty)
+        #expect(RecitalEventMotion.sharedRearms([first, intervening, following]).isEmpty)
+        #expect(first.handDuty(at: first.end) == .release(1))
+        #expect(next.handDuty(at: next.start) == .press)
+    }
+
     @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {
         let piano = Entity()
         #expect(throws: RecitalPianoContactSurface.Failure.invalidFrontRail) {
@@ -110,7 +212,8 @@ struct RecitalPerformerMotionHostTests {
             #expect((railEvidence.status == "violation") == crossing)
             #expect(railEvidence.testedPairs < count * rail.facets.count)
             #expect(measured.covers(request.events, at: time))
-            #expect(measured.passesGeometry == (measured.surface.clear && measured.passesContacts))
+            #expect(measured.passesGeometry == (measured.surface.clear &&
+                measured.surface.frontRail?.status == "clear" && measured.passesContacts))
             let depths = request.pianoMotion.keyDepths(at: time)
             let bodies = try engine.keyboard.keys.map {
                 try RecitalPianoContactSurface.reviewKey($0, depth: depths[$0.midi - 21]).body
@@ -145,23 +248,6 @@ struct RecitalPerformerMotionHostTests {
             rotate, rotate, matrix_identity_double3x3)
         #expect(position == [2, 7, 7])
         #expect(pad.middleLever(at: position, root: [4, 0, 0], mid: [0, 8, 0], baseRotation: rotate) == [0, 3, 3])
-    }
-
-    @Test func heldSupportUsesTheExistingClockAndNeverBridgesAChangingKey() throws {
-        let held = try RecitalNativeMotionGeneration.Event(id: "held", attackEventIDs: ["held"],
-            midi: 43, hand: .left, finger: 4, start: 0.4, strike: 0.5, release: 1.5, end: 1.6)
-        let arrival = try RecitalNativeMotionGeneration.Event(id: "arriving", attackEventIDs: ["arriving"],
-            midi: 59, hand: .right, finger: 1, start: 0.9, strike: 1, release: 1.5, end: 1.6)
-        let frames: [RecitalEventMotion.Sample] = [
-            .init(time: 0.5, values: Array(repeating: 0, count: 54)),
-            .init(time: 0.75, values: Array(repeating: 91, count: 54)),
-            .init(time: 1.5, values: Array(repeating: 1, count: 54)),
-        ]
-        let bridge = try #require(RecitalEventMotion.heldSupport(frames[...], events: [held]))
-        #expect(bridge.map(\.time) == [0.75])
-        #expect(bridge.first?.values == Array(repeating: 0.25, count: 54))
-        #expect(RecitalEventMotion.heldSupport(frames[...], events: []) == nil)
-        #expect(RecitalEventMotion.heldSupport(frames[...], events: [held, arrival]) == nil)
     }
 
     @Test func handsFrontKeepsTheWholeKeyboardAndRestoresTheStageAppearance() async throws {

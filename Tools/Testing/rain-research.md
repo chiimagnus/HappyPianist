@@ -62,9 +62,11 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | 模式 | 核验 |
 | --- | --- |
 | probe | `RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP`、`RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
-| generate | `native-event/v3` 报告、检查点、恢复摘要和拒绝记录。分别核对求解耗时、检查范围、实际 `motion-N.json` 数量与起止 |
+| generate | 原生演奏报告、检查点和拒绝记录。核对检查范围与实际 `motion-N.json` 的起止；没有连续证据就不导出 |
 
-生成以整曲的音乐和机械时钟为基准，不重写指派和时序。仅诊断当前整曲交付的阻塞：同版播放器回读姿态后验原生蒙皮、键体及边界，不把求解器残差算作接触证据。具体试探和采样由[原生动作生成代码](../../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)定义，几何证据按[皮肤接触诊断](../../docs/testing.md#真实皮肤接触与手部素材)解释。
+生成沿用整曲音乐和琴键时序，不另改指派。琴键下行、持键需要对应手指真实支承；松键后手指可离开，琴键仍按原时序回升。
+生成器按相邻键程时段选择两手共同的姿态路径，先检查真实键帽、手部蒙皮和前木条。最终检查只复验选定姿态与实际播放器插值，不再修补手路；少量候选点通过并不表示整段通过。
+具体采样见[原生动作生成](../../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)，几何证据见[皮肤接触诊断](../../docs/testing.md#真实皮肤接触与手部素材)。
 
 `eventContext.solveSeconds` 含手部标定和关节拟合，不含舞台捕获、验证、导出；`endpointAuditSeconds` 和 `intervalAuditSeconds` 是两阶段各自的墙钟时长，不能和逐样本耗时混算。超时为协作退出，已开始的几何检查可能延后返回。
 

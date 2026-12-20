@@ -16,9 +16,9 @@ extension RecitalNativeMotionGeneration.Report {
         let measurement: G.Measurement
     }
     var firstRejectedGeometry: Rejection? {
-        guard kind == "native-event/v3", failures.isEmpty else { return nil }
+        guard kind == RecitalNativeMotionGeneration.eventVersion, failures.isEmpty else { return nil }
         let first = samples.first { !$0.eventVerified(for: events) }
-        let edge = interpolationSamples.first { $0.acceptedInterior(for: events) == nil }
+        let edge = interpolationSamples.first { !$0.verified(for: events) }
         if let edge, edge.time < (first?.time ?? .infinity) {
             guard edge.failure == nil, let m = edge.measurement, m.covers(events, at: edge.time),
                   !m.passesGeometry else { return nil }
@@ -80,14 +80,7 @@ extension RecitalNativeMotionGeneration.Report {
                 $0.midi == c.midi && materialParts.indices.contains($0.part) && materialParts[$0.part].hand == c.hand
             }
         }
-        // The earlier edge may already be valid after repair; only the still
-        // rejected witness while holding that very occurrence authorizes a retry.
-        guard strikesOwnKey(m) || interpolationSamples.contains(where: { edge in
-            guard edge.time < stop.time, edge.repair != nil, let raw = edge.measurement,
-                  raw.contacts.contains(where: { $0.occurrenceID == c.occurrenceID }),
-                  strikesOwnKey(raw), edge.acceptedInterior(for: events) != nil else { return false }
-            return true
-        }) else { return [] }
+        guard strikesOwnKey(m) else { return [] }
         return [c.occurrenceID]
     }
     struct Audit: Codable {
@@ -95,7 +88,7 @@ extension RecitalNativeMotionGeneration.Report {
         init(_ report: G.Report) {
             passed = Set(report.samples.filter { $0.eventVerified(for: report.events) }.compactMap(\.time))
             edges = Set(report.interpolationSamples.compactMap { edge in
-                edge.acceptedInterior(for: report.events) == nil ? nil : edge.lowerTime...edge.upperTime
+                edge.verified(for: report.events) ? edge.lowerTime...edge.upperTime : nil
             })
         }
         func preserves(_ old: Self) -> Bool {
