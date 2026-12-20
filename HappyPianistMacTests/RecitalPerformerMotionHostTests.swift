@@ -148,13 +148,13 @@ struct RecitalPerformerMotionHostTests {
             if parked == nil { parked = wrist(a) }
             if b.time == clock[1] {
                 preparedAnotherPalm = preparedAnotherPalm || wrist(b) != parked
-                return 3
+                return nil
             }
             if wrist(a) != parked || wrist(b) != parked {
                 lostContinuation = lostContinuation || wrist(a) != parked
-                return 0
+                return .outgoingPose
             }
-            return 3
+            return nil
         }, checkBudget: {})
         #expect(preparedAnotherPalm)
         #expect(lostContinuation)
@@ -163,6 +163,19 @@ struct RecitalPerformerMotionHostTests {
         let first = try #require(path.first)
         let last = try #require(path.last)
         #expect(Array(first.values[38..<42]) != Array(last.values[38..<42]))
+
+        // A clean endpoint on either side is insufficient: an encoded
+        // midpoint can still cross the held key. Never use that tail as a
+        // new origin or make subsequent geometry appear to recover it.
+        var auditedDestinations = Set<Double>()
+        let blocked = clock[0]...clock[1]
+        #expect(throws: G.Failure.noConnectedGesture(section: blocked, edge: blocked, cause: .encodedMidpoint)) {
+            try A.author(hands, goals, clock, evidence: { _, b in
+                auditedDestinations.insert(b.time)
+                return b.time == clock[1] ? .encodedMidpoint : nil
+            }, checkBudget: {})
+        }
+        #expect(auditedDestinations == [clock[1]])
 
         // A vertical arm alternative is sourced from this physical key's
         // motion, not from how far the fitted finger is from its target.

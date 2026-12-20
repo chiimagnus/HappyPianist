@@ -78,7 +78,11 @@ enum RecitalEventMotion {
         }
     }
 
-    typealias SegmentEvidence = (_ before: Sample, _ after: Sample) throws -> Int
+    enum EdgeRejection: String, Equatable {
+        case rate, incomingPose, outgoingPose, encodedMidpoint
+    }
+
+    typealias SegmentEvidence = (_ before: Sample, _ after: Sample) throws -> EdgeRejection?
 
     struct GestureScore {
         let clock: [Double]
@@ -1217,8 +1221,6 @@ enum RecitalEventMotion {
         let tail: [State]
         let outgoing: [Vars]
         let section: [Sample]
-        let gaps: Int
-        let proximity: Int
         let handForm: Double
     }
 
@@ -1226,7 +1228,7 @@ enum RecitalEventMotion {
     /// not a reason to bend a finger harder or move a previously chosen wrist.
     static func author(
         _ hands: [Hand], _ goals: [[Goal]], _ clock: [Double], repeating: [[ClosedRange<Double>]] = [],
-        evidence: SegmentEvidence, checkBudget: () throws -> Void
+        continuing initial: Sample? = nil, evidence: SegmentEvidence, checkBudget: () throws -> Void
     ) throws -> [Sample] {
         var update = Update()
         func sample(_ i: Int, _ left: State, _ right: State) -> Sample {
@@ -1239,22 +1241,41 @@ enum RecitalEventMotion {
                 seams.append(i)
             }
         }
-        let rest = try hands.indices.map { side in
-            let hand = hands[side], g = goals[side][0]
-            var seed = g.seed
-            seed.limit(hand)
-            let palm = palmPose(hand, g, seed, .lead, &update)
-            return try fingerPose(hand, g, palm, palm, steps: 10, &update)
+        let rest: [State]
+        if let initial {
+            guard initial.time == clock[0], initial.values.count == 54 else {
+                throw Generation.Failure.input("Continuation must start at the first musical knot")
+            }
+            rest = hands.indices.map { preparationState(hands[$0], initial, side: $0) }
+            guard hands.indices.allSatisfy({ side in
+                (0..<27).allSatisfy { j in
+                    hands[side].lower[j] <= rest[side].x[j] && rest[side].x[j] <= hands[side].upper[j]
+                }
+            }) else { throw Generation.Failure.unsupportedPose }
+        } else {
+            rest = try hands.indices.map { side in
+                let hand = hands[side], g = goals[side][0]
+                var seed = g.seed
+                seed.limit(hand)
+                let palm = palmPose(hand, g, seed, .lead, &update)
+                return try fingerPose(hand, g, palm, palm, steps: 10, &update)
+            }
         }
-        var tree = [GesturePrefix(parent: nil, tail: rest, outgoing: [.zero, .zero], section: [sample(0, rest[0], rest[1])],
-                                  gaps: 0, proximity: 0, handForm: 0)]
+        var tree = [GesturePrefix(parent: nil, tail: rest, outgoing: [.zero, .zero],
+                                  section: [sample(0, rest[0], rest[1])], handForm: 0)]
         var frontier = [0]
+        var reserve: Int?
         for k in seams.indices.dropLast() {
             try checkBudget()
             let start = seams[k], end = seams[k + 1], elapsed = clock[end] - clock[start]
             let next = seams[min(k + 2, seams.count - 1)]
             var complete: [GesturePrefix] = []
-            for parent in frontier {
+            var nearestBlock: (edge: ClosedRange<Double>, cause: EdgeRejection)?
+            // Ordinarily follow the selected prefixes. A third, already
+            // measured route is only tried if neither can enter this section.
+            let parents = frontier + (reserve.map { [$0] } ?? [])
+            for (rank, parent) in parents.enumerated() {
+                if rank == frontier.count && !complete.isEmpty { break }
                 let prefix = tree[parent]
                 let variants = try hands.indices.map { side -> [HandSegment] in
                     let hand = hands[side], initial = prefix.tail[side], plan = goals[side]
@@ -1343,37 +1364,40 @@ enum RecitalEventMotion {
                     for right in variants[1] {
                         try checkBudget()
                         let poses = (0...end - start).map { i in sample(start + i, left.poses[i], right.poses[i]) }
-                        var verified = 0, checks = 0
-                        // A clear final pair does not license the preceding
-                        // key travel. Continue through all real grid edges
-                        // before keeping this as a usable connection.
-                        for i in offsets.reversed() {
+                        var rejection: (edge: ClosedRange<Double>, cause: EdgeRejection)?
+                        for i in offsets {
                             try checkBudget()
-                            let observed = try evidence(poses[i - 1], poses[i])
-                            checks += observed
-                            if observed != 3 { break }
-                            verified += 1
+                            let before = poses[i - 1], after = poses[i]
+                            if let cause = try evidence(before, after) {
+                                rejection = (before.time...after.time, cause)
+                                break
+                            }
                         }
-                        let rejected = verified != offsets.count
+                        if let rejection {
+                            // Keep the furthest genuinely reached edge for
+                            // diagnosis, never its unverified receiving pose.
+                            if nearestBlock == nil || rejection.edge.lowerBound > nearestBlock!.edge.lowerBound {
+                                nearestBlock = rejection
+                            }
+                            continue
+                        }
                         let form = offsets.reduce(0.0) { total, i in
                             let t = start + i
                             let cost = handFormLoss(left.poses[i], goals[0][t]) + handFormLoss(right.poses[i], goals[1][t])
                             return total + cost * (clock[t] - clock[t - 1])
                         }
                         complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
-                                              outgoing: [left.outgoing, right.outgoing], section: Array(poses.dropFirst()), gaps: prefix.gaps + (rejected ? 1 : 0),
-                                              proximity: prefix.proximity + checks, handForm: prefix.handForm + form))
+                                              outgoing: [left.outgoing, right.outgoing],
+                                              section: Array(poses.dropFirst()), handForm: prefix.handForm + form))
                     }
                 }
             }
-            complete.sort { a, b in
-                if a.gaps != b.gaps { return a.gaps < b.gaps }
-                // A diagnostic prefix can still be read to explain a
-                // failure. Its partial evidence can never certify an edge.
-                if a.gaps > 0 && a.proximity != b.proximity { return a.proximity > b.proximity }
-                return a.handForm < b.handForm
-            }
+            complete.sort { $0.handForm < $1.handForm }
             guard let best = complete.first else {
+                if let nearestBlock {
+                    throw Generation.Failure.noConnectedGesture(section: clock[start]...clock[end],
+                        edge: nearestBlock.edge, cause: nearestBlock.cause)
+                }
                 throw Generation.Failure.input("No palm segment inside calibration at \(clock[start])...\(clock[end])")
             }
             frontier = [tree.count]
@@ -1382,19 +1406,25 @@ enum RecitalEventMotion {
             let playing = hands.indices.filter { side in
                 goals[side][ahead].transport || goals[side][ahead].targets.contains { $0?.active == true }
             }
-            let alternatives = complete.dropFirst().prefix { $0.gaps == best.gaps }.filter { node in
-                best.outgoing != node.outgoing || zip(best.tail, node.tail).contains { a, b in a.x != b.x }
+            func different(_ a: GesturePrefix, _ b: GesturePrefix) -> Bool {
+                a.outgoing != b.outgoing || zip(a.tail, b.tail).contains { $0.0.x != $0.1.x }
             }
-            // Keep a meaningfully different way for the playing hand to
-            // begin the next segment, not just another quiet-hand shape.
-            let alternate = alternatives.first { node in
+            func differentPlayingPalm(_ a: GesturePrefix, _ b: GesturePrefix) -> Bool {
                 playing.contains { side in
-                    (0..<7).contains { j in node.tail[side].x[j] != best.tail[side].x[j] }
+                    (0..<7).contains { j in a.tail[side].x[j] != b.tail[side].x[j] }
                 }
-            } ?? alternatives.first
-            if let alternate {
+            }
+            let alternatives = complete.dropFirst().filter { different($0, best) }
+            reserve = nil
+            if let alternate = alternatives.first(where: { differentPlayingPalm($0, best) }) ?? alternatives.first {
                 frontier.append(tree.count)
                 tree.append(alternate)
+                if let next = alternatives.first(where: {
+                    differentPlayingPalm($0, best) && differentPlayingPalm($0, alternate)
+                }) {
+                    reserve = tree.count
+                    tree.append(next)
+                }
             }
         }
         guard var terminal = frontier.first else { throw Generation.Failure.unsupportedPose }

@@ -18,6 +18,8 @@ enum RecitalNativeMotionGeneration {
         case missingBinding
         case unsupportedPose
         case budgetExceeded
+        case noConnectedGesture(section: ClosedRange<Double>, edge: ClosedRange<Double>,
+                                cause: RecitalEventMotion.EdgeRejection)
 
         var errorDescription: String? {
             switch self {
@@ -26,6 +28,8 @@ enum RecitalNativeMotionGeneration {
             case .missingBinding: "人物、琴凳或钢琴未建立同版演奏绑定。"
             case .unsupportedPose: "当前求解器无法表达该姿态。"
             case .budgetExceeded: "在当前求解时间预算内未完成动作，原有播放未替换。"
+            case let .noConnectedGesture(section, edge, cause):
+                "在 \(section.lowerBound)–\(section.upperBound) 秒未找到可连续演奏的手形（相邻 \(edge.lowerBound)–\(edge.upperBound)：\(cause.rawValue)）。"
             }
         }
     }
@@ -1401,6 +1405,67 @@ enum RecitalNativeMotionGeneration {
             return gaps
         }
 
+        struct GestureReview: Sendable {
+            let engine: Engine
+            let hands: [RecitalEventMotion.Hand]
+            let paths: [String]
+            let morphs: [[Double]]
+            let validation: RecitalCompleteMotionDocument.Binding.PoseValidation
+
+            func sample(_ frame: RecitalEventMotion.Sample, request: Request) throws -> Sample {
+                let instant = ContinuousClock.now
+                let (native, original, encoded, timings) = try engine.inspect(
+                    frame.values, request: request, at: frame.time,
+                    prepared: instant, solved: instant, started: instant)
+                let valid = original.passesGeometry && encoded.passesGeometry
+                return .init(time: frame.time, role: valid ? "timed-candidate" : "timed-diagnostic", values: frame.values,
+                    iterations: 0, termination: valid ? "sampleGeometryPassed" : "sampleGeometryFailed",
+                    acceptedStepCount: 0, candidateEligibility: valid ? .eventSample : .eventRejected,
+                    wallSeconds: Engine.seconds(instant.duration(to: .now)), timings: timings, solverDiagnostics: nil,
+                    solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: native,
+                    preconversionMeasurement: original, encodedPoseMeasurement: encoded)
+            }
+
+            func midpoint(_ a: Sample, _ b: Sample, request: Request) throws -> InterpolationSample {
+                try Task.checkCancellation()
+                guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
+                let time = (lower + upper) / 2
+                guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
+                guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: upper - lower)
+                else { throw Failure.input("No rate-feasible transition between event poses") }
+                let pose = try RecitalPoseSampling.interpolate(
+                    engine.boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
+                    engine.boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
+                    at: time, using: validation)
+                let observation = try engine.playbackMeasurement(pose, paths: paths, request: request)
+                return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
+            }
+
+            func rejection(_ a: RecitalEventMotion.Sample, _ b: RecitalEventMotion.Sample, request: Request)
+            throws -> RecitalEventMotion.EdgeRejection? {
+                // Physically rejected choices never advance the author. The
+                // same encoded readback also supplies evidence at final review.
+                guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
+                else { return .rate }
+                let first = try sample(a, request: request)
+                guard first.eventVerified(for: request.events) else { return .incomingPose }
+                let last = try sample(b, request: request)
+                guard last.eventVerified(for: request.events) else { return .outgoingPose }
+                let t = (a.time + b.time) / 2
+                guard a.time < t && t < b.time, try midpoint(first, last, request: request).verified(for: request.events)
+                else { return .encodedMidpoint }
+                return nil
+            }
+        }
+
+        func gestureReview(request: Request, stage: LoadedRecitalStage) throws -> GestureReview {
+            guard stage.configuration.physicalIdentity == request.identities.physicalConfiguration,
+                  let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            return try .init(engine: self, hands: eventHands(), paths: binding.jointPaths(),
+                             morphs: capturedMorphs(binding: binding, assets: assets), validation: binding.poseValidation())
+        }
+
         func generate(request: Request, stage: LoadedRecitalStage, budget: Budget,
                       spreadIDs: Set<String> = [], spread: Double = 0.05, preserving: Request? = nil,
                       preparing: Set<String> = [], onSplice: ((ClosedRange<Double>) -> Void)? = nil,
@@ -1416,72 +1481,27 @@ enum RecitalNativeMotionGeneration {
                     throw Failure.input("Preparation requires complete local research strokes, without checkpoint or plan splice")
                 }
             }
-            guard stage.configuration.physicalIdentity == request.identities.physicalConfiguration,
-                  let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
-            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
-            let validation = try binding.poseValidation()
-            let paths = try binding.jointPaths()
-            let morphs = try capturedMorphs(binding: binding, assets: assets)
+            let review = try gestureReview(request: request, stage: stage)
+            let (hands, paths, morphs, validation) = (review.hands, review.paths, review.morphs, review.validation)
             let started = ContinuousClock.now
             @Sendable func mayContinue() -> Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
             func checkBudget() throws {
                 try Task.checkCancellation()
                 guard mayContinue() else { throw Failure.budgetExceeded }
             }
-            let hands = try eventHands()
-            @Sendable func examine(_ frame: RecitalEventMotion.Sample, _ source: Request) throws -> Sample {
-                let instant = ContinuousClock.now
-                let (native, original, encoded, timings) = try inspect(
-                    frame.values, request: source, at: frame.time, prepared: instant, solved: instant, started: instant)
-                let valid = original.passesGeometry && encoded.passesGeometry
-                return .init(time: frame.time, role: valid ? "timed-candidate" : "timed-diagnostic", values: frame.values,
-                    iterations: 0, termination: valid ? "sampleGeometryPassed" : "sampleGeometryFailed",
-                    acceptedStepCount: 0, candidateEligibility: valid ? .eventSample : .eventRejected,
-                    wallSeconds: Self.seconds(instant.duration(to: .now)), timings: timings, solverDiagnostics: nil,
-                    solverContactDistanceMeters: nil, solverPointTargetDistanceMeters: nil, pose: native,
-                    preconversionMeasurement: original, encodedPoseMeasurement: encoded)
-            }
-            @Sendable func eventSample(_ frame: RecitalEventMotion.Sample) throws -> Sample { try examine(frame, request) }
-            @Sendable func examineMidpoint(_ a: Sample, _ b: Sample, _ source: Request) throws -> InterpolationSample {
-                try Task.checkCancellation()
-                guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
-                let time = (lower + upper) / 2
-                guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
-                guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: upper - lower)
-                else { throw Failure.input("No rate-feasible transition between event poses") }
-                let pose = try RecitalPoseSampling.interpolate(
-                    boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
-                    boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
-                    at: time, using: validation)
-                let observation = try playbackMeasurement(pose, paths: paths, request: source)
-                return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
+            @Sendable func eventSample(_ frame: RecitalEventMotion.Sample) throws -> Sample {
+                try review.sample(frame, request: request)
             }
             @Sendable func midpoint(_ a: Sample, _ b: Sample) throws -> InterpolationSample {
-                try examineMidpoint(a, b, request)
+                try review.midpoint(a, b, request: request)
             }
             // Use the adjacent encoded poses, never interpolation directly
             // between non-neighbouring points in the candidate segment.
             func propose(_ source: Request, spreadIDs: Set<String>) throws -> [RecitalEventMotion.Sample] {
-                let events = source.events
-                return try RecitalEventMotion.candidate(
+                try RecitalEventMotion.candidate(
                     hands, request: source, geometry: stage.geometry, keyboard: keyboard, duration: source.duration,
                     spreadIDs: spreadIDs, spread: spread,
-                    evidence: { a, b in
-                        try checkBudget()
-                        // Rate failure is local infeasibility. It does not
-                        // prevent the author from testing another segment.
-                        guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
-                        else { return 0 }
-                        let first = try examine(a, source), last = try examine(b, source)
-                        let startOK = first.eventVerified(for: events)
-                        let endOK = last.eventVerified(for: events)
-                        let observed: Bool
-                        let t = (a.time + b.time) / 2
-                        if startOK && endOK && a.time < t && t < b.time {
-                            observed = try examineMidpoint(first, last, source).verified(for: events)
-                        } else { observed = false }
-                        return (startOK ? 1 : 0) + (endOK ? 1 : 0) + (observed ? 1 : 0)
-                    }, checkBudget: checkBudget)
+                    evidence: { try review.rejection($0, $1, request: source) }, checkBudget: checkBudget)
             }
             var proposal = try propose(request, spreadIDs: spreadIDs)
             let times = proposal.map(\.time)
