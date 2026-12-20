@@ -684,6 +684,17 @@ enum RecitalEventMotion {
         let carry: Double
         let transport: Bool
         let bearingInterval: ClosedRange<Double>?
+        var upcoming: [Target] = []
+
+        var supportTargets: [Target] { targets.compactMap { $0?.active == true ? $0 : nil } }
+
+        // Nearer keys are a palm preparation, not a request to press.
+        // A future duty of the same finger does not ask it to hold two keys.
+        var sharedSupportTargets: [Target] {
+            let current = supportTargets
+            let occupied = Set(current.map { $0.event.finger })
+            return current + upcoming.filter { !occupied.contains($0.event.finger) }
+        }
 
         var keyTravel: Double {
             targets.compactMap { target -> Double? in
@@ -736,6 +747,7 @@ enum RecitalEventMotion {
         let focused = notes.filter { spreadIDs.contains($0.id) }
         let lists = (1...5).map { f in notes.filter { $0.finger == f } }
         var cursors = Array(repeating: 0, count: 5)
+        var nextGroup = 0
         let blackFront = keys.filter(\.black).map(\.front).max()!
         let blackTop = keys.filter(\.black).map(\.top).max()!
         let whiteTop = keys.filter { !$0.black }.map(\.top).max()!
@@ -812,10 +824,24 @@ enum RecitalEventMotion {
                 }
             }
             seed.limit(h)
+            while nextGroup < notes.count && notes[nextGroup].start <= t { nextGroup += 1 }
+            var upcoming: [Target] = []
+            if nextGroup < notes.count {
+                let first = notes[nextGroup].start
+                if first - t < approachHorizon {
+                    upcoming = notes[nextGroup...].prefix { $0.start == first }.map { event in
+                        let key = keys[event.midi - 21], cap = caps[event.midi - 21]
+                        return Target(event: event, key: key, cap: cap, turn: unit, weight: 0,
+                                      center: key.restingContact(finger: event.finger), normal: -down,
+                                      phase: first - t, duty: .free, followsRearm: false)
+                    }
+                }
+            }
             return Goal(
                 t: t, blackFront: blackFront, whiteTop: whiteTop, blackTop: blackTop, targets: targets,
                 anchor: primary, seed: seed, nominal: phrase.bearing, carry: phrase.carry,
-                transport: phrase.arriving != nil || phrase.activity == 0, bearingInterval: phrase.bearingInterval)
+                transport: phrase.arriving != nil || phrase.activity == 0, bearingInterval: phrase.bearingInterval,
+                upcoming: upcoming)
         }
     }
 
@@ -1012,7 +1038,7 @@ enum RecitalEventMotion {
     }
 
     private enum PalmChoice: Equatable {
-        case stay, lead, nearSide, followKeyTravel, continueTravel
+        case stay, lead, nearSide, followKeyTravel, continueTravel, shareSupport
     }
 
     struct PalmRegion {
@@ -1043,18 +1069,22 @@ enum RecitalEventMotion {
     /// The range encloses a few natural bend/spread templates; it's a
     /// search guide, never proof that the hand fits or the score cannot.
     static func palmRegion(_ hand: Hand, _ goal: Goal, at palm: State) -> PalmRegion? {
+        palmRegion(hand, shape: goal.seed, targets: goal.supportTargets, at: palm)
+    }
+
+    private static func palmRegion(_ hand: Hand, shape seed: State, targets: [Target], at palm: State) -> PalmRegion? {
         var combined: PalmRegion?
-        for (f, target) in goal.targets.enumerated() {
-            guard let target, target.active else { continue }
+        for target in targets {
+            let f = target.event.finger - 1
             let j = 7 + 4 * f
             let digit = hand.digits[f]
             let skin = PalmRegion(points: target.cap.outline.map { target.cap.origin + target.turn.act($0) })
             var offsets = [V]()
             for scale in [0.55, 1.0, 1.15] {
-                for spread in [hand.lower[j + 1] / 2, goal.seed.x[j + 1], hand.upper[j + 1] / 2] {
+                for spread in [hand.lower[j + 1] / 2, seed.x[j + 1], hand.upper[j + 1] / 2] {
                     var shape = palm
                     for bend in [j,j + 2,j + 3] {
-                        shape.x[bend] = clamp(goal.seed.x[bend] * scale, hand.lower[bend], hand.upper[bend])
+                        shape.x[bend] = clamp(seed.x[bend] * scale, hand.lower[bend], hand.upper[bend])
                     }
                     shape.x[j + 1] = clamp(spread, hand.lower[j + 1], hand.upper[j + 1])
                     let hit = shape.forward(hand, f).samples(digit, target.normal).hit
@@ -1073,6 +1103,29 @@ enum RecitalEventMotion {
         return combined
     }
 
+    private static func smallSharedTurn(_ hand: Hand, _ goal: Goal, from source: State) -> State {
+        let members = goal.sharedSupportTargets.sorted { $0.event.midi < $1.event.midi }
+        guard let first = members.first, let last = members.last, first.event.finger != last.event.finger else {
+            return source
+        }
+        var form = source
+        for j in 7..<27 { form.x[j] = goal.seed.x[j] }
+        func pad(_ target: Target) -> V {
+            let f = target.event.finger - 1
+            return form.forward(hand, f).samples(hand.digits[f], target.normal).mark
+        }
+        var actual = pad(last) - pad(first)
+        var wanted = last.center - first.center
+        actual.y = 0
+        wanted.y = 0
+        let angle = atan2(simd_dot(simd_cross(actual, wanted), down), simd_dot(actual, wanted))
+        var alternative = source
+        let available = (hand.upper[6] - hand.lower[6]) / 4
+        alternative.x[6] += clamp(angle, -available, available)
+        alternative.limit(hand)
+        return alternative
+    }
+
     /// The wrist is a world-space decision, made without a fingertip
     /// Jacobian. Contact feasibility can reject this complete palm choice.
     private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, _ choice: PalmChoice,
@@ -1085,20 +1138,31 @@ enum RecitalEventMotion {
         // This is an alternative whole-arm path, chosen before any finger
         // is solved. Its small down/up motion follows the real key stroke.
         if choice == .followKeyTravel { target.y -= goal.keyTravel }
-        var state = start
-        if let region = palmRegion(h, goal, at: start) {
-            target = region.project(target)
+        let approach = choice == .shareSupport
+        let orientation = approach ? smallSharedTurn(h, goal, from: start) : start
+        var state = orientation
+        let support = palmRegion(h, goal, at: orientation)
+        if approach, goal.sharedSupportTargets.count > 1 {
+            let anticipated = palmRegion(h, shape: goal.seed, targets: goal.sharedSupportTargets, at: orientation)
+            if let anticipated {
+                let gap = goal.upcoming.first?.phase ?? 0
+                let lead = 1 - smooth(gap / approachHorizon)
+                let next = anticipated.project(start.p)
+                target += (next - target) * lead
+            }
         }
+        if let support { target = support.project(target) }
         let anterior = h.digits[2].pivots[0] - h.wrist
+        let lateral = approach ? orientation.q.act(anterior).x : 0
         for _ in 0..<9 {
-            update.reset((start.x - state.x) / scales)
+            update.reset((orientation.x - state.x) / scales)
             let arm = ArmFrame(h, state.x)
             for axis in [keyAxis, -down, V(0, 0, 1)] {
                 update.add(arm.jacobian(h, arm.wrist, axis), simd_dot(target - arm.wrist, axis), 0.037, 0)
             }
             let knuckle = arm.wrist + arm.qH.act(anterior)
             update.add(arm.jacobian(h, knuckle, keyAxis) - arm.jacobian(h, arm.wrist, keyAxis),
-                       arm.wrist.x - knuckle.x, 0.061, 0)
+                       lateral + arm.wrist.x - knuckle.x, 0.061, 0)
             let step = update.step(h, state)
             for j in 0..<7 { state.x[j] += step[j] * 0.80 }
             state.limit(h)
@@ -1191,6 +1255,7 @@ enum RecitalEventMotion {
                     let coasting = repeating.indices.contains(side) &&
                         repeating[side].contains { $0.contains(clock[start]) && $0.contains(clock[end]) }
                     var choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .followKeyTravel]
+                    if plan[end].sharedSupportTargets.count > 1 { choices.append(.shareSupport) }
                     // Coasting does not displace the ordinary candidates:
                     // another finger of this hand can need a new support.
                     if coasting { choices.insert(.continueTravel, at: 0) }

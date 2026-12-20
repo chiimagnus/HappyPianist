@@ -200,6 +200,20 @@ struct RecitalPerformerMotionHostTests {
             normal: -A.down, phase: 0, duty: .press, followsRearm: false)
         #expect(A.palmRegion(hands[1], disjoint, at: ready) == nil)
 
+        var preparing = baseline
+        let future = A.Target(event: other, key: otherKey, cap: otherCap, turn: atRest, weight: 0,
+            center: otherKey.restingContact(finger: 4), normal: -A.down, phase: 0.06, duty: .free,
+            followsRearm: false)
+        preparing.upcoming = [future]
+        #expect(preparing.supportTargets.map(\.event.id) == ["remote"])
+        #expect(preparing.sharedSupportTargets.map(\.event.id) == ["remote", "other-key"])
+        #expect(preparing.targets[3] == nil)
+
+        let sameFinger = try #require(baseline.targets[1])
+        preparing.upcoming = [sameFinger]
+        #expect(preparing.sharedSupportTargets.map(\.event.id) == ["remote"])
+
+
 
     }
 
