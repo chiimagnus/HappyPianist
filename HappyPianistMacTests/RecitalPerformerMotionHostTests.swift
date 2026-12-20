@@ -286,6 +286,12 @@ struct RecitalPerformerMotionHostTests {
         bound[0] = across.last[0]
         #expect(A.PalmSegment.coasting(first: end, velocity: velocity, over: gap, following: 0.04,
                                       lower: .init(repeating: -1), upper: bound) == nil)
+
+        var limit = A.Vars.zero
+        limit[6] = 0.6
+        let fixed = A.PalmSegment(first: limit, last: limit, incoming: .zero, outgoing: .zero, seconds: 0.1)
+        #expect(fixed.pose(at: 0.0019)[6] == limit[6])
+
     }
 
     @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {

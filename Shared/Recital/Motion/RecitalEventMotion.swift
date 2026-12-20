@@ -1178,9 +1178,17 @@ enum RecitalEventMotion {
         let seconds: Double
 
         func pose(at u: Double) -> Vars {
-            let a = u * u, b = a * u
-            return first * (2 * b - 3 * a + 1) + incoming * ((b - 2 * a + u) * seconds)
-                + last * (3 * a - 2 * b) + outgoing * ((b - a) * seconds)
+            // The same Hermite curve in Bézier form. Convex interpolation
+            // cannot create a pose outside its controls just by cancellation.
+            let one = first + incoming * (seconds / 3)
+            let two = last - outgoing * (seconds / 3)
+            func between(_ a: Vars, _ b: Vars) -> Vars {
+                var x = a + (b - a) * u
+                for j in 0..<7 { x[j] = clamp(x[j], min(a[j], b[j]), max(a[j], b[j])) }
+                return x
+            }
+            let a = between(first, one), b = between(one, two), c = between(two, last)
+            return between(between(a, b), between(b, c))
         }
 
         static func coasting(first: Vars, velocity: Vars, over seconds: Double, following: Double = 0,
@@ -1365,7 +1373,9 @@ enum RecitalEventMotion {
                 if a.gaps > 0 && a.proximity != b.proximity { return a.proximity > b.proximity }
                 return a.handForm < b.handForm
             }
-            guard let best = complete.first else { throw Generation.Failure.unsupportedPose }
+            guard let best = complete.first else {
+                throw Generation.Failure.input("No palm segment inside calibration at \(clock[start])...\(clock[end])")
+            }
             frontier = [tree.count]
             tree.append(best)
             let ahead = min(end + 1, clock.count - 1)
@@ -1396,7 +1406,7 @@ enum RecitalEventMotion {
         }
         let path = sections.reversed().flatMap { $0 }
         guard path.count == clock.count, path.allSatisfy({ $0.values.allSatisfy(\.isFinite) }) else {
-            throw Generation.Failure.unsupportedPose
+            throw Generation.Failure.input("Incomplete or nonfinite authored palm route")
         }
         return path
     }
