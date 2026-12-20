@@ -174,13 +174,15 @@ swift run --package-path Tools/PerformanceExport PerformanceExport --validate-pe
 ### 音乐与空间归档
 
 App 不预装曲目。每首只需原始 MusicXML/MXL 和可选的 `.hpperformance`。「按谱播放」使用原谱的音符、速度、停顿和踏板，不预测指法或踏板，也不另存时间表或音频。
-联评版可听联合计算的指法与延音，但不含人物动作；若旧联评文件被拒，请用同份原谱[重新导出](../Tools/PerformanceExport/README.md#export-a-recital-version)，不用改谱。详见[归档与播放契约](architecture.md#r1-欣赏归档与播放)。
+联评版不含人物动作。可以比较踏板带来的延音；只换指法不会改变声音。若旧联评文件被拒，请用同份原谱[重新导出](../Tools/PerformanceExport/README.md#export-a-recital-version)，不用改谱。详见[归档与播放契约](architecture.md#r1-欣赏归档与播放)。
 
 谱架由同版 MusicXML 生成原生谱纸和内存纹理，不打包 PDF/PNG；目前最多呈现开篇两页。
 音频由统一音源生成临时 CAF，不随曲谱分发。运行中若音频中断或输出设备变化，会暂停并提示恢复。
 
 仅 Debug 测试宿主的显式研发目录可从既有冻结清单复现实验；正常 App 不读取旧目录。
 完整人物演奏仍须完成[演奏验收](testing.md#r1-quality)，格式读取通过不等于演奏通过。
+
+#### 原生空间动作合同
 
 空间坐标为米、Y 向上、+Z 朝演奏者。几何文件只由舞台持有，联合手别和指法规划、琴谱纸面都使用舞台实际核验过的同一份几何。计划的键盘身份与舞台不符时，拒绝演出。
 空间描述为 schema 3，记录骨骼父子关系、源 primitive 的索引、对应原生 modelID 与 partID、顶点／三角形数、

@@ -59,7 +59,7 @@ Each successful `<piece>/recital/` contains the unchanged score and its `.hpperf
 
 ## Play an external motion candidate
 
-Prepare `research-local-trs/v2` from the exact native plan and stage. For Hand-thesia retargeting, pass the same comparison JSON with `--projection` and its matching `.hpperformance` with `--recital`. The track needs true source time knots, all frames in its declared interval, and the full joint and morph binding. Use the [runtime interpolation contract](../../docs/configuration.md#运行时动作) and [Rain import binding](../Performer/README.md#rain-研究绑定), not modified identity hashes.
+Prepare `research-local-trs/v2` from the exact native plan and stage. For Hand-thesia retargeting, pass the same comparison JSON with `--projection` and its matching `.hpperformance` with `--recital`. The track needs true source time knots, all frames in its declared interval, and the full joint and morph binding. Use the [runtime interpolation contract](../../docs/configuration.md#原生空间动作合同) and [Rain import binding](../Performer/README.md#rain-研究绑定), not modified identity hashes.
 
 Follow the [research runbook](../Testing/rain-research.md) to generate and review a native candidate. Package the reviewed track with `--motion` as above. A candidate clip can drive the character only within its declared range; the complete music continues. Matching file identities and valid playback are not [whole-performance acceptance](../../docs/testing.md#r1-quality).
 
