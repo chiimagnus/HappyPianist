@@ -163,6 +163,26 @@ struct RecitalPerformerMotionHostTests {
         let first = try #require(path.first)
         let last = try #require(path.last)
         #expect(Array(first.values[38..<42]) != Array(last.values[38..<42]))
+
+        // A vertical arm alternative is sourced from this physical key's
+        // motion, not from how far the fitted finger is from its target.
+        let baseline = goals[1][1]
+        let atRest = A.Q(angle: 0, axis: A.keyAxis)
+        let halfway = A.Q(angle: Double(cap.angle) * 0.5, axis: A.keyAxis)
+        let down = A.Q(angle: Double(cap.angle), axis: A.keyAxis)
+        func travel(turn: A.Q, duty: G.Event.HandDuty) -> Double {
+            var g = baseline
+            g.targets[1] = .init(event: event, key: key, cap: cap, turn: turn,
+                weight: 1, center: key.restingContact(finger: 2), normal: -A.down,
+                phase: 0, duty: duty, followsRearm: false)
+            return g.keyTravel
+        }
+        let pressTravel = travel(turn: down, duty: .press)
+        let partialReturn = travel(turn: halfway, duty: .release(0.5))
+        #expect(partialReturn > 0 && partialReturn < pressTravel)
+        #expect(travel(turn: atRest, duty: .release(1)) == 0)
+        #expect(travel(turn: down, duty: .free) == 0)
+
     }
 
     @Test func fingerSpeedConstraintChecksTheActualRoundedAngles() async throws {
@@ -190,13 +210,23 @@ struct RecitalPerformerMotionHostTests {
         let compact = A.FingerArc(reference: ready)
         let opening = ready * 0.55
         let hook = A.V(0.02, 0.03, 0.46)
-        #expect(compact.loss(opening, followsKey: true) < 1e-12)
-        #expect(compact.loss(opening, followsKey: false) > compact.loss(ready, followsKey: false))
-        #expect(compact.loss(hook, followsKey: true) > compact.loss(opening, followsKey: true))
+        #expect(compact.loss(opening) < 1e-12)
+        #expect(compact.loss(hook) > compact.loss(opening))
 
         let wideChord = A.FingerArc(reference: opening)
-        #expect(wideChord.loss(opening, followsKey: false) < 1e-12)
-        #expect(wideChord.loss(hook, followsKey: false) > wideChord.loss(opening, followsKey: false))
+        #expect(wideChord.loss(opening) < 1e-12)
+        #expect(wideChord.loss(hook) > wideChord.loss(opening))
+    }
+
+    @Test func anOpenHandIsAllowedButThreeJointsCannotHideADeepHookByMatchingTheirRatio() {
+        typealias A = RecitalEventMotion
+        // Right ring finger's ready shape, in relative armature angles.
+        let reference = A.V(0.220, 0.375, 0.175)
+        let arc = A.FingerArc(reference: reference)
+        let deep = reference * 1.5
+        #expect(arc.loss(reference * 0.55) < 1e-12)
+        #expect(arc.loss(reference) < 1e-12)
+        #expect(arc.loss(deep) > 0.01)
     }
 
     @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {

@@ -656,6 +656,15 @@ enum RecitalEventMotion {
         let carry: Double
         let transport: Bool
         let bearingInterval: ClosedRange<Double>?
+
+        var keyTravel: Double {
+            targets.compactMap { target -> Double? in
+                guard let target, target.duty != .free else { return nil }
+                let rest = target.key.restingContact(finger: target.event.finger)
+                let moving = target.cap.origin + target.turn.act(rest - target.cap.origin)
+                return max(0, rest.y - moving.y)
+            }.max() ?? 0
+        }
     }
 
     /// At an exact same-finger rearm boundary, the returning key is still
@@ -798,10 +807,13 @@ enum RecitalEventMotion {
             angles - axis * simd_dot(angles, axis)
         }
 
-        func loss(_ angles: V, followsKey: Bool) -> Double {
-            let displaced = independentBend(angles)
-            let flattening = followsKey ? 0 : max(0, relaxedBend - simd_dot(angles, axis))
-            return simd_length_squared(displaced) + flattening * flattening
+        func curlingTowardPalm(_ angles: V) -> Double {
+            max(0, simd_dot(angles, axis) - relaxedBend)
+        }
+
+        func loss(_ angles: V) -> Double {
+            let extraCurl = curlingTowardPalm(angles)
+            return simd_length_squared(independentBend(angles)) + extraCurl * extraCurl
         }
     }
 
@@ -813,8 +825,7 @@ enum RecitalEventMotion {
         (1..<5).reduce(0) { subtotal, finger in
             let j = 7 + finger * 4
             let arc = FingerArc(reference: bendAngles(goal.seed.x, j))
-            let followsKey = goal.targets[finger]?.followsKey == true
-            return subtotal + arc.loss(bendAngles(state.x, j), followsKey: followsKey)
+            return subtotal + arc.loss(bendAngles(state.x, j))
         }
     }
 
@@ -879,9 +890,16 @@ enum RecitalEventMotion {
                     // Contact remains free to drive actual pressing fingers.
                     let j = 7 + 4 * f
                     let arc = FingerArc(reference: bendAngles(goal.seed.x, j))
-                    let deviation = arc.independentBend(bendAngles(s.x, j))
+                    let angles = bendAngles(s.x, j)
+                    let deviation = arc.independentBend(angles)
                     let joints = [j, j + 2, j + 3]
                     let freedom = tar?.followsKey == true ? 0.16 : 0.065
+                    let extraCurl = arc.curlingTowardPalm(angles)
+                    if extraCurl > 0 {
+                        var curl = Vars.zero
+                        for k in 0..<3 { curl[joints[k]] = arc.axis[k] }
+                        update.add(curl, -extraCurl, freedom, f)
+                    }
                     for k in 0..<3 {
                         var derivative = Vars.zero
                         for column in 0..<3 {
@@ -966,7 +984,7 @@ enum RecitalEventMotion {
     }
 
     private enum PalmChoice: Equatable {
-        case stay, lead, nearSide
+        case stay, lead, nearSide, followKeyTravel
     }
 
     /// The wrist is a world-space decision, made without a fingertip
@@ -978,6 +996,9 @@ enum RecitalEventMotion {
         if choice == .nearSide, let span = goal.bearingInterval {
             target.x = clamp(start.p.x, span.lowerBound, span.upperBound)
         }
+        // This is an alternative whole-arm path, chosen before any finger
+        // is solved. Its small down/up motion follows the real key stroke.
+        if choice == .followKeyTravel { target.y -= goal.keyTravel }
         var state = start
         let anterior = h.digits[2].pivots[0] - h.wrist
         for _ in 0..<9 {
@@ -1041,7 +1062,7 @@ enum RecitalEventMotion {
                 let variants = try hands.indices.map { side -> [[State]] in
                     let hand = hands[side], initial = prefix.tail[side], plan = goals[side]
                     let transport = (start...end).contains { plan[$0].transport }
-                    let choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .lead]
+                    let choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .followKeyTravel]
                     var result: [[State]] = []
                     for choice in choices {
                         // Author the whole seven-axis arm segment first.
