@@ -785,3 +785,119 @@ extension PianoSkinSurfaceReview.Report {
         .init(status: status, intersections: intersections, issues: issues)
     }
 }
+
+extension PianoSkinSurfaceReview {
+    /// One immutable boundary against a posed, unrelated mesh. Only cross-mesh pairs are
+    /// classified; the original exact predicate is shared with the self-contact review.
+    /// First indices identify posed faces, second indices identify fixed faces, both unoffset.
+    public struct FixedBoundary: Sendable {
+        public enum Failure: Error { case invalidFacet(Int) }
+
+        public struct Result: Sendable {
+            public let intersections: [Intersection]
+            public let issues: [Issue]
+            public let testedPairs: Int
+
+            public var status: Status {
+                if intersections.contains(where: { $0.kind != .boundaryContact }) { return .violation }
+                return issues.isEmpty ? .clear : .unresolved
+            }
+        }
+
+        private let faces: [Face]
+        private let partition: Partition
+        private let nodes: [Bounds]
+        private let bounds: [Bounds]
+
+        public init(facets: [[SIMD3<Float>]]) throws {
+            guard !facets.isEmpty else { throw InputError.emptyMesh }
+            for (i, face) in facets.enumerated() {
+                guard face.count == 3, face.allSatisfy(Self.finite),
+                      try Self.nondegenerate(face) else { throw Failure.invalidFacet(i) }
+            }
+            faces = facets.map { Face(points: $0, materialIDs: []) }
+            bounds = facets.map(Bounds.init)
+            (partition, nodes) = PianoSkinSurfaceReview.tree(bounds)
+        }
+
+        /// A separated closed box proves there is no intersection at this sample,
+        /// not that a mesh is outside a closed solid or clear between samples.
+        public func review(vertices: [SIMD3<Float>], triangles: [SIMD3<Int>]) throws -> Result {
+            try Task.checkCancellation()
+            var low = SIMD3<Float>(repeating: .infinity), high = -low
+            for (i, p) in vertices.enumerated() {
+                guard Self.finite(p) else {
+                    return .init(intersections: [], issues: [.init(firstTriangleIndex: nil,
+                        secondTriangleIndex: nil, vertexIndex: i, reason: .nonfiniteVertex)], testedPairs: 0)
+                }
+                low = simd_min(low, p)
+                high = simd_max(high, p)
+            }
+            guard !triangles.isEmpty, !vertices.isEmpty else { throw InputError.emptyMesh }
+            guard triangles.allSatisfy({ simd_reduce_min($0) >= 0 && simd_reduce_max($0) < vertices.count })
+            else { throw InputError.invalidTriangleIndex }
+            if Bounds(low, high).separated(from: nodes[0]) {
+                return .init(intersections: [], issues: [], testedPairs: 0)
+            }
+
+            var intersections: [Intersection] = [], issues: [Issue] = [], testedPairs = 0
+            var pending: [Int] = [], candidates: [Int] = []
+            for (i, t) in triangles.enumerated() {
+                if i.isMultiple(of: 256) { try Task.checkCancellation() }
+                let a = vertices[t.x], b = vertices[t.y], c = vertices[t.z]
+                let box = Bounds(simd_min(a, simd_min(b, c)), simd_max(a, simd_max(b, c)))
+                if box.separated(from: nodes[0]) { continue }
+                candidates.removeAll(keepingCapacity: true)
+                pending.append(0)
+                while let index = pending.popLast() {
+                    guard !box.separated(from: nodes[index]) else { continue }
+                    let n = partition.nodes[index]
+                    if n.left >= 0 {
+                        pending.append(n.left)
+                        pending.append(n.right)
+                    } else {
+                        for j in n.range {
+                            let face = partition.order[j]
+                            if !box.separated(from: bounds[face]) { candidates.append(face) }
+                        }
+                    }
+                }
+                if candidates.isEmpty { continue }
+
+                let points = [a, b, c]
+                do {
+                    guard try Self.nondegenerate(points) else {
+                        issues.append(.init(firstTriangleIndex: i, secondTriangleIndex: nil,
+                                            vertexIndex: nil, reason: .degenerateTriangle))
+                        continue
+                    }
+                } catch {
+                    issues.append(.init(firstTriangleIndex: i, secondTriangleIndex: nil,
+                                        vertexIndex: nil, reason: .exactArithmeticCapacity))
+                    continue
+                }
+                let moving = Face(points: points, materialIDs: [])
+                for j in candidates.sorted() {
+                    testedPairs += 1
+                    do {
+                        if case .contact(let kind) = try PianoSkinSurfaceReview.classify(moving, faces[j]) {
+                            intersections.append(.init(firstTriangleIndex: i, secondTriangleIndex: j, kind: kind))
+                        }
+                    } catch {
+                        issues.append(.init(firstTriangleIndex: i, secondTriangleIndex: j,
+                                            vertexIndex: nil, reason: .exactArithmeticCapacity))
+                    }
+                }
+            }
+            return .init(intersections: intersections, issues: issues, testedPairs: testedPairs)
+        }
+
+        private static func finite(_ p: SIMD3<Float>) -> Bool { p.x.isFinite && p.y.isFinite && p.z.isFinite }
+
+        private static func nondegenerate(_ points: [SIMD3<Float>]) throws -> Bool {
+            try PianoSkinSurfaceReview.withLattice(count: 3, point: { points[$0] }) {
+                try !PianoSkinSurfaceReview.normal($0).isZero
+            }
+        }
+    }
+}

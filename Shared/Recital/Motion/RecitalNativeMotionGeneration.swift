@@ -241,8 +241,12 @@ enum RecitalNativeMotionGeneration {
         let issues: [SurfaceIssue]
         let reviewedKeyFaces: Int
         let depthBoundFacetTests: Int
+        /// Independent sampled cabinet observation. Not a posed key or an admission rule.
+        let frontRail: RecitalPianoContactSurface.FrontRail.Evidence?
 
-        init(_ trace: PianoHandSurfaceConstraints.Trace) {
+        init(_ trace: PianoHandSurfaceConstraints.Trace,
+             frontRail: RecitalPianoContactSurface.FrontRail.Evidence? = nil) {
+            self.frontRail = frontRail
             clear = trace.clear; skinStatus = trace.skinStatus
             crossingPairs = trace.pairs.map { [$0.pair.first, $0.pair.second] }
             crossingKinds = trace.pairs.map(\.kind)
@@ -2285,7 +2289,7 @@ enum RecitalNativeMotionGeneration {
             try .init(topology: contactTopology, keys: keys.map(\.body), nativeVertices: vertices)
         }
 
-        private typealias SurfaceAudit = (PianoHandSurfaceConstraints) throws -> PianoHandSurfaceConstraints.Snapshot
+        typealias SurfaceAudit = (PianoHandSurfaceConstraints) throws -> PianoHandSurfaceConstraints.Snapshot
 
         private func measure(native: RecitalSkinSurface.Pose, core: [SIMD3<Double>],
                              request: Request, time: Double, keys: [ReviewKey],
@@ -2294,6 +2298,7 @@ enum RecitalNativeMotionGeneration {
             guard actual.count == core.count else { throw Failure.input("Core/native vertex mapping") }
             let verifier = try constraints(keys: keys) { _ in actual }
             let trace = try audit(verifier).trace
+            let frontRail = try keyboard.frontRail.review(vertices: actual, triangles: triangles)
             let contacts = try request.events.filter { $0.start <= time && time <= $0.end }.map { event in
                 let region = try pad(event), cap = keys[event.midi - 21].cap
                 let predicted = region.vertices.map { core[partOffsets[$0.part] + $0.index] }
@@ -2317,10 +2322,10 @@ enum RecitalNativeMotionGeneration {
             }.max() ?? 0, lowestCoreVertexY: core.map(\.y).min() ?? .infinity,
                 lowestNativeVertexY: Double(actual.map(\.y).min() ?? .infinity),
                 highestKeyCapY: keys.map(\.highest).max() ?? -.infinity,
-                contacts: contacts, surface: .init(trace))
+                contacts: contacts, surface: .init(trace, frontRail: frontRail))
         }
 
-        private func playbackMeasurement(
+        func playbackMeasurement(
             _ pose: RecitalCompleteMotionDocument.Pose, paths: [String], request: Request,
             audit: SurfaceAudit = { try $0.review(values: []) }
         ) throws -> Measurement {
@@ -2431,6 +2436,7 @@ enum RecitalNativeMotionGeneration {
                         ? "Only legacy convergence or an accepted solver update is eligible."
                         : "The event grid resolves strokes at eighths and fills gaps to 100 ms. Only the wall-clock limit in budget applies; per-sample iterations and step counts refer to the unused legacy solver.",
                     "Interpolation audit samples the shared \(RecitalPoseSampling.interpolation) sampler at interval midpoints only.",
+                    "Front-rail evidence covers sampled original hand and rail facets only; it does not change key or candidate acceptance.",
                     "No continuous collision proof, hand/body containment, calibrated natural-domain acceptance or GPU vertex readback.",
                     "Fixed captured morph weights; shoulder/elbow/wrist parameters do not establish full-body, seat or pedal-foot quality.",
                     "No real-time native presentation, music synchronization, sustained 60 FPS or professional visual/listening acceptance."

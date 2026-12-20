@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import PianoPerformance
 import RealityKit
 import ScorePreparation
 import simd
@@ -8,6 +9,134 @@ import Testing
 
 @MainActor
 struct RecitalPerformerMotionHostTests {
+    @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {
+        let piano = Entity()
+        #expect(throws: RecitalPianoContactSurface.Failure.invalidFrontRail) {
+            try RecitalPianoContactSurface.FrontRail.capture(piano: piano)
+        }
+        let rail = Entity()
+        rail.name = "donor_Key_Slip"
+        rail.position = [2, 3, 4]
+        piano.addChild(rail)
+        var descriptor = MeshDescriptor(name: "railFace")
+        descriptor.positions = .init([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+        descriptor.primitives = .triangles([0, 1, 2])
+        let base = try MeshResource.generate(from: [descriptor])
+        var contents = base.contents
+        let model = try #require(contents.models.first)
+        let instance = Transform(scale: [-2, 1, 1], translation: [1, 2, 3]).matrix
+        contents.instances = .init([.init(id: "reflected-rail", model: model.id, at: instance)])
+        let native = try MeshResource.generate(from: contents)
+        let child = ModelEntity(mesh: native, materials: [SimpleMaterial()])
+        child.name = "Geometry"
+        child.position = [-1, -1, -2]
+        rail.addChild(child)
+        child.components.set(OpacityComponent(opacity: 0))
+        let captured = try RecitalPianoContactSurface.FrontRail.capture(piano: piano)
+        let face = try #require(captured.facets.first)
+        #expect(face == [[2, 4, 5], [0, 4, 5], [2, 5, 5]])
+        #expect(captured.sourceFaces.count == 1)
+        #expect(captured.sourceFaces.first?.instance == "reflected-rail")
+        #expect(captured.sourceFaces.first?.triangle == 0)
+        let duplicate = Entity()
+        duplicate.name = rail.name
+        piano.addChild(duplicate)
+        #expect(throws: RecitalPianoContactSurface.Failure.invalidFrontRail) {
+            try RecitalPianoContactSurface.FrontRail.capture(piano: piano)
+        }
+    }
+
+    @Test func bundledPianoCapturesTheFrontRailApartFromThe88Keys() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        #expect(engine.keyboard.keys.map(\.midi) == Array(21...108))
+        let rail = engine.keyboard.frontRail
+        #expect(rail.facets.count == 200)
+        #expect(rail.sourceFaces.count == rail.facets.count)
+        #expect(rail.sourceFaces.allSatisfy { $0.node.hasPrefix("donor_Key_Slip") })
+        let surfaces = try engine.rig.skin.deform(engine.rig.rest)
+        let rest = try rail.review(vertices: surfaces.flatMap(\.positions), triangles: engine.triangles)
+        #expect(rest.status == "clear")
+        #expect(rest.intersections.isEmpty && rest.issues.isEmpty && rest.testedPairs == 0)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_FRONT_RAIL_ARCHIVE"] != nil))
+    func frontRailEvidenceMatchesNativeDecodedPerformance() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let archive = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_FRONT_RAIL_ARCHIVE"]))
+        let score = archive.deletingLastPathComponent().appending(path: "K.2 Trinity（整曲）.musicxml")
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
+            stageConfigurationURL: try #require(RecitalStageResources.bundledConfigurationURL))
+        let entries = try await loader.libraryChoices(for: score, songID: UUID(), title: "Trinity rail evidence")
+        let selected = try #require(entries.first { $0.source?.performanceFile == archive })
+        let program = try await loader.load(selected)
+        let stage = try #require(program.stage)
+        let motion = try #require(program.researchMotion)
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        let request = try RecitalNativeMotionGeneration.Request(program: program)
+        let names = try motion.binding.jointPaths()
+        let rail = engine.keyboard.frontRail
+        let fixed = rail.facets.flatMap { $0 }
+        let count = engine.triangles.count
+        let topology = try PianoHandSurfaceConstraints.Topology(
+            pointIndices: Array(engine.materials.indices), triangles: engine.triangles,
+            materialVertexIDs: engine.rig.skin.materialVertexIDs.flatMap { $0 }, parts: engine.parts,
+            referenceVertices: engine.rig.skin.deform(engine.rig.rest).flatMap(\.positions))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let poses: [(Double, Bool)] = [(28.50, false), (39.54080357142857, true), (47.02017857142857, true)]
+        for (time, crossing) in poses {
+            let pose = try #require(try motion.pose(at: time))
+            let native = try engine.playbackGeometry(joints: pose.joints, names: names).native
+            let surfaces = try engine.rig.skin.deform(native)
+            let byIndex = surfaces.flatMap(\.positions)
+            let flat = engine.triangles.flatMap { t in [byIndex[t.x], byIndex[t.y], byIndex[t.z]] }
+            let whole = flat + fixed
+            let model = try PianoSkinSurfaceReview(triangles: (0..<(whole.count / 3)).map {
+                .init($0 * 3, $0 * 3 + 1, $0 * 3 + 2)
+            }, materialVertexIDs: Array(whole.indices))
+            let exhaustive = model.review(vertices: whole)
+            #expect(exhaustive.issues.isEmpty)
+            let expected = exhaustive.intersections.filter {
+                $0.firstTriangleIndex < count && count <= $0.secondTriangleIndex
+            }.map { hit in
+                RecitalPianoContactSurface.FrontRail.Evidence.Hit(handTriangle: hit.firstTriangleIndex,
+                    railTriangle: hit.secondTriangleIndex - count, kind: hit.kind.rawValue)
+            }
+            let measured = try engine.playbackMeasurement(pose, paths: names, request: request)
+            let railEvidence = try #require(measured.surface.frontRail)
+            #expect(railEvidence.intersections == expected)
+            #expect(railEvidence.issues.isEmpty)
+            #expect((railEvidence.status == "violation") == crossing)
+            #expect(railEvidence.testedPairs < count * rail.facets.count)
+            #expect(measured.covers(request.events, at: time))
+            #expect(measured.passesGeometry == (measured.surface.clear && measured.passesContacts))
+            let depths = request.pianoMotion.keyDepths(at: time)
+            let bodies = try engine.keyboard.keys.map {
+                try RecitalPianoContactSurface.reviewKey($0, depth: depths[$0.midi - 21]).body
+            }
+            let old = try PianoHandSurfaceConstraints(topology: topology, keys: bodies) { _ in byIndex }
+            let oldStart = ContinuousClock.now
+            let trace = try old.review(values: []).trace
+            let oldCost = oldStart.duration(to: .now)
+            let oldReport = RecitalNativeMotionGeneration.SurfaceReview(trace)
+            #expect(try encoder.encode(measured.surface.keyWitnesses) == encoder.encode(oldReport.keyWitnesses))
+            #expect(try encoder.encode(measured.surface.issues) == encoder.encode(oldReport.issues))
+            #expect(measured.surface.crossingPairs == oldReport.crossingPairs)
+            #expect(measured.surface.crossingKinds == oldReport.crossingKinds)
+            #expect(measured.surface.clear == oldReport.clear)
+
+            let started = ContinuousClock.now
+            for _ in 0..<16 {
+                let repeated = try rail.review(vertices: byIndex, triangles: engine.triangles)
+                #expect(repeated == railEvidence)
+            }
+            let railCost = started.duration(to: .now) / 16
+            print("NATIVE_FRONT_RAIL", time, railEvidence.status, railEvidence.testedPairs, expected.count,
+                  "railSeconds", railCost, "originalKeyAndSkinSeconds", oldCost)
+        }
+    }
+
     @Test func padVertexMovesWithEveryWeightedFingerJoint() {
         let pad = RecitalEventMotion.PadVertex(a: [2, 0, 0], b: [0, 3, 0], wa: 0.25, wb: 0.25,
             proximal: [0, 0, 4], proximalWeight: 0.5)

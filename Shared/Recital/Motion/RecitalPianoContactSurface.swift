@@ -15,6 +15,7 @@ struct RecitalPianoContactSurface: Sendable {
         case invalidCapTopology(Int)
         case unknownKey(Int)
         case invalidDepth
+        case invalidFrontRail
     }
 
     struct Key: Sendable {
@@ -36,6 +37,7 @@ struct RecitalPianoContactSurface: Sendable {
 
     /// Ordered MIDI 21...108. Stored triangles are in each key's undeformed local coordinates.
     let keys: [Key]
+    let frontRail: FrontRail
 
     private struct ImportedPart: Sendable {
         let transform: simd_double4x4
@@ -124,6 +126,7 @@ struct RecitalPianoContactSurface: Sendable {
             preparation.cancel()
         }
         try Task.checkCancellation()
+        frontRail = try FrontRail.capture(piano: piano)
     }
 
     private static func prepare(_ inputs: [ImportedKey]) throws -> [Key] {
@@ -162,6 +165,102 @@ struct RecitalPianoContactSurface: Sendable {
                          triangles: triangles, capTriangleIndices: capIndices)
         }
     }
+    /// The fixed Key Slip below the fronts of the keys. This is not an 89th key,
+    /// and it does not include the dampers, pedals, bench or rest of the cabinet.
+    struct FrontRail: Sendable {
+        struct SourceFace: Equatable, Sendable {
+            let node: String
+            let instance: String
+            let model: String
+            let part: String
+            let triangle: Int
+        }
+
+        struct Evidence: Codable, Equatable, Sendable {
+            struct Hit: Codable, Equatable, Sendable {
+                let handTriangle: Int
+                let railTriangle: Int
+                let kind: String
+            }
+            struct Unresolved: Codable, Equatable, Sendable {
+                let handTriangle: Int?
+                let railTriangle: Int?
+                let handVertex: Int?
+                let reason: String
+            }
+            let status: String
+            let intersections: [Hit]
+            let issues: [Unresolved]
+            let testedPairs: Int
+        }
+
+        let facets: [[SIMD3<Float>]]
+        let sourceFaces: [SourceFace]
+        private let boundary: PianoSkinSurfaceReview.FixedBoundary
+
+        @MainActor
+        static func capture(piano: Entity) throws -> Self {
+            var queue = [piano], rails: [Entity] = []
+            while let entity = queue.popLast() {
+                if entity.name == "donor_Key_Slip" { rails.append(entity) }
+                queue.append(contentsOf: entity.children)
+            }
+            guard rails.count == 1, let rail = rails.first else { throw Failure.invalidFrontRail }
+            var facets: [[SIMD3<Float>]] = [], faces: [SourceFace] = []
+            func collect(_ entity: Entity, node: String) throws {
+                try Task.checkCancellation()
+                if let component = entity.components[ModelComponent.self] {
+                    let contents = component.mesh.contents
+                    let models = Array(contents.models)
+                    let instances = Array(contents.instances)
+                    guard !models.isEmpty, !instances.isEmpty,
+                          Set(models.map(\.id)).count == models.count,
+                          Set(instances.map(\.id)).count == instances.count else { throw Failure.invalidFrontRail }
+                    let entityToPiano = entity.transformMatrix(relativeTo: piano)
+                    for instance in instances {
+                        guard let model = models.first(where: { $0.id == instance.model }),
+                              !model.parts.isEmpty else { throw Failure.invalidFrontRail }
+                        let matrix = entityToPiano * instance.transform
+                        guard [matrix.columns.0.w, matrix.columns.1.w, matrix.columns.2.w, matrix.columns.3.w]
+                                == [0, 0, 0, 1] else { throw Failure.invalidFrontRail }
+                        for part in model.parts {
+                            guard part.skeletonID == nil, part.jointInfluences == nil, part.blendShapeNames.isEmpty,
+                                  let indices = part.triangleIndices?.elements,
+                                  !indices.isEmpty, indices.count.isMultiple(of: 3) else { throw Failure.invalidFrontRail }
+                            let points = part.positions.elements.map {
+                                let q = matrix * SIMD4($0, 1)
+                                return SIMD3(q.x, q.y, q.z)
+                            }
+                            guard indices.allSatisfy({ points.indices.contains(Int($0)) }) else {
+                                throw Failure.invalidFrontRail
+                            }
+                            for j in stride(from: 0, to: indices.count, by: 3) {
+                                facets.append([points[Int(indices[j])], points[Int(indices[j + 1])], points[Int(indices[j + 2])]])
+                                faces.append(.init(node: node, instance: instance.id, model: model.id,
+                                                   part: part.id, triangle: j / 3))
+                            }
+                        }
+                    }
+                }
+                for (i, child) in entity.children.enumerated() {
+                    try collect(child, node: node + "/\(i):\(child.name)")
+                }
+            }
+            try collect(rail, node: rail.name)
+            return try .init(facets: facets, sourceFaces: faces, boundary: .init(facets: facets))
+        }
+
+        func review(vertices: [SIMD3<Float>], triangles: [SIMD3<Int>]) throws -> Evidence {
+            let result = try boundary.review(vertices: vertices, triangles: triangles)
+            return .init(status: result.status.rawValue, intersections: result.intersections.map {
+                .init(handTriangle: $0.firstTriangleIndex, railTriangle: $0.secondTriangleIndex, kind: $0.kind.rawValue)
+            }, issues: result.issues.map {
+                .init(handTriangle: $0.firstTriangleIndex, railTriangle: $0.secondTriangleIndex,
+                      handVertex: $0.vertexIndex, reason: $0.reason.rawValue)
+            }, testedPairs: result.testedPairs)
+        }
+    }
+
     /// The Float angle/depth contract matches RecitalSpatialRuntime's native key rotation.
     private static func pose(_ key: Key, depth: Float) throws -> simd_double4x4 {
         guard depth.isFinite, (0...1).contains(depth) else { throw Failure.invalidDepth }
