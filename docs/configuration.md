@@ -91,6 +91,7 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 - 选曲只预览乐谱和候选版本。点「欣赏」进入舞台流程后，App 才验证所选版本并准备播放。没有额外版本也能按谱播放音乐和琴键；
   缺少动作或超出动作片段时，人物保持停姿，音乐继续播放。
   Mac 舞台菜单可切换当前曲目的演奏版本；切到其他曲目时先按原谱准备演奏。
+- 播放工具栏的「音符光柱」默认关闭，有机械触键计划的演奏开启后，最多预示 3.2 秒的音符；光柱提示左右手和时序，不证明手指触键。
 
 ## 资源与权限
 
@@ -172,14 +173,8 @@ swift run --package-path Tools/PerformanceExport PerformanceExport --validate-pe
 
 ### 音乐与空间归档
 
-App 不预装曲谱或演奏版本。每个曲目只需两类文件：原始 MusicXML/MXL 和可选的 `.hpperformance`。
-每份演奏文件内含标题与原样 UTF-8 演奏计划（`planJSON`）。v1 可带同版人物动作；v2 的
-`damperInterpretation: "joint-fingering-pedal-v2"` 表示用当前规则联合规划：两只手可以选用同一段延音，
-同一踏板窗最多踩放一次；无合适段时可不踩。原谱标明的踏板、击松与力度不变。
-联评不接受另写的踏板事件或人物动作。若曲库拒绝旧版联评文件，请用原谱重新导出，不必改谱。
-生成方法见[演奏导出](../Tools/PerformanceExport/README.md#export-a-recital-version)，
-关联和播放校验见[曲库存储与隐私](architecture.md#曲库存储与隐私)。
-「按谱播放」按曲谱的音符、速度、停顿和踏板回放，不预测踏板或指法，也不另存时间表或音频。
+App 不预装曲目。每首只需原始 MusicXML/MXL 和可选的 `.hpperformance`。「按谱播放」使用原谱的音符、速度、停顿和踏板，不预测指法或踏板，也不另存时间表或音频。
+联评版可听联合计算的指法与延音，但不含人物动作；若旧联评文件被拒，请用同份原谱[重新导出](../Tools/PerformanceExport/README.md#export-a-recital-version)，不用改谱。详见[归档与播放契约](architecture.md#r1-欣赏归档与播放)。
 
 谱架由同版 MusicXML 生成原生谱纸和内存纹理，不打包 PDF/PNG；目前最多呈现开篇两页。
 音频由统一音源生成临时 CAF，不随曲谱分发。运行中若音频中断或输出设备变化，会暂停并提示恢复。

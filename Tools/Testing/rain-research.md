@@ -15,7 +15,7 @@
 
 | 变量 | 用途 |
 | --- | --- |
-| `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断；`replay`、`source-export`：旧检查点复验与导出 |
+| `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断；`replay`：旧记录复验；`source-export`：仅导出首音前准备姿态 |
 | `HAPPYPIANIST_TEST_RECITAL_ROOT` | 测试专用归档目录，含 `catalog.json`。App 不预载曲目。 |
 | `HAPPYPIANIST_RAIN_MOTION_MANIFEST` | 多曲归档时指定相对 manifest 路径；单曲时可省略。 |
 | `HAPPYPIANIST_RAIN_MOTION_THROUGH` | 完全松开即截止的物理音 ID。默认取首手、另一手、首手首次返回；无此结构时指定实际 ID |
@@ -24,7 +24,7 @@
 | `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
 | `HAPPYPIANIST_RAIN_MOTION_SOURCE_CHECKPOINT` | replay／source-export：已停止追加的原 checkpoint.jsonl 绝对路径 |
 | `HAPPYPIANIST_RAIN_MOTION_SOURCE_SHA256` | replay／source-export：原检查点完整 SHA-256 |
-| `HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS` | replay：逗号分隔的完整 sample 记录 index，零基，不是时间格序号或行号 |
+| `HAPPYPIANIST_RAIN_MOTION_SAMPLE_RECORDS` | replay：逗号分隔的原记录 `index`，必须为正整数；0 是 header，不填时间格或编辑器行号 |
 
 ## 执行
 
@@ -67,40 +67,21 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | probe | `RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP`、`RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
 | generate | `native-event/v3` 报告、检查点、恢复摘要和拒绝记录。分别核对求解耗时、检查范围、实际 `motion-N.json` 数量与起止 |
 | replay | `RAIN_NATIVE_REPLAY_STARTED`／`RAIN_NATIVE_REPLAY_COMPLETE`、replay-source.json 和每格 replay-native-record-ID.json；核对原 Attempt 前态、材料身份与实际 TRS，不拼接发布或自动续算 |
-| source-export | `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE` 与 `RAIN_NATIVE_RESEARCH_CLIPS`；原报告逐字一致，来源、范围、拒绝与新增数可追溯，不执行新 solve |
+| source-export | `RAIN_NATIVE_SOURCE_EXPORT_STARTED`／`RAIN_NATIVE_SOURCE_EXPORT_COMPLETE`；只接受首音前、无接触的检查点，`newSolverSamples` 和 `newGeometryAudits` 均为 0 |
 
-`generate` 使用整曲上下文，按机械边界、按下／抬起各八等分及相邻准备点布置关节目标，余隙最多 100 ms。
-同一指持续按同一音时，若相邻两个落点同向偏离键面，联合修正四轴，分别检查两外侧及内部速度；掌指关节屈曲或侧摆到限时，另一轴仍可利用余速；仅没有按压、预备或离键目标的闲指可向自然间距避让。两步都只提议姿态，不改变指派和时钟，也不替代实面校核。
-若一手开头含拇指的两三个白键同步压下、绕同一轴转动且初解漏触，先求满压支撑，再随键轴转动手腕；提前释放的单指独立退回。后续换指不重写原曲，所有候选段和补点均先检查关节及腕速，不能连续的边不发布。
-`eventContext.solveSeconds` 计入手部标定与整曲关节拟合，不含舞台捕获、验证、导出；`budget` 为协作式时限，已开始的单次几何检查可能延迟退出。
-只复算骨架和蒙皮时用 `PianoHandKinematics.pose`，与导数路径共用同一套关节次序及拇指修正，不为位置检查生成雅可比矩阵。
-单指修正先核对轴顺序，再只取该指的四列导数。四列之外的关节仍参与正向姿态。
-首窗端点与原始中点分批并行，按乐谱顺序单写检查点、补验及扣减预算。`endpointAuditSeconds`、`intervalAuditSeconds` 是最终报告两阶段各自的墙钟时长；逐样本耗时之和不是墙钟。
-仅对请求窗口复验原生表面与局部 TRS 回读，端点均通过后再测同版播放器插值中点。
-同一姿态须先解码回读。关节名、局部矩阵、模型变换与命名形变权重逐位一致时，记录 `reusedPreconversionReview`，同一帧只算一次相同蒙皮和几何；其余重新测量。
-原生写出前后若一致检出同一持键指穿键，可在两侧通过的原姿态之间修正一个结点，或联解相邻两个侵入相同邻键的结点。三角面所有非零权重须归这个手指。配对时固定两端，只调该指四轴，逐边限速；按播放器插值回查，新增同指冲突面进入下轮，不可用穿入持键换取邻键净空。
-白键和弦中，若一指松开而对手不动，或只有一手需在持续按键旁落拇指，则在前后通过点间重算这只手至多八个原格。先拟合松键或落键时刻，再分别贴合两侧键面。对手原样保留，不准跨手争键。双路姿态和每条边都有效才接受。
-白键松开后，若原指仍侵入该键且两路冲突面都只属于它，就在下一通过点前按原时刻内插该指四轴，以指腹高度拟合一个掌指关节弧度。只核对这枚键唯一的离键指；同时松开别的键不影响判断。上抬时该指和该键都须空闲。其余 50 轴和时标不动，仍须原生端点与速度复验。所有原格修正段（含补点）还要逐边按播放器姿态做 256 等分，复查整手、对手和所有在按键；只查松开的手指会漏掉对手短暂离键。
-仅限本地研究：预备指在落键前后穿键，且全部冲突面都只受该指驱动时，允许联合调整它、同手唯一持续持键指及腕臂。对手不得占用这两枚键。固定左锚及后续第三个通过点，最多重算中间两个通过点，原角记入 `originalSupportValues`。联立键面、指腹和相邻速率，必要时在失败边内加入三个等时结点。整个区间须经双路端点、播放器各边 256 等分复验，未全过则保留原状。
-修正不移时、不串联。每个 `originalEventRejection` 保留原关节量和两路失败证据；修正端点及各边原生中点仍要独立过关，预读不写入检查点。
-普通边与原格修正边的中点几何失败时，只在同段内试 1–3 个等时结点。若等角内插使腕臂超速，只在原臂角线段上重分配进度，再用更新后的腕姿拟合指腹。端点、时刻和速率上限不变；保留原失败，新增姿势的双路校核、子段中点及事件身份必须全过。
-若中点穿入本指持续按住的键，可联解最多一手一指的两个补点，作用域限于该指蒙皮归属明确的三角面。试探时并行测量原生几何，仍按时间顺序累加偏差、登记冲突面和处理错误；取消或超时不采纳未完成的试探。随后按播放姿态并行检查每条子边的 64 等分。若只有一个补点轻微离帽且其它判据全过，最多修一次。再补齐 256 等分；只复用未改动边的相同采样，改动点及相邻子边全部重验。任何新增点、事件身份或时钟失败均不计入通过，也不扣除补点额度。
-若同一持键指在中点同时侵入本键和下一键，须先确认全部穿入面与擦边面都属于它。下一键及预备指空闲时，才尝试把指腹移回键面中心并略抬预备指，其余 46 轴按两端内插。两边均按原速限和播放器 256 等分重验，有未决或错漏触即拒绝。
-失败、缺样或未完成复验的区间切断连续段；只有含完整机械音的非静止连续段才可作研究预览。
-改指发布段密验时，若两手材料独立且包围盒严格分离，每个并行任务只复用上次顶点逐位相同那只手的自交结果。材料共用、贴边或有未决时回查整手；每次都重测琴键和指腹。
-零个片段也是有效的失败回执，不得补旧轨或把有限采样当作连续碰撞证明。
+生成以整曲的音乐和机械时钟为基准，不重写指派和时序。仅诊断当前整曲交付的阻塞：同版播放器回读姿态后验原生蒙皮、键体及边界，不把求解器残差算作接触证据。具体试探和采样由[原生动作生成代码](../../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)定义，几何证据按[皮肤接触诊断](../../docs/testing.md#真实皮肤接触与手部素材)解释。
 
-旧检查点恢复摘要不等于自动续算；acceptedUpdate 只是数值候选资格。原约束行残差不是完整原生表面穿透测量；
-完整表面、候选资格及真实原生写出须独立核验。保留真实最后接受步及已记录试探，不将缺失记录解释为零或通过。
+`eventContext.solveSeconds` 含手部标定和关节拟合，不含舞台捕获、验证、导出；`endpointAuditSeconds` 和 `intervalAuditSeconds` 是两阶段各自的墙钟时长，不能和逐样本耗时混算。超时为协作退出，已开始的几何检查可能延后返回。
+
+缺样、拒绝或未完成复验会切断连续段，不能借另一版本补齐。没有片段是有效的失败回执；有限采样不是全程无碰证明。检查点恢复摘要不等于续跑；`acceptedUpdate` 只标识数值候选。保留原约束与真实失败，不把缺记录当成零或通过。
 
 ## 研究动作预览
 
-source-export 只连接原时间格中相邻且有效的真实候选，保留断格、孤点、取消及未算范围。
-`motion-N.json` 采用紧凑 JSON，单个文件不超过 64 MiB；来源哈希对应报告字节，而非检查点。
+`source-export` 只提供准备姿态诊断，不导出演奏。生成得到的 `motion-N.json` 是研究片段；其来源哈希绑定原报告字节，而非检查点。
 
-按[运行时动作](../../docs/configuration.md#运行时动作)将实际候选与同一份演奏计划封入演奏文件，在原谱下导入。单独的研究 JSON 不是产品导入格式。
+按[运行时动作](../../docs/configuration.md#运行时动作)将候选与同版演奏计划封入 `.hpperformance`，放在[已连接文件夹](../../docs/configuration.md#曲谱资源库)中的原谱旁。研究 JSON 不可单独播放。
 核对 App bundle 未包含候选，文件身份不匹配时拒绝；在实际测试平台核对播放、暂停、定位、切换与关闭。
-Vision Pro Simulator 的交互检查使用 [Roamer](../../docs/testing.md#roamer-取景与录制)。
+恢复 Vision Pro 交互验收时，使用 [Roamer](../../docs/testing.md#roamer-取景与录制)。
 
 首／中／尾加载验证不能代替几何中点或 GPU 观察。Debug 研究候选必须明确实际范围及接触残差，不能提升为正式完整动作。
 
@@ -108,7 +89,7 @@ Vision Pro Simulator 的交互检查使用 [Roamer](../../docs/testing.md#roamer
 
 只用于 Debug `localResearch`、`generate`、默认开窗。先对照同谱原版；没有发布段且已测到明确的手部冲突时，才从原计划重选自动指号。保留手别、原谱指法、键钟与踏板；快速复奏不拆组。若目标不唯一或接触证据不足，不生成替代动作。改指搜索无解或耗尽转移次数时保留原检查结果；重建基线失败、总耗时超限或取消仍中止本轮。
 
-1. 指向独立的档案根目录。缺档时，将 `pending-<摘要>.json` 作为 `PerformanceExport --recital-plan` 的 `--planning-configuration`，用同谱和同一研究舞台生成计划及版本 4 清单；放在 `<摘要>/` 的单曲档案，不改正式曲库。复跑可能请求另一组。
+1. 指向独立的档案根目录。缺档时，将 `pending-<摘要>.json` 作为 `PerformanceExport --recital-plan` 的 `--planning-configuration`，用同谱和舞台生成该探针专用的计划和 v4 清单，放在 `<摘要>/`。这是冻结研究档案，不是曲库格式；复跑可能请求另一组。
 2. 对照原窗报告和 `focused-<摘要>` 下两份扩窗报告，核对改指事件、`verified-splice.json` 与 `dense-gaps.json`。既有通过点和边不得回退；以真实播放器轨迹检查接缝及发布段各边的 256 等分。有拒绝或缺测时不得拿另一计划的动作填补。
 3. 只在新副本中装配匹配的计划与演奏清单，其余曲目不动；按上节从外部加载新动作并验证错配拒绝。静态预览不装载原生动作，密采样通过不等于连续无碰或整曲通过。
 

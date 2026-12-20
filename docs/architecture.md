@@ -21,7 +21,7 @@
 
 | 模块 | 职责与依赖 |
 | --- | --- |
-| MusicXML | 类型化 MusicXML/MXL 文档、格式语义、源关联、结构及文件校验；仅依赖 ZIPFoundation，writer 属后续目标 |
+| MusicXML | 类型化 MusicXML/MXL 读取、校验及原样 XML 的 MXL 封装；仅依赖 ZIPFoundation，不将类型化模型重写为 XML |
 | [MIDIFile](../Packages/MIDIFile/README.md) | 按整数 tick 读写 SMF 0/1/2，支持 PPQN 和 SMPTE 时基。读取保留原件字节，回放通过单一速度适配接口编码 |
 | MusicCore | 格式中立的音乐事实、身份及通用规则 |
 | MIDIIO | 独立实时 MIDI 端点及通信（CoreMIDI）；不链接当前欣赏 App |
@@ -98,7 +98,8 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 `ScorePerformanceTimeSchedule` 从计划派生事件、停顿和边界，不保存独立秒表。音频按同版计划离线生成临时 CAF，唯一运行时钟为实际源样本位置；
 扣除输出时延得到演奏位置，暂停、seek、研究范围及重播均使用它。
 
-[指法与踏板联评](configuration.md#音乐与空间归档)只在清晰的分解三和弦中寻找真实的声音接续。
+演奏文件的 `planJSON` 保留原样 UTF-8。v1 可带同版人物动作；v2 用 `joint-fingering-pedal-v2` 标记联合规划，不接受另写的踏板事件或人物动作。
+[联评](configuration.md#音乐与空间归档)只在清晰的分解三和弦中寻找真实的声音接续。
 同一书写声部相邻两音必须无书写休止，机械回程和下一击的准备时间都不缩短。
 以执行该指法的同一只手判定攻击前后关系，不把另一手的同时起音当作中断。键中心横移只用于保守筛选，不证明人体可达。
 本机采样音源和指法规划按同一[二值 CC64](https://midi.org/midi-1-0-control-change-messages)判断延音：64 至 127 开启，0 至 63 关闭。
@@ -129,7 +130,7 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 
 [Shared/PianoStage](../Shared/PianoStage/) 独占钢琴几何、绑定及机构，不处理曲目。
 Shared/Recital 管会话、舞台、乐谱、动作和离线触点；Shared/Audio 管采样与音频 I/O。
-原生研究生成与测量仅由 AVP Host 测试编译，实际捕获、绑定与采样等生产能力继续共享。
+Mac 宿主使用共享原生引擎做生成和几何取证；visionOS 宿主另有专用研究探针。普通播放不运行这些测试。
 
 ### 现有用户流程
 

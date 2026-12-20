@@ -41,11 +41,10 @@ Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解�
 报告和拒绝原因会保留；只有覆盖所请求的完整演奏区间，才导出动作并回放首音的按、持、松。
 琴键前木条取证可用 `TEST_RUNNER_HAPPYPIANIST_FRONT_RAIL_ARCHIVE` 指向 K.2 Trinity 的 `fingers-contact.hpperformance`；
 宿主冷读原谱与原生姿态，对比完整和按包围盒筛选的原面见证，不改演奏文件。
-运行时验收沿用上述舞台配置；
-`TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FILE` 指向同版外部动作。宿主导入并在独立目录保存动作，
-确认错误文件不替换已保存动作，再重建会话，从真实曲库冷载、按 App 音频时钟回放并检查琴键及角色。
-设置 `TEST_RUNNER_HAPPYPIANIST_VERIFY_WHOLE_RECITAL=1` 另验整曲请求和失败恢复。
-`WHOLE_RECITAL_REJECTED` 是明确拒绝证据，不是整曲通过；需实际 `WHOLE_RECITAL_PUBLISHED` 并继续产品质量验收。
+要验证内嵌动作的回放，给 `embeddedClipRestoresThePerformerOutsideItsWindowAndKeepsTheFullScore()` 提供
+`TEST_RUNNER_HAPPYPIANIST_PERFORMANCE_SCORE` 与 `TEST_RUNNER_HAPPYPIANIST_PERFORMANCE_FILE`：
+一份原谱和同版、含局部动作的 `.hpperformance`。宿主在隔离目录冷读这对文件，核对动作区间内外的角色姿态及完整曲目的音乐与琴键。
+这验证回放语义，不证明会生成整曲动作。
 
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
 核对真实测试定义、参数实例、跳过、失败、退出状态及 xcresult；零执行不算通过。
@@ -96,7 +95,7 @@ swift test --package-path Packages/HappyPianistCore --filter '<suite 或测试�
 PianoNotation 只消费中立书写事实；真实跨包测试验证从源谱、准备与演奏关联到 Canvas／纸面输出。
 不为独立记谱阶段启动 Simulator 或新增专用 App。只有共享测试无法验证、且现有 Mac App 已提供对应入口时，
 才补充实际 Mac 操作。
-AVP 专属 UI、原平台 golden、真实空间显示及设备条件归 R1。
+原平台 golden、空间显示与设备条件仅在恢复 Vision Pro 验收时通过该平台核对。
 
 ### 并行与证据输出
 
@@ -278,7 +277,7 @@ CG-001 要求合法多 exporter corpus、实际音频输出及钢琴家盲评；
 ### 指法与机械事件
 
 联合双手规划覆盖八度、轮指、跨指、和弦、持音中另指触键、大跳、黑白键及速度边界。
-200 mm 工程跨度与 20 mm 中性指偏移不是人体极限；工程速度门按最高 1.25× 复核腕部 2.5 m/s、6 rad/s 及手指 12 rad/s。
+200 mm 工程跨度与 20 mm 中性指偏移不是人体极限。腕部 2.5 m/s、6 rad/s 及手指 12 rad/s 是求解回归边界；其中 1.25× 是工程校核倍率，不是 App 播放档位。
 以真实连续可达性反馈指法，区分预算耗尽、离散冲突与实际不可达。
 
 [同一物理计划](architecture.md#r1-欣赏归档与播放)保留触键开始、击弦、开始松键、完全松键四个机械边界及其它持音指。
@@ -317,11 +316,8 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 使用精确比较或保守外舍入的完整面界；退化、接缝歧义、预算耗尽与未证情况保留未决。显示舍入不决定通过。
 单帧 clear 不证明手没有完全进入实体，也不证明手—身体、帧间或 GPU 安全。权重或标定变化须重验原面，先校准黑键偏心、白键后颈和真实键体。
 
-数值搜索的物理下降与软偏好分离，保留原面及真实结构依赖；不得新增已满足的非线性安全违例或让偏好增加已取得的逐行正残差。
-无法认证支持时保持未知，行去重仅限完全相同的系数与上下界。
-回溯、修正、缩放和凸组合须重新核对关节／CMC 域、材料位移与原物理行；
-不扩大 2 mm 步长、16 次共享评估及二阶修正预算。
-研究入口接受数值候选时仍按同一完整 Float 表面及键体复验。QP 成功、局部加速及数值候选资格不等于演奏验收。
+数值候选要按原生完整 Float 表面及键体复验：软偏好不能新增物理违例，不能证实的情况保持未决。
+步长、预算及内部检查见[求解代码](../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)；QP 成功、局部加速及数值候选资格不等于演奏验收。
 
 ### 测试入口
 
@@ -338,19 +334,19 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 
 ### 离线指腹测量
 
-用同版外部动作及 Rain 研究舞台诊断实际触键，定向运行 `RecitalTouchExportTests`。
+这是 Vision Pro 的离线探针，使用同版外部动作和 Rain 研究舞台运行 `RecitalTouchExportTests`。当前 Mac 的琴键前木条取证见[运行入口](#运行入口)，两者不是同一项测量。
 测试进程设置 `HP_TOUCH_MOTION=<测试沙盒中的动作 JSON 路径>`；整轨设置 `HP_TOUCH_FULL=1`。
 日志 `TOUCH_OUTPUT` 指向离线测量文件，保留在研究证据中，不加入 App 构建资源。
 按[皮肤接触诊断](#真实皮肤接触与手部素材)解读键面与穿透，或另做[独立按键观察](../Tools/Testing/rain-research.md#独立观察按键)。
 这些离散测量不保证连续路径。
-`RecitalTouchTrackTests` 核对测量范围、坐标及过期数据拒绝。运行时动作导入不装入离线触点附件。
+`RecitalTouchTrackTests` 核对测量范围、坐标及过期数据拒绝。演奏回放不读取离线触点附件。
 
 ### 手部建模素材
 
 `bothPackagedHandRigsMatchTheAuthoredSkeletonContract` 核对左右手 USD 的 21 个关节、静止绑定与朝向。
 建模素材通过不证明真实演奏触键。
 
-### 原生 R1 欣赏
+### 原生欣赏
 
 实际曲库 → 欣赏 Volume → 同版曲目与舞台 → 播放及返回。
 分别验收：
