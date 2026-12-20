@@ -111,6 +111,60 @@ struct RecitalPerformerMotionHostTests {
         #expect(next.handDuty(at: next.start) == .press)
     }
 
+    @Test func fingerContactCannotMoveThePalmAndAnUnreachableContinuationCanUseTheOtherPrefix() async throws {
+        typealias A = RecitalEventMotion
+        typealias G = RecitalNativeMotionGeneration
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await G.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
+        let clock = [0.0, 0.04, 0.08]
+        let event = try G.Event(id: "remote", attackEventIDs: ["remote"], midi: 94, hand: .right,
+            finger: 2, start: 0.04, strike: 0.075, release: 0.15, end: 0.195)
+        let key = A.Key(stage.geometry.keys[event.midi - 21])
+        let cap = try A.ContactCap(engine.keyboard.keys[event.midi - 21])
+        let guide = hands[1].wrist + .init(0.10, 0, 0)
+        let goals = hands.enumerated().map { side, hand in
+            clock.map { t -> A.Goal in
+                var targets = [A.Target?](repeating: nil, count: 5)
+                if side == 1 && t >= event.start {
+                    targets[1] = .init(event: event, key: key, cap: cap, turn: A.Q(angle: 0, axis: A.keyAxis),
+                        weight: 1, center: key.restingContact(finger: 2), normal: -A.down, phase: 0,
+                        duty: event.handDuty(at: t), followsRearm: false)
+                }
+                return .init(t: t, blackFront: key.front, whiteTop: key.top, blackTop: key.top,
+                    targets: targets, anchor: true, seed: .init(), nominal: side == 1 && t > 0 ? guide : hand.wrist,
+                    carry: 0, transport: false, bearingInterval: nil)
+            }
+        }
+        func wrist(_ pose: A.Sample) -> [Double] { Array(pose.values[27..<34]) }
+
+        // A controlled witness: the moving prefix is initially admissible,
+        // but cannot support the next interval. This tests the choice, not
+        // whether this synthetic note was physically playable by Rain.
+        var parked: [Double]?
+        var preparedAnotherPalm = false
+        var lostContinuation = false
+        let path = try A.author(hands, goals, clock, evidence: { a, b in
+            if parked == nil { parked = wrist(a) }
+            if b.time == clock[1] {
+                preparedAnotherPalm = preparedAnotherPalm || wrist(b) != parked
+                return 3
+            }
+            if wrist(a) != parked || wrist(b) != parked {
+                lostContinuation = lostContinuation || wrist(a) != parked
+                return 0
+            }
+            return 3
+        }, checkBudget: {})
+        #expect(preparedAnotherPalm)
+        #expect(lostContinuation)
+        #expect(path.map(\.time) == clock)
+        #expect(path.allSatisfy { wrist($0) == parked })
+        let first = try #require(path.first)
+        let last = try #require(path.last)
+        #expect(Array(first.values[38..<42]) != Array(last.values[38..<42]))
+    }
+
     @Test func frontRailCaptureUsesActualNestedMeshInstances() throws {
         let piano = Entity()
         #expect(throws: RecitalPianoContactSurface.Failure.invalidFrontRail) {

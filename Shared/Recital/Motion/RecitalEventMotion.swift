@@ -118,6 +118,7 @@ enum RecitalEventMotion {
             let activity: Double
             let carry: Double
             let arriving: String?
+            let bearingInterval: Interval?
         }
         let notes: [Event]
         let keys: [Key]
@@ -255,7 +256,8 @@ enum RecitalEventMotion {
                     phase((ordered.last! - ordered.first!) / max(0.001, naturalSpan))
                 let rise = carry * keys.first(where: \.black)!.width * 0.5
                 output.append(.init(bearing: V(x, relaxed.y + (whiteTop + 0.074 - relaxed.y) * activeLevel + rise, z),
-                                    effort: aperture, activity: activeLevel, carry: carry, arriving: arriving))
+                                    effort: aperture, activity: activeLevel, carry: carry, arriving: arriving,
+                                    bearingInterval: feasible ? corridor : nil))
                 time = now
             }
             return output
@@ -652,8 +654,8 @@ enum RecitalEventMotion {
         let seed: State
         let nominal: V
         let carry: Double
-
-        var hasSupport: Bool { targets.contains { $0?.active == true } }
+        let transport: Bool
+        let bearingInterval: ClosedRange<Double>?
     }
 
     /// At an exact same-finger rearm boundary, the returning key is still
@@ -749,9 +751,8 @@ enum RecitalEventMotion {
                     w = 0
                 }
                 if w > 0 {
-                    let phase = preContact ? max(approach, n.strike - t) : approach
                     targets[f] = Target(event: n, key: k, cap: cap, turn: turn, weight: w,
-                                        center: center, normal: normal, phase: phase, duty: duty,
+                                        center: center, normal: normal, phase: approach, duty: duty,
                                         followsRearm: followsRearm)
                 }
             }
@@ -776,13 +777,13 @@ enum RecitalEventMotion {
             seed.limit(h)
             return Goal(
                 t: t, blackFront: blackFront, whiteTop: whiteTop, blackTop: blackTop, targets: targets,
-                anchor: primary, seed: seed, nominal: phrase.bearing, carry: phrase.carry)
+                anchor: primary, seed: seed, nominal: phrase.bearing, carry: phrase.carry,
+                transport: phrase.arriving != nil || phrase.activity == 0, bearingInterval: phrase.bearingInterval)
         }
     }
 
-    private static func fit(
-        _ h: Hand, _ goal: Goal, _ start: State, _ prior: State, steps: Int, placeHand: Bool,
-        _ update: inout Update
+    private static func fingerPose(
+        _ h: Hand, _ goal: Goal, _ start: State, _ prior: State, steps: Int, _ update: inout Update
     ) throws -> State {
         var s = start
         s.limit(h)
@@ -801,13 +802,6 @@ enum RecitalEventMotion {
         }
         for _ in 0..<steps {
             update.reset((shapePrior - s.x) / scales)
-            let arm = ArmFrame(h, s.x)
-            var carryClearance = 0.0
-            if placeHand {
-                for axis in [keyAxis, -down, V(0, 0, 1)] {
-                    update.add(arm.jacobian(h, s.p, axis), simd_dot(goal.nominal - s.p, axis), 0.037, 0)
-                }
-            }
             for f in 0..<5 {
                 let d = h.digits[f]
                 let finger = s.forward(h, f)
@@ -815,7 +809,7 @@ enum RecitalEventMotion {
                 let normal = tar?.normal ?? -down
                 let (hit, mark, tip, pip) = finger.samples(d, normal)
                 func grad(_ p: V, _ dir: V, _ tip: V? = nil, _ pip: V? = nil) -> Vars {
-                    var g = placeHand ? arm.jacobian(h, p, dir) : .zero
+                    var g = Vars.zero
                     let j = 7 + 4 * f
                     let a = simd_cross(p - finger.a, dir)
                     g[j] = simd_dot(finger.flex0, a)
@@ -902,24 +896,12 @@ enum RecitalEventMotion {
                     let floor =
                         hit.z < goal.blackFront + 0.014 ? goal.blackTop + 0.006 : goal.whiteTop + 0.008
                     if hit.y < floor {
-                        let rise = floor - hit.y
-                        if goal.carry > 0 && !goal.targets.contains(where: { $0?.active == true }) {
-                            carryClearance = max(carryClearance, rise)
-                        } else {
-                            update.add(grad(hit, -down, tip, pip), rise, 0.002, f)
-                        }
+                        update.add(grad(hit, -down, tip, pip), floor - hit.y, 0.002, f)
                     }
                 }
             }
-            if placeHand && carryClearance > 0 {
-                update.add(arm.jacobian(h, s.p, -down), carryClearance, 0.002, 0)
-            }
             let step = update.step(h, s)
-            if placeHand {
-                s.x += step * 0.80
-            } else {
-                for j in 7..<27 { s.x[j] += step[j] * 0.80 }
-            }
+            for j in 7..<27 { s.x[j] += step[j] * 0.80 }
             s.limit(h)
             if (abs(step[0]) + abs(step[1]) + abs(step[2])) < 0.000001 && step.max() < 0.00005
                 && step.min() > -0.00005
@@ -930,11 +912,49 @@ enum RecitalEventMotion {
         return s
     }
 
-    /// Turns the actual stroke phases into one path. Both hands propose a
-    /// connected whole-hand movement, and selection sees the combined pose.
-    /// A failed segment remains diagnostic; this never claims contact for it
-    /// or changes any previously authored samples to connect a later note.
-    private static func author(
+    private enum PalmChoice: Equatable {
+        case stay, lead, nearSide
+    }
+
+    /// The wrist is a world-space decision, made without a fingertip
+    /// Jacobian. Contact feasibility can reject this complete palm choice.
+    private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, _ choice: PalmChoice,
+                                 _ update: inout Update) -> State {
+        guard choice != .stay else { return start }
+        var target = goal.nominal
+        if choice == .nearSide, let span = goal.bearingInterval {
+            target.x = clamp(start.p.x, span.lowerBound, span.upperBound)
+        }
+        var state = start
+        let anterior = h.digits[2].pivots[0] - h.wrist
+        for _ in 0..<9 {
+            update.reset((start.x - state.x) / scales)
+            let arm = ArmFrame(h, state.x)
+            for axis in [keyAxis, -down, V(0, 0, 1)] {
+                update.add(arm.jacobian(h, arm.wrist, axis), simd_dot(target - arm.wrist, axis), 0.037, 0)
+            }
+            let knuckle = arm.wrist + arm.qH.act(anterior)
+            update.add(arm.jacobian(h, knuckle, keyAxis) - arm.jacobian(h, arm.wrist, keyAxis),
+                       arm.wrist.x - knuckle.x, 0.061, 0)
+            let step = update.step(h, state)
+            for j in 0..<7 { state.x[j] += step[j] * 0.80 }
+            state.limit(h)
+            if (0..<7).allSatisfy({ abs(step[$0]) < 0.00005 }) { break }
+        }
+        return state
+    }
+
+    private struct GesturePrefix {
+        let parent: Int?
+        let tail: [State]
+        let section: [Sample]
+        let gaps: Int
+        let proximity: Int
+    }
+
+    /// Select an entire connected prefix. Native rejection is a broken link,
+    /// not a reason to bend a finger harder or move a previously chosen wrist.
+    static func author(
         _ hands: [Hand], _ goals: [[Goal]], _ clock: [Double],
         evidence: SegmentEvidence, checkBudget: () throws -> Void
     ) throws -> [Sample] {
@@ -949,72 +969,109 @@ enum RecitalEventMotion {
                 seams.append(i)
             }
         }
-        var pose = try hands.indices.map { side in
-            let g = goals[side][0]
-            return try fit(hands[side], g, g.seed, g.seed, steps: 10, placeHand: true, &update)
+        let rest = try hands.indices.map { side in
+            let hand = hands[side], g = goals[side][0]
+            var seed = g.seed
+            seed.limit(hand)
+            let palm = palmPose(hand, g, seed, .lead, &update)
+            return try fingerPose(hand, g, palm, palm, steps: 10, &update)
         }
-        var path = [sample(0, pose[0], pose[1])]
-        path.reserveCapacity(clock.count)
+        var tree = [GesturePrefix(parent: nil, tail: rest, section: [sample(0, rest[0], rest[1])], gaps: 0, proximity: 0)]
+        var frontier = [0]
         for (start, end) in zip(seams, seams.dropFirst()) {
             try checkBudget()
-            let variants = try hands.indices.map { side -> [[State]] in
-                let hand = hands[side], startPose = pose[side], plan = goals[side]
-                let travel = (start...end).contains { plan[$0].carry > 0 || !plan[$0].hasSupport }
-                func motion(carries: Bool) throws -> [State] {
-                    var span = [startPose]
-                    for i in (start + 1)...end {
-                        let g = plan[i], previous = span.last!
-                        // The palm and the quiet fingers share the same arch
-                        // in transport. A free finger only takes a key goal
-                        // after that motion; pressing/held contacts still win.
-                        var preferred = previous
-                        for finger in 0..<5 where g.targets[finger]?.followsKey != true {
-                            for j in (7 + 4 * finger)..<(11 + 4 * finger) {
-                                preferred.x[j] = g.seed.x[j]
-                            }
+            var complete: [GesturePrefix] = []
+            for parent in frontier {
+                let prefix = tree[parent]
+                let variants = try hands.indices.map { side -> [[State]] in
+                    let hand = hands[side], initial = prefix.tail[side], plan = goals[side]
+                    let transport = (start...end).contains { plan[$0].transport }
+                    let choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .lead]
+                    var result: [[State]] = []
+                    for choice in choices {
+                        // Author the whole seven-axis arm segment first.
+                        var arm = [initial]
+                        for i in (start + 1)...end {
+                            let goal = plan[i], previous = arm.last!
+                            let proposed = palmPose(hand, goal, previous, choice, &update)
+                            arm.append(connectedPalm(hand, from: previous, toward: proposed, over: clock[i] - clock[i - 1]))
                         }
-                        let next = try fit(hand, g, previous, preferred, steps: 8,
-                                           placeHand: carries, &update)
-                        span.append(connected(hand, from: previous, toward: next, over: clock[i] - clock[i - 1]))
+                        // Now give each finger its own duty and freedom in
+                        // the chosen palm frame; the arm track is immutable.
+                        var span = [initial]
+                        for i in (start + 1)...end {
+                            let goal = plan[i], previous = span.last!
+                            var local = arm[i - start]
+                            for j in 7..<27 { local.x[j] = previous.x[j] }
+                            var preferred = local
+                            for finger in 0..<5 where goal.targets[finger]?.followsKey != true {
+                                for j in (7 + 4 * finger)..<(11 + 4 * finger) { preferred.x[j] = goal.seed.x[j] }
+                            }
+                            let fitted = try fingerPose(hand, goal, local, preferred, steps: 8, &update)
+                            span.append(connectedFingers(from: previous, toward: fitted, over: clock[i] - clock[i - 1]))
+                        }
+                        if !result.contains(where: { other in zip(other, span).allSatisfy({ $0.x == $1.x }) }) {
+                            result.append(span)
+                        }
                     }
-                    return span
+                    return result
                 }
-                let local = try motion(carries: false)
-                let carried = try motion(carries: true)
-                if zip(local, carried).allSatisfy({ $0.x == $1.x }) { return [local] }
-                return travel ? [carried, local] : [local, carried]
-            }
-            let middle = max(1, (end - start) / 2)
-            var chosen: (left: [State], right: [State], proof: Int)?
-            // Only whole directed segments compete. Even when the opposite
-            // hand stays in place, both are present in the same native review.
-            search: for left in variants[0] {
-                for right in variants[1] {
-                    try checkBudget()
-                    func edge(_ i: Int) throws -> Int {
-                        try evidence(sample(start + i - 1, left[i - 1], right[i - 1]),
-                                     sample(start + i, left[i], right[i]))
+                let offsets = 1...end - start
+                for left in variants[0] {
+                    for right in variants[1] {
+                        try checkBudget()
+                        let poses = (0...end - start).map { i in sample(start + i, left[i], right[i]) }
+                        var verified = 0, checks = 0
+                        // A clear final pair does not license the preceding
+                        // key travel. Continue through all real grid edges
+                        // before keeping this as a usable connection.
+                        for i in offsets.reversed() {
+                            try checkBudget()
+                            let observed = try evidence(poses[i - 1], poses[i])
+                            checks += observed
+                            if observed != 3 { break }
+                            verified += 1
+                        }
+                        let rejected = verified != offsets.count
+                        complete.append(.init(parent: parent, tail: [left.last!, right.last!],
+                                              section: Array(poses.dropFirst()), gaps: prefix.gaps + (rejected ? 1 : 0),
+                                              proximity: prefix.proximity + checks))
                     }
-                    let endEvidence = try edge(end - start)
-                    let middleEvidence = middle == end - start ? endEvidence : try edge(middle)
-                    let proof = endEvidence + middleEvidence
-                    if chosen == nil || proof > chosen!.proof { chosen = (left, right, proof) }
-                    if proof == 6 { break search }
                 }
             }
-            guard let chosen else { throw Generation.Failure.unsupportedPose }
-            for i in 1...end - start {
-                path.append(sample(start + i, chosen.left[i], chosen.right[i]))
+            complete.sort { a, b in
+                if a.gaps != b.gaps { return a.gaps < b.gaps }
+                // A diagnostic prefix can still be read to explain a
+                // failure. Its partial evidence can never certify an edge.
+                return a.gaps > 0 && a.proximity > b.proximity
             }
-            pose = [chosen.left.last!, chosen.right.last!]
+            frontier = []
+            for node in complete {
+                guard node.gaps == complete.first?.gaps else { break }
+                let duplicate = frontier.contains { k in
+                    zip(tree[k].tail, node.tail).allSatisfy { a, b in a.x == b.x }
+                }
+                guard !duplicate else { continue }
+                frontier.append(tree.count)
+                tree.append(node)
+                if frontier.count == 2 { break }
+            }
         }
-        guard path.allSatisfy({ $0.values.allSatisfy(\.isFinite) }) else { throw Generation.Failure.unsupportedPose }
+        guard var terminal = frontier.first else { throw Generation.Failure.unsupportedPose }
+        var sections = [[Sample]]()
+        while true {
+            sections.append(tree[terminal].section)
+            guard let parent = tree[terminal].parent else { break }
+            terminal = parent
+        }
+        let path = sections.reversed().flatMap { $0 }
+        guard path.count == clock.count, path.allSatisfy({ $0.values.allSatisfy(\.isFinite) }) else {
+            throw Generation.Failure.unsupportedPose
+        }
         return path
     }
 
-    /// The actual encoded edge uses the same speed limits. Advance only as
-    /// far as a legal joint/hand displacement allows for this clock step.
-    private static func connected(_ h: Hand, from a: State, toward b: State, over elapsed: Double) -> State {
+    private static func connectedPalm(_ h: Hand, from a: State, toward b: State, over elapsed: Double) -> State {
         if canConnect(h, a, b, elapsed) { return b }
         var reachable = a
         var lower = 0.0, upper = 1.0
@@ -1030,6 +1087,20 @@ enum RecitalEventMotion {
             }
         }
         return reachable
+    }
+
+    private static func connectedFingers(from a: State, toward b: State, over elapsed: Double) -> State {
+        let limit = correctionSpeed * (elapsed / 1.25)
+        var state = b
+        for j in stride(from: 7, to: 27, by: 4) {
+            let extent = max(hypot(b.x[j] - a.x[j], b.x[j + 1] - a.x[j + 1]),
+                             abs(b.x[j + 2] - a.x[j + 2]), abs(b.x[j + 3] - a.x[j + 3]))
+            if extent > limit {
+                let fraction = (limit / extent).nextDown
+                for i in j..<(j + 4) { state.x[i] = a.x[i] + (b.x[i] - a.x[i]) * fraction }
+            }
+        }
+        return state
     }
 
     // Intersect the scalar correction with the two adjacent velocity balls.

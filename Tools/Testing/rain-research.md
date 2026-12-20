@@ -65,7 +65,8 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 | generate | 原生演奏报告、检查点和拒绝记录。核对检查范围与实际 `motion-N.json` 的起止；没有连续证据就不导出 |
 
 生成沿用整曲音乐和琴键时序，不另改指派。琴键下行、持键需要对应手指真实支承；松键后手指可离开，琴键仍按原时序回升。
-生成器按相邻键程时段选择两手共同的姿态路径，先检查真实键帽、手部蒙皮和前木条。最终检查只复验选定姿态与实际播放器插值，不再修补手路；少量候选点通过并不表示整段通过。
+生成器先规划掌路，再在掌内求各指动作。合并两手后检查真实键帽、手部蒙皮和前木条；不通的连接不让手指反拉手掌，改选另一条掌路。
+最终检查只复验选定姿态与实际播放器插值，不再修补手路。
 具体采样见[原生动作生成](../../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)，几何证据见[皮肤接触诊断](../../docs/testing.md#真实皮肤接触与手部素材)。
 
 `eventContext.solveSeconds` 含手部标定和关节拟合，不含舞台捕获、验证、导出；`endpointAuditSeconds` 和 `intervalAuditSeconds` 是两阶段各自的墙钟时长，不能和逐样本耗时混算。超时为协作退出，已开始的几何检查可能延后返回。
