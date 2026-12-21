@@ -7,7 +7,7 @@ HappyPianist 面向 Apple Vision Pro，目标是让虚拟演奏者正确、自�
 
 从真实曲谱播放音乐、琴键与乐谱，让同版人物演出自然、同步。
 [指法与踏板](testing.md#fingering-pedal-review)联合规划；人物动作优先交付[原速有声整曲预览](testing.md#whole-motion-preview)，严格触键另行诊断。
-默认演奏者是林秋；独立骨架目前只做静态预览，不继承林秋的动作。
+默认演奏者是林秋；Mac 演奏 Demo 可切为她的双手或全身骨架，三个视图观察同一套动作。
 [记谱引擎](architecture.md#曲谱与参考演奏)是独立能力，不随演出任务自动启动。
 
 ## 范围

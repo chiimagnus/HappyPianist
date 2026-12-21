@@ -43,8 +43,10 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 选出演奏版本后可按空格播放或暂停，拖动进度条定位。
 macOS 与 visionOS 的舞台播放栏均可选择 0.5×、0.7× 或 1.0×，默认 1.0×。
 调速不改变音高；进度条仍显示原曲时间，琴键及人物随同一时间播放。
-Mac 顶部菜单栏的「人物」可在默认「林秋」和「骨架（静态预览）」之间切换，不改变曲目、进度或播放状态。
-骨架不随曲弹奏；从第一人称切到骨架时自动改用观众视角。
+用 Mac 顶部「曲谱 → 载入双手 Demo」，再按空格即可播放 K.2 Trinity。
+顶部「人物」可切换林秋、双手与骨架；三者消费同曲动作，切换不改变进度或播放状态。
+Demo 是同版动作观感预览，不代表精确指腹触键已通过验收。
+从第一人称切到双手或骨架时改用观众视角。没有匹配动作的曲目仍只播放音乐和琴键。
 默认从演奏者额头看向琴键，并随头部转动。
 从视角菜单可切换到接近平视的侧面近景「观众视角」，重点观看演奏者的侧脸、双手与键盘。
 捏合缩放只改变视野；双击舞台恢复倍率。
@@ -117,7 +119,9 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 
 Mac 和 visionOS 共用同一个默认林秋舞台，所有构建配置都读本机
 `Resources/Performer/LinQiu/stage.json`。新检出仓库需先准备私有角色资产；资产制作及原生绑定流程见[人物工具说明](../Tools/Performer/README.md)。
-Mac 的骨架预览另从[独立骨架](../Tools/Performer/skeleton/README.md)导出并随包构建，不替换舞台配置，也不提供任意人物导入。
+Mac 另装配[林秋双手](../Tools/Performer/README.md#林秋双手)和本机 `Resources/RecitalDemo/` 中的 Demo，
+不提供任意人物导入。用[整曲观感预览的 Mac 宿主入口](testing.md#whole-motion-preview)生成当前林秋的同版演奏，
+在该目录以 `Demo.musicxml` 和 `Demo.hpperformance` 两个文件装配，不能用其他人物的轨道冒充。
 人物素材和钢琴按配置引用并核对身份，不把旧人物的动作重贴到林秋身上。
 
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录。修改资源引用后刷新 Xcode 沙箱输入：
@@ -161,7 +165,7 @@ python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --write-xcode-
 
 ### 音乐与空间归档
 
-App 不预装曲目。每首只需原始 MusicXML/MXL 和可选的 `.hpperformance`。「按谱播放」使用原谱的音符、速度、停顿和踏板，不预测指法或踏板，也不另存时间表或音频。
+除 Mac 上明确载入的 Demo 外，曲库不预装曲目。每首只需原始 MusicXML/MXL 和可选的 `.hpperformance`。「按谱播放」使用原谱的音符、速度、停顿和踏板，不预测指法或踏板，也不另存时间表或音频。
 联评版不含人物动作。可以比较踏板带来的延音；只换指法不会改变声音。详见[归档与播放契约](architecture.md#r1-欣赏归档与播放)。
 
 谱架由同版 MusicXML 生成原生谱纸和内存纹理，不打包 PDF/PNG；目前最多呈现开篇两页。

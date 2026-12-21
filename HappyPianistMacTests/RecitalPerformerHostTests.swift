@@ -8,41 +8,72 @@ import Testing
 
 @MainActor
 struct RecitalPerformerHostTests {
-    @Test func skeletonPreviewSwapsOnlyTheVisiblePerformerAndBench() async throws {
-        let session = RecitalSession()
+    @Test func demoMovesBothDisplaysFromOnePlaybackClock() async throws {
+        let suite = "recital-demo-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = RecitalSession(defaults: defaults)
         let owner = UUID()
+        session.present(owner)
         let stage = try await session.acquireStage(owner: owner)
         defer { session.releaseStage(owner: owner, transferring: false) }
         let performer = try #require(stage.performer)
         let content = try #require(performer.parent)
-        let pianoKey = try #require(content.findEntity(named: "key_60"))
-        let originalKey = pianoKey.transform
-        let bench = try #require(stage.performerPreviewBench)
-        let originalBench = bench.transform
-        let preview = try #require(try await RecitalPerformerPreview.load(for: stage))
-        let skeleton = try #require(content.findEntity(named: "PianoSkeletonPreview"))
-        #expect(performer.isEnabled && !skeleton.isEnabled)
-        #expect(bench.transform == originalBench)
-
-        preview.select(.skeleton)
-        #expect(!performer.isEnabled && skeleton.isEnabled)
-        let bounds = skeleton.visualBounds(relativeTo: content)
-        #expect(abs(bounds.min.y) < 0.01)
-        #expect((1.19...1.22).contains(bounds.max.y))
-        #expect((0.06...0.09).contains(bounds.min.z))
-        #expect((0.65...0.67).contains(bounds.max.z))
-        let seat = bench.visualBounds(relativeTo: content)
-        #expect(abs(seat.max.y - 0.503) < 0.001)
-        #expect(abs(seat.center.z - 0.678) < 0.001)
-        #expect(pianoKey.transform == originalKey)
-        #expect(stage.performer === performer)
-        #expect(stage.performerTitle == "林秋")
-        #expect(!session.hasSelection)
-
-        preview.select(.linQiu)
-        #expect(performer.isEnabled && !skeleton.isEnabled)
-        #expect(bench.transform == originalBench)
-        #expect(pianoKey.transform == originalKey)
+        try await stage.loadPerformerDisplay()
+        let hands = try #require(content.findEntity(named: "LinQiuHands"))
+        let source = try #require(stage.models.first)
+        let handModel = try #require(hands.findEntity(named: source.name) as? ModelEntity)
+        let skeleton = try #require(content.findEntity(named: "RecitalSkeleton"))
+        let link = try #require(skeleton.findEntity(named: "index_03_r"))
+        let joints = handModel.jointNames
+        let startingJoints = handModel.jointTransforms
+        #expect(handModel.transformMatrix(relativeTo: content) == source.transformMatrix(relativeTo: content))
+        let entry = try await MacRecitalDemo.entry(loader: session.loader)
+        await session.select(entry, remember: false)?.value
+        let program = try #require(session.program)
+        #expect(session.lastLibrarySelection == nil)
+        #expect(try #require(program.researchMotion).window == 0...program.duration)
+        let id = session.spatialProgramID
+        try stage.bind(program, id: id, at: 0)
+        let first = try #require(program.performance.notes.min { $0.time < $1.time })
+        let key = try #require(content.findEntity(named: "key_\(first.midi)"))
+        let restingKey = key.transform
+        session.spatialState = .open
+        stage.selectPerformer(.hands)
+        #expect(hands.isEnabled && !performer.isEnabled && !skeleton.isEnabled)
+        session.togglePlayback()
+        try await waitForRecitalState {
+            stage.requestFrame()
+            return session.isPlaying && stage.metrics.lastMusicSeconds >= first.time && key.transform != restingKey
+        }
+        let byName = Dictionary(uniqueKeysWithValues: zip(source.jointNames, source.jointTransforms))
+        #expect(handModel.jointTransforms == joints.compactMap { byName[$0] })
+        for suffix in ["_l", "_r"] {
+            #expect(joints.indices.contains { joints[$0].hasSuffix(suffix)
+                && handModel.jointTransforms[$0] != startingJoints[$0] })
+        }
+        stage.selectPerformer(.skeleton)
+        let startingLink = link.transform
+        let seconds = stage.metrics.lastMusicSeconds
+        try await waitForRecitalState {
+            stage.requestFrame()
+            return stage.metrics.lastMusicSeconds > seconds && link.transform != startingLink
+        }
+        #expect(skeleton.isEnabled && !hands.isEnabled && !performer.isEnabled)
+        #expect(session.isPlaying && session.spatialProgramID == id)
+        session.togglePlayback()
+        try await waitForRecitalState { !session.isPlaying && !session.isBusy }
+        let later = min(program.duration - 1, seconds + 5)
+        let beforeSeek = link.transform
+        session.seek(to: later)
+        try await waitForRecitalState {
+            stage.requestFrame()
+            return !session.isBusy && abs(stage.metrics.lastMusicSeconds - later) < 0.002
+        }
+        #expect(link.transform != beforeSeek)
+        stage.selectPerformer(.linQiu)
+        #expect(performer.isEnabled && !skeleton.isEnabled && !hands.isEnabled)
+        await session.retire()
     }
 
     @Test func bundledLinQiuLoadsThroughTheDefaultStageWithMaterialsAndBones() async throws {

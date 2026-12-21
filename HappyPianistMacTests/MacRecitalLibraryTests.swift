@@ -231,7 +231,7 @@ struct MacRecitalLibraryTests {
         defer { session.releaseStage(owner: owner, transferring: false) }
         session.present(owner)
         let stage = try await session.acquireStage(owner: owner)
-        let preview = try #require(try await RecitalPerformerPreview.load(for: stage))
+        try await stage.loadPerformerDisplay()
         let choices = try await loader.libraryChoices(for: score, songID: UUID(), title: "Switch test")
         await session.select(try #require(choices.first))?.value
         let program = try #require(session.program)
@@ -245,13 +245,13 @@ struct MacRecitalLibraryTests {
         session.togglePlayback()
         try await waitForRecitalState { session.isPlaying && session.positionSeconds > 0 }
         let before = session.positionSeconds
-        preview.select(.skeleton)
+        stage.selectPerformer(.skeleton)
         try await waitForRecitalState {
             stage.requestFrame()
             return session.positionSeconds > before && pianoKey.transform != rest
         }
         let during = session.positionSeconds
-        preview.select(.linQiu)
+        stage.selectPerformer(.linQiu)
         try await waitForRecitalState { session.positionSeconds > during }
         #expect(session.isPlaying && session.spatialProgramID == id && session.program?.scoreHash == program.scoreHash)
         await session.retire()

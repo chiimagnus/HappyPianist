@@ -116,10 +116,16 @@ final class RecitalSpatialRuntime {
     }
 
     #if os(macOS)
-    var performerPreviewBench: Entity? {
-        guard stage.configuration.performer.id == "linqiu", let piano,
-              let reference = piano.geometry.bench else { return nil }
-        return piano.entity.findEntity(named: reference.node)
+    private(set) var performerDisplay: RecitalPerformerDisplay?
+
+    func loadPerformerDisplay() async throws {
+        guard performerDisplay == nil, stage.configuration.performer.id == "linqiu",
+              let performer, let source = models.first else { return }
+        performerDisplay = try await RecitalPerformerDisplay.load(performer: performer, source: source)
+    }
+
+    func selectPerformer(_ choice: RecitalPerformerDisplay.Choice) {
+        performerDisplay?.select(choice)
     }
 
     var handsFraming: RecitalHandsFraming? {
@@ -280,6 +286,9 @@ final class RecitalSpatialRuntime {
             if stage.sustainFoot != nil { performerPose.applyRest(sustain: 0) }
             else { restoreRestPose() }
         }
+        #if os(macOS)
+        performerDisplay?.update()
+        #endif
         appliedClipPose = false
         appliedPedalDepth = nil
         program = nil
@@ -335,6 +344,9 @@ final class RecitalSpatialRuntime {
         imported = nil
         keyHighlights = nil
         performer = nil
+        #if os(macOS)
+        performerDisplay = nil
+        #endif
     }
 
     private func restoreRestPose() {
@@ -351,10 +363,11 @@ final class RecitalSpatialRuntime {
         let sustain = motion.pedalDepth(at: seconds)
         let pose = try program.spatial?.motion.track.pose(at: seconds)
             ?? program.researchMotion?.pose(at: seconds)
+        let restore = appliedClipPose || (stage.sustainFoot != nil && appliedPedalDepth != sustain)
         if let pose {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
             try performerPose.apply(pose, sustain: sustain)
-        } else if appliedClipPose || (stage.sustainFoot != nil && appliedPedalDepth != sustain) {
+        } else if restore {
             if let performerPose, stage.sustainFoot != nil {
                 performerPose.applyRest(sustain: sustain)
             } else {
@@ -363,6 +376,9 @@ final class RecitalSpatialRuntime {
         }
         appliedClipPose = pose != nil
         appliedPedalDepth = sustain
+        #if os(macOS)
+        if pose != nil || restore { performerDisplay?.update() }
+        #endif
         applyMechanics(motion, at: seconds, sustain: sustain)
         updateNoteBeams(at: seconds)
     }

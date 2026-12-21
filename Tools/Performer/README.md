@@ -29,7 +29,8 @@ CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读�
 双手 Demo 的独立人物资产只保留林秋的双手、指甲和前臂皮肤，保留原来的钢琴坐姿坐标、
 相关关节、修形骨、各顶点权重与材质。前臂近肘端是开放的截取边界，不是完整人体。
 用 Blender 打开 `Resources/Performer/LinQiuHands/LinQiuHands.blend`，打开视图叠加并进入姿态模式编辑；
-`LinQiuHands.usdz` 和同目录的 `rig.json` 供原生开发使用。此资产不随 App 装配，不带演奏动画。
+`LinQiuHands.usdz` 随 Mac App 装配，以原生关节路径接收同版动作；
+同目录的 `rig.json` 供资产和接触分析，模型本身不带演奏动画。
 
 在仓库根目录用 Blender 5.1 生成到新目录：
 

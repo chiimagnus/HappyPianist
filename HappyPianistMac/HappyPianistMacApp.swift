@@ -10,7 +10,8 @@ struct HappyPianistMacApp: App {
     @State private var stageOwner = UUID()
     @State private var library = SongLibraryViewModel()
     @State private var librarySelection: UUID?
-    @State private var performerChoice = RecitalPerformerPreview.Choice.linQiu
+    @State private var performerChoice = RecitalPerformerDisplay.Choice.linQiu
+    @State private var requestsDemo = false
 
     init() {
         RecitalFrameComponent.registerComponent()
@@ -19,7 +20,8 @@ struct HappyPianistMacApp: App {
 
     var body: some SwiftUI.Scene {
         Window("Happy Pianist", id: "recital") {
-            MacRecitalView(session: session, owner: stageOwner, library: library, performerChoice: performerChoice)
+            MacRecitalView(session: session, owner: stageOwner, library: library,
+                           performerChoice: performerChoice, requestsDemo: $requestsDemo)
                 .frame(minWidth: 720, minHeight: 480)
                 .preferredColorScheme(.dark)
         }
@@ -29,9 +31,14 @@ struct HappyPianistMacApp: App {
             CommandMenu("曲谱") {
                 Button("曲谱资源库…", systemImage: "music.note.list") { openWindow(id: Self.libraryWindowID) }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
+                Button("载入双手 Demo") {
+                    performerChoice = .hands
+                    requestsDemo = true
+                    openWindow(id: "recital")
+                }
             }
             CommandMenu("人物") {
-                ForEach(RecitalPerformerPreview.Choice.allCases, id: \.self) { choice in
+                ForEach(RecitalPerformerDisplay.Choice.allCases, id: \.self) { choice in
                     Toggle(choice.rawValue, isOn: Binding(
                         get: { performerChoice == choice },
                         set: { if $0 { performerChoice = choice } }

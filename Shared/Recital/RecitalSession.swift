@@ -267,7 +267,7 @@ final class RecitalSession {
     }
 
     @discardableResult
-    func select(_ entry: RecitalCatalog.Entry) -> Task<Void, Never>? {
+    func select(_ entry: RecitalCatalog.Entry, remember: Bool = true) -> Task<Void, Never>? {
         let previousPreparation = (entry.source == nil ? program : nil).map { (prepared: $0.prepared, options: $0.preparationOptions) }
         let oldAudio = beginSelection(entry)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
@@ -295,7 +295,7 @@ final class RecitalSession {
             durationSeconds = format.duration
             isLoading = false
             try await refresh(nextAudio)
-            rememberLibrarySelection(loaded.entry)
+            if remember { rememberLibrarySelection(loaded.entry) }
         }
         return operationTask
     }

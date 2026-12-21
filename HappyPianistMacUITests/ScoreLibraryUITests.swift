@@ -83,20 +83,47 @@ final class ScoreLibraryUITests: XCTestCase {
         let viewpoint = stage.descendants(matching: .any).matching(identifier: "recital.viewpoint").firstMatch
         XCTAssertTrue(viewpoint.waitForExistence(timeout: 30))
 
+        let scores = app.menuBars.menuBarItems["曲谱"]
+        XCTAssertTrue(scores.exists)
+        scores.click()
+        let loadDemo = scores.menuItems["载入双手 Demo"]
+        XCTAssertTrue(loadDemo.waitForExistence(timeout: 10))
+        loadDemo.click()
+
+        let play = stage.buttons["播放"].firstMatch
+        XCTAssertTrue(play.wait(for: \.isEnabled, toEqual: true, timeout: 60))
+        play.click()
+        let pause = stage.buttons["暂停"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+
         let performers = app.menuBars.menuBarItems["人物"]
         XCTAssertTrue(performers.exists)
         performers.click()
-        let skeleton = performers.menuItems["骨架（静态预览）"]
+        let hands = performers.menuItems["双手"]
+        let skeleton = performers.menuItems["骨架"]
         XCTAssertTrue(performers.menuItems["林秋"].exists)
+        XCTAssertTrue(hands.exists)
         XCTAssertTrue(skeleton.exists)
-        skeleton.click()
+
+        hands.click()
         let audience = NSPredicate(format: "value == %@", "观众视角")
-        wait(for: [XCTNSPredicateExpectation(predicate: audience, object: viewpoint)], timeout: 20)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: audience, object: viewpoint)], timeout: 20),
+                       .completed)
+        let handsShot = XCTAttachment(screenshot: app.screenshot())
+        handsShot.name = "双手Demo·林秋原生双手"
+        handsShot.lifetime = .keepAlways
+        add(handsShot)
 
         performers.click()
-        let linQiu = performers.menuItems["林秋"]
-        XCTAssertTrue(linQiu.exists)
-        linQiu.click()
+        skeleton.click()
+        let skeletonView = NSPredicate(format: "value == %@", "观众视角")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: skeletonView, object: viewpoint)], timeout: 20),
+                       .completed)
+        XCTAssertTrue(pause.exists)
+        let skeletonShot = XCTAttachment(screenshot: app.screenshot())
+        skeletonShot.name = "双手Demo·全身骨架"
+        skeletonShot.lifetime = .keepAlways
+        add(skeletonShot)
     }
 
     private func chooseFixture(_ folder: URL, in window: XCUIElement, app: XCUIApplication) {
