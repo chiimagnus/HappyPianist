@@ -478,7 +478,7 @@ enum RecitalEventMotion {
             return (1 - 0.55 * goal.carry) * (tilt + 0.25 * sideways * sideways)
         }
 
-        func present(_ hand: Hand, _ arm: ArmFrame, _ goal: Goal, _ desired: V?, _ update: inout Update) {
+        func present(_ hand: Hand, _ arm: ArmFrame, _ goal: Goal, _ desired: V?, _ update: inout PalmUpdate) {
             let n = boardNormal(goal)
             let axes = [keyAxis, -down, V(0, 0, 1)]
             let upright = arm.qH.act(normal) * palmLength
@@ -486,7 +486,7 @@ enum RecitalEventMotion {
             func steer(_ current: V, _ target: V, axes: [V], flexibility: Double) {
                 for axis in axes {
                     let gradient = arm.jacobian(hand, arm.wrist + current, axis) - arm.jacobian(hand, arm.wrist, axis)
-                    update.add(gradient, simd_dot(target - current, axis), flexibility, 0)
+                    update.add(gradient, simd_dot(target - current, axis), flexibility)
                 }
             }
             // A soft body-space objective. The connected arm, actual old
@@ -551,7 +551,7 @@ enum RecitalEventMotion {
         }
     }
     static func clamp(_ x: Double, _ a: Double, _ b: Double) -> Double { min(b, max(a, x)) }
-    private static func smooth(_ x: Double) -> Double {
+    static func smooth(_ x: Double) -> Double {
         let u = clamp(x, 0, 1)
         return u * u * u * (10 + u * (6 * u - 15))
     }
@@ -762,23 +762,37 @@ enum RecitalEventMotion {
         var x = Vars.zero
         var p = V.zero
         var q = unit
-        func forward(_ h: Hand, _ f: Int) -> FingerPose {
+        func digitAngles(_ finger: Int) -> FingerAngles {
+            let first = 7 + 4 * finger
+            return .init(x[first], x[first + 1], x[first + 2], x[first + 3])
+        }
+        mutating func setDigitAngles(_ angles: FingerAngles, for finger: Int) {
+            let first = 7 + 4 * finger
+            for axis in 0..<4 { x[first + axis] = angles[axis] }
+        }
+        func forward(_ hand: Hand, _ finger: Int) -> FingerPose {
+            forward(hand, finger, angles: digitAngles(finger))
+        }
+        func forward(_ h: Hand, _ f: Int, angles: FingerAngles) -> FingerPose {
             let d = h.digits[f]
-            let i = 7 + 4 * f
             let a = p + q.act(d.pivots[0] - h.wrist)
-            let bend = q * Q(angle: x[i], axis: d.axes[0])
-            let q0 = bend * Q(angle: x[i + 1], axis: down)
+            let bend = q * Q(angle: angles[0], axis: d.axes[0])
+            let q0 = bend * Q(angle: angles[1], axis: down)
             let b = a + q0.act(d.pivots[1] - d.pivots[0])
-            let q1 = q0 * Q(angle: x[i + 2], axis: d.axes[1])
+            let q1 = q0 * Q(angle: angles[2], axis: d.axes[1])
             let c = b + q1.act(d.pivots[2] - d.pivots[1])
-            let q2 = q1 * Q(angle: x[i + 3], axis: d.axes[2])
+            let q2 = q1 * Q(angle: angles[3], axis: d.axes[2])
             return .init(
                 a: a, b: b, c: c, q0: q0, q1: q1, q2: q2,
                 flex0: q.act(d.axes[0]), spread: bend.act(down),
                 flex1: q0.act(d.axes[1]), flex2: q1.act(d.axes[2]))
         }
         mutating func limit(_ h: Hand) {
-            for k in 0..<27 { x[k] = clamp(x[k], h.lower[k], h.upper[k]) }
+            for k in 7..<27 { x[k] = clamp(x[k], h.lower[k], h.upper[k]) }
+            limitArm(h)
+        }
+        mutating func limitArm(_ h: Hand) {
+            for k in 0..<7 { x[k] = clamp(x[k], h.lower[k], h.upper[k]) }
             refreshArm(h)
         }
         mutating func refreshArm(_ h: Hand) {
@@ -787,103 +801,25 @@ enum RecitalEventMotion {
             q = arm.qH
         }
     }
-    private static let scales: Vars = {
-        var v = Vars(repeating: 0.17)
-        v[0] = 0.085
-        v[1] = 0.085
-        v[2] = 0.085
-        v[3] = 0.115
-        v[4] = 0.095
-        v[5] = 0.135
-        v[6] = 0.125
-        for f in 0..<5 {
-            v[8 + 4 * f] = 0.13
-            v[10 + 4 * f] = 0.11
-        }
-        return v
-    }()
+    struct PalmUpdate {
+        private var system = RecitalMotionLeastSquares(scales: SIMD8(0.085, 0.085, 0.085, 0.115, 0.095, 0.135, 0.125, 1))
 
-    // Damped normal equations with a progressively identified box active set.
-    // Five individual MP/spread/PIP/DIP blocks couple through one wrist.
-    struct Update {
-        // Only store the lower triangle. Reverse elimination removes each
-        // four-axis finger before its common wrist, avoiding inter-finger fill.
-        var matrix = [Double](repeating: 0, count: 27 * 27)
-        var rhs = Vars.zero
-        mutating func reset(_ to: Vars) {
-            for i in matrix.indices { matrix[i] = 0 }
-            for i in 0..<27 { matrix[i * 28] = 1 }
-            rhs = to
+        private func palmAxes(_ source: Vars) -> SIMD8<Double> {
+            .init(source[0], source[1], source[2], source[3], source[4], source[5], source[6], 0)
         }
-        @inline(__always) mutating func add(_ g: Vars, _ e: Double, _ sigma: Double, _ f: Int) {
-            let start = 7 + 4 * f
-            let d = 1 / sigma
-            var row = Vars.zero
-            for i in 0..<7 { row[i] = g[i] * scales[i] * d }
-            for i in start..<(start + 4) { row[i] = g[i] * scales[i] * d }
-            for i in 0..<7 {
-                for j in 0...i { matrix[i * 27 + j] += row[i] * row[j] }
-                rhs[i] += row[i] * (e * d)
-            }
-            for i in start..<(start + 4) {
-                for j in 0..<7 { matrix[i * 27 + j] += row[i] * row[j] }
-                for j in start...i { matrix[i * 27 + j] += row[i] * row[j] }
-                rhs[i] += row[i] * (e * d)
-            }
+
+        mutating func reset(_ difference: Vars) {
+            system.reset(toward: palmAxes(difference))
         }
-        func step(_ h: Hand, _ state: State) -> Vars {
-            var block = matrix
-            var b = rhs
-            var dx = Vars.zero
-            for pass in 0..<4 {
-                var a = block
-                var y = b
-                for i in (1..<27).reversed() {
-                    let ii = i * 27
-                    let inv = 1 / a[ii + i]
-                    let start = i < 7 ? 0 : 7 + 4 * ((i - 7) / 4)
-                    for j in start..<i {
-                        let t = a[ii + j] * inv
-                        for k in 0...j { a[j * 27 + k] -= a[ii + k] * t }
-                        y[j] -= t * y[i]
-                    }
-                    if start > 0 {
-                        for j in 0..<7 {
-                            let t = a[ii + j] * inv
-                            for k in 0...j { a[j * 27 + k] -= a[ii + k] * t }
-                            y[j] -= t * y[i]
-                        }
-                    }
-                }
-                for i in 0..<27 {
-                    var t = y[i]
-                    for j in 0..<i { t -= a[i * 27 + j] * dx[j] }
-                    dx[i] = t / a[i * 28]
-                }
-                if pass == 3 { break }
-                var capped = false
-                for j in 0..<27 where block[j * 28] > 1 {
-                    let target = state.x[j] + dx[j] * scales[j]
-                    let bound = clamp(target, h.lower[j], h.upper[j])
-                    if target == bound { continue }
-                    let step = (bound - state.x[j]) / scales[j]
-                    for i in 0..<27 {
-                        let k = max(i, j) * 27 + min(i, j)
-                        b[i] -= block[k] * step
-                        block[k] = 0
-                    }
-                    block[j * 28] = 1
-                    b[j] = step
-                    capped = true
-                }
-                if !capped { break }
-            }
-            return dx * scales
+
+        mutating func add(_ gradient: Vars, _ residual: Double, _ tolerance: Double) {
+            system.add(palmAxes(gradient), residual, tolerance)
+        }
+
+        func step(_ hand: Hand, _ state: State) -> SIMD8<Double> {
+            system.step(at: palmAxes(state.x), lower: palmAxes(hand.lower), upper: palmAxes(hand.upper))
         }
     }
-    /// Search in the original finite cap, including its authored outline.
-    /// A cap is captured once and the query follows the same local-X key turn
-    /// as native playback. Actual posed skin and bodies still verify output.
     struct ContactCap {
         let origin: V
         let angle: Float
@@ -1258,7 +1194,7 @@ enum RecitalEventMotion {
     /// support orders a new palm/arm target. Old holding digits remain
     /// involved when the arriving digit wants to borrow the arm.
     static func coordinatedSupport(_ h: Hand, _ g: Goal, _ palm: State,
-                                           _ update: inout Update) throws -> State {
+                                   _ update: inout PalmUpdate) throws -> State {
         guard !g.sharedSupportTargets.isEmpty else { return palm }
         var ref = palm
         // Keep the current articulation of a bearing finger as the
@@ -1268,7 +1204,7 @@ enum RecitalEventMotion {
             for i in j..<(j+4) { ref.x[i] = g.seed.x[i] }
         }
         func playingSupport(_ candidate: State) throws -> State {
-            try fingerPose(h, g, candidate, ref, steps: 4, &update, recoverPassiveForm: false)
+            try fingerPose(h, g, candidate, ref, steps: 4, recoverPassiveForm: false)
         }
         var state = try playingSupport(ref)
         let reference = palm.x
@@ -1292,7 +1228,7 @@ enum RecitalEventMotion {
         // endpoint. Existing C1 planning then moves to it, one tangent.
         for _ in 0..<2 {
             if measures.allSatisfy({ $0.effort < 0.10 }) { break }
-            update.reset((reference - state.x) / scales)
+            update.reset(reference - state.x)
             let arm = ArmFrame(h,state.x)
             for measure in measures {
                 let target = measure.target
@@ -1302,7 +1238,7 @@ enum RecitalEventMotion {
                 for axis in axes {
                     let row = arm.jacobian(h,measure.pad,axis)
                     let sigma = size * (isOld ? 0.53 : (target.followsKey ? 0.75 : 1.35))
-                    update.add(row, simd_dot(measure.displacement,axis), sigma, 0)
+                    update.add(row, simd_dot(measure.displacement,axis), sigma)
                 }
             }
             let across = h.digits[4].pivots[0] - h.digits[1].pivots[0]
@@ -1311,12 +1247,12 @@ enum RecitalEventMotion {
                 let up = -down, edge = arm.qH.act(line)
                 let row = arm.jacobian(h,arm.wrist+edge,up)-arm.jacobian(h,arm.wrist,up)
                 let keep = simd_dot(palm.q.act(line)-edge,up)
-                update.add(row,keep,0.013+0.030*g.carry,0)
+                update.add(row,keep,0.013+0.030*g.carry)
             }
             let change = update.step(h,state)
             var proposed = state
             for j in 0..<7 { proposed.x[j] += change[j] * 0.75 }
-            proposed.limit(h)
+            proposed.limitArm(h)
             let after = try playingSupport(proposed)
             let newMeasures = reachFeedback(h,g,after)
             guard newMeasures.count == measures.count,
@@ -1336,38 +1272,6 @@ enum RecitalEventMotion {
         return next
     }
 
-    private struct PassiveFingerForm {
-        let geometry: FingerMaterialArch
-        let target: FingerMaterialArch.Measure
-        let freedom: Double
-
-        init?(_ hand: Hand, _ goal: Goal, _ digit: Int) {
-            guard goal.targets[digit]?.followsKey != true,
-                  let geometry = hand.digits[digit].arch else { return nil }
-            guard let relaxed = geometry.measure(goal.seed.forward(hand, digit),
-                forward: hand.form.forward, normal: hand.form.normal) else { return nil }
-            let idle: Double
-            if let role = goal.targets[digit] {
-                switch role.duty {
-                case .release(let progress): idle = smooth(progress)
-                case .free: idle = smooth(role.phase / approachHorizon)
-                default: return nil
-                }
-            } else { idle = 1 }
-            guard idle > 0 else { return nil }
-            self.geometry = geometry
-            target = relaxed
-            // The hand may unfold in motion. Nearby upcoming roles keep
-            // the authority to prepare; only genuinely passive fingers relax.
-            freedom = (1 + goal.carry) / idle
-        }
-
-        func measure(_ finger: FingerPose, hand: Hand, rotation: Q) -> FingerMaterialArch.Measure? {
-            geometry.measure(finger, forward: rotation.act(hand.form.forward),
-                             normal: rotation.act(hand.form.normal))
-        }
-    }
-
     private static func handFormLoss(_ hand: Hand, _ state: State, _ goal: Goal) -> Double {
         let palm = hand.form.orientationLoss(state.q, goal)
         return (1..<5).reduce(palm) { subtotal, finger in
@@ -1375,180 +1279,6 @@ enum RecitalEventMotion {
             let arc = FingerArc(reference: bendAngles(goal.seed.x, j))
             return subtotal + arc.loss(bendAngles(state.x, j))
         }
-    }
-
-    private static func fingerPose(
-        _ h: Hand, _ goal: Goal, _ start: State, _ prior: State, steps: Int, _ update: inout Update,
-        recoverPassiveForm: Bool = true
-    ) throws -> State {
-        var s = start
-        s.limit(h)
-        var shapePrior = prior.x
-        for digit in 0..<5 where goal.targets[digit]?.followsKey != true {
-            // Recover the hand form during release and keep it through every
-            // local solve. Updating only seed knots loses that coordination
-            // as soon as they are fitted again from the neighbours.
-            var handForm = goal.carry
-            if let target = goal.targets[digit], case .release(let progress) = target.duty {
-                handForm = max(handForm, smooth(progress))
-            }
-            for j in (7 + digit * 4)..<(11 + digit * 4) {
-                shapePrior[j] += (goal.seed.x[j] - shapePrior[j]) * handForm
-            }
-        }
-        let passiveForms = (0..<5).map { recoverPassiveForm ? PassiveFingerForm(h, goal, $0) : nil }
-        for _ in 0..<steps {
-            update.reset((shapePrior - s.x) / scales)
-            for f in 0..<5 {
-                let d = h.digits[f]
-                let finger = s.forward(h, f)
-                let tar = goal.targets[f]
-                let normal = tar?.normal ?? -down
-                let (hit, mark, tip, pip) = finger.samples(d, normal)
-                func grad(_ p: V, _ dir: V, _ tip: V? = nil, _ pip: V? = nil) -> Vars {
-                    var g = Vars.zero
-                    let j = 7 + 4 * f
-                    let a = simd_cross(p - finger.a, dir)
-                    g[j] = simd_dot(finger.flex0, a)
-                    g[j + 1] = simd_dot(finger.spread, a)
-                    g[j + 2] = simd_dot(finger.flex1, simd_cross(pip ?? p - finger.b, dir))
-                    g[j + 3] = simd_dot(finger.flex2, simd_cross(tip ?? p - finger.c, dir))
-                    return g
-                }
-                if let posture = passiveForms[f], let measured = posture.measure(finger, hand: h, rotation: s.q) {
-                    func row(_ site: FingerMaterialArch.Site, _ axis: V) -> Vars {
-                        grad(site.point, axis, site.distal, site.middle)
-                    }
-                    let deficit = measured.deficit(to: posture.target)
-                    let flexibility = posture.geometry.length * (0.10 * posture.freedom)
-                    if deficit.x > 0 {
-                        let axis = measured.archGradient
-                        let q = row(measured.middle, axis) - row(measured.base, axis) * (1 - measured.fraction)
-                            - row(measured.pad, axis) * measured.fraction
-                        update.add(q, deficit.x, flexibility, f)
-                    }
-                    if deficit.y > 0 {
-                        let axis = measured.palmNormal
-                        update.add(row(measured.base, axis) - row(measured.pad, axis), deficit.y, flexibility, f)
-                    }
-                }
-                // Reduce inward crowding of adjacent non-thumb rays. Linearize
-                // each endpoint against the current adjacent posture so the wrist
-                // remains the only shared block in the local normal equations.
-                if f > 0 {
-                    let j = 8 + f * 4
-                    let inward = h.left ? 1.0 : -1.0
-                    var g = Vars.zero
-                    g[j] = 1
-                    for other in [f - 1, f + 1] where other > 0 && other < 5 {
-                        let k = 8 + 4 * other
-                        let sign = f > other ? inward : -inward
-                        let squeeze = (s.x[j] - s.x[k]) * sign
-                        let flexGap = abs(s.x[j - 1] - s.x[k - 1])
-                        let ceiling = spreadLimit(flexGap)
-                        if squeeze > ceiling {
-                            update.add(g, -0.56 * sign * (squeeze - ceiling), 0.006, f)
-                        }
-                    }
-                }
-                if f > 0 {
-                    // Curvature is relative to the moving palm and to the
-                    // natural arch for this phase, not a single fixed angle.
-                    // Contact remains free to drive actual pressing fingers.
-                    let j = 7 + 4 * f
-                    let arc = FingerArc(reference: bendAngles(goal.seed.x, j))
-                    let angles = bendAngles(s.x, j)
-                    let deviation = arc.independentBend(angles)
-                    let joints = [j, j + 2, j + 3]
-                    let freedom = tar?.followsKey == true ? 0.16 : 0.065
-                    let extraCurl = arc.curlingTowardPalm(angles)
-                    if extraCurl > 0 {
-                        var curl = Vars.zero
-                        for k in 0..<3 { curl[joints[k]] = arc.axis[k] }
-                        update.add(curl, -extraCurl, freedom, f)
-                    }
-                    for k in 0..<3 {
-                        var derivative = Vars.zero
-                        for column in 0..<3 {
-                            derivative[joints[column]] = (k == column ? 1 : 0) - arc.axis[k] * arc.axis[column]
-                        }
-                        update.add(derivative, -deviation[k], freedom, f)
-                    }
-                }
-                if let t = tar {
-                    let gap = smooth(t.phase / 0.115)
-                    let xSigma = (t.key.black ? 0.00080 : 0.0015) + 0.015 * gap
-                    let zSigma = (t.key.black ? 0.004 : 0.006) + 0.012 * gap
-                    let ySigma = 0.00011 + 0.006 * gap
-                    let center = t.center
-                    let side = mark
-                    if t.followsKey {
-                        let contact = try t.bearingError(at: hit)
-                        if contact.edge > 0 {
-                            update.add(grad(hit, contact.inward, tip, pip), contact.edge, xSigma, f)
-                        }
-                        update.add(grad(hit, contact.normal, tip, pip), contact.rise, ySigma, f)
-                    } else if case .release = t.duty {
-                        // No pull toward the old key. Its posed top is still
-                        // an obstacle while the finger follows the hand.
-                        let contact = try t.bearingError(at: hit)
-                        if contact.edge == 0 && contact.rise > 0 {
-                            update.add(grad(hit, contact.normal, tip, pip), contact.rise, ySigma, f)
-                        }
-                        if let exit = try finger.returningClearance(d, over: goal.deck, excluding: t.event.midi) {
-                            update.add(grad(exit.point, exit.direction, exit.tip, exit.middle),
-                                       exit.distance, 0.00055, f)
-                        }
-                    } else {
-                        update.add(grad(side, keyAxis), center.x - side.x, xSigma / t.weight, f)
-                        update.add(grad(hit, normal, tip, pip), simd_dot(center - hit, normal), ySigma / t.weight, f)
-                        update.add(grad(mark, V(0, 0, 1)), center.z - mark.z, zSigma / t.weight, f)
-                    }
-                    if !t.key.black && t.followsKey {
-                        let (lo, hi, z, y) = finger.clearance(d, t, goal)
-                        func resolve(_ lim: HitLimit, _ dir: V) {
-                            guard lim.distance > 0 else { return }
-                            var change = grad(lim.p / lim.mass, dir, lim.dip / lim.mass) * lim.mass
-                            change[9 + 4 * f] = simd_dot(finger.flex1, simd_cross(lim.pip, dir))
-                            update.add(change, lim.distance, 0.00055, f)
-                        }
-                        resolve(lo, keyAxis)
-                        resolve(hi, -keyAxis)
-                        resolve(z, V(0, 0, 1))
-                        resolve(y, -down)
-                        let b = finger.bounds(d, front: goal.blackTop + 0.001, white: goal.whiteTop + 0.0005)
-                        let edge = goal.blackFront + 0.0015
-                        if b.back.z < edge {
-                            update.add(
-                                grad(b.back, V(0, 0, 1), b.backB, b.backM), edge - b.back.z,
-                                0.00100 + 0.008 * gap, f)
-                        }
-                        if b.left.x.isFinite {
-                            let mid = (b.left + b.right) * 0.5
-                            let inset = max(0, (t.key.width - b.right.x + b.left.x) * 0.5 - 0.00045)
-                            let err = t.key.x - mid.x
-                            update.add(
-                                grad(mid, keyAxis, (b.leftB + b.rightB) * 0.5, (b.leftM + b.rightM) * 0.5),
-                                err - clamp(err, -inset, inset),
-                                0.00077 + 0.008 * gap, f)
-                        }
-                    }
-                }
-                if recoverPassiveForm, (tar?.phase ?? .infinity) > 0.080,
-                   let local = try finger.passiveClearance(d, over: goal.deck) {
-                    update.add(grad(local.hit, local.gradient, local.tip, local.pip), local.lift, 0.002, f)
-                }
-            }
-            let step = update.step(h, s)
-            for j in 7..<27 { s.x[j] += step[j] * 0.80 }
-            s.limit(h)
-            if (abs(step[0]) + abs(step[1]) + abs(step[2])) < 0.000001 && step.max() < 0.00005
-                && step.min() > -0.00005
-            {
-                break
-            }
-        }
-        return s
     }
 
     private enum PalmChoice: Equatable {
@@ -1686,7 +1416,7 @@ enum RecitalEventMotion {
     /// Propose the hand's next world-space support. A finger's residual
     /// can suggest a different endpoint but cannot move an admitted path.
     private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, at time: Double, _ choice: PalmChoice,
-                                 _ update: inout Update) throws -> State {
+                                 _ update: inout PalmUpdate) throws -> State {
         guard choice != .stay, choice != .continueTravel else { return start }
         var target = goal.nominal
         if choice == .nearSide, let span = goal.bearingInterval {
@@ -1705,15 +1435,15 @@ enum RecitalEventMotion {
         let axes = [keyAxis, -down, V(0, 0, 1)]
         var state = start
         for _ in 0..<9 {
-            update.reset((start.x - state.x) / scales)
+            update.reset(start.x - state.x)
             let arm = ArmFrame(h, state.x)
             for axis in axes {
-                update.add(arm.jacobian(h, arm.wrist, axis), simd_dot(target - arm.wrist, axis), 0.037, 0)
+                update.add(arm.jacobian(h, arm.wrist, axis), simd_dot(target - arm.wrist, axis), 0.037)
             }
             h.form.present(h, arm, goal, direction, &update)
             let step = update.step(h, state)
             for j in 0..<7 { state.x[j] += step[j] * 0.80 }
-            state.limit(h)
+            state.limitArm(h)
             if (0..<7).allSatisfy({ abs(step[$0]) < 0.00005 }) { break }
         }
         return state
@@ -1855,7 +1585,7 @@ enum RecitalEventMotion {
         _ hands: [Hand], _ goals: [[Goal]], _ clock: [Double], repeating: [[ClosedRange<Double>]] = [],
         continuing initial: Sample? = nil, evidence: SegmentEvidence, checkBudget: () throws -> Void
     ) throws -> [Sample] {
-        var update = Update()
+        var update = PalmUpdate()
         func sample(_ i: Int, _ left: State, _ right: State) -> Sample {
             .init(time: clock[i], values: (0..<27).map { left.x[$0] } + (0..<27).map { right.x[$0] })
         }
@@ -1891,7 +1621,7 @@ enum RecitalEventMotion {
                 var seed = g.seed
                 seed.limit(hand)
                 let palm = try palmPose(hand, g, seed, at: g.t, .lead, &update)
-                return try fingerPose(hand, g, palm, palm, steps: 10, &update)
+                return try fingerPose(hand, g, palm, palm, steps: 10)
             }
         }
         var tree = [GesturePrefix(parent: nil, tail: rest, outgoing: [.zero, .zero],
@@ -1989,7 +1719,7 @@ enum RecitalEventMotion {
                             // than replacing the previous velocity outright.
                             let displacement = previous * (elapsed * 0.5)
                             for j in 0..<7 { endArm.x[j] = initial.x[j] + displacement[j] }
-                            endArm.limit(hand)
+                            endArm.limitArm(hand)
                         } else {
                             endArm = connectedPalm(hand, from: initial, toward: endArm, over: elapsed)
                             if next > end {
@@ -2027,7 +1757,7 @@ enum RecitalEventMotion {
                             for finger in 0..<5 where goal.targets[finger]?.followsKey != true {
                                 for j in (7 + 4 * finger)..<(11 + 4 * finger) { preferred.x[j] = goal.seed.x[j] }
                             }
-                            let fitted = try fingerPose(hand, goal, local, preferred, steps: 8, &update)
+                            let fitted = try fingerPose(hand, goal, local, preferred, steps: 8)
                             span.append(connectedFingers(from: previous, toward: fitted, over: clock[i] - clock[i - 1]))
                         }
                         if !result.contains(where: { other in
@@ -2272,8 +2002,6 @@ enum RecitalEventMotion {
         }
         return state
     }
-
-    private static func spreadLimit(_ bend: Double) -> Double { 0.014 + 0.060 * min(0.6, abs(bend)) }
 
     /// Check every interval against the complete proposed positions, including
     /// transitions between two differently solved supports.

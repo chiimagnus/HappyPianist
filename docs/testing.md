@@ -261,7 +261,7 @@ xcresult、原始附件、取证和构建身份。
 - 冻结原谱及同版演奏计划。预览只改人物动作，不改声部、音符、实际琴键事件、踏板或播放时钟。
 - Mac 可用 `RecitalLinQiuWholePreviewStudyTests`，向宿主提供原谱、同谱无动作的演奏文件和空的输出路径
   （`HAPPYPIANIST_PERFORMER_MOTION_SCORE`、`HAPPYPIANIST_PERFORMER_MOTION_PLAN`、`LINQIU_WHOLE_PREVIEW_DESTINATION`）。
-  它保留按、击、松键时点，以较疏的采样生成同版观感预览，再从输出目录重载并启动播放。
+  支持 MusicXML 和 MXL；保留按、击、松键时点，以较疏的采样生成同版观感预览，再从输出目录重载并启动播放。
 - 用同一份导出原速、有声、从头到尾独立审看，核对双手与声音、琴键的同步和动作衔接。
   自然的横移、换指和按松优先；明显迈步、跳位、手掌穿琴身或身体大面积穿模是观感问题。
   手指偏离落点、小范围交叠或偶尔看起来按错键都可以接受，不因这些细节卡住预览；记录可复查的时码。

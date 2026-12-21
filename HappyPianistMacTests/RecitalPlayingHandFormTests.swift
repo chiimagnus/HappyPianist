@@ -37,7 +37,7 @@ struct RecitalPlayingHandFormTests {
                               targets: Array(repeating: nil, count: 5), anchor: false,
                               seed: pose, nominal: pose.p, carry: 0, transport: false,
                               bearingInterval: nil)
-            var update = A.Update()
+            var update = A.PalmUpdate()
             update.reset(.zero)
             hand.form.present(hand, A.ArmFrame(hand, pose.x), goal, nil, &update)
             let change = update.step(hand, pose)
@@ -46,11 +46,11 @@ struct RecitalPlayingHandFormTests {
             pose.limit(hand)
             pose.refreshArm(hand)
             #expect(hand.form.orientationLoss(pose.q, goal) < before)
-            #expect((7..<27).allSatisfy { change[$0] == 0 })
+            #expect((7..<27).allSatisfy { pose.x[$0] == 0 })
         }
     }
 
-    @Test func nativeFingerArcDistinguishesAnOpenHandFromAFlatFingerWithoutDependingOnTheArm() async throws {
+    @Test func nativeFingerArchMeasuresCurvatureAndPadDropIndependently() async throws {
         let stage = try await RecitalStageResources.bundled()
         let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
         for hand in try engine.eventHands() {
@@ -67,13 +67,12 @@ struct RecitalPlayingHandFormTests {
             relaxed.x[first] = 0.18
             relaxed.x[first + 2] = 0.30
             relaxed.x[first + 3] = 0.16
-            let flatHand = try observe(straight)
+            let restDigit = try observe(straight)
             let curvedDigit = try observe(relaxed)
-            #expect(curvedDigit.drop > flatHand.drop)
-            #expect(curvedDigit.rise > flatHand.rise)
-            #expect(flatHand.deficit(to: curvedDigit).x > 0)
-            #expect(flatHand.deficit(to: curvedDigit).y > 0)
-            #expect(curvedDigit.deficit(to: flatHand) == .zero)
+            #expect(curvedDigit.rise > restDigit.rise)
+            #expect(curvedDigit.drop < restDigit.drop)
+            #expect(restDigit.deficit(to: curvedDigit) == SIMD2(curvedDigit.rise - restDigit.rise, 0))
+            #expect(curvedDigit.deficit(to: restDigit) == SIMD2(0, restDigit.drop - curvedDigit.drop))
 
             // A real transfer reorients the hand without itself flattening
             // or curling its unoccupied fingers.
@@ -87,6 +86,35 @@ struct RecitalPlayingHandFormTests {
             // nanometres, not by a visible change in the hand shape.
             #expect(abs(transferred.drop - curvedDigit.drop) < 1e-7)
             #expect(abs(transferred.rise - curvedDigit.rise) < 1e-7)
+        }
+    }
+
+    @Test func passiveFingerFitUsesTheLocalReferenceArchAndCannotChangeItsPalm() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        for hand in try engine.eventHands() {
+            var palm = A.State()
+            palm.limit(hand)
+            var reference = palm
+            reference.setDigitAngles(.init(0.18, 0, 0.30, 0.16), for: 2)
+            var tiltedReference = reference
+            tiltedReference.x[2] = 0.30
+            tiltedReference.x[5] = -0.35
+            tiltedReference.limitArm(hand)
+
+            func fit(_ shape: A.State) throws -> A.State {
+                let goal = A.Goal(t: 0, blackFront: 0, whiteTop: 0, blackTop: 0,
+                    targets: Array(repeating: nil, count: 5), anchor: false,
+                    seed: shape, nominal: palm.p, carry: 0, transport: false, bearingInterval: nil)
+                return try A.fingerPose(hand, goal, palm, shape, steps: 8)
+            }
+            let baseline = try fit(reference)
+            let tilted = try fit(tiltedReference)
+            #expect(baseline.digitAngles(2) != palm.digitAngles(2))
+            #expect(simd_length(tilted.digitAngles(2) - baseline.digitAngles(2)) < 1e-10)
+            #expect(tilted.p == palm.p)
+            #expect(tilted.q.vector == palm.q.vector)
+            #expect((0..<7).allSatisfy { tilted.x[$0] == palm.x[$0] })
         }
     }
 

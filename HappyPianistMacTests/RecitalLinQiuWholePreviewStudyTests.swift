@@ -15,7 +15,8 @@ struct RecitalLinQiuWholePreviewStudyTests {
         let out = URL(fileURLWithPath: try #require(env["LINQIU_WHOLE_PREVIEW_DESTINATION"]))
         let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
         let songID = UUID()
-        let choices = try await loader.libraryChoices(for: original, songID: songID, title: "K.2 Trinity")
+        let scoreName = original.deletingPathExtension().lastPathComponent
+        let choices = try await loader.libraryChoices(for: original, songID: songID, title: scoreName)
         let candidate = try #require(choices.first { $0.source?.performanceFile == plan })
         let source = try await loader.load(candidate)
         let stage = try #require(source.stage)
@@ -60,7 +61,7 @@ struct RecitalLinQiuWholePreviewStudyTests {
             let interval = try #require(zip(frames, frames.dropFirst()).map { $1.time - $0.time }.max())
             struct ProvenanceTrack: Encodable { let times: [Double]; let values: [[Double]] }
             let bytes = try JSONEncoder().encode(ProvenanceTrack(times: samples.map(\.time), values: samples.map(\.values)))
-            return Motion.ResearchExport(title: "K.2 Trinity · 林秋整曲观感预览", identities: request.identities,
+            return Motion.ResearchExport(title: "\(scoreName) · 林秋整曲观感预览", identities: request.identities,
                 provenance: .init(sourceMotionSHA256: RecitalStageResources.digest(bytes),
                     method: "同谱同版原生手势作者，保留机械音事件的低密度观感预览。",
                     morphs: "保持该人物实际静态绑定", limitations: ["尚未通过严格手部几何复验。"]),
@@ -68,8 +69,8 @@ struct RecitalLinQiuWholePreviewStudyTests {
         }
         let take = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let performanceURL = out.appending(path: "K.2 Trinity · 林秋整曲观感预览.hpperformance")
-        let sourceURL = out.appending(path: "K.2 Trinity（整曲）.musicxml")
+        let performanceURL = out.appending(path: "\(take.title).hpperformance")
+        let sourceURL = out.appending(path: original.lastPathComponent)
         try FileManager.default.copyItem(at: original, to: sourceURL)
         struct Header: Encodable { let version = 1; let title, planJSON: String }
         let header = try JSONEncoder().encode(Header(title: take.title, planJSON: input.planJSON))
@@ -79,11 +80,12 @@ struct RecitalLinQiuWholePreviewStudyTests {
         data.append(125)
         try data.write(to: performanceURL, options: .withoutOverwriting)
         let reopened = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
-        let library = try await reopened.libraryChoices(for: sourceURL, songID: songID, title: "K.2 Trinity")
+        let library = try await reopened.libraryChoices(for: sourceURL, songID: songID, title: scoreName)
         let selected = try #require(library.first { $0.source?.performanceFile == performanceURL })
         let playable = try await reopened.load(selected)
         let decoded = try #require(playable.researchMotion)
         #expect(decoded.window == 0...request.duration)
+        #expect(playable.planHash == source.planHash)
         #expect(playable.audioSequence.midiData == source.audioSequence.midiData)
         #expect(playable.performance.pedals.map { [$0.time, Double($0.value)] } == source.performance.pedals.map { [$0.time, Double($0.value)] })
         let session = RecitalSession(loader: reopened, initiallyMuted: true)
@@ -95,7 +97,8 @@ struct RecitalLinQiuWholePreviewStudyTests {
         defer { runtime.stop() }
         let model = try #require(runtime.models.first)
         var positions: [[simd_float4x4]] = []
-        for t in [0.0, 1.3, 13.8, 25.0, 37.4, request.duration] {
+        for fraction in [0.0, 0.025, 0.25, 0.50, 0.75, 1.0] {
+            let t = request.duration * fraction
             try runtime.bind(playable, id: UUID(), at: t)
             positions.append(model.jointTransforms.map(\.matrix))
         }

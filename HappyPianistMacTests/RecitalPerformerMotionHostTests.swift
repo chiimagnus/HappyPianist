@@ -34,7 +34,7 @@ struct RecitalPerformerMotionHostTests {
         let goal = A.Goal(t: 0.135, blackFront: key.front, whiteTop: key.top, blackTop: key.top,
             targets: Array(repeating: nil, count: 5), anchor: true, seed: wrist, nominal: wrist.p,
             carry: 0, transport: false, bearingInterval: nil)
-        var update = A.Update()
+        var update = A.PalmUpdate()
         let idle = try A.coordinatedSupport(hand, goal, wrist, &update)
         #expect(idle.x == wrist.x)
         var active = goal
