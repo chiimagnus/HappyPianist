@@ -416,8 +416,89 @@ enum RecitalEventMotion {
         let vertices: [PadVertex]
         let restMark: V
     }
+    /// A palm plane in the native rig's contact space. Its landmarks are
+    /// measured on the bound palm skin, not on the active finger or wrist axis.
+    struct PlayingHandForm {
+        let forward, normal: V
+        let palmLength: Double
+
+        init(wrist: V, knuckles: [V], palm: [V]) throws {
+            let across = simd_normalize(knuckles[0] - knuckles[3])
+            let middle = knuckles.reduce(.zero, +) / Double(knuckles.count)
+            let offset = middle - wrist
+            let lengthAxis = simd_normalize(offset - across * simd_dot(offset, across))
+            let length = simd_dot(offset, lengthAxis)
+            let width = simd_distance(knuckles[0], knuckles[3])
+            let field = palm.filter {
+                let q = $0 - wrist
+                let u = simd_dot(q, lengthAxis) / length
+                return 0.08 < u && u < 0.97 && abs(simd_dot(q, across)) < width * 0.63
+            }
+            guard field.count >= 20 else {
+                throw Generation.Failure.input("Native hand has no supported palm surface")
+            }
+            func station(_ longitudinal: Double, _ lateral: Double) -> V {
+                func distance(_ point: V) -> Double {
+                    let q = point - wrist
+                    let a = simd_dot(q, lengthAxis) - longitudinal * length
+                    let b = simd_dot(q, across) - lateral * width
+                    return a * a + b * b
+                }
+                return field.sorted { distance($0) < distance($1) }.prefix(12).reduce(.zero, +) / 12
+            }
+            let root = station(0.25, 0)
+            let index = station(0.78, 0.31)
+            let little = station(0.78, -0.31)
+            let l = (index + little) * 0.5 - root
+            let n = simd_cross(l, index - little)
+            guard simd_length(n) > 0, simd_length(l) > 0 else {
+                throw Generation.Failure.input("Native hand palm surface is degenerate")
+            }
+            palmLength = simd_length(l)
+            forward = l / palmLength
+            normal = simd_normalize(simd_dot(n, -down) >= 0 ? n : -n)
+        }
+
+        func boardNormal(_ goal: Goal) -> V {
+            let support = goal.supportTargets.reduce(V.zero) { $0 + $1.normal }
+            return simd_length_squared(support) > 0 ? simd_normalize(support) : -down
+        }
+
+        /// Let the hand rotate for a handoff or a wider move, but keep a
+        /// shared playing shape for both supporting and independent fingers.
+        func orientationLoss(_ rotation: Q, _ goal: Goal) -> Double {
+            let tilt = max(0, 1 - simd_dot(rotation.act(normal), boardNormal(goal)))
+            let sideways = simd_dot(rotation.act(forward), keyAxis)
+            return (1 - 0.55 * goal.carry) * (tilt + 0.25 * sideways * sideways)
+        }
+
+        func present(_ hand: Hand, _ arm: ArmFrame, _ goal: Goal, _ desired: V?, _ update: inout Update) {
+            let n = boardNormal(goal)
+            let axes = [keyAxis, -down, V(0, 0, 1)]
+            let upright = arm.qH.act(normal) * palmLength
+            let heading = arm.qH.act(forward) * palmLength
+            func steer(_ current: V, _ target: V, axes: [V], flexibility: Double) {
+                for axis in axes {
+                    let gradient = arm.jacobian(hand, arm.wrist + current, axis) - arm.jacobian(hand, arm.wrist, axis)
+                    update.add(gradient, simd_dot(target - current, axis), flexibility, 0)
+                }
+            }
+            // A soft body-space objective. The connected arm, actual old
+            // support and fingerprint review—not a fixed wrist angle—decide
+            // how much adjustment the next phrase can really use.
+            let freedom = 0.043 + 0.052 * goal.carry
+            steer(upright, n * palmLength, axes: axes, flexibility: freedom)
+            if let desired {
+                steer(heading, simd_normalize(desired) * palmLength, axes: axes, flexibility: freedom)
+            } else {
+                steer(heading, .zero, axes: [keyAxis], flexibility: freedom)
+            }
+        }
+    }
+
     struct Hand {
         let left: Bool
+        let form: PlayingHandForm
         let shoulder, elbow, wrist: V
         let l1, l2: Double
         let digits: [Digit]
@@ -1013,7 +1094,7 @@ enum RecitalEventMotion {
                 return sum + w * (sqrt(1 + e.effort * e.effort) - 1)
             }
             let center = simd_length(s.p - palm.p) / max(0.018, h.l2 * 0.070)
-            return roles + 0.17 * center * center + 0.45 * handFormLoss(s, g)
+            return roles + 0.17 * center * center + 0.45 * handFormLoss(h, s, g)
         }
         var best = score(measures, state)
         // Only these two outer iterations may reconsider the support
@@ -1064,8 +1145,9 @@ enum RecitalEventMotion {
         return next
     }
 
-    private static func handFormLoss(_ state: State, _ goal: Goal) -> Double {
-        (1..<5).reduce(0) { subtotal, finger in
+    private static func handFormLoss(_ hand: Hand, _ state: State, _ goal: Goal) -> Double {
+        let palm = hand.form.orientationLoss(state.q, goal)
+        return (1..<5).reduce(palm) { subtotal, finger in
             let j = 7 + finger * 4
             let arc = FingerArc(reference: bendAngles(goal.seed.x, j))
             return subtotal + arc.loss(bendAngles(state.x, j))
@@ -1376,8 +1458,7 @@ enum RecitalEventMotion {
         } else if let support = palmRegion(h, goal, at: start) {
             target = support.project(target)
         }
-        let anterior = h.digits[2].pivots[0] - h.wrist
-        let direction = approach.map { $0.turn.act(start.q.act(anterior)) }
+        let direction = approach.map { $0.turn.act(start.q.act(h.form.forward)) }
         let axes = [keyAxis, -down, V(0, 0, 1)]
         var state = start
         for _ in 0..<9 {
@@ -1386,12 +1467,7 @@ enum RecitalEventMotion {
             for axis in axes {
                 update.add(arm.jacobian(h, arm.wrist, axis), simd_dot(target - arm.wrist, axis), 0.037, 0)
             }
-            let actual = arm.qH.act(anterior)
-            let knuckle = arm.wrist + actual
-            for axis in direction == nil ? [keyAxis] : axes {
-                update.add(arm.jacobian(h, knuckle, axis) - arm.jacobian(h, arm.wrist, axis),
-                           simd_dot((direction ?? .zero) - actual, axis), 0.061, 0)
-            }
+            h.form.present(h, arm, goal, direction, &update)
             let step = update.step(h, state)
             for j in 0..<7 { state.x[j] += step[j] * 0.80 }
             state.limit(h)
@@ -1755,7 +1831,8 @@ enum RecitalEventMotion {
                         }
                         let form = offsets.reduce(0.0) { total, i in
                             let t = start + i
-                            let cost = handFormLoss(left.poses[i], goals[0][t]) + handFormLoss(right.poses[i], goals[1][t])
+                            let cost = handFormLoss(hands[0], left.poses[i], goals[0][t]) +
+                                    handFormLoss(hands[1], right.poses[i], goals[1][t])
                             return total + cost * (clock[t] - clock[t - 1])
                         }
                         complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
@@ -2100,6 +2177,7 @@ extension RecitalNativeMotionGeneration.Engine {
             .worldMatrices
         let stage = rig.modelToContact
         let stageWorlds = neutral.map { stage * $0 }
+        let restSkin = try rig.skin.deform(rig.rest).flatMap(\.positions).map(V.init)
         func xyz(_ p: SIMD4<Double>) -> V { .init(p.x, p.y, p.z) }
         func axis(_ p: V) throws -> V {
             let length = simd_length(p)
@@ -2165,7 +2243,8 @@ extension RecitalNativeMotionGeneration.Engine {
                 upper[i] = parameter.range.upperBound
                 directions.append(try axis(xyz(stageWorlds[rotation.joint] * SIMD4(rotation.axis, 0))))
             }
-            let arm = try indices(chain.arm).map { xyz(stageWorlds[$0].columns.3) }
+            let armIndices = try indices(chain.arm)
+            let arm = armIndices.map { xyz(stageWorlds[$0].columns.3) }
             let sideParts = rig.skin.parts.indices.filter { rig.skin.parts[$0].hand == side }
             let digits = try chain.digits.enumerated().map { finger, chain -> E.Digit in
                 let joints = try indices(Array(chain.suffix(3)))
@@ -2197,8 +2276,20 @@ extension RecitalNativeMotionGeneration.Engine {
                 guard edges.count >= vertices.count else { throw invalid }
                 return E.Digit(edges: edges, pivots: pivots, axes: axes, vertices: vertices, restMark: mark)
             }
+            let palmPoints = sideParts.flatMap { part -> [V] in
+                let first = partOffsets[part]
+                let end = first + rig.skin.parts[part].positions.count
+                return (first..<end).compactMap { index in
+                    let palmWeight = materials[index].influences.reduce(0.0) {
+                        $0 + ($1.joint == armIndices[2] ? $1.weight : 0)
+                    }
+                    return palmWeight > 0.60 ? restSkin[index] : nil
+                }
+            }
+            let form = try E.PlayingHandForm(wrist: arm[2],
+                knuckles: digits.dropFirst().map { $0.pivots[0] }, palm: palmPoints)
             return E.Hand(
-                left: side == .left, shoulder: arm[0], elbow: arm[1], wrist: arm[2],
+                left: side == .left, form: form, shoulder: arm[0], elbow: arm[1], wrist: arm[2],
                 l1: simd_distance(arm[0], arm[1]), l2: simd_distance(arm[1], arm[2]),
                 digits: digits, axes: Array(directions.prefix(6)), lower: lower, upper: upper)
         }
