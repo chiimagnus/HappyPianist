@@ -77,7 +77,8 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 
 ## 研究动作预览
 
-生成得到的 `motion-N.json` 是研究片段；它绑定原报告字节。旧检查点留作记录，要复现请用当时的源码。
+生成得到的 `motion-N.json` 是严格几何研究片段；它绑定原报告字节。旧检查点留作记录，要复现请用当时的源码。
+[整曲观感预览](../../docs/testing.md#whole-motion-preview)另用完整新候选验收，不把局部研究段或严格触键结果当整曲观感。
 
 按[运行时动作](../../docs/configuration.md#运行时动作)将候选与同版演奏计划封入 `.hpperformance`，放在[已连接文件夹](../../docs/configuration.md#曲谱资源库)中的原谱旁。研究 JSON 不可单独播放。
 核对 App bundle 未包含候选，文件身份不匹配时拒绝；在实际测试平台核对播放、暂停、定位、切换与关闭。
