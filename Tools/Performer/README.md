@@ -1,40 +1,7 @@
 # 人物资产制作
 
-当前两端使用[本机林秋舞台](../../Resources/Performer/LinQiu/README.md)。钢琴见[钢琴资产](../../Resources/Piano/README.md)。
-
-### 从无骨架的 T-pose 制作静态坐姿
-
-对扁平、米制、+Y 向上且面朝 +Z 的原模型，先在制作工具里量出骨盆、肩肘腕和髋膝踝，
-再用 `bake_seated_tpose.py` 将测量配方烘焙成独立 USDZ。不覆盖源文件或已有产物。
-有作者骨架时优先使用该骨架；这个工具不推断骨架，也不支持把任意造型自动坐好。
-
-```sh
-blender_python=/Applications/Blender.app/Contents/Resources/5.1/python/bin/python3.13
-"$blender_python" Tools/Performer/native/bake_seated_tpose.py \
-  "$source_usd" "$pose_recipe" "$performer_directory/performer.usdz"
-```
-
-配方以 `version: 1`、`sourceSHA256` 固定输入。`sourcePelvis`、`targetPelvis` 使用米制世界坐标；
-`arm` 的 `shoulder`、`elbow`、`wrist` 与 `leg` 的 `hip`、`knee`、`ankle`，
-横向分量写相对于源角色中线的正偏移。目标腕、踝及肘膝偏向使用琴前坐标，另一侧镜像。
-`blend` 记录平滑混合区间 `[起点, 宽度]`；`support` 在明确的横向、高度、深度范围内限制下沉的座面表皮。
-输出保留原模型纹理和三角拓扑，但不含可用于演奏的骨骼。制作后必须执行下方的实际几何检查。
-
-### Peppermint 本机复现（不在当前范围）
-
-Peppermint 不用于默认舞台。只能使用已有的作者 `Peppermint.blend` 和原骨架制作，不从无骨预览猜权重。
-素材未核实再分发许可；模型、贴图和完整捕获不进 Git 或发行包。
-
-```sh
-blender=/Applications/Blender.app/Contents/MacOS/Blender
-"$blender" --factory-startup -b --disable-autoexec "$source_blend" --python-exit-code 1 \
-  --python Tools/Performer/native/export_peppermint_seated.py -- "$new_performer_directory"
-```
-
-生成目录与模型、坐姿标定一起用于[内部舞台配置](../../docs/configuration.md#performer-import)。
-目录旁的 Blender 文件可编辑骨架，原件不改。仅数出骨骼或观察手靠近键盘不算演奏。
-
-需复现绑定时，按[原生导入绑定](#原生导入绑定)提供同版候选舞台。
+当前舞台使用林秋；模型、骨架、标定与导入合同保存在本机被 Git 忽略的 `Resources/Performer/`，不随新检出仓库提供。
+钢琴见[钢琴资产](../../Resources/Piano/README.md)。
 
 ### 检查候选人物的静态坐姿
 

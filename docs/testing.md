@@ -11,7 +11,6 @@ Vision Pro 真机、Simulator 及空间测试入口仅保留给未来明确恢�
 | 独立音乐包 | `swift test --package-path Packages/<包名>`，各包 README 说明公开能力 |
 | 共享核心 | `swift test --package-path Packages/HappyPianistCore` |
 | Mac App Host（曲库、舞台和内部人物验收） | `xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMac -destination 'platform=macOS' HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistMac.HostAcceptance -only-testing:HappyPianistMacTests test` |
-| 依赖边界 | `make check:dependencies`；检查器正反例：`python3 Tools/Build/test-check-spm-dependencies.py` |
 | Simulator / Host | `make test:simulator SIMULATOR_ID=<udid>` |
 | 原生 UI | [独立原生 UI 测试](#独立原生-ui-测试) |
 | 空间交互 | [Roamer 取景与录制](#roamer-取景与录制) |
@@ -63,7 +62,7 @@ Makefile、scheme 和测试脚本是命令及超时配置的真源；不以延�
 | --- | --- |
 | 日常修改 | 可复现缺陷先 Red→Green；按影响运行包与宿主测试，必要时补完整 App 交互验证 |
 | 工作包合流 | 按实际依赖扩大回归；共享契约变化、无法确定影响或出现关联失败时提前执行相关完整套件 |
-| 阶段验收 | 对最终组合源码统一执行阶段要求的完整 Debug／Release、适用 opt-in、依赖检查和真实产品验收 |
+| 阶段验收 | 对最终组合源码统一执行阶段要求的完整 Debug／Release、适用 opt-in 和真实产品验收 |
 
 ```sh
 swift test --package-path Packages/HappyPianistCore --filter '<suite 或测试名正则>'
@@ -87,11 +86,8 @@ swift test --package-path Packages/HappyPianistCore --filter '<suite 或测试�
 
 - 独立目录以普通 import 调用公开 API；不携带 App、无关包、旧缓存或额外解析器补齐能力。静态谱面不链接演奏求解器。
 - 格式语义、通用音乐规则、产品映射、原生资源分别由实际所有者验收。保留原输入、来源身份、错误优先级、完整结果和断言。
-- 依赖 checker 检查 manifest、target、import 和实际 Xcode 引用；验证合法边界与拒绝反例。它不替代真实功能测试。
 - 行为变化须有明确决策及精确对照；性能比较使用同输入、环境、完整工作量及实际结果，
   不把部分解析或独立内核计时当作端到端耗时。
-
-依赖检查不构建 App、不启动 Simulator；需同级 Roamer 源码。修改依赖边界时同步更新实际检查器及隔离正反例。
 
 <a id="notation-engine-acceptance"></a>
 ## 专业钢琴记谱引擎验收

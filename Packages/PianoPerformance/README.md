@@ -55,8 +55,6 @@ ScorePerformance 不复制或重新导出这些通用音乐事实。
 
 ```sh
 swift test --package-path Packages/PianoPerformance
-make check:dependencies
-python3 Tools/Build/test-check-spm-dependencies.py
 ```
 
 独立测试验证归档值、无效物理计划、来源手别、机械参数和规划合同，以及指法、运动学、接触与数值求解。

@@ -98,7 +98,7 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 - App 图标在 `Resources/App/`。Mac 由 Xcode 编译 `MacAppIcon.icon`；
   它沿用 visionOS 图标中的钢琴线稿和水彩，在 Icon Composer 中使用方形画布和纸色底。
   visionOS 继续使用 `Assets.xcassets` 中的三层 `AppIcon`。
-- `Resources/Piano/`、`Resources/Performer/` 各自保存正式模型和制作标定。
+- `Resources/Piano/` 保存钢琴资源；`Resources/Performer/` 保存本机人物模型、骨架和制作标定，整个目录被 Git 忽略，不随仓库分发。
   Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
   曲谱与演奏文件由[曲谱资源库](#曲谱资源库)从授权目录读取，不随 App 打包。
 - 部分本地研究素材不随源码分发。
@@ -112,8 +112,8 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 
 ### 选择研发舞台
 
-Mac 和 visionOS 共用同一个默认林秋舞台，所有构建配置都读
-[本机人物资产](../Resources/Performer/LinQiu/README.md)中的 `stage.json`。不提供导入或切换人物入口。
+Mac 和 visionOS 共用同一个默认林秋舞台，所有构建配置都读本机
+`Resources/Performer/LinQiu/stage.json`。新检出仓库需先准备私有角色资产；资产制作及原生绑定流程见[人物工具说明](../Tools/Performer/README.md)。不提供导入或切换人物入口。
 人物素材和钢琴按配置引用并核对身份，不把旧人物的动作重贴到林秋身上。
 
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录。修改资源引用后刷新 Xcode 沙箱输入：
