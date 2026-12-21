@@ -370,6 +370,81 @@ struct RecitalPerformerMotionHostTests {
         #expect(arc.loss(deep) > 0.01)
     }
 
+    @Test func calibratedPalmCurveDistinguishesItsControlPointsFromActualExcursions() {
+        let domain = RecitalEventMotion.PalmSegment.certifiesCalibration
+        let actual = [-0.2977449472723209, -0.30037970799680674, -0.29893444461649166, -0.29893444461649166]
+        let cases: [(String, [Double], Double, Double, Bool)] = [
+            ("real K.2 curve with an external control", actual, -0.3, 0.3, true),
+            ("real curve altered to cross its domain", [actual[0], -0.304, actual[2], actual[3]], -0.3, 0.3, false),
+            ("external control above", [0.28, 0.31, 0.28, 0.28], -0.3, 0.3, true),
+            ("external control below", [-0.28, -0.31, -0.28, -0.28], -0.3, 0.3, true),
+            ("actual interior overshoot above", [0.28, 0.46, 0.28, 0.28], -0.3, 0.3, false),
+            ("actual interior overshoot below", [-0.28, -0.46, -0.28, -0.28], -0.3, 0.3, false),
+            ("stationary at the limit", [0.3, 0.3, 0.3, 0.3], -0.3, 0.3, true),
+            ("endpoint outside", [0.301, 0.27, 0.24, 0.29], -0.3, 0.3, false),
+            ("NaN control", [0, .nan, 0, 0], -0.3, 0.3, false),
+            ("infinite control", [0, .infinity, 0, 0], -0.3, 0.3, false),
+            ("infinite calibration bound", [0, 0, 0, 0], 0, .infinity, false),
+            ("reversed calibration", [0, 0, 0, 0], 0.3, -0.3, false),
+        ]
+        for (name, controls, lower, upper, expected) in cases {
+            #expect(domain(controls, lower, upper) == expected, Comment(rawValue: name))
+        }
+    }
+
+    @Test func anExternalK2WristControlDoesNotChangeTheLegalRequestedArmPath() async throws {
+        typealias A = RecitalEventMotion
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        let hand = try #require(engine.eventHands().first)
+        // Isolate the left wrist scalar and the actual K.2 allocation of time
+        // that previously rejected it. All remaining axes start at rest.
+        let times = [13.366428571428571, 13.43142857142857, 13.506428571428572, 13.594285714285714, 13.682142857142857]
+        let end = times.count - 2
+        let duration = times[end] - times[0]
+        let axis = 6
+        var initial = A.State()
+        initial.limit(hand)
+        initial.x[axis] = -0.2977449472723209
+        var ending = initial.x
+        ending[axis] = -0.29893444461649166
+
+        func request(control: Double) -> A.PalmSegment {
+            var incoming = A.Vars.zero
+            incoming[axis] = (control - initial.x[axis]) * 3 / duration
+            return .init(first: initial.x, last: ending, incoming: incoming, outgoing: .zero, seconds: duration)
+        }
+        func fit(_ requested: A.PalmSegment) throws -> (poses: [A.State], outgoing: A.Vars)? {
+            try A.fitPalmCurve(hand, requested, initial, clock: times, start: 0, end: end,
+                               following: times[end + 1] - times[end], checkBudget: {})
+        }
+        func samples(_ curve: A.PalmSegment) -> [A.Vars] {
+            times[0...end].map { curve.pose(at: ($0 - times[0]) / duration) }
+        }
+
+        let legal = request(control: -0.30037970799680674)
+        #expect(legal.first[axis] + legal.incoming[axis] * duration / 3 < hand.lower[axis])
+        let exact = try #require(try fit(legal))
+        #expect(exact.poses.map(\.x) == samples(legal))
+        #expect(exact.outgoing == legal.outgoing)
+        for i in 1..<exact.poses.count {
+            #expect(A.canConnect(hand, exact.poses[i - 1], exact.poses[i], times[i] - times[i - 1]))
+        }
+
+        // The continuous excursion occurs between original clock nodes.
+        // A different, legal braking curve may still be selected.
+        let crossing = request(control: -0.3022)
+        let crossingSamples = samples(crossing).map { A.State(x: $0) }
+        #expect(crossingSamples.allSatisfy { hand.lower[axis] <= $0.x[axis] && $0.x[axis] <= hand.upper[axis] })
+        for i in 1..<crossingSamples.count {
+            #expect(A.canConnect(hand, crossingSamples[i - 1], crossingSamples[i], times[i] - times[i - 1]))
+        }
+        #expect(crossing.pose(at: 0.425)[axis] < hand.lower[axis])
+        if let fallback = try fit(crossing) {
+            #expect(fallback.poses.map(\.x) != samples(crossing))
+        }
+    }
+
     @Test func palmCurveCarriesAnExitThatCanEnterTheRealShortFollowingEdge() async throws {
         typealias A = RecitalEventMotion
         let stage = try await RecitalStageResources.bundled()

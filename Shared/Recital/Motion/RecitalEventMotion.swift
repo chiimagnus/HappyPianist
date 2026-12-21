@@ -1350,8 +1350,8 @@ enum RecitalEventMotion {
         let seconds: Double
 
         func pose(at u: Double) -> Vars {
-            // The same Hermite curve in Bézier form. Convex interpolation
-            // cannot create a pose outside its controls just by cancellation.
+            // De Casteljau evaluation in the same Bézier form as the domain
+            // proof. Every interpolation stays between its represented endpoints.
             let one = first + incoming * (seconds / 3)
             let two = last - outgoing * (seconds / 3)
             func between(_ a: Vars, _ b: Vars) -> Vars {
@@ -1361,6 +1361,42 @@ enum RecitalEventMotion {
             }
             let a = between(first, one), b = between(one, two), c = between(two, last)
             return between(between(a, b), between(b, c))
+        }
+
+        private struct ControlInterval {
+            let low, high: Double
+            init(_ point: Double) { self.init(point, point) }
+            init(_ low: Double, _ high: Double) { self.low = low; self.high = high }
+
+            func midpoint(with other: Self) -> Self {
+                if low == high, other.low == other.high, low == other.low { return self }
+                // Enclose the real midpoint even at floating-point boundaries.
+                let l = ((low / 2).nextDown + (other.low / 2).nextDown).nextDown
+                let h = ((high / 2).nextUp + (other.high / 2).nextUp).nextUp
+                return .init(l, h)
+            }
+
+            func fits(_ lower: Double, _ upper: Double) -> Bool { lower <= low && high <= upper }
+            func outside(_ lower: Double, _ upper: Double) -> Bool { high < lower || upper < low }
+        }
+
+        /// Certify the whole scalar curve, including when a control point lies
+        /// outside calibration. An inconclusive subdivision stays rejected.
+        static func certifiesCalibration(_ points: [Double], lower: Double, upper: Double) -> Bool {
+            guard points.count == 4, lower.isFinite, upper.isFinite, lower <= upper,
+                  points.allSatisfy(\.isFinite) else { return false }
+            func prove(_ a: ControlInterval, _ b: ControlInterval, _ c: ControlInterval,
+                       _ d: ControlInterval, _ remaining: Int) -> Bool {
+                if a.fits(lower, upper), b.fits(lower, upper), c.fits(lower, upper), d.fits(lower, upper) {
+                    return true
+                }
+                if a.outside(lower, upper) || d.outside(lower, upper) || remaining == 0 { return false }
+                let ab = a.midpoint(with: b), bc = b.midpoint(with: c), cd = c.midpoint(with: d)
+                let left = ab.midpoint(with: bc), right = bc.midpoint(with: cd)
+                let mid = left.midpoint(with: right)
+                return prove(a, ab, left, mid, remaining - 1) && prove(mid, right, cd, d, remaining - 1)
+            }
+            return prove(.init(points[0]), .init(points[1]), .init(points[2]), .init(points[3]), 16)
         }
 
         static func coasting(first: Vars, velocity: Vars, over seconds: Double, following: Double = 0,
@@ -1655,9 +1691,12 @@ enum RecitalEventMotion {
             try checkBudget()
             let nextControl = curve.last + curve.outgoing * (following / 3)
             let controls = [curve.first, curve.first + curve.incoming * (curve.seconds / 3),
-                            curve.last - curve.outgoing * (curve.seconds / 3), curve.last, nextControl]
-            guard controls.allSatisfy({ p in (0..<7).allSatisfy { h.lower[$0] <= p[$0] && p[$0] <= h.upper[$0] } })
-            else { return nil }
+                            curve.last - curve.outgoing * (curve.seconds / 3), curve.last]
+            guard (0..<7).allSatisfy({ j in
+                h.lower[j] <= nextControl[j] && nextControl[j] <= h.upper[j] &&
+                    PalmSegment.certifiesCalibration(controls.map { $0[j] },
+                                                     lower: h.lower[j], upper: h.upper[j])
+            }) else { return nil }
             var previous = initial
             var poses = [initial]
             for i in (start+1)...end {
@@ -1665,7 +1704,8 @@ enum RecitalEventMotion {
                 let y = curve.pose(at: (clock[i]-clock[start]) / curve.seconds)
                 for j in 0..<7 { state.x[j] = y[j] }
                 let dt = clock[i]-clock[i-1]
-                guard canConnect(h, previous, state, dt) else { return nil }
+                guard (0..<7).allSatisfy({ h.lower[$0] <= state.x[$0] && state.x[$0] <= h.upper[$0] }),
+                      canConnect(h, previous, state, dt) else { return nil }
                 state.refreshArm(h)
                 poses.append(state)
                 previous = state
