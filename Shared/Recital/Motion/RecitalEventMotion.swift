@@ -233,16 +233,30 @@ enum RecitalEventMotion {
                 min(interval.upperBound, max(interval.lowerBound, x))
             }
             var x = initial, time = knots[0].time
+            var approach: (support: Interval, destination: Interval, origin: Double)?
             return try knots.enumerated().map { i, knot in
                 if i.isMultiple(of: 32) { try checkBudget() }
                 let radius = speed * (knot.time - time)
                 let travel = (x - radius)...(x + radius)
                 let preferred: Double
-                if let support = knot.support {
+                if let support = knot.support, let destination = knot.nextSupport {
                     let stable = contained(x, by: support)
-                    let toward = contained(stable, by: knot.nextSupport ?? support)
-                    preferred = stable + (toward - stable) * knot.preparation
+                    let origin: Double
+                    if let approach, approach.support == support, approach.destination == destination {
+                        origin = approach.origin
+                    } else {
+                        origin = stable
+                        approach = (support, destination, origin)
+                    }
+                    let target = contained(origin, by: destination)
+                    let scheduled = origin + (target - origin) * knot.preparation
+                    let toward = contained(stable, by: destination)
+                    preferred = contained(scheduled, by: min(stable, toward)...max(stable, toward))
+                } else if let support = knot.support {
+                    approach = nil
+                    preferred = contained(x, by: support)
                 } else {
+                    approach = nil
                     preferred = knot.nominal
                 }
                 if let reservation = reserved[i] {

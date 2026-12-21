@@ -37,6 +37,24 @@ struct RecitalBearingRouteTests {
         checkSpeed(x, times: knots.map(\.time), limit: 1.1)
     }
 
+    @Test func anExtraObservationDoesNotAdvancePreparationOnTheSameSupport() throws {
+        let first = Knot(time: 0, nominal: 0, support: 0...0.10, nextSupport: 0.08...0.10)
+        let before = Knot(time: 0.05, nominal: 0, support: 0...0.10,
+                          nextSupport: 0.08...0.10, preparation: 0.25)
+        let middle = Knot(time: 0.10, nominal: 0, support: 0...0.10,
+                          nextSupport: 0.08...0.10, preparation: 0.50)
+        let contact = Knot(time: 0.20, nominal: 0.08, support: 0.08...0.10)
+        let sparse = [first, middle, contact]
+        let dense = [first, before, middle, contact]
+        let sparsePositions = try Bearing.lateralRoute(sparse, startingAt: 0, speed: 1.1, checkBudget: {})
+        let densePositions = try Bearing.lateralRoute(dense, startingAt: 0, speed: 1.1, checkBudget: {})
+
+        #expect(abs(sparsePositions[1] - 0.04) < 1e-12)
+        #expect(abs(densePositions[2] - sparsePositions[1]) < 1e-12)
+        #expect((0.08...0.10).contains(densePositions[3]))
+        checkSpeed(densePositions, times: dense.map(\.time), limit: 1.1)
+    }
+
     @Test func quietSpaceCanCarryTheHandWithoutMovingARepeatedSupport() throws {
         let knots: [Knot] = [
             .init(time: 0, nominal: 0.04, support: 0...0.06),
