@@ -134,31 +134,16 @@ func recitalTestHash(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
 
-
-/// Two distinct, tiny scores using the same native music and stage pipeline as imported archives.
-func makeStageTestCatalog(at root: URL) async throws {
-    let catalog = root.appending(path: "catalog.json")
-    guard !FileManager.default.fileExists(atPath: catalog.path) else { return }
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    var entries: [RecitalCatalog.Entry] = []
-    for alternate in [false, true] {
-        let id = alternate ? "alternate" : "opening"
-        let fixture = try await makeRecitalArchiveFixture(id: id, alternate: alternate, withPedal: !alternate, parent: root)
-        entries.append(.init(id: id, title: fixture.entry.title, composer: fixture.entry.composer,
-            manifest: "\(fixture.directory.lastPathComponent)/manifest.json"))
+func makeRecitalHandoffFixtures(at root: URL, using loader: RecitalArchiveLoader) async throws
+    -> (opening: RecitalLibraryFixture, alternate: RecitalLibraryFixture) {
+    let opening = root.appending(path: "opening")
+    let alternate = root.appending(path: "alternate")
+    for directory in [opening, alternate] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
-    try JSONEncoder().encode(RecitalCatalog(version: 1, pieces: entries)).write(to: catalog)
-}
-
-func makeStageTestCatalog() async throws -> URL {
-    let root = FileManager.default.temporaryDirectory.appending(path: "stage-catalog-\(UUID().uuidString)")
-    do {
-        try await makeStageTestCatalog(at: root)
-        return root
-    } catch {
-        try? FileManager.default.removeItem(at: root)
-        throw error
-    }
+    let first = try await makeRecitalLibraryFixture(at: opening, using: loader, withPedal: true)
+    let second = try await makeRecitalLibraryFixture(at: alternate, using: loader, alternate: true, withPedal: false)
+    return (first, second)
 }
 
 func testResearchArchiveRoot(environment: [String: String]) throws -> URL {

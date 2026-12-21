@@ -80,16 +80,10 @@ struct RecitalNoteBeamsTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let root = FileManager.default.temporaryDirectory.appending(path: "recital-beams-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
-        let opening = root.appending(path: "opening")
-        let alternate = root.appending(path: "alternate")
-        for directory in [opening, alternate] {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        }
         let loader = RecitalArchiveLoader(rootURL: nil,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
-        let first = try await makeRecitalLibraryFixture(at: opening, using: loader, withPedal: true)
-        let second = try await makeRecitalLibraryFixture(at: alternate, using: loader, alternate: true, withPedal: false)
+        let (first, second) = try await makeRecitalHandoffFixtures(at: root, using: loader)
         func newSession() -> RecitalSession {
             RecitalSession(loader: loader, initiallyMuted: true, defaults: defaults)
         }
