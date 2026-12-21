@@ -631,6 +631,19 @@ enum RecitalEventMotion {
             }
             return (back, left, right, backB, leftB, rightB, backM, leftM, rightM)
         }
+        func passiveClearance(_ digit: Digit, over deck: PassiveKeyDeck) throws
+            -> (hit: V, tip: V, pip: V, lift: Double, gradient: V)?
+        {
+            let base = simd_double3x3(q0), middle = simd_double3x3(q1), distal = simd_double3x3(q2)
+            let pad = digit.vertices.map { $0.point(a, b, c, base, middle, distal) }
+            // A low point over a white key does not represent material higher
+            // up the same pad when it also overlaps an adjacent raised cap.
+            guard let contact = try deck.clearance(of: pad, preferred: 0.006) else { return nil }
+            let point = pad[contact.point], vertex = digit.vertices[contact.point]
+            return (point, distal * vertex.b, vertex.middleLever(at: point, root: a, mid: b, baseRotation: base),
+                    contact.lift, contact.gradient)
+        }
+
         func samples(_ d: Digit, _ normal: V) -> (hit: V, mark: V, tip: V, pip: V) {
             let baseRotation = simd_double3x3(q0)
             let r1 = simd_double3x3(q1)
@@ -915,13 +928,24 @@ enum RecitalEventMotion {
             }
         }
 
-        func clearance(at point: V, preferred: Double) throws -> (lift: Double, gradient: V)? {
-            var largest: (lift: Double, gradient: V)?
-            for (i, original) in resting.enumerated() {
-                let cap = moving[i] ?? original
-                guard let surface = try cap.verticalContact(at: point) else { continue }
-                let lift = preferred - surface.signedVerticalGapMeters
-                if lift > (largest?.lift ?? 0) { largest = (lift, surface.gradient) }
+        func clearance(of pad: [V], preferred: Double) throws -> (point: Int, lift: Double, gradient: V)? {
+            guard let first = pad.first else { return nil }
+            var lower = first, upper = first
+            for point in pad.dropFirst() {
+                lower = simd_min(lower, point)
+                upper = simd_max(upper, point)
+            }
+            var largest: (point: Int, lift: Double, gradient: V)?
+            for (key, original) in resting.enumerated() {
+                let cap = moving[key] ?? original
+                let top = cap.maximum.y + preferred
+                guard lower.y < top, upper.x >= cap.minimum.x, lower.x <= cap.maximum.x,
+                      upper.z >= cap.minimum.z, lower.z <= cap.maximum.z else { continue }
+                for (i, point) in pad.enumerated() where point.y < top {
+                    guard let surface = try cap.verticalContact(at: point) else { continue }
+                    let lift = preferred - surface.signedVerticalGapMeters
+                    if lift > (largest?.lift ?? 0) { largest = (i, lift, surface.gradient) }
+                }
             }
             return largest
         }
@@ -1457,8 +1481,8 @@ enum RecitalEventMotion {
                     }
                 }
                 if recoverPassiveForm, (tar?.phase ?? .infinity) > 0.080,
-                   let local = try goal.deck.clearance(at: hit, preferred: 0.006) {
-                    update.add(grad(hit, local.gradient, tip, pip), local.lift, 0.002, f)
+                   let local = try finger.passiveClearance(d, over: goal.deck) {
+                    update.add(grad(local.hit, local.gradient, local.tip, local.pip), local.lift, 0.002, f)
                 }
             }
             let step = update.step(h, s)
