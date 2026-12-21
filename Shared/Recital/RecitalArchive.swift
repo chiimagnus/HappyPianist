@@ -246,19 +246,6 @@ actor RecitalArchiveLoader {
         guard entry.source == nil, let rootURL else { throw RecitalArchiveError.invalidCatalog }
         return rootURL
     }
-
-    func catalog(matching scoreURL: URL) throws -> [RecitalCatalog.Entry] {
-        let hash = try scoreDigest(scoreURL)
-        return try catalog().filter { entry in
-            let rootURL = try archiveRoot(for: entry)
-            let url = try Self.containedURL(entry.manifest, relativeTo: rootURL, root: rootURL)
-            let manifest = try JSONDecoder().decode(RecitalManifest.self, from: limitedData(url, limit: 1_048_576))
-            guard manifest.version == RecitalManifest.currentVersion, manifest.id == entry.id else {
-                throw RecitalArchiveError.inconsistentPerformance
-            }
-            return manifest.score.sha256 == hash
-        }
-    }
     #endif
 
     func load(_ entry: RecitalCatalog.Entry,
