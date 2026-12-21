@@ -14,6 +14,7 @@ struct LoadedRecitalStage: Sendable {
     let assets: RecitalSpatialAssets?
     let nativeImportContract: RecitalNativeImportContract?
     var rigURL: URL? = nil
+    var sustainFoot: RecitalSustainFoot? = nil
 }
 
 enum RecitalStageResources {
@@ -78,17 +79,22 @@ enum RecitalStageResources {
         let performer = try validated(configuration.performer.model, root: root, limit: 256 * 1_048_576)
         let piano = try resolvePiano(configuration: configuration, root: root)
         let native = try binding(configuration: configuration, performerRoot: root)
+        struct Calibration: Decodable { let sustainFoot: RecitalSustainFoot? }
+        let calibration = try configuration.performer.calibration.map {
+            let url = try validated($0, root: root, limit: 1_048_576)
+            return try JSONDecoder().decode(Calibration.self, from: Data(contentsOf: url))
+        }
         try Task.checkCancellation()
         return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
             performerURL: performer, pianoURL: piano.modelURL, geometryURL: piano.geometryURL,
             geometryBytes: piano.geometryBytes, geometry: piano.geometry,
-            assets: native.assets, nativeImportContract: native.contract, rigURL: native.rigURL)
+            assets: native.assets, nativeImportContract: native.contract, rigURL: native.rigURL,
+            sustainFoot: calibration?.sustainFoot)
     }
 
     static func binding(configuration: RecitalStageConfiguration, performerRoot root: URL) throws
         -> (assets: RecitalSpatialAssets?, contract: RecitalNativeImportContract?, rigURL: URL?) {
         let rigURL = try configuration.performer.rig.map { try validated($0, root: root, limit: 1_048_576) }
-        if let calibration = configuration.performer.calibration { _ = try validated(calibration, root: root, limit: 1_048_576) }
         let nativeImportContract: RecitalNativeImportContract?
         let assets: RecitalSpatialAssets?
         if let reference = configuration.performer.nativeImportContract {

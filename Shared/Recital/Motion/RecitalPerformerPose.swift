@@ -10,6 +10,47 @@ extension RecitalCompleteMotionDocument.JointTransform {
     }
 }
 
+/// Foot poses calibrated against the actual sustain-pedal surface, sampled uniformly in pedal depth.
+struct RecitalSustainFoot: Decodable, Sendable {
+    let joints: [String]
+    let depthRotations: [[[Float]]]
+
+    struct Bound {
+        let joints: [Int]
+        let frames: [[simd_quatf]]
+
+        func compose(depth: Float, into transforms: inout [Transform]) {
+            let position = min(1, max(0, depth)) * Float(frames.count - 1)
+            let lower = min(Int(position), frames.count - 2)
+            let fraction = position - Float(lower)
+            for (i, joint) in joints.enumerated() {
+                transforms[joint].rotation = simd_slerp(frames[lower][i], frames[lower + 1][i], fraction)
+            }
+        }
+    }
+
+    func bind(paths: [String]) throws -> Bound {
+        guard !joints.isEmpty, Set(joints).count == joints.count, depthRotations.count >= 2 else {
+            throw RecitalCompleteMotionError.binding
+        }
+        let indices = try joints.map { path in
+            guard let index = paths.firstIndex(of: path) else { throw RecitalCompleteMotionError.binding }
+            return index
+        }
+        let frames = try depthRotations.map { row in
+            guard row.count == indices.count else { throw RecitalCompleteMotionError.binding }
+            return try row.map { values in
+                guard values.count == 4, values.allSatisfy(\.isFinite),
+                      abs(values.reduce(0, { $0 + $1 * $1 }) - 1) < 0.00001 else {
+                    throw RecitalCompleteMotionError.binding
+                }
+                return simd_quatf(vector: SIMD4(values))
+            }
+        }
+        return .init(joints: indices, frames: frames)
+    }
+}
+
 /// Binds the reviewed full pose to the actual imported skeleton and every primitive's own weight set.
 @MainActor
 final class RecitalPerformerPose {
@@ -26,29 +67,32 @@ final class RecitalPerformerPose {
     }
 
     private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
+    private let rest: [Transform]
+    private let sustainFoot: RecitalSustainFoot.Bound?
     private var targets: [Target]
     let maximumRestWorldCoefficientError: Double
     let morphGroupCount: Int
 
-    convenience init(imported: RecitalNativeImportContract.Prepared, assets: RecitalSpatialAssets, track: RecitalPerformerTrack) throws {
+    convenience init(imported: RecitalNativeImportContract.Prepared, assets: RecitalSpatialAssets,
+                     track: RecitalPerformerTrack, sustainFoot: RecitalSustainFoot? = nil) throws {
         try track.document.validateBinding(assets)
-        try self.init(imported: imported, assets: assets, binding: track.binding)
+        try self.init(imported: imported, assets: assets, binding: track.binding, sustainFoot: sustainFoot)
     }
 
     /// The same atomic native publisher also serves measured pose preparation. This does not
     /// bypass RecitalCompleteMotion's separate identity, full-coverage and quality gates.
     init(imported: RecitalNativeImportContract.Prepared, assets: RecitalSpatialAssets,
-         binding: RecitalCompleteMotionDocument.Binding) throws {
+         binding: RecitalCompleteMotionDocument.Binding, sustainFoot: RecitalSustainFoot? = nil) throws {
         try binding.validateAssets(assets)
         let paths = try binding.jointPaths()
         poseValidation = try binding.poseValidation()
+        self.sustainFoot = try sustainFoot?.bind(paths: paths)
+        rest = binding.joints.map { $0.rest.nativeTransform }
         let expectedPaths = Dictionary(uniqueKeysWithValues: paths.enumerated().map { ($0.element, $0.offset) })
         let meshSpecs = Dictionary(uniqueKeysWithValues: assets.meshes.map { ($0.native, $0) })
         let morphRows = Dictionary(uniqueKeysWithValues: binding.morphs.enumerated().map { ($0.element.source, $0.offset) })
-        let restWorlds = binding.worldMatrices(binding.joints.map(\.rest))
         var seenMeshes = Set<RecitalNativePartID>(), seenMorphs = Set<RecitalSourcePrimitive>()
         var prepared: [Target] = []
-        var maximumError = 0.0
         var groupCount = 0
         for nativeModel in imported.models {
             let model = nativeModel.entity
@@ -60,18 +104,6 @@ final class RecitalPerformerPose {
                 guard let index = expectedPaths[name] else { throw RecitalCompleteMotionError.binding }
                 return index
             }
-            var actualRest = binding.joints.map(\.rest)
-            for (index, transform) in model.jointTransforms.enumerated() {
-                let q = transform.rotation.vector
-                actualRest[jointMap[index]] = .init(position: [Double(transform.translation.x), Double(transform.translation.y), Double(transform.translation.z)],
-                    rotation: [Double(q.x), Double(q.y), Double(q.z), Double(q.w)],
-                    scale: [Double(transform.scale.x), Double(transform.scale.y), Double(transform.scale.z)])
-                guard actualRest[jointMap[index]].isValid else { throw RecitalCompleteMotionError.binding }
-            }
-            for (source, actual) in zip(restWorlds, binding.worldMatrices(actualRest)) {
-                maximumError = max(maximumError, RecitalCompleteMotionDocument.maximumDifference(source, actual))
-            }
-            guard maximumError <= 0.0001 else { throw RecitalCompleteMotionError.binding }
             let component = nativeModel.component
             let groups = Array(component.weightSet)
             var usedGroups = Set<String>()
@@ -110,20 +142,33 @@ final class RecitalPerformerPose {
             throw RecitalCompleteMotionError.binding
         }
         targets = prepared
-        maximumRestWorldCoefficientError = maximumError
+        // The native import already captured and proved this rest pose; the live
+        // entity may now hold a pedal or clip pose and is no longer the bind reference.
+        maximumRestWorldCoefficientError = imported.maximumRestWorldCoefficientError
         morphGroupCount = groupCount
     }
 
     /// Validate the complete transaction before mutating any native joint or weight.
-    func apply(_ pose: RecitalCompleteMotionDocument.Pose) throws {
+    func apply(_ pose: RecitalCompleteMotionDocument.Pose, sustain: Float = 0) throws {
         try poseValidation.validate(pose)
-        let transforms = pose.joints.map(\.nativeTransform)
+        publish(pose.joints.map(\.nativeTransform), morphs: pose.morphs, sustain: sustain)
+    }
+
+    func applyRest(sustain: Float) {
+        publish(rest, morphs: nil, sustain: sustain)
+    }
+
+    private func publish(_ base: [Transform], morphs: [[Double]]?, sustain: Float) {
+        var transforms = base
+        sustainFoot?.compose(depth: sustain, into: &transforms)
         for target in targets {
             var component = target.component
-            for morph in target.morphs {
-                var value = morph.value
-                value.weights = BlendShapeWeights(morph.channels.map { Float(pose.morphs[morph.row][$0]) })
-                component.weightSet.set(value)
+            if let morphs {
+                for morph in target.morphs {
+                    var value = morph.value
+                    value.weights = BlendShapeWeights(morph.channels.map { Float(morphs[morph.row][$0]) })
+                    component.weightSet.set(value)
+                }
             }
             target.entity.jointTransforms = target.joints.map { transforms[$0] }
             target.entity.components.set(component)

@@ -376,6 +376,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
         let entity: ModelEntity
         let contract: Model
         let component: BlendShapeWeightsComponent
+        let restTransforms: [Transform]
     }
 
     @MainActor
@@ -468,7 +469,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
             }
             partCount += partIndices.count
             groupCount += groups.count
-            prepared.append(.init(entity: model, contract: expected, component: weights))
+            prepared.append(.init(entity: model, contract: expected, component: weights, restTransforms: model.jointTransforms))
         }
         return .init(models: prepared, partCount: partCount, morphGroupCount: groupCount,
                      maximumRestWorldCoefficientError: maximumError)

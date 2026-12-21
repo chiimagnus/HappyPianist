@@ -100,9 +100,9 @@ final class RecitalSpatialRuntime {
     private var noteBeams: RecitalNoteBeams?
     private(set) var performer: Entity?
     private var imported: RecitalNativeImportContract.Prepared?
-    private var restTransforms: [[Transform]] = []
     private var performerPose: RecitalPerformerPose?
     private var appliedClipPose = false
+    private var appliedPedalDepth: Float?
     private var request: Task<Void, Never>?
     private var generation = 0
     private var stopped = false
@@ -203,12 +203,16 @@ final class RecitalSpatialRuntime {
             let prepared = try contract.prepare(performer, assets: assets)
             imported = prepared
             models = prepared.models.map(\.entity)
-            restTransforms = models.map(\.jointTransforms)
         } else {
             try RecitalStaticStage.validatePerformer(performer, stage: stage)
         }
         performer.stopAllAnimations(recursive: true)
         self.performer = performer
+        if let sustainFoot = stage.sustainFoot, let imported, let assets = stage.assets {
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            try RecitalPerformerPose(imported: imported, assets: assets, binding: binding, sustainFoot: sustainFoot)
+                .applyRest(sustain: 0)
+        }
         try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
         keyHighlights = try RecitalKeyHighlights(root: root)
@@ -235,14 +239,16 @@ final class RecitalSpatialRuntime {
         let nextPose: RecitalPerformerPose?
         if let track = next.spatial?.motion.track {
             guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
-            nextPose = try RecitalPerformerPose(imported: imported, assets: assets, track: track)
+            nextPose = try RecitalPerformerPose(imported: imported, assets: assets, track: track, sustainFoot: stage.sustainFoot)
+        } else if let clip = next.researchMotion {
+            guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
+            nextPose = try RecitalPerformerPose(imported: imported, assets: assets, binding: clip.binding,
+                                               sustainFoot: stage.sustainFoot)
+        } else if let sustainFoot = stage.sustainFoot, let imported, let assets = stage.assets {
+            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            nextPose = try RecitalPerformerPose(imported: imported, assets: assets, binding: binding, sustainFoot: sustainFoot)
         } else {
-            if let clip = next.researchMotion {
-                guard let imported, let assets = stage.assets else { throw RecitalCompleteMotionError.binding }
-                nextPose = try RecitalPerformerPose(imported: imported, assets: assets, binding: clip.binding)
-            } else {
-                nextPose = nil
-            }
+            nextPose = nil
         }
         program = next
         programID = id
@@ -264,8 +270,12 @@ final class RecitalSpatialRuntime {
         request?.cancel()
         request = nil
         root.components.remove(RecitalFrameComponent.self)
-        if performerPose != nil { restoreRestPose() }
+        if let performerPose {
+            if stage.sustainFoot != nil { performerPose.applyRest(sustain: 0) }
+            else { restoreRestPose() }
+        }
         appliedClipPose = false
+        appliedPedalDepth = nil
         program = nil
         programID = nil
         performerPose = nil
@@ -317,15 +327,14 @@ final class RecitalSpatialRuntime {
         piano = nil
         models.removeAll()
         imported = nil
-        restTransforms.removeAll()
         keyHighlights = nil
         performer = nil
     }
 
     private func restoreRestPose() {
         guard let imported else { return }
-        for (index, model) in imported.models.enumerated() {
-            model.entity.jointTransforms = restTransforms[index]
+        for model in imported.models {
+            model.entity.jointTransforms = model.restTransforms
             model.entity.components.set(model.component)
         }
     }
@@ -333,25 +342,26 @@ final class RecitalSpatialRuntime {
     private func apply(at seconds: Double) throws {
         guard seconds.isFinite, let motion else { return }
         guard let program else { return }
-        if let track = program.spatial?.motion.track, let pose = try track.pose(at: seconds) {
+        let sustain = motion.pedalDepth(at: seconds)
+        let pose = try program.spatial?.motion.track.pose(at: seconds)
+            ?? program.researchMotion?.pose(at: seconds)
+        if let pose {
             guard let performerPose else { throw RecitalCompleteMotionError.binding }
-            try performerPose.apply(pose)
-        }
-        if let clip = program.researchMotion {
-            if let pose = try clip.pose(at: seconds) {
-                guard let performerPose else { throw RecitalCompleteMotionError.binding }
-                try performerPose.apply(pose)
-                appliedClipPose = true
-            } else if appliedClipPose {
+            try performerPose.apply(pose, sustain: sustain)
+        } else if appliedClipPose || (stage.sustainFoot != nil && appliedPedalDepth != sustain) {
+            if let performerPose, stage.sustainFoot != nil {
+                performerPose.applyRest(sustain: sustain)
+            } else {
                 restoreRestPose()
-                appliedClipPose = false
             }
         }
-        applyMechanics(motion, at: seconds)
+        appliedClipPose = pose != nil
+        appliedPedalDepth = sustain
+        applyMechanics(motion, at: seconds, sustain: sustain)
         updateNoteBeams(at: seconds)
     }
 
-    private func applyMechanics(_ motion: RecitalPianoMotion, at seconds: Double) {
+    private func applyMechanics(_ motion: RecitalPianoMotion, at seconds: Double, sustain: Float) {
         guard let piano else { return }
         #if os(macOS)
         var pressed: [Int: RecitalKeyCue] = [:]
@@ -361,7 +371,7 @@ final class RecitalSpatialRuntime {
         #else
         let depths = motion.keyDepths(at: seconds)
         #endif
-        piano.applyMechanics(depths: depths, sustain: motion.pedalDepth(at: seconds))
+        piano.applyMechanics(depths: depths, sustain: sustain)
         #if os(macOS)
         keyHighlights?.apply(cues: pressed)
         #endif
