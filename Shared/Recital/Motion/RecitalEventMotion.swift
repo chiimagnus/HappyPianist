@@ -1512,27 +1512,18 @@ enum RecitalEventMotion {
                                 }
                             }
                         }
-                        let curve = PalmSegment(first: initial.x, last: endArm.x, incoming: previous,
-                                                outgoing: outgoing, seconds: elapsed)
-                        var arm = [initial]
-                        for i in (start + 1)...end {
-                            var state = initial
-                            let target = curve.pose(at: (clock[i] - clock[start]) / elapsed)
-                            for j in 0..<7 { state.x[j] = target[j] }
-                            state.refreshArm(hand)
-                            arm.append(state)
-                        }
-                        // A curve outside calibration bounds is not a pose
-                        // candidate; no downstream finger fit clips its arc.
-                        guard arm.allSatisfy({ state in
-                            (0..<7).allSatisfy { j in hand.lower[j] <= state.x[j] && state.x[j] <= hand.upper[j] }
-                        }) else { continue }
+                        let wanted = PalmSegment(first: initial.x, last: endArm.x, incoming: previous,
+                                                 outgoing: outgoing, seconds: elapsed)
+                        guard let arm = try fitPalmCurve(hand, wanted, initial, clock: clock, start: start, end: end,
+                                                        following: clock[next] - clock[end], checkBudget: checkBudget)
+                        else { continue }
+                        outgoing = arm.outgoing
                         // Now give each finger its own duty and freedom in
                         // the chosen palm frame; the arm track is immutable.
                         var span = [initial]
                         for i in (start + 1)...end {
                             let goal = plan[i], previous = span.last!
-                            var local = arm[i - start]
+                            var local = arm.poses[i - start]
                             for j in 7..<27 { local.x[j] = previous.x[j] }
                             var preferred = local
                             for finger in 0..<5 where goal.targets[finger]?.followsKey != true {
@@ -1629,6 +1620,76 @@ enum RecitalEventMotion {
             throw Generation.Failure.input("Incomplete or nonfinite authored palm route")
         }
         return path
+    }
+
+    /// Fit one continuous arm curve before the local digits. Reducing the
+    /// endpoint and exit tangent never changes the incoming pose or tangent.
+    /// Review the actual musical subedges, not the average over a segment.
+    static func fitPalmCurve(
+        _ h: Hand, _ wanted: PalmSegment, _ initial: State, clock: [Double], start: Int, end: Int,
+        following: Double, checkBudget: () throws -> Void
+    ) throws -> (poses: [State], outgoing: Vars)? {
+        // The outgoing tangent is part of the next input. A finite last
+        // chord does not bound it; reserve one coasting edge on the real
+        // following clock, not a fabricated uniform tick or a later reset.
+        func reachableExit(_ requested: PalmSegment) -> PalmSegment {
+            guard end+1 < clock.count else { return requested }
+            let nextTick = clock[end+1]-clock[end]
+            let anchor = State(x: requested.last)
+            func fits(_ velocity: Vars) -> Bool {
+                let point = anchor.x + velocity*nextTick
+                return (0..<7).allSatisfy{ h.lower[$0] <= point[$0] && point[$0] <= h.upper[$0] } &&
+                    canConnect(h,anchor,State(x:point),nextTick)
+            }
+            if fits(requested.outgoing) { return requested }
+            var low = 0.0, high = 1.0
+            for _ in 0..<13 {
+                let part = (low+high)/2
+                if fits(requested.outgoing*part) { low = part } else { high = part }
+            }
+            return .init(first: requested.first,last: requested.last,incoming: requested.incoming,
+                         outgoing:requested.outgoing*low,seconds:requested.seconds)
+        }
+        func evaluate(_ requested: PalmSegment) throws -> (poses: [State], outgoing: Vars)? {
+            let curve = reachableExit(requested)
+            try checkBudget()
+            let nextControl = curve.last + curve.outgoing * (following / 3)
+            let controls = [curve.first, curve.first + curve.incoming * (curve.seconds / 3),
+                            curve.last - curve.outgoing * (curve.seconds / 3), curve.last, nextControl]
+            guard controls.allSatisfy({ p in (0..<7).allSatisfy { h.lower[$0] <= p[$0] && p[$0] <= h.upper[$0] } })
+            else { return nil }
+            var previous = initial
+            var poses = [initial]
+            for i in (start+1)...end {
+                var state = initial
+                let y = curve.pose(at: (clock[i]-clock[start]) / curve.seconds)
+                for j in 0..<7 { state.x[j] = y[j] }
+                let dt = clock[i]-clock[i-1]
+                guard canConnect(h, previous, state, dt) else { return nil }
+                state.refreshArm(h)
+                poses.append(state)
+                previous = state
+            }
+            return (poses, curve.outgoing)
+        }
+        if let exact = try evaluate(wanted) { return exact }
+        let settled = wanted.first + wanted.incoming * (wanted.seconds * 0.5)
+        let braking = PalmSegment(first: wanted.first, last: settled, incoming: wanted.incoming,
+                                  outgoing: .zero, seconds: wanted.seconds)
+        guard var best = try evaluate(braking) else { return nil }
+        // Search a connected family from the verified brake to the desired
+        // reach. Use each measured candidate as-is; no sample rescheduling,
+        // reuse of an old pose, or after-the-fact clamping of selected knots.
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<9 {
+            let fraction = (lo + hi) / 2
+            let trial = PalmSegment(first: wanted.first, last: settled + (wanted.last - settled) * fraction,
+                                    incoming: wanted.incoming, outgoing: wanted.outgoing * fraction,
+                                    seconds: wanted.seconds)
+            if let tested = try evaluate(trial) { best = tested; lo = fraction }
+            else { hi = fraction }
+        }
+        return best
     }
 
     private static func connectedPalm(_ h: Hand, from a: State, toward b: State, over elapsed: Double) -> State {

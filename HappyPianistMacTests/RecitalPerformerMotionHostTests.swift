@@ -370,6 +370,44 @@ struct RecitalPerformerMotionHostTests {
         #expect(arc.loss(deep) > 0.01)
     }
 
+    @Test func palmCurveCarriesAnExitThatCanEnterTheRealShortFollowingEdge() async throws {
+        typealias A = RecitalEventMotion
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        let hand = try #require(engine.eventHands().last)
+        var start = A.State()
+        start.limit(hand)
+        var incoming = A.Vars.zero
+        incoming[2] = 0.3
+        var end = start.x
+        end[0] = 0.04
+        end[2] = 0.065
+        var requested = A.Vars.zero
+        requested[2] = 8
+        let stroke = 0.035
+        let rearm = 0.000078125
+        let times = (0...8).map { stroke * Double($0) / 8 } + [stroke + rearm]
+        let wanted = A.PalmSegment(first: start.x, last: end, incoming: incoming, outgoing: requested,
+                                   seconds: stroke)
+        let nextStep = times[9] - times[8]
+        let requestedCoast = A.State(x: end + requested * nextStep)
+        #expect(!A.canConnect(hand, A.State(x: end), requestedCoast, nextStep))
+
+        let proposed = try A.fitPalmCurve(hand, wanted, start, clock: times, start: 0, end: 8,
+                                           following: nextStep, checkBudget: {})
+        let fitted = try #require(proposed)
+        #expect(fitted.poses.count == 9)
+        #expect(fitted.poses.first?.x == start.x)
+        #expect(fitted.poses.last?.x != start.x)
+        #expect(fitted.outgoing[2] > 0 && fitted.outgoing[2] < requested[2])
+        let ending = try #require(fitted.poses.last)
+        let coast = A.State(x: ending.x + fitted.outgoing * nextStep)
+        #expect(A.canConnect(hand, ending, coast, nextStep))
+        for i in 1..<fitted.poses.count {
+            #expect(A.canConnect(hand, fitted.poses[i - 1], fitted.poses[i], times[i] - times[i - 1]))
+        }
+    }
+
     @Test func aMechanicalRearmInTheMiddleOfArmTravelKeepsTheVelocityOfThePreviousSegment() throws {
         typealias A = RecitalEventMotion
         var velocity = A.Vars.zero
