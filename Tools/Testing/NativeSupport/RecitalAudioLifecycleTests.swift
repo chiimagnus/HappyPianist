@@ -4,19 +4,23 @@ import MusicCore
 import ScorePerformance
 import ScorePreparation
 import Testing
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 /// Exercises the complete audio pipeline with a small native score.
 @Suite(.serialized)
 struct RecitalAudioLifecycleTests {
     @Test func nativeMusicHasOneSourceAndAudibleOpeningAndEnding() async throws {
-        let root = try await makeStageTestCatalog()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService())
-        let entry = try #require(try await loader.catalog().first)
-        let program = try await loader.load(entry)
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let program = try await loadRecitalLibraryFixture(at: directory, withPedal: true)
         #expect(program.prepared.performancePlan.noteEvents.count == 2)
-        #expect(program.performance.notes.count == 2)
+        #expect(program.performance.notes.map(\.midi) == [60, 62])
+        #expect(program.performance.notes.map(\.time) == [1, 1.5])
         #expect(program.performance.measures.count == 1)
         #expect(program.performance.pedals.count == 2)
         #expect(program.duration == 4)
@@ -34,7 +38,7 @@ struct RecitalAudioLifecycleTests {
 
         let soundFont = try #require(PianoSamplerGraph.soundFontURL())
         let waveform = FileManager.default.temporaryDirectory
-            .appendingPathComponent("r1-corpus-\(entry.id)-\(UUID()).caf")
+            .appendingPathComponent("native-piano-\(UUID()).caf")
         defer { try? FileManager.default.removeItem(at: waveform) }
         let rendered = try PianoOfflineRenderer.render(midiData: program.audioSequence.midiData,
             minimumDuration: program.duration, soundFontURL: soundFont, outputURL: waveform)
@@ -110,7 +114,7 @@ struct RecitalAudioLifecycleTests {
             await player.close()
             throw error
         }
-        print("R1 corpus \(entry.id): \(program.performance.notes.count) complete notes; \(rendered.frameCount) frames; opening peak \(openingPeak); ending peak \(endingPeak); full peak \(peak); native transport checks completed")
+        print("R1 native audio: \(program.performance.notes.count) complete notes; \(rendered.frameCount) frames; opening peak \(openingPeak); ending peak \(endingPeak); full peak \(peak); native transport checks completed")
     }
 
     private func playback(_ player: RecitalAudioPlayer, until predicate: (RecitalAudioSnapshot) -> Bool)

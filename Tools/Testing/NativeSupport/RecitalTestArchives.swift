@@ -40,42 +40,11 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
     let directory = parent.appending(path: "recital-archive-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     do {
-        let scoreURL = directory.appendingPathComponent("score.musicxml")
-        let score = """
-        <score-partwise version="4.0">
-          <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
-          <part id="P1"><measure number="1">
-            <attributes><divisions>\(sharedUnison ? 2 : 1)</divisions><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>
-              <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>
-            </attributes>
-            <direction><sound tempo="120"/></direction>
-            \(withPedal ? "<direction><sound damper-pedal=\"yes\"/></direction>" : "")
-            <note\(sharedUnison ? " dynamics=\"40\"" : "")><pitch><step>\(alternate ? "G" : "C")</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff>\(fermata ? "<notations><fermata/></notations>" : "")</note>
-            \(sharedUnison ? "<note dynamics=\"80\"><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><staff>2</staff></note>" : "")
-            <note><pitch><step>D</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff></note>
-            \(withPedal ? "<direction><sound damper-pedal=\"no\"/></direction>" : "")
-            <note><rest/><duration>\(sharedUnison ? 4 : 2)</duration><type>half</type><staff>1</staff></note>
-          </measure></part>
-        </score-partwise>
-        """
-        let writtenScore = writtenAppearance
-            ? score.replacingOccurrences(of: "<type>quarter</type><staff>1</staff>",
-                with: "<type>quarter</type><accidental color=\"#2468AC\">natural</accidental><notehead color=\"#123456\">diamond</notehead><staff>1</staff><notations><technical><fingering placement=\"below\" color=\"#654321\">2</fingering></technical></notations>",
-                range: score.range(of: "<type>quarter</type><staff>1</staff>"))
-            : score
-        try Data(writtenScore.utf8).write(to: scoreURL)
-        let encoder = JSONEncoder()
-        let configURL = try #require(RecitalStageResources.bundledConfigurationURL)
-        let (stageConfiguration, _) = try RecitalStageResources.configuration(at: configURL, allowResearchMotions: false)
-        let keyboardBytes = try Data(contentsOf: stageConfiguration.piano.geometry.resolvedURL(relativeTo: configURL.deletingLastPathComponent()))
-        let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes), leadInSeconds: leadInSeconds)
-        let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
         let preparation = ScorePreparationService()
-        let input = try await preparation.preparePerformanceSource(songID: UUID(), from: scoreURL,
-            options: .r1ReferencePlayback)
-        let facts = try input.preparePerformance(handAssignments: PianoHandRouter().assignments(for: input.handRoutingInput))
-        let prepared = try facts.project(performancePlan: PianoPerformancePlanPreparation.prepare(facts.performancePlan,
-            request: .init(configuration: configuration, keyboardLayout: keyboardLayout), writtenVoices: facts.writtenPlanningVoices))
+        let prepared = try await prepareRecitalFixture(at: directory, fermata: fermata, sharedUnison: sharedUnison,
+            writtenAppearance: writtenAppearance, alternate: alternate, withPedal: withPedal, leadInSeconds: leadInSeconds,
+            using: preparation)
+        let encoder = JSONEncoder()
         let plan = prepared.performancePlan
         let planData = try encoder.encode(plan)
         try planData.write(to: directory.appendingPathComponent("plan.json"))
@@ -91,6 +60,66 @@ func makeRecitalArchiveFixture(fermata: Bool = false, sharedUnison: Bool = false
         try? FileManager.default.removeItem(at: directory)
         throw error
     }
+}
+
+private func prepareRecitalFixture(at directory: URL, fermata: Bool = false, sharedUnison: Bool = false,
+                                   writtenAppearance: Bool = false, alternate: Bool = false,
+                                   withPedal: Bool, leadInSeconds: Double = 1,
+                                   using preparation: ScorePreparationService = .init()) async throws -> PreparedScorePerformance {
+    let scoreURL = directory.appendingPathComponent("score.musicxml")
+    let score = """
+    <score-partwise version="4.0">
+      <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+      <part id="P1"><measure number="1">
+        <attributes><divisions>\(sharedUnison ? 2 : 1)</divisions><key><fifths>2</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>
+          <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>
+        </attributes>
+        <direction><sound tempo="120"/></direction>
+        \(withPedal ? "<direction><sound damper-pedal=\"yes\"/></direction>" : "")
+        <note\(sharedUnison ? " dynamics=\"40\"" : "")><pitch><step>\(alternate ? "G" : "C")</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff>\(fermata ? "<notations><fermata/></notations>" : "")</note>
+        \(sharedUnison ? "<note dynamics=\"80\"><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><staff>2</staff></note>" : "")
+        <note><pitch><step>D</step><octave>4</octave></pitch><duration>\(sharedUnison ? 2 : 1)</duration><type>quarter</type><staff>1</staff></note>
+        \(withPedal ? "<direction><sound damper-pedal=\"no\"/></direction>" : "")
+        <note><rest/><duration>\(sharedUnison ? 4 : 2)</duration><type>half</type><staff>1</staff></note>
+      </measure></part>
+    </score-partwise>
+    """
+    let writtenScore = writtenAppearance
+        ? score.replacingOccurrences(of: "<type>quarter</type><staff>1</staff>",
+            with: "<type>quarter</type><accidental color=\"#2468AC\">natural</accidental><notehead color=\"#123456\">diamond</notehead><staff>1</staff><notations><technical><fingering placement=\"below\" color=\"#654321\">2</fingering></technical></notations>",
+            range: score.range(of: "<type>quarter</type><staff>1</staff>"))
+        : score
+    try Data(writtenScore.utf8).write(to: scoreURL)
+    let configURL = try #require(RecitalStageResources.bundledConfigurationURL)
+    let (stageConfiguration, _) = try RecitalStageResources.configuration(at: configURL, allowResearchMotions: false)
+    let keyboardBytes = try Data(contentsOf: stageConfiguration.piano.geometry.resolvedURL(relativeTo: configURL.deletingLastPathComponent()))
+    let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: recitalTestHash(keyboardBytes), leadInSeconds: leadInSeconds)
+    let keyboardLayout = try PianoFingeringKeyboardLayout.fromPianoGeometry(keyboardBytes)
+    let input = try await preparation.preparePerformanceSource(songID: UUID(), from: scoreURL,
+        options: .r1ReferencePlayback)
+    let facts = try input.preparePerformance(handAssignments: PianoHandRouter().assignments(for: input.handRoutingInput))
+    let prepared = try facts.project(performancePlan: PianoPerformancePlanPreparation.prepare(facts.performancePlan,
+        request: .init(configuration: configuration, keyboardLayout: keyboardLayout), writtenVoices: facts.writtenPlanningVoices))
+    return prepared
+}
+
+func loadRecitalLibraryFixture(at directory: URL, withPedal: Bool) async throws -> LoadedRecital {
+    let prepared = try await prepareRecitalFixture(at: directory, withPedal: withPedal)
+    let score = directory.appending(path: "score.musicxml")
+    let file = directory.appending(path: "performance.hpperformance")
+    struct Frozen: Encodable { let version = 1; let title, planJSON: String }
+    let encoder = JSONEncoder()
+    let plan = try encoder.encode(prepared.performancePlan)
+    let title = "Native piano"
+    try encoder.encode(Frozen(title: title, planJSON: String(decoding: plan, as: UTF8.self))).write(to: file)
+
+    let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+    let choices = try await loader.libraryChoices(for: score, songID: prepared.identity.songID, title: title)
+    let selected = try #require(choices.first { $0.source?.performanceFile == file })
+    let program = try await loader.load(selected)
+    try #require(program.planHash == recitalTestHash(plan) && !program.hasPerformerMotion)
+    #expect(program.prepared.performancePlan == prepared.performancePlan)
+    return program
 }
 
 func recitalTestHash(_ data: Data) -> String {
