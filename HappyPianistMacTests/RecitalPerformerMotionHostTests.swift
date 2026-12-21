@@ -726,16 +726,22 @@ struct RecitalPerformerMotionHostTests {
         let environment = ProcessInfo.processInfo.environment
         let output = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_MOTION_OUTPUT"]))
         let configuration = try #require(environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"])
-        let root = try testResearchArchiveRoot(environment: ProcessInfo.processInfo.environment)
-        let loader = RecitalArchiveLoader(rootURL: root, preparation: ScorePreparationService(),
-            stageConfigurationURL: URL(fileURLWithPath: configuration))
-        let entries = try await loader.catalog()
-        try #require(entries.count == 1)
-        let song = try #require(entries.first)
-        var program = try await loader.load(song)
-        let stage = try #require(program.stage)
-        let opening = try #require(program.performance.notes.min(by: { $0.time < $1.time }))
-        let requested = try Generation.Request(program: program,
+        let scoreURL = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_MOTION_SCORE"]))
+        let planURL = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_PERFORMER_MOTION_PLAN"]))
+        let stageURL = URL(fileURLWithPath: configuration)
+        let input = try JSONDecoder().decode(RecitalPerformanceFile.self, from: Data(contentsOf: planURL))
+        try #require(input.motion == nil && input.damperInterpretation == nil,
+                     "The input must supply the frozen plan, not previously authored motion")
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
+                                         stageConfigurationURL: stageURL)
+        let songID = UUID()
+        let choices = try await loader.libraryChoices(for: scoreURL, songID: songID, title: input.title)
+        let song = try #require(choices.first { $0.source?.performanceFile == planURL })
+        let source = try await loader.load(song)
+        try #require(!source.hasPerformerMotion && source.planHash == RecitalStageResources.digest(Data(input.planJSON.utf8)))
+        let stage = try #require(source.stage)
+        let opening = try #require(source.performance.notes.min(by: { $0.time < $1.time }))
+        let requested = try Generation.Request(program: source,
             throughOccurrenceID: environment["HAPPYPIANIST_PERFORMER_MOTION_THROUGH"] ?? opening.id)
         let startID = environment["HAPPYPIANIST_PERFORMER_MOTION_FROM"] ?? opening.id
         let first = try #require(requested.events.first(where: { $0.id == startID }))
@@ -755,12 +761,10 @@ struct RecitalPerformerMotionHostTests {
             guard let start = clip.frames.first?.time, let end = clip.frames.last?.time else { return false }
             return start <= first.start && end >= request.window.upperBound
         }), "No verified clip spans the requested attack through the final release")
-        let bytes = try encoder.encode(take)
-        let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: bytes)
-        let clip = try RecitalResearchMotion(document: document, stage: stage, program: program)
-        program.researchMotion = clip
-
-        let session = RecitalSession(loader: loader)
+        let (cold, program) = try await coldReadNativeMotion(
+            take, replacing: source, scoreAt: scoreURL, planJSON: input.planJSON,
+            into: output, stageURL: stageURL, after: first.strike)
+        let session = RecitalSession(loader: cold)
         let runtime = try RecitalSpatialRuntime(program: program, session: session)
         try await runtime.load()
         defer { runtime.stop() }
@@ -779,7 +783,6 @@ struct RecitalPerformerMotionHostTests {
         try #require(key.transform.matrix == depressed.matrix)
         try runtime.bind(program, id: UUID(), at: first.end)
         try #require(key.transform.matrix == restPosition.matrix)
-        try bytes.write(to: output.appendingPathComponent("motion.json"), options: .withoutOverwriting)
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMANCE_FILE"] != nil))

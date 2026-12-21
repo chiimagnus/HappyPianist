@@ -32,13 +32,14 @@ SwiftPM 与宿主使用 Swift Testing；独立 UI 目标使用 XCTest/XCUIAutoma
 不把外部资产提交为夹具。成功装配不证明坐姿或动作已通过验收。
 
 Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解器。
-默认只验证第一个完整机械音，是局部回归，不代替[完整演出验收](#r1-quality)。
+可选首击测试只验第一个完整机械音，不代替[完整演出验收](#r1-quality)。
 以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入宿主沙盒中已装配的
 `R1Stage.bundle/configuration.json`，以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_OUTPUT`
-指定沙盒中的空输出目录；用 `TEST_RUNNER_HAPPYPIANIST_TEST_RECITAL_ROOT` 指定包含 `catalog.json` 与一首同版归档的独立目录。
+指定沙盒中的空输出目录；用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_SCORE` 和
+`TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_PLAN` 指向同目录的原谱与仅含原计划的 `.hpperformance`。
 可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
 也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
-报告和拒绝原因会保留；只有覆盖所请求的完整演奏区间，才导出动作并回放首音的按、持、松。
+求解返回报告后会保存报告与发布拒绝原因；只有完整区间通过，才导出谱和演奏文件，冷读后验证首音按、持、松。
 琴键前木条取证可用 `TEST_RUNNER_HAPPYPIANIST_FRONT_RAIL_ARCHIVE` 指向 K.2 Trinity 的 `fingers-contact.hpperformance`；
 宿主冷读原谱与原生姿态，对比完整和按包围盒筛选的原面见证，不改演奏文件。
 要验证内嵌动作的回放，给 `embeddedClipRestoresThePerformerOutsideItsWindowAndKeepsTheFullScore()` 提供

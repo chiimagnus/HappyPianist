@@ -30,7 +30,7 @@ struct RecitalScoreMotionHostTests {
         let reference = try await loader.load(entry)
         #expect(entry.source?.performanceFile == nil)
         #expect(!reference.hasPerformerMotion)
-        var program = try await loader.prepareNativeMotionProgram(for: reference)
+        let program = try await loader.prepareNativeMotionProgram(for: reference)
         let stage = try #require(program.stage)
         let note = try #require(program.performance.notes.first)
         let referenceNote = try #require(reference.performance.notes.first)
@@ -79,33 +79,84 @@ struct RecitalScoreMotionHostTests {
                     method: "Native author and native edge review on the initial musical window",
                     morphs: "Source native weights",
                     limitations: ["Preparation transport only; does not contain a complete stroke."]),
-                maximumFrameInterval: interval.nextUp, binding: binding, frames: frames).playbackData()
+                maximumFrameInterval: interval.nextUp, binding: binding, frames: frames)
         }
-        let bytes = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
-        let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: bytes)
-        let preview = try RecitalResearchMotion(document: document, stage: stage, program: program)
+        let motion = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+        try #require(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["bare.musicxml"])
+        let destination = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let planJSON = String(decoding: try encoder.encode(program.prepared.performancePlan), as: UTF8.self)
+        let (cold, reopened) = try await coldReadNativeMotion(motion, replacing: program, scoreAt: score,
+            planJSON: planJSON, into: destination, stageURL: RecitalStageResources.bundledConfigurationURL, after: 0)
+        let preview = try #require(reopened.researchMotion)
         #expect(preview.window.lowerBound == 0)
         #expect(preview.window.upperBound <= end)
-        program.researchMotion = preview
-
-        let session = RecitalSession(loader: loader)
-        let runtime = try RecitalSpatialRuntime(program: program, session: session)
+        let session = RecitalSession(loader: cold)
+        let runtime = try RecitalSpatialRuntime(program: reopened, session: session)
         try await runtime.load()
         defer { runtime.stop() }
         let model = try #require(runtime.models.first)
-        try runtime.bind(program, id: UUID(), at: 0)
+        try runtime.bind(reopened, id: UUID(), at: 0)
         let first = model.jointTransforms.map(\.matrix)
-        try runtime.bind(program, id: UUID(), at: preview.window.upperBound)
-        try #require(model.jointTransforms.map(\.matrix) != first)
+        try runtime.bind(reopened, id: UUID(), at: preview.window.upperBound)
+        #expect(model.jointTransforms.map(\.matrix) != first)
         let spec = try #require(stage.geometry.keys.first { $0.midi == note.midi })
         let key = try #require(runtime.root.findEntity(named: spec.node))
         let restingKey = key.transform.matrix
-        try runtime.bind(program, id: UUID(), at: note.time)
+        try runtime.bind(reopened, id: UUID(), at: note.time)
         #expect(key.transform.matrix != restingKey)
-        try runtime.bind(program, id: UUID(), at: note.releaseEnd)
+        try runtime.bind(reopened, id: UUID(), at: note.releaseEnd)
         #expect(key.transform.matrix == restingKey)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["bare.musicxml"])
         #expect(try Data(contentsOf: score) == input)
         print("SCORE_NATIVE_PREFIX \(preview.window) elapsed \(generation.duration(to: .now))")
     }
+}
+
+/// Reopen the reviewed motion by the same library contract used by the app. The caller
+/// establishes what was actually generated; this helper only proves the file round trip.
+@MainActor
+func coldReadNativeMotion(
+    _ take: RecitalNativeMotionGeneration.ResearchExport, replacing source: LoadedRecital,
+    scoreAt scoreURL: URL, planJSON: String, into directory: URL, stageURL: URL?, after time: Double
+) async throws -> (RecitalArchiveLoader, LoadedRecital) {
+    typealias Motion = RecitalNativeMotionGeneration
+    struct Header: Encodable { let version = 1; let title, planJSON: String }
+    try #require(source.planHash == RecitalStageResources.digest(Data(planJSON.utf8)))
+    let target = directory.appending(path: "Native motion.hpperformance")
+    let score = directory.appending(path: "Score").appendingPathExtension(scoreURL.pathExtension)
+    try FileManager.default.copyItem(at: scoreURL, to: score)
+    // Append the original reviewed timestamps and rotations without re-encoding them.
+    var bytes = Data(try JSONEncoder().encode(Header(title: "Native motion", planJSON: planJSON)).dropLast())
+    bytes.append(Data(",\"motion\":".utf8))
+    bytes.append(try take.playbackData())
+    bytes.append(Data("}".utf8))
+    try bytes.write(to: target, options: .withoutOverwriting)
+
+    let cold = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
+                                    stageConfigurationURL: stageURL)
+    let songID = try #require(source.entry.source?.songID)
+    let versions = try await cold.libraryChoices(for: score, songID: songID, title: source.entry.title)
+    let version = try #require(versions.first { $0.source?.performanceFile == target })
+    let program = try await cold.load(version)
+    let clip = try #require(program.researchMotion)
+    #expect(program.scoreHash == source.scoreHash)
+    #expect(program.planHash == source.planHash)
+    #expect(program.audioSequence.midiData == source.audioSequence.midiData)
+    let requested = try Motion.Request(program: source)
+    let reopened = try Motion.Request(program: program)
+    #expect(reopened.events == requested.events)
+    let times = try #require(clip.document.rotationFrames?.map(\.time) ?? clip.document.frames?.map(\.time))
+    try #require(times == take.frames.map(\.time))
+    let pair = try #require(zip(take.frames, take.frames.dropFirst()).first { $0.0.time <= time && time < $0.1.time })
+    let middle = (pair.0.time + pair.1.time) / 2
+    let keyTimes = [middle] + requested.events.prefix(2).flatMap { [$0.start, $0.strike, $0.release, $0.end] }
+    #expect(keyTimes.allSatisfy { reopened.pianoMotion.keyDepths(at: $0) == requested.pianoMotion.keyDepths(at: $0) })
+    let decoded = try #require(try clip.pose(at: middle))
+    let original = try RecitalPoseSampling.interpolate(pair.0, pair.1, at: middle, using: take.binding.poseValidation())
+    #expect(decoded.joints.map { $0.nativeTransform.matrix } == original.joints.map { $0.nativeTransform.matrix })
+    return (cold, program)
 }
