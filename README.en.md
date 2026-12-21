@@ -12,6 +12,8 @@ Open a score to hear it and see the notation and keys. Development and testing c
 
 See [scores and performance versions](docs/configuration.md#曲谱资源库) and [playback and views](docs/configuration.md#mac-recital). Full-length performer animation has not yet passed acceptance.
 
+Git does not contain `Resources/`. A complete local resource directory is required before building or running from a fresh checkout; it is not downloaded or restored by the repository.
+
 ## Development
 
 Run `make doctor`, then follow the [Mac setup](docs/configuration.md#mac-recital). See [configuration](docs/configuration.md#vision-pro) for the toolchain and platform limits.
@@ -21,7 +23,7 @@ Run `make doctor`, then follow the [Mac setup](docs/configuration.md#mac-recital
 
 ## Acknowledgements
 
-- [YDP Grand Piano](Resources/Audio/YDP-GrandPiano-LICENSE.txt), Zenph Studios / FreePats, CC BY 3.0
+- [YDP Grand Piano soundfont attribution and license](docs/third-party-assets.md), Zenph Studios / FreePats, CC BY 3.0
 - Special thanks to 南客松 S2, `njuer勇闯互联网`, `罗恩`, and `大宝哥` for supporting the project
 
 ## License

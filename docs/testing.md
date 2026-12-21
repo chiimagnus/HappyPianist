@@ -15,7 +15,7 @@ Vision Pro 真机、Simulator 及空间测试入口仅保留给未来明确恢�
 | 原生 UI | [独立原生 UI 测试](#独立原生-ui-测试) |
 | 空间交互 | [Roamer 取景与录制](#roamer-取景与录制) |
 | Vision Pro 真机 | `make test:device DEVICE_ID=<udid>` |
-| 资产 | [钢琴](../Resources/Piano/README.md) · [人物](../Tools/Performer/README.md) |
+| 资产 | [钢琴](piano-assets.md) · [人物](../Tools/Performer/README.md) |
 
 优先用 Mac 宿主证明最终结果：用隔离的曲谱文件夹核对曲目发现、版本配对、源文件变更、断开及原件不被修改；
 可独立挂载的原生界面也在宿主检查。系统授权和冷启动恢复须走签名 App 的真实目录选择器，不能用直接注入目录代替。

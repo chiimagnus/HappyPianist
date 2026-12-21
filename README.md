@@ -12,6 +12,8 @@ HappyPianist 是面向 Apple Vision Pro 的原生空间钢琴应用。
 
 详见[曲谱和演奏版本](docs/configuration.md#曲谱资源库)与[播放和视角](docs/configuration.md#mac-recital)。完整人物演出尚未通过验收。
 
+Git 不包含 `Resources/`。从新检出构建或运行 App 前，必须在本机准备完整资源目录；资源不自动下载，也不由仓库恢复。
+
 ## 开发
 
 先运行 `make doctor`，再按 [Mac 本机运行流程](docs/configuration.md#mac-recital)验证。工具链和平台边界见[配置](docs/configuration.md#vision-pro)。
@@ -21,7 +23,7 @@ HappyPianist 是面向 Apple Vision Pro 的原生空间钢琴应用。
 
 ## 致谢
 
-- [YDP Grand Piano](Resources/Audio/YDP-GrandPiano-LICENSE.txt)：Zenph Studios / FreePats，CC BY 3.0
+- [YDP Grand Piano 音源署名与许可](docs/third-party-assets.md)：Zenph Studios / FreePats，CC BY 3.0
 - 感谢南客松 S2、`njuer勇闯互联网`、`罗恩`、`大宝哥` 对项目的支持
 
 ## 许可证

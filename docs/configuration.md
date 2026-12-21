@@ -98,7 +98,8 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 - App 图标在 `Resources/App/`。Mac 由 Xcode 编译 `MacAppIcon.icon`；
   它沿用 visionOS 图标中的钢琴线稿和水彩，在 Icon Composer 中使用方形画布和纸色底。
   visionOS 继续使用 `Assets.xcassets` 中的三层 `AppIcon`。
-- `Resources/Piano/` 保存钢琴资源；`Resources/Performer/` 保存本机人物模型、骨架和制作标定，整个目录被 Git 忽略，不随仓库分发。
+- 整个 `Resources/` 均为本机私有资源，不进入 Git 或随仓库分发。它包含 App 图标、音源、舞台、钢琴和人物资产。
+  新检出仓库没有自动恢复机制；构建、安装和依赖真实舞台的测试前须先准备完整本机目录。
   Xcode 根据[舞台配置](#选择研发舞台)打包实际使用的 USDZ、标定及已有独立导入合同，不打包作者 Blend。
   曲谱与演奏文件由[曲谱资源库](#曲谱资源库)从授权目录读取，不随 App 打包。
 - 部分本地研究素材不随源码分发。
@@ -194,14 +195,13 @@ SLERP、实际形态权重线性插值，许可的解剖父级补偿平移由固
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 带人物动作的版本必须有同版机械触键窗口；仅原谱播放按实际 MIDI 按住区间驱动琴键，不伪造手指或人物动作。
 
-资产制作与验证见 [钢琴资产](../Resources/Piano/README.md) 与 [人物资产](../Tools/Performer/README.md)。
+资产制作与验证见[钢琴资产说明](piano-assets.md)与[人物资产工具说明](../Tools/Performer/README.md)。
 
 ## 钢琴音源
 
 唯一音源为 FreePats 2016-08-04 YDP Grand Piano（Yamaha Disklavier Pro 录音，CC BY 3.0），
-存于 [Resources/Audio](../Resources/Audio/)，通过 Git LFS 跟踪。
-克隆后执行 `git lfs install` 与 `git lfs pull` 获取实际 SF2；Xcode 直接打包 Audio 文件夹，不下载或解压额外音源。
-署名与许可随 App 分发；实际音源身份由资源文件与 Git LFS 管理。
+由本机私有 `Resources/Audio/` 提供；Xcode 打包整个 Audio 文件夹，不下载额外音源。
+署名与许可随 App 分发；音源身份由本机资源文件校验。来源与许可见[第三方资源署名](third-party-assets.md)。
 双端离线合成共用 AVAudioUnitSampler、program 0、+3 dB 采样增益及 Apple 原生峰值限制器
 （1 ms 前瞻、约 1 dB 输出余量），生成临时 48 kHz 立体声 CAF。用户通过系统音量控制播放；
 运行时资源所有权见[架构](architecture.md#现有用户流程)。

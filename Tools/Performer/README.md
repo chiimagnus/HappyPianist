@@ -1,7 +1,7 @@
 # 人物资产制作
 
 当前舞台使用林秋；模型、骨架、标定与导入合同保存在本机被 Git 忽略的 `Resources/Performer/`，不随新检出仓库提供。
-钢琴见[钢琴资产](../../Resources/Piano/README.md)。
+钢琴见[钢琴资产](../../docs/piano-assets.md)。
 
 ### 检查候选人物的静态坐姿
 
