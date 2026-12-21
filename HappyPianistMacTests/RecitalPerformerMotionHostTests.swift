@@ -785,6 +785,122 @@ struct RecitalPerformerMotionHostTests {
         try #require(key.transform.matrix == restPosition.matrix)
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_VARIANT_A"] != nil))
+    func switchingNativeMotionVersionsKeepsTheScoreAndStage() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let position = try #require(env["HAPPYPIANIST_VARIANT_TIME"].flatMap(Double.init))
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func fixture(_ key: String, name: String) throws -> URL {
+            let source = URL(fileURLWithPath: try #require(env[key]))
+            let copy = directory.appending(path: name)
+            try FileManager.default.copyItem(at: source, to: copy)
+            return copy
+        }
+        let score = try fixture("HAPPYPIANIST_VARIANT_SCORE", name: "score.musicxml")
+        let aFile = try fixture("HAPPYPIANIST_VARIANT_A", name: "a.hpperformance")
+        let bFile = try fixture("HAPPYPIANIST_VARIANT_B", name: "b.hpperformance")
+        let preparation = ScorePreparationService()
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: preparation)
+        let library = try await loader.libraryChoices(for: score, songID: UUID(), title: "Motion versions")
+        let a = try #require(library.first { $0.source?.performanceFile == aFile })
+        let b = try #require(library.first { $0.source?.performanceFile == bFile })
+        let bare = try #require(library.first { $0.source?.performanceFile == nil })
+        let suite = "recital-variant-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = RecitalSession(loader: loader, initiallyMuted: true, defaults: defaults)
+        let owner = UUID()
+        let stage = try await session.acquireStage(owner: owner)
+        defer { session.releaseStage(owner: owner, transferring: false) }
+        let model = try #require(stage.models.first)
+        let rest = model.jointTransforms.map(\.matrix)
+
+        func bind(_ entry: RecitalCatalog.Entry) async throws -> LoadedRecital {
+            let task = try #require(session.select(entry))
+            await task.value
+            let program = try #require(session.program)
+            #expect(program.entry.id == entry.id)
+            let retained = try await session.acquireStage(owner: owner)
+            #expect(retained === stage)
+            try stage.bind(program, id: session.spatialProgramID, at: 0)
+            session.spatialState = .open
+            return program
+        }
+        func scrub(_ to: Double) async throws -> Double {
+            let before = stage.metrics.frames
+            session.seek(to: to)
+            try await waitForRecitalState({
+                stage.requestFrame()
+                return stage.metrics.frames > before && abs(stage.metrics.lastMusicSeconds - to) < 0.0001
+            })
+            return stage.metrics.lastMusicSeconds
+        }
+        func sample(_ program: LoadedRecital, at time: Double) async throws -> [simd_float4x4] {
+            let actual = try await scrub(time)
+            let clip = try #require(program.researchMotion)
+            let pose = try #require(try clip.pose(at: actual))
+            let joints = Dictionary(uniqueKeysWithValues:
+                zip(try clip.binding.jointPaths(), pose.joints.map { $0.nativeTransform.matrix }))
+            let expected = try model.jointNames.map { try #require(joints[$0]) }
+            let displayed = model.jointTransforms.map(\.matrix)
+            #expect(displayed.count == expected.count)
+            for (a, b) in zip(displayed, expected) {
+                for j in 0..<4 { #expect(simd_length(a[j] - b[j]) < 0.00001) }
+            }
+            return displayed
+        }
+
+        do {
+            let first = try await bind(a)
+            let geometry = try #require(first.stage).geometry
+            let keys = try geometry.keys.map { spec in try #require(stage.root.findEntity(named: spec.node)) }
+            let pedal = try #require(stage.root.findEntity(named: geometry.sustain.node))
+            let pedalOn = try #require(first.performance.pedals.firstIndex { $0.value > 0 })
+            let pedalUp = try #require(first.performance.pedals.dropFirst(pedalOn + 1).first { $0.value == 0 })
+            let pedalTime = (first.performance.pedals[pedalOn].time + pedalUp.time) * 0.5
+            let firstPose = try await sample(first, at: position)
+            let heldKeys = keys.map { $0.orientation.angle }
+            #expect(heldKeys.contains { $0 > 0 })
+            _ = try await sample(first, at: pedalTime)
+            let firstPedal = pedal.orientation.angle
+            #expect(firstPedal > 0)
+
+            let second = try await bind(b)
+            #expect(second.scoreHash == first.scoreHash && second.planHash == first.planHash)
+            #expect(second.audioSequence.midiData == first.audioSequence.midiData)
+            #expect(second.performance.pedals.map(\.time) == first.performance.pedals.map(\.time))
+            #expect(second.performance.pedals.map(\.value) == first.performance.pedals.map(\.value))
+            let secondPose = try await sample(second, at: position)
+            #expect(secondPose != firstPose)
+            #expect(keys.map { $0.orientation.angle } == heldKeys)
+            _ = try await sample(second, at: pedalTime)
+            #expect(pedal.orientation.angle == firstPedal)
+
+            let returned = try await bind(a)
+            let returnedPose = try await sample(returned, at: position)
+            #expect(returnedPose == firstPose)
+
+            try Data("{}".utf8).write(to: bFile, options: .atomic)
+            await session.select(b)?.value
+            #expect(session.errorMessage != nil && session.program == nil)
+            #expect(stage.root.components[RecitalFrameComponent.self] == nil)
+            #expect(model.jointTransforms.map(\.matrix) == rest)
+            #expect(keys.allSatisfy { $0.orientation.angle == 0 })
+
+            let scoreOnly = try await bind(bare)
+            _ = try await scrub(position)
+            #expect(!scoreOnly.hasPerformerMotion && !scoreOnly.audioSequence.midiData.isEmpty)
+            #expect(model.jointTransforms.map(\.matrix) == rest)
+            #expect(keys.contains { $0.orientation.angle > 0 })
+        } catch {
+            await session.retire()
+            throw error
+        }
+        await session.retire()
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMANCE_FILE"] != nil))
     func embeddedClipRestoresThePerformerOutsideItsWindowAndKeepsTheFullScore() async throws {
         let env = ProcessInfo.processInfo.environment

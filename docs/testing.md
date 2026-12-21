@@ -46,6 +46,8 @@ Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解�
 `TEST_RUNNER_HAPPYPIANIST_PERFORMANCE_SCORE` 与 `TEST_RUNNER_HAPPYPIANIST_PERFORMANCE_FILE`：
 一份原谱和同版、含局部动作的 `.hpperformance`。宿主在隔离目录冷读这对文件，核对动作区间内外的角色姿态及完整曲目的音乐与琴键。
 这验证回放语义，不证明会生成整曲动作。
+同谱两版用 `switchingNativeMotionVersionsKeepsTheScoreAndStage()`，给宿主设置
+`HAPPYPIANIST_VARIANT_SCORE`、`HAPPYPIANIST_VARIANT_A`、`HAPPYPIANIST_VARIANT_B` 和一处两版动作不同的 `HAPPYPIANIST_VARIANT_TIME`（秒）。
 两端共用的 `RecitalAudioLifecycleTests` 从双文件曲库冷读验证音符、踏板、声量及原生播放进度。
 同一曲库入口还用于检查真实琴键、制音器、舞台释放（`RecitalKeyboardClockTests`）与谱纸纹理、尺寸和取消（`RecitalScorePaperTests`）。
 
