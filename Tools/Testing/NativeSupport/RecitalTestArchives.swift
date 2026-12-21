@@ -103,7 +103,19 @@ private func prepareRecitalFixture(at directory: URL, fermata: Bool = false, sha
     return prepared
 }
 
-func loadRecitalLibraryFixture(at directory: URL, withPedal: Bool) async throws -> LoadedRecital {
+struct RecitalLibraryFixture {
+    let entry: RecitalCatalog.Entry
+    let plan: ScorePerformancePlan
+    let planHash: String
+
+    func requireFrozenPlan(in program: LoadedRecital) throws {
+        try #require(program.entry == entry && program.planHash == planHash && !program.hasPerformerMotion)
+        #expect(program.prepared.performancePlan == plan)
+    }
+}
+
+func makeRecitalLibraryFixture(at directory: URL, using loader: RecitalArchiveLoader,
+                               withPedal: Bool) async throws -> RecitalLibraryFixture {
     let prepared = try await prepareRecitalFixture(at: directory, withPedal: withPedal)
     let score = directory.appending(path: "score.musicxml")
     let file = directory.appending(path: "performance.hpperformance")
@@ -113,13 +125,9 @@ func loadRecitalLibraryFixture(at directory: URL, withPedal: Bool) async throws 
     let title = "Native piano"
     try encoder.encode(Frozen(title: title, planJSON: String(decoding: plan, as: UTF8.self))).write(to: file)
 
-    let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
     let choices = try await loader.libraryChoices(for: score, songID: prepared.identity.songID, title: title)
-    let selected = try #require(choices.first { $0.source?.performanceFile == file })
-    let program = try await loader.load(selected)
-    try #require(program.planHash == recitalTestHash(plan) && !program.hasPerformerMotion)
-    #expect(program.prepared.performancePlan == prepared.performancePlan)
-    return program
+    let entry = try #require(choices.first { $0.source?.performanceFile == file })
+    return .init(entry: entry, plan: prepared.performancePlan, planHash: recitalTestHash(plan))
 }
 
 func recitalTestHash(_ data: Data) -> String {

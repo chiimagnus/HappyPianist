@@ -17,7 +17,10 @@ struct RecitalAudioLifecycleTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let program = try await loadRecitalLibraryFixture(at: directory, withPedal: true)
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let fixture = try await makeRecitalLibraryFixture(at: directory, using: loader, withPedal: true)
+        let program = try await loader.load(fixture.entry)
+        try fixture.requireFrozenPlan(in: program)
         #expect(program.prepared.performancePlan.noteEvents.count == 2)
         #expect(program.performance.notes.map(\.midi) == [60, 62])
         #expect(program.performance.notes.map(\.time) == [1, 1.5])
