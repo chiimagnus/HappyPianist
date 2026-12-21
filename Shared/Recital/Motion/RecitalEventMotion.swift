@@ -2356,13 +2356,23 @@ extension RecitalNativeMotionGeneration.Engine {
                 return i
             }
         }
+        // A non-driven descendant has a constant transform relative to its
+        // nearest driven ancestor. Express its real bind material in that
+        // lane's pivot frame; native replay still deforms the original skin.
+        let driven = Set(kinematics.rotations.map(\.joint))
+        var closestDriver = Array<Int?>(repeating: nil, count: kinematics.joints.count)
+        for (i, joint) in kinematics.joints.enumerated() {
+            closestDriver[i] = driven.contains(i) ? i : joint.parent.flatMap { closestDriver[$0] }
+        }
+
         func ray(_ point: PianoHandKinematics.MaterialPoint, _ joints: [Int], _ pivots: [V]) throws -> E.Ray? {
             var a = V.zero
             var b = V.zero
             var c = V.zero
             var w = V.zero
             for influence in point.influences where influence.weight > 0 {
-                guard let j = joints.firstIndex(of: influence.joint) else { return nil }
+                guard let owner = closestDriver[influence.joint],
+                      let j = joints.firstIndex(of: owner) else { return nil }
                 guard influence.localPosition.w == 1 else { throw invalid }
                 let offset =
                     (xyz(stageWorlds[influence.joint] * influence.localPosition) - pivots[j]) * influence.weight
