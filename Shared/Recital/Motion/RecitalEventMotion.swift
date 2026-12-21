@@ -1227,6 +1227,7 @@ enum RecitalEventMotion {
     }
 
     private enum PalmChoice: Equatable {
+        case prepareTurn
         case stay, lead, nearSide, followKeyTravel, continueTravel, shareSupport, respondToReach
     }
 
@@ -1419,6 +1420,14 @@ enum RecitalEventMotion {
             return between(between(a, b), between(b, c))
         }
 
+        func prefix(over elapsed: Double) -> PalmSegment {
+            let u = elapsed / seconds, v = 1 - u
+            let betweenHandles = (last - first) * (3 / seconds) - incoming - outgoing
+            let derivative = incoming * (v * v) + betweenHandles * (2 * v * u) + outgoing * (u * u)
+            return .init(first: first, last: pose(at: u), incoming: incoming,
+                         outgoing: derivative, seconds: elapsed)
+        }
+
         private struct ControlInterval {
             let low, high: Double
             init(_ point: Double) { self.init(point, point) }
@@ -1474,6 +1483,43 @@ enum RecitalEventMotion {
     private struct HandSegment {
         let poses: [State]
         let outgoing: Vars
+        var approach: Double = 0
+    }
+
+    private static func directionOfTravel(_ hand: Hand, _ state: State, _ rate: Vars) -> V {
+        let arm = ArmFrame(hand, state.x)
+        func along(_ axis: V) -> Double {
+            let row = arm.jacobian(hand, arm.wrist, axis)
+            return (0..<7).reduce(0) { $0 + row[$1] * rate[$1] }
+        }
+        return .init(along(keyAxis), along(-down), along(V(0, 0, 1)))
+    }
+
+    static func turnTowardAttack(_ hand: Hand, from start: State, incoming: Vars,
+                                ordinary: State, target: State, seconds: Double, elapsed: Double,
+                                keyWidth: Double) -> PalmSegment? {
+        let delta = target.p - start.p
+        let horizontal = V(delta.x, 0, delta.z)
+        let distance = simd_length(horizontal)
+        // A reachable near key is a job for the finger, not an excuse
+        // to pull the arm into a new direction.
+        guard distance > keyWidth, elapsed > 0, elapsed <= seconds else { return nil }
+        let heading = horizontal / distance
+        let inherited = directionOfTravel(hand, start, incoming)
+        let ordinaryTravel = simd_dot(ordinary.p - start.p, heading)
+        guard simd_dot(inherited, heading) < 0 || ordinaryTravel < 0 else { return nil }
+        let travel = 1.25 * armCost(hand, start.x, target.x)
+        let coasting = State(x: start.x + incoming * elapsed)
+        let toTurn = 1.25 * armCost(hand, start.x, coasting.x)
+        // Position-only lead assumes the arm can reverse instantaneously.
+        // Start earlier only by the measured travel and inherited motion.
+        guard seconds <= approachHorizon + travel + toTurn else { return nil }
+
+        let arriving = connectedPalm(hand, from: start, toward: target, over: seconds)
+        var last = start.x
+        for j in 0..<7 { last[j] = arriving.x[j] }
+        return PalmSegment(first: start.x, last: last, incoming: incoming,
+                           outgoing: .zero, seconds: seconds).prefix(over: elapsed)
     }
 
     private struct GesturePrefix {
@@ -1500,6 +1546,14 @@ enum RecitalEventMotion {
                 clock[i] - clock[seams.last!] >= 0.16 {
                 seams.append(i)
             }
+        }
+        let followingAttack = goals.map { plan in
+            var next: Int?
+            return Array(clock.indices.reversed().map { i -> Int? in
+                let following = next
+                if plan[i].supportTargets.contains(where: { $0.event.start == clock[i] }) { next = i }
+                return following
+            }.reversed())
         }
         let rest: [State]
         if let initial {
@@ -1549,6 +1603,33 @@ enum RecitalEventMotion {
                     // Coasting does not displace the ordinary candidates:
                     // another finger of this hand can need a new support.
                     if coasting { choices.insert(.continueTravel, at: 0) }
+                    var attack: (target: State, time: Double, turn: PalmSegment?)?
+                    let mayTravel = plan[start].supportTargets.allSatisfy { $0.event.release <= clock[end] }
+                    if let targeting = followingAttack[side][start], targeting >= end, !coasting,
+                       plan[start].supportTargets.allSatisfy({ $0.event.release <= clock[targeting] }) {
+                        let previousKeys = Set(plan[start].targets.compactMap { target -> Int? in
+                            guard let target, target.duty != .free else { return nil }
+                            return target.event.midi
+                        })
+                        let newKeys = plan[targeting].supportTargets.filter {
+                            $0.event.start == clock[targeting] && !previousKeys.contains($0.event.midi)
+                        }
+                        let seconds = clock[targeting] - clock[start]
+                        let delta = plan[targeting].nominal - initial.p
+                        let heading = V(delta.x, 0, delta.z)
+                        // Find the real next downward stroke, even when it
+                        // lies beyond the very next fitting seam.
+                        if let width = newKeys.map(\.key.width).min(),
+                           simd_length(heading) > width,
+                           seconds <= approachHorizon + elapsed + simd_length(heading) / 1.18 {
+                            let target = try palmPose(hand, plan[targeting], initial, at: clock[start], .lead, &update)
+                            let ordinary = try palmPose(hand, plan[end], initial, at: clock[start], .lead, &update)
+                            let turn = turnTowardAttack(hand, from: initial, incoming: previous, ordinary: ordinary,
+                                target: target, seconds: seconds, elapsed: elapsed, keyWidth: width)
+                            attack = (target, clock[targeting], turn)
+                            if turn != nil { choices.append(.prepareTurn) }
+                        }
+                    }
                     var result: [HandSegment] = []
                     let held = plan[start].supportTargets.map(\.event.id)
                     // Offer an unmoving hand only if no other digit on that
@@ -1563,7 +1644,8 @@ enum RecitalEventMotion {
                     }
                     for choice in choices {
                         try checkBudget()
-                        let guide: PalmChoice = choice == .respondToReach ? (transport ? .lead : .stay) : choice
+                        let guide: PalmChoice = choice == .prepareTurn ? .lead :
+                            (choice == .respondToReach ? (transport ? .lead : .stay) : choice)
                         var endArm = try palmPose(hand, plan[end], initial, at: clock[start], guide, &update)
                         if choice == .respondToReach {
                             let supporting = try coordinatedSupport(hand, plan[end], endArm, &update)
@@ -1571,7 +1653,12 @@ enum RecitalEventMotion {
                             endArm = supporting
                         }
                         var outgoing = Vars.zero
-                        if choice == .continueTravel {
+                        if choice == .prepareTurn {
+                            guard let turn = attack?.turn else { continue }
+                            endArm.x = turn.last
+                            endArm.refreshArm(hand)
+                            outgoing = turn.outgoing
+                        } else if choice == .continueTravel {
                             guard let linear = PalmSegment.coasting(first: initial.x, velocity: previous, over: elapsed,
                                                                     following: clock[next] - clock[end],
                                                                     lower: hand.lower, upper: hand.upper) else { continue }
@@ -1630,6 +1717,18 @@ enum RecitalEventMotion {
                             result.append(.init(poses: span, outgoing: outgoing))
                         }
                     }
+                    if let attack, mayTravel {
+                        let until = attack.time - clock[end]
+                        let available = attack.time - clock[start]
+                        // Compare every available continuation, including a
+                        // still palm, against the same musical deadline.
+                        // This is travel time, not a claim of physical contact.
+                        for i in result.indices {
+                            let ready = result[i].poses.last!
+                            let travel = armCost(hand, ready.x, attack.target.x) * 1.25
+                            result[i].approach = max(0, travel - until) / available
+                        }
+                    }
                     return result
                 }
                 let offsets = 1...end - start
@@ -1661,7 +1760,8 @@ enum RecitalEventMotion {
                         }
                         complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
                                               outgoing: [left.outgoing, right.outgoing],
-                                              section: Array(poses.dropFirst()), handForm: prefix.handForm + form))
+                                              section: Array(poses.dropFirst()),
+                                              handForm: prefix.handForm + form + elapsed * (left.approach + right.approach)))
                     }
                 }
             }
