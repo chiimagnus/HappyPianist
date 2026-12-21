@@ -115,8 +115,8 @@ struct RecitalLibraryFixture {
 }
 
 func makeRecitalLibraryFixture(at directory: URL, using loader: RecitalArchiveLoader,
-                               withPedal: Bool) async throws -> RecitalLibraryFixture {
-    let prepared = try await prepareRecitalFixture(at: directory, withPedal: withPedal)
+                               alternate: Bool = false, withPedal: Bool) async throws -> RecitalLibraryFixture {
+    let prepared = try await prepareRecitalFixture(at: directory, alternate: alternate, withPedal: withPedal)
     let score = directory.appending(path: "score.musicxml")
     let file = directory.appending(path: "performance.hpperformance")
     struct Frozen: Encodable { let version = 1; let title, planJSON: String }

@@ -3,7 +3,11 @@ import ScorePreparation
 import RealityKit
 import simd
 import Testing
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 @MainActor
 @Suite(.serialized)
@@ -74,21 +78,26 @@ struct RecitalNoteBeamsTests {
         let suite = "RecitalNoteBeamsTests.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let bundle = try await makeStageTestCatalog()
-        defer { try? FileManager.default.removeItem(at: bundle) }
-
-        let loader = RecitalArchiveLoader(rootURL: bundle,
+        let root = FileManager.default.temporaryDirectory.appending(path: "recital-beams-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let opening = root.appending(path: "opening")
+        let alternate = root.appending(path: "alternate")
+        for directory in [opening, alternate] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let loader = RecitalArchiveLoader(rootURL: nil,
             preparation: ScorePreparationService(),
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
+        let first = try await makeRecitalLibraryFixture(at: opening, using: loader, withPedal: true)
+        let second = try await makeRecitalLibraryFixture(at: alternate, using: loader, alternate: true, withPedal: false)
         func newSession() -> RecitalSession {
             RecitalSession(loader: loader, initiallyMuted: true, defaults: defaults)
         }
         let session = newSession(), owner = UUID()
         let stage = try await session.acquireStage(owner: owner)
         defer { session.releaseStage(owner: owner, transferring: false) }
-        let entries = try await loader.catalog()
-        let first = try #require(entries.first)
-        let program = try await loader.load(first)
+        let program = try await loader.load(first.entry)
+        try first.requireFrozenPlan(in: program)
         let time = try #require(program.performance.notes.first?.time)
         try stage.bind(program, id: UUID(), at: time)
         func beams() -> Entity? { stage.root.findEntity(named: "RecitalNoteBeams") }
@@ -105,10 +114,19 @@ struct RecitalNoteBeamsTests {
         #expect(!newSession().noteBeamsEnabled)
         session.setNoteBeamsEnabled(true)
         let old = try #require(beams())
-        let second = try #require(entries.dropFirst().first)
-        try stage.bind(try await loader.load(second), id: UUID(), at: 0)
+        let replacement = try await loader.load(second.entry)
+        try second.requireFrozenPlan(in: replacement)
+        #expect(program.performance.notes.map(\.midi) == [60, 62])
+        #expect(program.performance.pedals.map(\.value) == [1, 0])
+        #expect(replacement.performance.notes.map(\.midi) == [67, 62])
+        #expect(replacement.performance.pedals.isEmpty)
+        try stage.bind(replacement, id: UUID(), at: 0)
         #expect(old.parent == nil)
-        #expect(beams() != nil)
+        let lanes = try #require(beams()).children.filter(\.isEnabled).map { $0.position.x }.sorted()
+        let keys = try await RecitalStageResources.bundled().geometry.keys
+        try #require(lanes.count == 2)
+        #expect(abs(lanes[0] - keys[62 - 21].x) < 0.00001)
+        #expect(abs(lanes[1] - keys[67 - 21].x) < 0.00001)
         #expect(key === stage.root.findEntity(named: "key_60"))
         session.releaseStage(owner: owner, transferring: true)
         #expect(beams() == nil)
