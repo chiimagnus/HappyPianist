@@ -1,12 +1,11 @@
 import Foundation
+import ScorePreparation
 import Testing
 @testable import HappyPianistMac
 
 struct RecitalAudioReuseTests {
     @Test func sameAcousticsReuseTheFileButResetClockAndReleaseItAfterSwitch() async throws {
-        let fixture = try await makeRecitalArchiveFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let score = try await fixture.loader.load(fixture.entry)
+        let score = try await loadFrozenScore()
         let midi = score.audioSequence.midiData
         let first = RecitalAudioPlayer(playbackRate: .half)
         let firstFormat = try await first.prepare(midiData: midi, minimumDuration: score.duration)
@@ -34,9 +33,7 @@ struct RecitalAudioReuseTests {
     }
 
     @Test func aMissingRenderIsRegeneratedAndCancelledPreparationDoesNotClaimIt() async throws {
-        let fixture = try await makeRecitalArchiveFixture(alternate: true)
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let score = try await fixture.loader.load(fixture.entry)
+        let score = try await loadFrozenScore(alternate: true)
         let midi = score.audioSequence.midiData
         let first = RecitalAudioPlayer()
         _ = try await first.prepare(midiData: midi, minimumDuration: score.duration)
@@ -58,5 +55,16 @@ struct RecitalAudioReuseTests {
         }
         #expect(await cancelled.preparedRender == nil)
         await next.close()
+    }
+
+    private func loadFrozenScore(alternate: Bool = false) async throws -> LoadedRecital {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let fixture = try await makeRecitalLibraryFixture(at: directory, using: loader, alternate: alternate, withPedal: false)
+        let program = try await loader.load(fixture.entry)
+        try fixture.requireFrozenPlan(in: program)
+        return program
     }
 }
