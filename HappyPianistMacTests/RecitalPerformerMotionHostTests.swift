@@ -46,6 +46,11 @@ struct RecitalPerformerMotionHostTests {
         #expect(abs(reach.x - key.x) < abs(idlePad.x - key.x))
         #expect((0..<4).contains { wrist.x[$0] != moved.x[$0] })
         #expect((7..<27).allSatisfy { wrist.x[$0] == moved.x[$0] })
+        #expect(A.requiredSupportLoss(hand, active, wrist) > 0)
+        #expect(A.requiredSupportLoss(hand, active, moved) < A.requiredSupportLoss(hand, active, wrist))
+        var waiting = goal
+        waiting.upcoming = active.supportTargets
+        #expect(A.requiredSupportLoss(hand, waiting, wrist) == 0)
     }
 
 

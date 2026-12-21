@@ -70,6 +70,8 @@ xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
 相邻掌路共用接头速度；同指同键的短回弹沿原掌路经过，不重新摆掌。
 相邻姿态必须同时通过速限、两个原生端点和播放器插值中点，才能连入掌路；检查包含持键、键体、手部蒙皮和前木条。找不到连续路线时，报告阻断的曲段和采样边，不用拒绝的姿态继续求解。
 预备、持键与松键由同一个作者编排；最终检查只复验选定姿态。
+选路先比较已按、应持的键上显著的支承偏差，再比较手型和下一音的到达成本。
+这里用校准指腹与键帽的近似误差排序，不把误差小当作蒙皮通过。
 具体采样见[原生动作生成](../../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)，几何证据见[皮肤接触诊断](../../docs/testing.md#真实皮肤接触与手部素材)。
 
 `eventContext.solveSeconds` 含手部标定和关节拟合，不含舞台捕获、验证、导出；`endpointAuditSeconds` 和 `intervalAuditSeconds` 是两阶段各自的墙钟时长，不能和逐样本耗时混算。超时为协作退出，已开始的几何检查可能延后返回。

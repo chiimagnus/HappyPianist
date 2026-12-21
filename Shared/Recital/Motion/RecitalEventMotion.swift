@@ -1163,15 +1163,16 @@ enum RecitalEventMotion {
         let effort: Double
     }
 
-    private static func reachFeedback(_ h: Hand, _ g: Goal, _ pose: State) -> [ReachFeedback] {
+    private static func reachFeedback(_ h: Hand, _ g: Goal, _ pose: State,
+                                      includePreparation: Bool = true) -> [ReachFeedback] {
         var held = Set<Int>()
         let steering = g.targets.compactMap { target -> Target? in
-            guard let target, target.followsKey else { return nil }
+            guard let target, includePreparation ? target.followsKey : target.active else { return nil }
             held.insert(target.event.finger)
             return target
-        } + g.upcoming.filter {
+        } + (includePreparation ? g.upcoming.filter {
             !held.contains($0.event.finger) && $0.phase < approachHorizon
-        }
+        } : [])
         return steering.compactMap { target in
             let f = target.event.finger - 1
             let pad = pose.forward(h,f).samples(h.digits[f], target.normal).hit
@@ -1203,6 +1204,15 @@ enum RecitalEventMotion {
 
     private static func allFinite(_ x: V) -> Bool { x.x.isFinite && x.y.isFinite && x.z.isFinite }
 
+    private static let comfortableReach = 0.10
+
+    static func requiredSupportLoss(_ hand: Hand, _ goal: Goal, _ pose: State) -> Double {
+        reachFeedback(hand, goal, pose, includePreparation: false).reduce(0) { total, contact in
+            let miss = max(0, contact.effort - comfortableReach)
+            return total + miss * miss
+        }
+    }
+
     /// A loose key request belongs to the character controller. Give the
     /// digit first use of its joints; only residual that needs shared
     /// support orders a new palm/arm target. Old holding digits remain
@@ -1223,7 +1233,7 @@ enum RecitalEventMotion {
         var state = try playingSupport(ref)
         let reference = palm.x
         var measures = reachFeedback(h, g, state)
-        if measures.allSatisfy({ $0.effort < 0.10 }) { return palm }
+        if measures.allSatisfy({ $0.effort < comfortableReach }) { return palm }
         // A future finger does not own any current key. Compare continuing
         // support on the same cap before lending the shared arm to it.
         let old = Dictionary(uniqueKeysWithValues: measures.compactMap { role in
@@ -1241,7 +1251,7 @@ enum RecitalEventMotion {
         // Only these two outer iterations may reconsider the support
         // endpoint. Existing C1 planning then moves to it, one tangent.
         for _ in 0..<2 {
-            if measures.allSatisfy({ $0.effort < 0.10 }) { break }
+            if measures.allSatisfy({ $0.effort < comfortableReach }) { break }
             update.reset(reference - state.x)
             let arm = ArmFrame(h,state.x)
             for measure in measures {
@@ -1272,7 +1282,7 @@ enum RecitalEventMotion {
             guard newMeasures.count == measures.count,
                   newMeasures.allSatisfy({ role in
                       guard let original = old[role.target.event.id] else { return true }
-                      return role.effort <= max(0.10, original)
+                      return role.effort <= max(comfortableReach, original)
                   }) else { break }
             let cost = score(newMeasures, after)
             guard cost < best else { break }
@@ -1547,6 +1557,7 @@ enum RecitalEventMotion {
         let poses: [State]
         let outgoing: Vars
         var approach: Double = 0
+        var supportLoss: Double = 0
     }
 
     private static func directionOfTravel(_ hand: Hand, _ state: State, _ rate: Vars) -> V {
@@ -1590,6 +1601,7 @@ enum RecitalEventMotion {
         let tail: [State]
         let outgoing: [Vars]
         let section: [Sample]
+        let supportLoss: Double
         let handForm: Double
     }
 
@@ -1639,7 +1651,7 @@ enum RecitalEventMotion {
             }
         }
         var tree = [GesturePrefix(parent: nil, tail: rest, outgoing: [.zero, .zero],
-                                  section: [sample(0, rest[0], rest[1])], handForm: 0)]
+                                  section: [sample(0, rest[0], rest[1])], supportLoss: 0, handForm: 0)]
         var frontier = [0]
         var reserve: Int?
         for k in seams.indices.dropLast() {
@@ -1792,6 +1804,12 @@ enum RecitalEventMotion {
                             result[i].approach = max(0, travel - until) / available
                         }
                     }
+                    for index in result.indices {
+                        result[index].supportLoss = ((start + 1)...end).reduce(0) { total, knot in
+                            let loss = requiredSupportLoss(hand, plan[knot], result[index].poses[knot - start])
+                            return total + loss * (clock[knot] - clock[knot - 1])
+                        }
+                    }
                     return result
                 }
                 let offsets = 1...end - start
@@ -1825,11 +1843,12 @@ enum RecitalEventMotion {
                         complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
                                               outgoing: [left.outgoing, right.outgoing],
                                               section: Array(poses.dropFirst()),
+                                              supportLoss: prefix.supportLoss + left.supportLoss + right.supportLoss,
                                               handForm: prefix.handForm + form + elapsed * (left.approach + right.approach)))
                     }
                 }
             }
-            complete.sort { $0.handForm < $1.handForm }
+            complete.sort { ($0.supportLoss, $0.handForm) < ($1.supportLoss, $1.handForm) }
             guard let best = complete.first else {
                 if let nearestBlock {
                     throw Generation.Failure.noConnectedGesture(section: clock[start]...clock[end],
