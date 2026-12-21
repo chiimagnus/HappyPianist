@@ -1265,9 +1265,9 @@ enum RecitalNativeMotionGeneration {
         // Workers read only the captured rig. Announce and commit one frame at a
         // time in clock order, keeping at most one window of speculative results.
         static func orderedAudits<Input: Sendable, Output: Sendable>(
-            _ frames: [Input], width: Int, lookAhead: Int = 0,
+            _ frames: [Input], width: Int,
             evaluate: @escaping @Sendable (Input) throws -> Output,
-            begin: (Input) throws -> Bool, commit: (Input, Result<Output, any Error>, [Output?]) async throws -> Void
+            begin: (Input) throws -> Bool, commit: (Input, Result<Output, any Error>) async throws -> Void
         ) async throws {
             try Task.checkCancellation()
             func admit(_ frame: Input) throws -> Bool {
@@ -1288,12 +1288,9 @@ enum RecitalNativeMotionGeneration {
                 var next = 0, scheduled = count
                 while let (i, result) = try await group.next() {
                     ready[i] = result
-                    while next < frames.count {
-                        let following = (next + 1)..<min(next + 1 + lookAhead, frames.count)
-                        guard following.allSatisfy({ ready[$0] != nil }),
-                              let output = ready.removeValue(forKey: next) else { break }
+                    while let output = ready.removeValue(forKey: next) {
                         try Task.checkCancellation()
-                        try await commit(frames[next], output, following.map { try? ready[$0]?.get() })
+                        try await commit(frames[next], output)
                         try Task.checkCancellation()
                         next += 1
                         guard next < frames.count else { return }
@@ -1302,10 +1299,8 @@ enum RecitalNativeMotionGeneration {
                             return
                         }
                     }
-                    // Keep at most width reviews in flight and lookAhead extra results
-                    // buffered. A completed preview no longer occupies a worker slot.
-                    let limit = next + count + min(lookAhead, ready.count)
-                    while scheduled < frames.count && scheduled < limit {
+                    // Both pending reviews and finished results share one bounded window.
+                    while scheduled < frames.count && scheduled - next < count {
                         let j = scheduled
                         group.addTask { try review(j) }
                         scheduled += 1
@@ -1562,7 +1557,7 @@ enum RecitalNativeMotionGeneration {
                 }
                 try checkpoint?(.attempt(.init(time: frame.time, role: "event-pose-audit", initialValues: frame.values)))
                 return true
-            } commit: { frame, result, _ in
+            } commit: { frame, result in
                 switch result {
                 case .success(let sample):
                     samples.append(sample)
@@ -1593,7 +1588,7 @@ enum RecitalNativeMotionGeneration {
                 failures.append(.init(time: edge.time, reason: "Interpolation audit budget exhausted"))
                 try checkpoint?(.failure(failures.last!))
                 return false
-            } commit: { edge, result, _ in
+            } commit: { edge, result in
                 let checked: InterpolationSample
                 do {
                     checked = try result.get()
