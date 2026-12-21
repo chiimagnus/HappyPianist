@@ -879,6 +879,135 @@ enum RecitalEventMotion {
         V(x[first], x[first + 2], x[first + 3])
     }
 
+    private struct ReachFeedback {
+        let target: Target
+        let pad: V
+        let displacement: V
+        // Normalized beside the actual cap width: small visual misses don't
+        // order the shoulder to reposition for every passing note.
+        let effort: Double
+    }
+
+    private static func reachFeedback(_ h: Hand, _ g: Goal, _ pose: State) -> [ReachFeedback] {
+        var held = Set<Int>()
+        let steering = g.targets.compactMap { target -> Target? in
+            guard let target, target.followsKey else { return nil }
+            held.insert(target.event.finger)
+            return target
+        } + g.upcoming.filter {
+            !held.contains($0.event.finger) && $0.phase < approachHorizon
+        }
+        return steering.compactMap { target in
+            let f = target.event.finger - 1
+            let pad = pose.forward(h,f).samples(h.digits[f], target.normal).hit
+            let rel = target.turn.inverse.act(pad - target.cap.origin)
+            guard let e = try? target.bearingError(at: pad) else { return nil }
+            let pressing = target.followsKey
+            let anticipation = pressing ? 1 : 1 - smooth(target.phase / approachHorizon)
+            let clearance = pressing ? 0.0025 : (0.005 + 0.013 * (1 - anticipation))
+            let rise = e.rise + clearance
+            let sideSlack = target.key.width * (pressing ? 0.16 : 0.28)
+            let eSide = max(0, e.edge - sideSlack)
+            let ySlack = target.key.width * 0.22
+            let eUp = rise - clamp(rise, -ySlack, ySlack)
+            let request = e.inward * eSide + e.normal * eUp
+            // A held digit may be quite comfortable already; its constraint
+            // must still oppose a correction demanded by a different finger.
+            let direction = pressing ? V.zero : (target.center - pad)
+            let lead = pressing ? V.zero : V(
+                (direction.x - clamp(direction.x, -target.key.width, target.key.width)) * 0.3,
+                0,
+                (direction.z - clamp(direction.z, -target.key.width, target.key.width)) * 0.3)
+            let limit = max(target.key.width, 0.001)
+            let aim = (request + lead) * anticipation
+            guard allFinite(rel), allFinite(aim) else { return nil }
+            return .init(target: target, pad: pad, displacement: aim,
+                         effort: simd_length(aim) / limit)
+        }
+    }
+
+    private static func allFinite(_ x: V) -> Bool { x.x.isFinite && x.y.isFinite && x.z.isFinite }
+
+    /// A loose key request belongs to the character controller. Give the
+    /// digit first use of its joints; only residual that needs shared
+    /// support orders a new palm/arm target. Old holding digits remain
+    /// involved when the arriving digit wants to borrow the arm.
+    static func coordinatedSupport(_ h: Hand, _ g: Goal, _ palm: State,
+                                           _ update: inout Update) throws -> State {
+        guard !g.sharedSupportTargets.isEmpty else { return palm }
+        var ref = palm
+        // Keep the current articulation of a bearing finger as the
+        // starting point; use the relaxed form only for unoccupied digits.
+        for f in 0..<5 where g.targets[f]?.followsKey != true {
+            let j = 7 + 4*f
+            for i in j..<(j+4) { ref.x[i] = g.seed.x[i] }
+        }
+        var state = try fingerPose(h, g, ref, ref, steps: 4, &update)
+        let reference = palm.x
+        var measures = reachFeedback(h, g, state)
+        if measures.allSatisfy({ $0.effort < 0.10 }) { return palm }
+        // A future finger does not own any current key. Compare continuing
+        // support on the same cap before lending the shared arm to it.
+        let old = Dictionary(uniqueKeysWithValues: measures.compactMap { role in
+            role.target.duty == .hold ? (role.target.event.id, role.effort) : nil
+        })
+        func score(_ es: [ReachFeedback], _ s: State) -> Double {
+            let roles = es.reduce(0.0) { sum, e in
+                let w = e.target.duty == .hold ? 1.45 : (e.target.followsKey ? 1 : 0.50)
+                return sum + w * (sqrt(1 + e.effort * e.effort) - 1)
+            }
+            let center = simd_length(s.p - palm.p) / max(0.018, h.l2 * 0.070)
+            return roles + 0.17 * center * center + 0.45 * handFormLoss(s, g)
+        }
+        var best = score(measures, state)
+        // Only these two outer iterations may reconsider the support
+        // endpoint. Existing C1 planning then moves to it, one tangent.
+        for _ in 0..<2 {
+            if measures.allSatisfy({ $0.effort < 0.10 }) { break }
+            update.reset((reference - state.x) / scales)
+            let arm = ArmFrame(h,state.x)
+            for measure in measures {
+                let target = measure.target
+                let axes = [keyAxis,-down,V(0,0,1)]
+                let size = max(0.012,target.key.width)
+                let isOld = target.duty == .hold
+                for axis in axes {
+                    let row = arm.jacobian(h,measure.pad,axis)
+                    let sigma = size * (isOld ? 0.53 : (target.followsKey ? 0.75 : 1.35))
+                    update.add(row, simd_dot(measure.displacement,axis), sigma, 0)
+                }
+            }
+            let across = h.digits[4].pivots[0] - h.digits[1].pivots[0]
+            let along = h.digits[2].pivots[0] - h.wrist
+            for line in [across,along] {
+                let up = -down, edge = arm.qH.act(line)
+                let row = arm.jacobian(h,arm.wrist+edge,up)-arm.jacobian(h,arm.wrist,up)
+                let keep = simd_dot(palm.q.act(line)-edge,up)
+                update.add(row,keep,0.013+0.030*g.carry,0)
+            }
+            let change = update.step(h,state)
+            var proposed = state
+            for j in 0..<7 { proposed.x[j] += change[j] * 0.75 }
+            proposed.limit(h)
+            let after = try fingerPose(h,g,proposed,ref,steps:4,&update)
+            let newMeasures = reachFeedback(h,g,after)
+            guard newMeasures.count == measures.count,
+                  newMeasures.allSatisfy({ role in
+                      guard let original = old[role.target.event.id] else { return true }
+                      return role.effort <= max(0.10, original)
+                  }) else { break }
+            let cost = score(newMeasures, after)
+            guard cost < best else { break }
+            state = after
+            measures = newMeasures
+            best = cost
+        }
+        var next = palm
+        for j in 0..<7 { next.x[j] = state.x[j] }
+        next.refreshArm(h)
+        return next
+    }
+
     private static func handFormLoss(_ state: State, _ goal: Goal) -> Double {
         (1..<5).reduce(0) { subtotal, finger in
             let j = 7 + finger * 4
@@ -1042,7 +1171,7 @@ enum RecitalEventMotion {
     }
 
     private enum PalmChoice: Equatable {
-        case stay, lead, nearSide, followKeyTravel, continueTravel, shareSupport
+        case stay, lead, nearSide, followKeyTravel, continueTravel, shareSupport, respondToReach
     }
 
     struct PalmRegion {
@@ -1172,8 +1301,8 @@ enum RecitalEventMotion {
         return .init(bearing: bearing, turn: Q(angle: turn, axis: axis / norm))
     }
 
-    /// The wrist is a world-space decision, made without a fingertip
-    /// Jacobian. Contact feasibility can reject this complete palm choice.
+    /// Propose the hand's next world-space support. A finger's residual
+    /// can suggest a different endpoint but cannot move an admitted path.
     private static func palmPose(_ h: Hand, _ goal: Goal, _ start: State, at time: Double, _ choice: PalmChoice,
                                  _ update: inout Update) throws -> State {
         guard choice != .stay, choice != .continueTravel else { return start }
@@ -1324,6 +1453,7 @@ enum RecitalEventMotion {
                         repeating[side].contains { $0.contains(clock[start]) && $0.contains(clock[end]) }
                     var choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .followKeyTravel]
                     if handoffDuties(plan[end], from: clock[start]) != nil { choices.append(.shareSupport) }
+                    if !plan[end].sharedSupportTargets.isEmpty { choices.append(.respondToReach) }
                     // Coasting does not displace the ordinary candidates:
                     // another finger of this hand can need a new support.
                     if coasting { choices.insert(.continueTravel, at: 0) }
@@ -1341,7 +1471,13 @@ enum RecitalEventMotion {
                     }
                     for choice in choices {
                         try checkBudget()
-                        var endArm = try palmPose(hand, plan[end], initial, at: clock[start], choice, &update)
+                        let guide: PalmChoice = choice == .respondToReach ? (transport ? .lead : .stay) : choice
+                        var endArm = try palmPose(hand, plan[end], initial, at: clock[start], guide, &update)
+                        if choice == .respondToReach {
+                            let supporting = try coordinatedSupport(hand, plan[end], endArm, &update)
+                            if supporting.x == endArm.x { continue }
+                            endArm = supporting
+                        }
                         var outgoing = Vars.zero
                         if choice == .continueTravel {
                             guard let linear = PalmSegment.coasting(first: initial.x, velocity: previous, over: elapsed,
@@ -1360,7 +1496,11 @@ enum RecitalEventMotion {
                             endArm = connectedPalm(hand, from: initial, toward: endArm, over: elapsed)
                             if next > end {
                                 let dt = clock[next] - clock[end]
-                                let future = try palmPose(hand, plan[next], endArm, at: clock[end], choice, &update)
+                                var future = try palmPose(hand, plan[next], endArm, at: clock[end], guide, &update)
+                                if choice == .respondToReach {
+                                    try checkBudget()
+                                    future = try coordinatedSupport(hand, plan[next], future, &update)
+                                }
                                 for j in 0..<7 {
                                     let v = PalmSegment.tangent(chord: (endArm.x[j] - initial.x[j]) / elapsed,
                                                                 next: (future.x[j] - endArm.x[j]) / dt)

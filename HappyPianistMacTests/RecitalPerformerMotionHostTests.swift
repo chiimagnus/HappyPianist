@@ -9,6 +9,46 @@ import Testing
 
 @MainActor
 struct RecitalPerformerMotionHostTests {
+
+    @Test func fingerIntentMovesOnlyTheSupportForARemoteKey() async throws {
+        typealias A = RecitalEventMotion
+        typealias G = RecitalNativeMotionGeneration
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await G.Engine.capture(stage: stage)
+        let hand = try #require(engine.eventHands().last)
+        var wrist = A.State()
+        wrist.limit(hand)
+        let finger = 2
+        let idlePad = wrist.forward(hand, finger).samples(hand.digits[finger], -A.down).hit
+        let keys = stage.geometry.keys.map(A.Key.init)
+        let closest = try #require(keys.indices.min {
+            abs(keys[$0].x - idlePad.x) < abs(keys[$1].x - idlePad.x)
+        })
+        let remote = closest < 62 ? closest + 12 : closest - 12
+        let event = try G.Event(id: "key-intent", attackEventIDs: ["key-intent"], midi: remote + 21,
+            hand: .right, finger: finger + 1, start: 0.1, strike: 0.135, release: 0.22, end: 0.265)
+        let key = keys[remote]
+        let cap = try A.ContactCap(engine.keyboard.keys[remote])
+        let turn = A.Q(angle: Double(cap.angle), axis: A.keyAxis)
+        let rest = key.restingContact(finger: event.finger)
+        let goal = A.Goal(t: 0.135, blackFront: key.front, whiteTop: key.top, blackTop: key.top,
+            targets: Array(repeating: nil, count: 5), anchor: true, seed: wrist, nominal: wrist.p,
+            carry: 0, transport: false, bearingInterval: nil)
+        var update = A.Update()
+        let idle = try A.coordinatedSupport(hand, goal, wrist, &update)
+        #expect(idle.x == wrist.x)
+        var active = goal
+        active.targets[finger] = .init(event: event, key: key, cap: cap, turn: turn, weight: 1,
+            center: cap.origin + turn.act(rest - cap.origin), normal: turn.act(-A.down), phase: 0,
+            duty: event.handDuty(at: goal.t), followsRearm: false)
+        let moved = try A.coordinatedSupport(hand, active, wrist, &update)
+        let reach = moved.forward(hand, finger).samples(hand.digits[finger], -A.down).hit
+        #expect(abs(reach.x - key.x) < abs(idlePad.x - key.x))
+        #expect((0..<4).contains { wrist.x[$0] != moved.x[$0] })
+        #expect((7..<27).allSatisfy { wrist.x[$0] == moved.x[$0] })
+    }
+
+
     @Test func onlyTheReleasingFingerMayLeaveDuringTheOtherHandsHold() throws {
         typealias G = RecitalNativeMotionGeneration
         let arriving = try G.Event(id: "arriving", attackEventIDs: ["arriving"], midi: 50, hand: .left,
