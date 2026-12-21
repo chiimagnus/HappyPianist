@@ -83,6 +83,28 @@ def bind_clothing(body, sweater, shorts):
 
 
 def fit_seated_clothing(body, sweater, shorts):
+    skin = body.data
+    fit_waist(skin)
+    skin.calc_loop_triangles()
+    skin_points = [vertex.co.copy() for vertex in skin.vertices]
+    skin_triangles = [tuple(face.vertices) for face in skin.loop_triangles]
+    surface = BVHTree.FromPolygons(skin_points, skin_triangles, all_triangles=True)
+    adjustments = {}
+    for vertex in shorts.data.vertices:
+        key = tuple(vertex.co)
+        if key not in adjustments:
+            nearest, normal, _, distance = surface.find_nearest(vertex.co, .045)
+            point = vertex.co.copy()
+            if distance is not None:
+                clearance = (point - nearest).dot(normal)
+                point += normal * max(0.0, .004 - clearance)
+            adjustments[key] = point
+        vertex.co = adjustments[key]
+    shorts.data.update()
+    return fit_shoulders(body, sweater, surface, skin_points, skin_triangles)
+
+
+def fit_waist(body):
     coordinates = np.empty(len(body.vertices) * 3, dtype=np.float32)
     body.vertices.foreach_get("co", coordinates)
     points = coordinates.reshape(-1, 3)
@@ -105,20 +127,47 @@ def fit_seated_clothing(body, sweater, shorts):
     points += (relaxed - original)[welded]
     body.vertices.foreach_set("co", points.ravel())
     body.update()
-    body.calc_loop_triangles()
-    skin = BVHTree.FromPolygons(points, [tuple(face.vertices) for face in body.loop_triangles],
-                                all_triangles=True)
-    for garment, lower, padding in ((sweater, .88, .005), (shorts, 0, .004)):
-        corrections = {}
-        for vertex in garment.vertices:
-            key = tuple(vertex.co)
-            if key not in corrections:
-                nearest, normal, _, distance = skin.find_nearest(vertex.co, .045)
-                fade = min(1.0, max(0.0, (vertex.co.z - lower) / .04))
-                if distance is None or fade == 0:
-                    corrections[key] = vertex.co.copy()
-                else:
-                    clearance = (vertex.co - nearest).dot(normal)
-                    corrections[key] = vertex.co + normal * (max(0.0, padding - clearance) * fade)
-            vertex.co = corrections[key]
-        garment.update()
+
+
+def fit_shoulders(body, sweater, surface, skin_points, skin_triangles):
+    def transition(value, lower, upper):
+        ratio = min(1.0, max(0.0, (value - lower) / (upper - lower)))
+        return ratio * ratio * (3 - 2 * ratio)
+
+    skin_groups = [group.name for group in body.vertex_groups]
+    cloth_groups = {group.name: group for group in sweater.vertex_groups}
+    cloth_group_names = [group.name for group in sweater.vertex_groups]
+    shared = {}
+    for vertex in sweater.data.vertices:
+        point = vertex.co.copy()
+        amount = (transition(point.z, .82, .865) * transition(abs(point.x), .045, .095)
+                  * transition(point.y, -.66, -.61) * (1 - transition(point.y, -.35, -.28)))
+        if not amount:
+            continue
+        key = tuple(point)
+        if key not in shared:
+            nearest, normal, triangle, distance = surface.find_nearest(point)
+            corners = skin_triangles[triangle]
+            fractions = poly_3d_calc([skin_points[corner] for corner in corners], nearest)
+            blended = defaultdict(float)
+            for influence in vertex.groups:
+                blended[cloth_group_names[influence.group]] += (1 - amount) * influence.weight
+            for corner, fraction in zip(corners, fractions):
+                for influence in body.data.vertices[corner].groups:
+                    blended[skin_groups[influence.group]] += amount * max(0.0, fraction) * influence.weight
+            weights = {name: weight for name, weight in blended.items() if weight > 0.000001}
+            if distance <= .065:
+                clearance = (point - nearest).dot(normal)
+                point += normal * (max(0.0, .016 - clearance) * amount)
+            shared[key] = (point, weights)
+        vertex.co, weights = shared[key]
+        old_groups = [influence.group for influence in vertex.groups]
+        for group_index in old_groups:
+            sweater.vertex_groups[group_index].remove([vertex.index])
+        total = sum(weights.values())
+        for name, weight in weights.items():
+            if name not in cloth_groups:
+                cloth_groups[name] = sweater.vertex_groups.new(name=name)
+            cloth_groups[name].add([vertex.index], weight / total, "REPLACE")
+    sweater.data.update()
+    return max(len(vertex.groups) for vertex in sweater.data.vertices)

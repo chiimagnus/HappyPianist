@@ -161,9 +161,10 @@ for ob in meshes:
     new.parent=rig
     rows.append(dict(name=new.name,source=ob.name,vertices=len(mesh.vertices),polygons=len(mesh.polygons),
         maxNonzeroInfluences=max(map(len,rows_weights))))
-    out_meshes[ob.name]=mesh
-clothing.fit_seated_clothing(out_meshes['Fitted body'],
+    out_meshes[ob.name]=new
+shoulder_influences=clothing.fit_seated_clothing(out_meshes['Fitted body'],
     out_meshes['Foldover sweater'],out_meshes['Denim cutoffs'])
+next(record for record in rows if record['source']=='Foldover sweater')['maxNonzeroInfluences']=shoulder_influences
 for ob in original:
     bpy.data.objects.remove(ob,do_unlink=True)
 u()
