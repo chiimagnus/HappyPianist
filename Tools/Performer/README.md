@@ -24,6 +24,27 @@
 每个资产的 `rig.json` 记录同版 USDZ 的双臂、腕和十指骨骼语义。原生求解读取 RealityKit 的实际网格、蒙皮权重与逆绑定，按腕部后代骨骼的权重保留原始手部三角面及边界顶点；解剖运动链在求解空间中重建，再映回导入骨架，不改变原始网格、比例或权重。
 CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读回 GPU 最终顶点，也不自动证明自然关节域、连续碰撞或完整演奏。
 
+### 林秋双手
+
+双手 Demo 的独立人物资产只保留林秋的双手、指甲和前臂皮肤，保留原来的钢琴坐姿坐标、
+相关关节、修形骨、各顶点权重与材质。前臂近肘端是开放的截取边界，不是完整人体。
+用 Blender 打开 `Resources/Performer/LinQiuHands/LinQiuHands.blend`，打开视图叠加并进入姿态模式编辑；
+`LinQiuHands.usdz` 和同目录的 `rig.json` 供原生开发使用。此资产不随 App 装配，不带演奏动画。
+
+在仓库根目录用 Blender 5.1 生成到新目录：
+
+```sh
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+usd_python=/Applications/Blender.app/Contents/Resources/5.1/python/bin/python3.13
+output=Resources/Performer/LinQiuHands
+"$usd_python" Tools/Performer/native/linqiu/export_hands.py Resources/Performer/LinQiu "$output"
+"$blender" -b --factory-startup --python-exit-code 1 \
+  --python Tools/Performer/native/linqiu/prepare_hands_blend.py -- "$output"
+```
+
+`.blend` 已打包纹理；`Hands.png` 可直接查看不带骨骼叠加的外观。
+修形骨可驱动，但不含肌肉仿真或自动修形驱动；演奏与指腹接触需单独验证。
+
 ### 原生导入绑定
 
 绑定来自两次独立读取：`capture_performer_binding.swift` 用 RealityKit 捕获实际原生数据，
