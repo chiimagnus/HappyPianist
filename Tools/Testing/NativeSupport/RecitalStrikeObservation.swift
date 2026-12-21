@@ -4,7 +4,11 @@ import RecitalAssets
 import PianoPerformance
 import RealityKit
 import simd
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 /// Scoreless screening, not a physical force/contact proof. Associate the stroke
 /// candidates with score events only after inference. Stream one series per

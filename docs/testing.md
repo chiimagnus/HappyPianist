@@ -356,12 +356,13 @@ Rain 只允许可信合同明确列出的 `anatomicalParent` 父级补偿平移�
 
 ### 离线指腹测量
 
-这是 Vision Pro 的离线探针，使用同版外部动作和 Rain 研究舞台运行 `RecitalTouchExportTests`。当前 Mac 的琴键前木条取证见[运行入口](#运行入口)，两者不是同一项测量。
-测试进程设置 `HP_TOUCH_MOTION=<测试沙盒中的动作 JSON 路径>`；整轨设置 `HP_TOUCH_FULL=1`。
-日志 `TOUCH_OUTPUT` 指向离线测量文件，保留在研究证据中，不加入 App 构建资源。
-按[皮肤接触诊断](#真实皮肤接触与手部素材)解读键面与穿透，或另做[独立按键观察](../Tools/Testing/rain-research.md#独立观察按键)。
-这些离散测量不保证连续路径。
-`RecitalTouchTrackTests` 核对测量范围、坐标及过期数据拒绝。演奏回放不读取离线触点附件。
+在 Mac 宿主运行 `RecitalTouchExportTests/exportLinkedMotion()`。
+给测试进程设置 `HP_TOUCH_SCORE` 与 `HP_TOUCH_PERFORMANCE`，指向同目录的原谱和含人物动作的 `.hpperformance`。
+默认测动作的实际区间；用 `HP_TOUCH_FROM` 和 `HP_TOUCH_THROUGH` 同时指定其中一段（秒）。
+`TOUCH_OUTPUT` 指向离线报告，含实际演奏包摘要与动作身份；不能挂为舞台触点附件。
+按[皮肤接触诊断](#真实皮肤接触与手部素材)解读样本；若需[独立按键观察](../Tools/Testing/rain-research.md#独立观察按键)，设置 `HP_TOUCH_STRIKES=1`。
+离散测量不保证连续路径，也不代替[木条检查](#运行入口)。
+`RecitalTouchTrackTests` 单独核对离线触点的测量范围、坐标及过期数据拒绝。演奏回放不读取这些报告。
 
 ### 手部建模素材
 

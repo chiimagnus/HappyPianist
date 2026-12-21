@@ -98,9 +98,8 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 
 ## 独立观察按键
 
-按[离线指腹测量](../../docs/testing.md#离线指腹测量)选择同版已注册动作，仅在测试进程启用 `HP_TOUCH_STRIKES=1`。
-在新结果容器中以本次日志 `STRIKE_OUTPUT` 识别另存的 `-strikes.json`；关闭开关不新写或删除旁车，原触点文件不变。
-该旁车不注册到 App。
+从[离线指腹测量](../../docs/testing.md#离线指腹测量)的同版双文件运行，启用 `HP_TOUCH_STRIKES=1`。
+`STRIKE_OUTPUT` 指向单独的离线报告，不注册到 App。
 探针用实际回放的离散蒙皮、同一原始材料点及有限键面的零／满行程，独立观察下降和回弹，不输入谱面驱动的键深。
 指节过渡按实际解剖父骨计算，不把原生写入骨的补偿转角计成指速。
 同一指、多顶点的片段不是音符或重击计数；报告不证明持续接触、峰速或完整演奏通过。

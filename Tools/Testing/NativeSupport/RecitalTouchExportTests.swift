@@ -6,96 +6,120 @@ import ScorePreparation
 import RealityKit
 import simd
 import Testing
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 /// Explicit, local-only export. Replays an external clip; never invokes motion generation.
 struct RecitalTouchExportTests {
     typealias Track = RecitalTouchTrack
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HP_TOUCH_MOTION"] != nil))
-    func exportExternalMotion() async throws {
+    private struct InputIdentity: Encodable {
+        let performanceFileSHA256: String
+        let motion: RecitalStageConfiguration.ResearchMotion.Identities
+    }
+
+    private struct TouchReport: Encodable {
+        let version = 1
+        let kind = "offline-touch-audit"
+        let input: InputIdentity
+        let requested: ClosedRange<Double>
+        let frames: [Track.Frame]
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HP_TOUCH_PERFORMANCE"] != nil))
+    func exportLinkedMotion() async throws {
         let env = ProcessInfo.processInfo.environment
-        let url = URL(fileURLWithPath: try #require(env["HP_TOUCH_MOTION"]))
-        let id = url.deletingPathExtension().lastPathComponent
-        let data = try Data(contentsOf: url)
-        let digest = RecitalStageResources.digest(data)
-        let document = try JSONDecoder().decode(RecitalResearchMotion.Document.self, from: data)
-        let identities = document.identities
-        let root = try testResearchArchiveRoot(environment: env)
-        let loader = RecitalArchiveLoader(rootURL: root,
-            preparation: ScorePreparationService(),
-            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
-        let catalog = try await loader.catalog()
-        for entry in catalog {
-            let loaded = try await loader.load(entry)
-            guard identities.matches(score: loaded.scoreHash, plan: loaded.planHash ?? "") else { continue }
-            let stage = try #require(loaded.stage)
-            let clip = try RecitalResearchMotion(document: document, stage: stage, program: loaded)
-            let piano = try RecitalPianoMotion(performance: loaded.performance)
-            let fixture = try await Fixture(stage: stage, clip: clip)
-            let sampler = try Sampler(rig: fixture.rig, keyboard: fixture.keyboard)
-            let times = clip.document.rotationFrames?.map(\.time) ?? clip.document.frames?.map(\.time) ?? []
-            let boundaries = piano.strokes.flatMap { [$0.start, $0.strike, $0.release, $0.end] }
-            // The same instant can round to adjacent Doubles in a 30 Hz clip
-            // and a score. Keep the physical event, not a fictitious pre-strike.
-            let events = Set(boundaries.filter(clip.window.contains))
-            let sampleTimes = events.union(times.filter {
-                !events.contains($0.nextUp) && !events.contains($0.nextDown)
-            })
-            let ranges = env["HP_TOUCH_FULL"] == "1" ? [clip.window] : [0.965...3.441, 64.66...66.31, 96.7...99.69]
-            var windows: [[Track.Frame]] = []
-            let clock = ContinuousClock()
-            for range in ranges {
-                let start = clock.now
-                var frames: [Track.Frame] = []
-                let covered = Set(sampleTimes.filter(range.contains) +
-                    [range.lowerBound, range.upperBound].filter(clip.window.contains)).sorted()
-                try await withThrowingTaskGroup(of: Track.Frame.self) { group in
-                    for (index, time) in covered.enumerated() {
-                        try Task.checkCancellation()
-                        if index >= 3, let frame = try await group.next() {
-                            frames.append(frame)
-                            if frames.count.isMultiple(of: 120) {
-                                print("TOUCH_PROGRESS", time, frames.count, start.duration(to: clock.now))
-                            }
-                        }
-                        // Snapshot only on the main actor. Three independent immutable
-                        // surfaces at most keep long exports bounded.
-                        let pose = try #require(try clip.pose(at: time))
-                        let skin = try await fixture.publish(pose)
-                        group.addTask {
-                            try sampler.measure(skin, time: time, depths: piano.keyDepths(at: time))
-                        }
-                    }
-                    for try await frame in group { frames.append(frame) }
-                }
-                frames.sort { $0.time < $1.time }
-                try #require(!frames.isEmpty)
-                print("TOUCH_WINDOW", range, frames.count, frames.flatMap(\.points).count, start.duration(to: clock.now))
-                windows.append(frames)
-            }
-            let track = Track(version: 1, motionSHA256: digest, identities: identities, windows: windows)
-            let url = URL.documentsDirectory.appending(path: id + "-touches.json")
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .sortedKeys
-            let data = try encoder.encode(track)
-            try data.write(to: url, options: .atomic)
-            print("TOUCH_OUTPUT", url.lastPathComponent, data.count, RecitalStageResources.digest(data))
-            if env["HP_TOUCH_STRIKES"] == "1" {
-                let report = StrikeReport(
-                    motionSHA256: digest, identities: identities,
-                    pads: sampler.pads.map { .init(hand: $0.hand, finger: $0.finger) },
-                    windows: try await observeStrikes(clip, times: times, ranges: ranges,
-                                                     fixture: fixture, sampler: sampler)
-                )
-                let url = URL.documentsDirectory.appending(path: id + "-strikes.json")
-                let data = try encoder.encode(report)
-                try data.write(to: url, options: .atomic)
-                print("STRIKE_OUTPUT", url.lastPathComponent, data.count, RecitalStageResources.digest(data))
-            }
-            return
+        let file = URL(fileURLWithPath: try #require(env["HP_TOUCH_PERFORMANCE"]))
+        let score = URL(fileURLWithPath: try #require(env["HP_TOUCH_SCORE"]))
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let choices = try await loader.libraryChoices(for: score, songID: UUID(), title: score.deletingPathExtension().lastPathComponent)
+        let entry = try #require(choices.first { $0.source?.performanceFile?.standardizedFileURL == file.standardizedFileURL })
+        let loaded = try await loader.load(entry)
+        let stage = try #require(loaded.stage)
+        let clip = try #require(loaded.researchMotion)
+        let identity = InputIdentity(performanceFileSHA256: entry.id, motion: clip.document.identities)
+        let range: ClosedRange<Double>
+        switch (env["HP_TOUCH_FROM"], env["HP_TOUCH_THROUGH"]) {
+        case (nil, nil): range = clip.window
+        default:
+            let lower = try #require(env["HP_TOUCH_FROM"].flatMap(Double.init))
+            let upper = try #require(env["HP_TOUCH_THROUGH"].flatMap(Double.init))
+            try #require(lower < upper && clip.window.contains(lower) && clip.window.contains(upper))
+            range = lower...upper
         }
-        Issue.record("No matching musical archive for external motion \(id)")
+
+        let piano = try RecitalPianoMotion(performance: loaded.performance)
+        let fixture = try await Fixture(stage: stage, clip: clip)
+        let sampler = try Sampler(rig: fixture.rig, keyboard: fixture.keyboard)
+        let times = clip.document.rotationFrames?.map(\.time) ?? clip.document.frames?.map(\.time) ?? []
+        let boundaries = piano.strokes.flatMap { [$0.start, $0.strike, $0.release, $0.end] }
+        let samples = Self.sampleTimes(poses: times, events: boundaries, in: range)
+        try #require(samples.count > 1)
+
+        let clock = ContinuousClock(), start = clock.now
+        var frames: [Track.Frame] = []
+        try await withThrowingTaskGroup(of: Track.Frame.self) { group in
+            for (index, time) in samples.enumerated() {
+                try Task.checkCancellation()
+                if index >= 3, let frame = try await group.next() {
+                    frames.append(frame)
+                    if frames.count.isMultiple(of: 120) {
+                        print("TOUCH_PROGRESS", time, frames.count, start.duration(to: clock.now))
+                    }
+                }
+                // Snapshot only on the main actor. Three independent immutable
+                // surfaces at most keep long exports bounded.
+                let pose = try #require(try clip.pose(at: time))
+                let skin = try await fixture.publish(pose)
+                group.addTask {
+                    try sampler.measure(skin, time: time, depths: piano.keyDepths(at: time))
+                }
+            }
+            for try await frame in group { frames.append(frame) }
+        }
+        frames.sort { $0.time < $1.time }
+        try #require(frames.map(\.time) == samples)
+        print("TOUCH_WINDOW", range, frames.count, frames.flatMap(\.points).count, start.duration(to: clock.now))
+
+        let output = FileManager.default.temporaryDirectory.appending(path: "recital-touch-\(UUID())")
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        func write(_ value: some Encodable, to name: String, log: String) throws {
+            let url = output.appending(path: name)
+            let data = try encoder.encode(value)
+            try data.write(to: url, options: .atomic)
+            print(log, url.path, data.count, RecitalStageResources.digest(data))
+        }
+        try write(TouchReport(input: identity, requested: range, frames: frames), to: "touches.json", log: "TOUCH_OUTPUT")
+        if env["HP_TOUCH_STRIKES"] == "1" {
+            let report = StrikeReport(input: identity,
+                pads: sampler.pads.map { .init(hand: $0.hand, finger: $0.finger) },
+                windows: try await observeStrikes(clip, times: times, ranges: [range], fixture: fixture, sampler: sampler))
+            try write(report, to: "strikes.json", log: "STRIKE_OUTPUT")
+        }
+    }
+
+    private static func sampleTimes(poses: [Double], events: [Double], in range: ClosedRange<Double>) -> [Double] {
+        // Adjacent Double values may represent the same authoring instant.
+        // Keep the physical event even if the adjacent value is a window endpoint.
+        let real = Set(events.filter(range.contains))
+        let ordinary = (poses + [range.lowerBound, range.upperBound]).filter {
+            range.contains($0) && !real.contains($0.nextUp) && !real.contains($0.nextDown)
+        }
+        return real.union(ordinary).sorted()
+    }
+
+    @Test func keepsTheRealRepetitionButDropsAdjacentFloatingPointSamples() {
+        let release = 22.929207589285717, nextAttack = 22.929285714285715
+        let requested = release.nextDown...nextAttack.nextUp
+        #expect(Self.sampleTimes(poses: [release.nextUp, nextAttack.nextDown],
+                                 events: [release, nextAttack], in: requested) == [release, nextAttack])
+        #expect(Self.sampleTimes(poses: [], events: [release, nextAttack],
+                                 in: release.nextUp...nextAttack) == [release.nextUp, nextAttack])
     }
 
     private struct StrikeReport: Encodable {
@@ -111,8 +135,7 @@ struct RecitalTouchExportTests {
             let episodes: [RecitalStrikeProbe.Episode]
         }
         let version = 1
-        let motionSHA256: String
-        let identities: RecitalStageConfiguration.ResearchMotion.Identities
+        let input: InputIdentity
         let pads: [Pad]
         let windows: [Window]
         let limitation = "Discrete CPU-skinned samples, linearized un-driven key travel. Local geometry only; no score association, full-path collision, peak speed, force or accuracy conclusion."
