@@ -451,6 +451,7 @@ enum RecitalNativeMotionGeneration {
             let clear: Bool
             let skinStatus: String
             let pairs: [Pair]
+            let restOverlayPairs: [Pair]?
             let keyWitnesses: [Witness]
             let issues: [Issue]
             let reviewedKeyFaceCount: Int
@@ -462,6 +463,9 @@ enum RecitalNativeMotionGeneration {
                 vertexCount = raw.vertexCount; triangleCount = raw.triangleCount
                 clear = raw.clear; skinStatus = raw.skinStatus
                 pairs = raw.pairs.map { .init(first: $0.pair.first, second: $0.pair.second, kind: $0.kind) }
+                restOverlayPairs = raw.restOverlayPairs.isEmpty ? nil : raw.restOverlayPairs.map {
+                    .init(first: $0.pair.first, second: $0.pair.second, kind: $0.kind)
+                }
                 keyWitnesses = raw.keyWitnesses.map {
                     .init(surfaceIndex: $0.surfaceIndex, part: $0.part, triangle: $0.triangle,
                         support: Support($0.support),
@@ -1175,7 +1179,8 @@ enum RecitalNativeMotionGeneration {
                                        Int(part.triangles[i + 1]) + offset,
                                        Int(part.triangles[i + 2]) + offset))
                 }
-                scopes.append(.init(id: part.id, triangles: start..<faces.count))
+                scopes.append(.init(id: part.id, triangles: start..<faces.count,
+                    hand: part.hand == .left ? .left : .right, isOverlay: !rig.isContactSkin(part)))
                 offset += part.positions.count
             }
             partOffsets = offsets

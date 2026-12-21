@@ -8,9 +8,15 @@ public struct PianoHandSurfaceConstraints: Sendable {
         case invalidTopology, invalidKey, invalidMaterialMapping, inconsistentMaterialIdentity
     }
     public struct Part: Sendable {
+        public enum Hand: Sendable { case left, right }
         public let id: String
         public let triangles: Range<Int>
-        public init(id: String, triangles: Range<Int>) { self.id = id; self.triangles = triangles }
+        let hand: Hand?
+        let isOverlay: Bool
+
+        public init(id: String, triangles: Range<Int>, hand: Hand? = nil, isOverlay: Bool = false) {
+            self.id = id; self.triangles = triangles; self.hand = hand; self.isOverlay = isOverlay
+        }
     }
     public struct Key: Sendable {
         public let surfaceIndex: Int
@@ -82,6 +88,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
         public let triangleCount: Int
         public let skinStatus: String
         public let pairs: [PairEvent]
+        public let restOverlayPairs: [PairEvent]
         public let keyWitnesses: [KeyWitness]
         public let issues: [Issue]
         public let reviewedKeyFaceCount: Int
@@ -135,8 +142,9 @@ public struct PianoHandSurfaceConstraints: Sendable {
         fileprivate let skinReview: PianoSkinSurfaceReview
         fileprivate let disjointParts: PianoSkinSurfaceReview.DisjointParts?
         fileprivate let representatives: [Int]
+        fileprivate let restOverlayPairs: Set<Pair>
 
-        /// Optional source-order reference positions choose a reusable spatial partition only.
+        /// Source positions support spatial partitioning and identify authored same-hand layer junctions.
         public init(pointIndices: [Int], triangles: [SIMD3<Int>], materialVertexIDs: [Int], parts: [Part],
                     referenceVertices: [SIMD3<Float>]? = nil) throws {
             guard pointIndices.count == materialVertexIDs.count, !parts.isEmpty,
@@ -151,6 +159,22 @@ public struct PianoHandSurfaceConstraints: Sendable {
             guard offset == triangles.count else { throw Failure.invalidTopology }
             skinReview = try .init(triangles: triangles, materialVertexIDs: materialVertexIDs,
                                    referenceVertices: referenceVertices)
+            // Decorations may deliberately join skin at import. Only exact, already
+            // intersecting same-hand faces qualify; new crossings still fail.
+            if let referenceVertices, parts.contains(where: \.isOverlay) {
+                let byFace = parts.flatMap { part in
+                    Array(repeating: (part.hand, part.isOverlay), count: part.triangles.count)
+                }
+                let reference = skinReview.review(vertices: referenceVertices).evidence
+                restOverlayPairs = Set(reference.intersections.compactMap { incident -> Pair? in
+                    let i = incident.firstTriangleIndex, j = incident.secondTriangleIndex
+                    let (hand, overlay) = byFace[i], (otherHand, otherOverlay) = byFace[j]
+                    guard let hand, hand == otherHand, overlay || otherOverlay else { return nil }
+                    return .init(first: i, second: j)
+                })
+            } else {
+                restOverlayPairs = []
+            }
             if let referenceVertices, parts.count == 2 {
                 disjointParts = try skinReview.disjointParts(triangleSplit: parts[0].triangles.upperBound,
                                                              referenceVertices: referenceVertices)
@@ -273,9 +297,19 @@ public struct PianoHandSurfaceConstraints: Sendable {
         try Task.checkCancellation()
         let report = try audit(vertices)
         try Task.checkCancellation()
-        let pairs = report.intersections.map {
-            PairEvent(pair: .init(first: $0.firstTriangleIndex, second: $0.secondTriangleIndex), kind: $0.kind.rawValue)
+        var pairs: [PairEvent] = [], overlayPairs: [PairEvent] = []
+        for intersection in report.intersections {
+            let pair = Pair(first: intersection.firstTriangleIndex, second: intersection.secondTriangleIndex)
+            let record = PairEvent(pair: pair, kind: intersection.kind.rawValue)
+            if topology.restOverlayPairs.contains(pair) {
+                overlayPairs.append(record)
+            } else {
+                pairs.append(record)
+            }
         }
+        let skinStatus: PianoSkinSurfaceReview.Status =
+            report.status == .violation && pairs.isEmpty && !overlayPairs.isEmpty && report.issues.isEmpty
+            ? .clear : report.status
         var issues = report.issues.map {
             Issue(surfaceIndex: nil, part: nil, triangle: $0.firstTriangleIndex,
                 secondTriangle: $0.secondTriangleIndex, vertex: $0.vertexIndex, reason: $0.reason.rawValue)
@@ -365,7 +399,7 @@ public struct PianoHandSurfaceConstraints: Sendable {
             }
         }
         return .init(vertices: vertices, trace: .init(vertexCount: vertices.count, triangleCount: triangles.count,
-            skinStatus: report.status.rawValue, pairs: pairs, keyWitnesses: witnesses, issues: issues,
+            skinStatus: skinStatus.rawValue, pairs: pairs, restOverlayPairs: overlayPairs, keyWitnesses: witnesses, issues: issues,
             reviewedKeyFaceCount: reviewed, depthBoundFacetTests: boundTests,
             maximumMaterialStep: maximumStep, materialStepViolations: rejectedSteps))
     }

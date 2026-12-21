@@ -2411,7 +2411,7 @@ extension RecitalNativeMotionGeneration.Engine {
             }
             let armIndices = try indices(chain.arm)
             let arm = armIndices.map { xyz(stageWorlds[$0].columns.3) }
-            let sideParts = rig.skin.parts.indices.filter { rig.skin.parts[$0].hand == side }
+            let sideParts = rig.skin.parts.indices.filter { rig.skin.parts[$0].hand == side && rig.isContactSkin(rig.skin.parts[$0]) }
             let digits = try chain.digits.enumerated().map { finger, chain -> E.Digit in
                 let joints = try indices(Array(chain.suffix(3)))
                 let pivots = joints.map { xyz(stageWorlds[$0].columns.3) }

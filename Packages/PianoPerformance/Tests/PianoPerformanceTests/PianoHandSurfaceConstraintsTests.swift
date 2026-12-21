@@ -349,7 +349,7 @@ struct PianoHandSurfaceConstraintsTests {
         func trace(_ issues: [Surface.Issue], witnesses: [Surface.KeyWitness] = [],
                    steps: [Surface.MaterialStep] = []) -> Surface.Trace {
             .init(vertexCount: vertices.count, triangleCount: model.triangles.count, skinStatus: "clear",
-                pairs: [], keyWitnesses: witnesses, issues: issues, reviewedKeyFaceCount: 0,
+                pairs: [], restOverlayPairs: [], keyWitnesses: witnesses, issues: issues, reviewedKeyFaceCount: 0,
                 depthBoundFacetTests: 0, maximumMaterialStep: nil, materialStepViolations: steps)
         }
         // These are attribution-only records. A part-relative index would point to the
@@ -423,4 +423,47 @@ struct PianoHandSurfaceConstraintsTests {
         }
         #expect(features.filter{$0.ordinal>=6}.count == 9)
     }
+}
+
+@Test func authoredOverlayJoinDoesNotPermitAChangeOfSurfaceOrHand() throws {
+    typealias Surface = PianoHandSurfaceConstraints
+    let intersecting: [SIMD3<Float>] = [
+        [0, 0, 0], [0.02, 0, 0], [0, 0.02, 0],
+        [0.005, 0.006, -0.012], [0.006, 0.006, 0.014], [0.014, 0.006, 0.002],
+    ]
+    let separated = intersecting.enumerated().map { index, point in
+        index < 3 ? point : point + [0.04, 0, 0]
+    }
+    let tris: [SIMD3<Int>] = [[0, 1, 2], [3, 4, 5]]
+    let indices = Array(intersecting.indices)
+
+    func review(reference: [SIMD3<Float>], hand: Surface.Part.Hand, overlay: Bool, keys: [Surface.Key] = []) throws -> Surface.Trace {
+        let parts: [Surface.Part] = [
+            .init(id: "skin", triangles: 0..<1, hand: .left),
+            .init(id: "outer layer", triangles: 1..<2, hand: hand, isOverlay: overlay),
+        ]
+        let topology = try Surface.Topology(pointIndices: indices, triangles: tris, materialVertexIDs: indices,
+                                            parts: parts, referenceVertices: reference)
+        return try Surface(topology: topology, keys: keys, nativeVertices: { _ in intersecting }).review(values: []).trace
+    }
+    let layered = try review(reference: intersecting, hand: .left, overlay: true)
+    #expect(layered.clear && layered.pairs.isEmpty && layered.restOverlayPairs.count == 1)
+    let opposite = try review(reference: intersecting, hand: .right, overlay: true)
+    #expect(!opposite.clear && opposite.pairs.count == 1 && opposite.restOverlayPairs.isEmpty)
+    let bare = try review(reference: intersecting, hand: .left, overlay: false)
+    #expect(!bare.clear && bare.pairs.count == 1 && bare.restOverlayPairs.isEmpty)
+    let novel = try review(reference: separated, hand: .left, overlay: true)
+    #expect(!novel.clear && novel.pairs.count == 1 && novel.restOverlayPairs.isEmpty)
+
+    // The known visual junction still participates in external solid contact.
+    let box: [SIMD3<Double>] = [
+        [0.003, -0.009, -0.02], [0.016, -0.009, -0.02], [0.016, 0.016, -0.02], [0.003, 0.016, -0.02],
+        [0.003, -0.009, 0.02], [0.016, -0.009, 0.02], [0.016, 0.016, 0.02], [0.003, 0.016, 0.02],
+    ]
+    let faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
+                 [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]
+    let solid = try Surface.Key(surfaceIndex: 0, contactToKey: matrix_identity_double4x4,
+        originalLocalTriangles: faces.map { .init(box[$0[0]], box[$0[1]], box[$0[2]]) })
+    let contacted = try review(reference: intersecting, hand: .left, overlay: true, keys: [solid])
+    #expect(!contacted.clear && contacted.keyWitnesses.contains { $0.part == 1 })
 }

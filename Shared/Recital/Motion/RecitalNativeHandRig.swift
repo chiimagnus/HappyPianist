@@ -223,6 +223,11 @@ struct RecitalNativeHandRig: Sendable {
         }
     }
 
+    func isContactSkin(_ part: RecitalSkinSurface.Part) -> Bool {
+        guard let declared = semantics.geometry?.contactModelIDs else { return true }
+        return part.source.map { declared.contains($0.part.modelID) } ?? false
+    }
+
     /// Preliminary palmar calibration of a seated reference hand. Do not select a new
     /// triangle during contact optimization. Distal weights establish finger ownership;
     /// the reference pose faces the real keyboard, so the downward faces are candidates.
@@ -245,7 +250,7 @@ struct RecitalNativeHandRig: Sendable {
                 var faces: [FingerPad.Face] = [], vertices: [FingerPad.Vertex] = []
                 var indices: [FingerPad.Vertex: Int] = [:]
                 var triangles: [SIMD3<Int>] = []
-                for (p, part) in skin.parts.enumerated() where part.hand == side {
+                for (p, part) in skin.parts.enumerated() where part.hand == side && isContactSkin(part) {
                     try Task.checkCancellation()
                     guard let source = part.source else { throw Failure.invalidFingerPad(side, finger) }
                     let weights = part.positions.indices.map { vertex in

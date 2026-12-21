@@ -22,7 +22,11 @@ public struct RecitalPerformerPackage: Sendable {
             public let digits: [[String]]
         }
 
-        public struct Geometry: Codable, Sendable { public let bridges: [String: String] }
+        public struct Geometry: Codable, Sendable {
+            public let bridges: [String: String]
+            /// Load-bearing hand skin when visual materials also bind to the wrist.
+            public let contactModelIDs: Set<String>?
+        }
         public let geometry: Geometry?
         public let version: Int
         public let modelSHA256: String
