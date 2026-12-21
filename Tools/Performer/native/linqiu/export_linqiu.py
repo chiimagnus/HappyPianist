@@ -1,7 +1,6 @@
 import bpy, sys, math, struct, json, hashlib
 from pathlib import Path
 from mathutils import Vector, Matrix, Quaternion
-from mathutils.bvhtree import BVHTree
 import numpy as np
 from pxr import Usd, UsdSkel, UsdGeom, Gf, Sdf, UsdUtils
 source,out,ref=map(Path,sys.argv[sys.argv.index('--')+1:])
@@ -24,11 +23,16 @@ del rest,chunk,g
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(copy))
 S=bpy.context.scene
-from collections import defaultdict
 from importlib.util import spec_from_file_location,module_from_spec
-gspec=spec_from_file_location('fit_linqiu_groom',str(Path(__file__).with_name('fit_groom.py')))
-module=module_from_spec(gspec);gspec.loader.exec_module(module)
-module.fit_beanie_hair(bpy.data.objects['Baked hair cards'],bpy.data.objects['Ribbed beanie'])
+def authoring(name):
+    spec=spec_from_file_location(name,Path(__file__).with_name(name+'.py'))
+    module=module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+authoring('fit_groom').fit_beanie_hair(bpy.data.objects['Baked hair cards'],bpy.data.objects['Ribbed beanie'])
+clothing=authoring('fit_clothing')
+clothing.bind_clothing(bpy.data.objects['Fitted body'],
+    bpy.data.objects['Foldover sweater'],bpy.data.objects['Denim cutoffs'])
+authoring('fit_materials').bake_base_color_factors(bpy.data.materials)
 
 source_rig=next(o for o in S.objects if o.type=='ARMATURE' and 'pinky_03_r' in o.pose.bones)
 root=source_rig.parent
@@ -42,6 +46,9 @@ def turn(n,axis,degrees):rot(n,Quaternion(axis,math.radians(degrees)))
 def aim(n,child,to):
     origin=pos(n); d=pos(child)-origin; v=to-origin
     if min(d.length,v.length)>1e-6:rot(n,d.rotation_difference(v))
+def ease_joint_swing(segment, child, previous, corrective):
+    swing=previous.rotation_difference(pos(child)-pos(segment))
+    rot(corrective,Quaternion().slerp(swing.inverted(),.5))
 def planted(upper,lower,end,goal,pole):
     p=pos(upper); l=(pos(lower)-p).length; r=(pos(end)-pos(lower)).length
     v=goal-p; d=v.length;t=v.normalized()
@@ -67,7 +74,9 @@ for s,side in [('r',-1),('l',1)]:
     else:
         goal=Vector((side*.129,.205-depth,.082))
         fdir=F-U*.22
+    thigh_direction=pos(calf)-pos(thigh)
     planted(thigh,calf,foot,goal,F+U*.09)
+    ease_joint_swing(thigh,calf,thigh_direction,'thigh_correctiveRoot_'+s)
     aim(foot,ball,pos(foot)+fdir)
     # Corrective bones with existing skin weights must not follow the bent shin rigidly.
     # The fraction is a pose-specific compromise between the femur and tibia frames, not a new source rig.
@@ -79,7 +88,10 @@ for s,side in [('r',-1),('l',1)]:
                 if m.type=='ARMATURE': m.use_deform_preserve_volume=True
 
     n='hand_'+s
-    planted('upperarm_'+s,'lowerarm_'+s,n,Vector((side*.172,.180-depth,.829)),Vector((side*.62,.2,-.9)))
+    upperarm,lowerarm='upperarm_'+s,'lowerarm_'+s
+    arm_direction=pos(lowerarm)-pos(upperarm)
+    planted(upperarm,lowerarm,n,Vector((side*.172,.180-depth,.829)),Vector((side*.62,.2,-.9)))
+    ease_joint_swing(upperarm,lowerarm,arm_direction,'upperarm_correctiveRoot_'+s)
     f=Vector((side*.085,-1,-.054))
     t=Vector((-side,.05,side*.031))
     f0=pos('middle_01_'+s)-pos(n);t0=pos('index_01_'+s)-pos('pinky_01_'+s)
@@ -116,32 +128,7 @@ for bone in source_rig.data.bones:
     if bone.parent: armdata.edit_bones[bone.name].parent=armdata.edit_bones[bone.parent.name]
 bpy.ops.object.mode_set(mode='OBJECT')
 dg=bpy.context.evaluated_depsgraph_get()
-body=bpy.data.objects['Fitted body']
-body_pose=body.evaluated_get(dg)
-body_surface=body_pose.data
-body_surface.calc_loop_triangles()
-body_points=[body.matrix_world @ vertex.co for vertex in body_surface.vertices]
-body_triangles=[tuple(triangle.vertices) for triangle in body_surface.loop_triangles]
-body_tree=BVHTree.FromPolygons(body_points,body_triangles,all_triangles=True)
-body_groups=[group.name for group in body.vertex_groups]
-
-def cuff_weights(point):
-    nearest,_,face_index,_=body_tree.find_nearest(point)
-    corners=body_triangles[face_index]
-    origin,second,third=(body_points[corner] for corner in corners)
-    along,across=second-origin,third-origin
-    offset=nearest-origin
-    aa,ab,bb=along.dot(along),along.dot(across),across.dot(across)
-    determinant=aa*bb-ab*ab
-    second_weight=(bb*offset.dot(along)-ab*offset.dot(across))/determinant
-    third_weight=(aa*offset.dot(across)-ab*offset.dot(along))/determinant
-    combined=defaultdict(float)
-    for corner,weight in zip(corners,(1-second_weight-third_weight,second_weight,third_weight)):
-        for group in body.data.vertices[corner].groups:
-            combined[body_groups[group.group]]+=max(0,weight)*group.weight
-    return [(name,weight) for name,weight in combined.items() if weight>0.000001]
-
-rows=[]; out_meshes=[]
+rows=[]; out_meshes={}
 for ob in meshes:
     dg.update()
     mesh=bpy.data.meshes.new_from_object(ob.evaluated_get(dg),preserve_all_data_layers=True,depsgraph=dg)
@@ -154,12 +141,6 @@ for ob in meshes:
         attach=ob.parent_bone if ob.parent_type=='BONE' else 'head'
         rows_weights=[[(attach,1.0)]]*len(mesh.vertices)
     assert all(row for row in rows_weights),ob.name
-    if ob.name=='Foldover sweater':
-        cuffs={v for poly in mesh.polygons if mesh.materials[poly.material_index].name=='cuffs' for v in poly.vertices}
-        for i in cuffs:
-            rows_weights[i]=cuff_weights(ob.matrix_world @ mesh.vertices[i].co)
-        assert len(cuffs)>100
-        print('CUFF_CARRIERS',len(cuffs))
     # Mesh and bind joints start in the identical stage frame; identity instance transform.
     mesh.transform(stage@ob.matrix_world)
     remove=set(new.vertex_groups.keys())
@@ -180,7 +161,9 @@ for ob in meshes:
     new.parent=rig
     rows.append(dict(name=new.name,source=ob.name,vertices=len(mesh.vertices),polygons=len(mesh.polygons),
         maxNonzeroInfluences=max(map(len,rows_weights))))
-    out_meshes.append(new)
+    out_meshes[ob.name]=mesh
+clothing.fit_seated_clothing(out_meshes['Fitted body'],
+    out_meshes['Foldover sweater'],out_meshes['Denim cutoffs'])
 for ob in original:
     bpy.data.objects.remove(ob,do_unlink=True)
 u()
@@ -258,7 +241,7 @@ rigspec=dict(version=1,modelSHA256=sha(model),left=chain('l'),right=chain('r'),
              geometry=dict(bridges={},contactModelIDs=skin_ids))
 cal=dict(version=1,modelSHA256=sha(model),sourceSHA256=sha(source),stage=dict(units='metres',upAxis='Y',pianistDirection='+Z'),
     meshRecords=rows,sourceBones=len(world),nativeJointCount=len(joints),
-    notes='Locally seated from the current user-authored GLB. Mesh geometry, original influences and bone lengths retained. Not a proof of played notes.')
+    notes='Seated from the Humanoit GLB export, with garments rebound before posing and fitted to the seated body. Not a proof of played notes.')
 (out/'rig.json').write_text(json.dumps(rigspec,indent=2)+'\n')
 (out/'calibration.json').write_text(json.dumps(cal,indent=2)+'\n')
 print('ASSET',model.stat().st_size,len(joints),len(rows),sha(model),flush=True)
