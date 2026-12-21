@@ -6,19 +6,22 @@ import ScorePreparation
 import RealityKit
 import simd
 import Testing
+#if os(macOS)
+@testable import HappyPianistMac
+#else
 @testable import HappyPianistAVP
+#endif
 
 @MainActor
 struct RecitalScorePaperTests {
     @Test func selectedScoreProvidesIndependentNativePaper() async throws {
-        let archive = try await makeStageTestCatalog()
-        defer { try? FileManager.default.removeItem(at: archive) }
-        let loader = RecitalArchiveLoader(rootURL: archive,
-            preparation: ScorePreparationService(),
-            stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
-        let entries = try await loader.catalog()
-        let entry = try #require(entries.first)
-        let program = try await loader.load(entry)
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let fixture = try await makeRecitalLibraryFixture(at: directory, using: loader, withPedal: true)
+        let program = try await loader.load(fixture.entry)
+        try fixture.requireFrozenPlan(in: program)
         let content = try #require(program.scorePaper)
         #expect(content.measureSpans.count == 1)
         #expect(content.projection.performedOccurrences.count == content.projection.sourceNotes.count)

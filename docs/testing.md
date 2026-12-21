@@ -47,7 +47,7 @@ Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解�
 一份原谱和同版、含局部动作的 `.hpperformance`。宿主在隔离目录冷读这对文件，核对动作区间内外的角色姿态及完整曲目的音乐与琴键。
 这验证回放语义，不证明会生成整曲动作。
 两端共用的 `RecitalAudioLifecycleTests` 从双文件曲库冷读验证音符、踏板、声量及原生播放进度。
-同一曲库入口也用于 `RecitalKeyboardClockTests`：按采样时钟检查真实琴键与制音器，关闭后验证舞台释放。
+同一曲库入口还用于检查真实琴键、制音器、舞台释放（`RecitalKeyboardClockTests`）与谱纸纹理、尺寸和取消（`RecitalScorePaperTests`）。
 
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
 核对真实测试定义、参数实例、跳过、失败、退出状态及 xcresult；零执行不算通过。
