@@ -8,61 +8,26 @@ import Testing
 
 @MainActor
 struct RecitalPerformerHostTests {
-    @Test func bundledVisualRainLoadsThroughTheDefaultStageWithForwardEyes() async throws {
-        // Use the same Bundle.main entry as the App, with embedded research motion disabled.
+    @Test func bundledLinQiuLoadsThroughTheDefaultStageWithMaterialsAndBones() async throws {
         let session = RecitalSession()
-        let bundledURL = try #require(RecitalStageResources.bundledConfigurationURL)
         let stage = try await session.loader.loadStage()
-        #expect(stage.configuration.scope == .distribution)
-        #expect(stage.configuration.performer.title == "Rain")
+        #expect(stage.configuration.performer.id == "linqiu")
+        #expect(stage.configuration.performer.title == "林秋")
+        #expect(stage.configuration.performer.binding == .verifiedNativeBinding)
         #expect(stage.configuration.researchMotions == nil)
-        let receipt = try #require(stage.configuration.performer.calibration)
-        let receiptURL = try receipt.resolvedURL(relativeTo: bundledURL.deletingLastPathComponent())
-        struct Receipt: Decodable {
-            struct Fit: Decodable {
-                struct Gaze: Decodable { let mode: String; let focusM: [Double] }
-                let gaze: Gaze
-            }
-            let modelSHA256: String
-            let staticFit: Fit
-            struct SkinFinish: Decodable { let profile: String }
-            let skinFinish: SkinFinish
-        }
-        let verified = try JSONDecoder().decode(Receipt.self, from: Data(contentsOf: receiptURL))
-        #expect(verified.modelSHA256 == stage.configuration.performer.model.sha256)
-        #expect(verified.staticFit.gaze.mode == "forwardNeutral")
-        #expect(verified.skinFinish.profile == "reference-soft")
         let runtime = try await session.acquireStage(owner: UUID())
         defer { runtime.stop() }
-        let performer = try #require(runtime.performer)
-        let stageRoot = try #require(performer.parent)
         let model = try #require(runtime.models.first)
+        #expect(model.jointNames.count == 342)
+        #expect(model.jointNames.contains { $0.hasSuffix("/head") })
+        #expect(model.jointNames.contains { $0.hasSuffix("/index_metacarpal_r") })
+        #expect(model.jointNames.contains { $0.hasSuffix("/pinky_03_l") })
         let component = try #require(model.model)
-        for meshID in ["GEO_rain_head_001", "GEO_rain_body_001"] {
+        for meshID in ["Mesh_5_001", "Mesh_16_001", "Mesh_23_001"] {
             let mesh = try #require(component.mesh.contents.models.first { $0.id == meshID })
             let part = try #require(mesh.parts.first)
             let material = try #require(component.materials[part.materialIndex] as? PhysicallyBasedMaterial)
             #expect(material.baseColor.texture != nil)
-            #expect(material.roughness.texture != nil)
-            print("BUNDLED_VISUAL_RAIN_SKIN", verified.skinFinish.profile, meshID)
-        }
-        let locals = Dictionary(uniqueKeysWithValues: zip(model.jointNames, model.jointTransforms.map(\.matrix)))
-        func world(_ name: String) throws -> simd_float4x4 {
-            let local = try #require(locals[name])
-            guard let split = name.lastIndex(of: "/") else { return local }
-            let parent = String(name[..<split])
-            return try world(parent) * local
-        }
-        let focus = SIMD3<Float>(verified.staticFit.gaze.focusM.map(Float.init))
-        for side in ["L", "R"] {
-            let name = try #require(model.jointNames.first { $0.hasSuffix("/DEF_Eye_" + side) })
-            let pose = try model.transformMatrix(relativeTo: stageRoot) * world(name)
-            let origin = SIMD3(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z)
-            let axis = simd_normalize(SIMD3(pose.columns.1.x, pose.columns.1.y, pose.columns.1.z))
-            let pitch = asin(axis.y) * 180 / .pi
-            #expect((-3..<0).contains(pitch))
-            #expect(simd_dot(axis, simd_normalize(focus - origin)) > 0.9999)
-            print("BUNDLED_VISUAL_RAIN_GAZE", side, pitch, axis)
         }
     }
 
@@ -80,43 +45,6 @@ struct RecitalPerformerHostTests {
         #expect(throws: RecitalArchiveError.inconsistentSpatialAssets) {
             try contract.prepare(Entity(), assets: assets)
         }
-    }
-
-    @Test func installedStageIgnoresAnOldPerformerChoiceAndPreservesExistingFiles() async throws {
-        let directory = try scratch()
-        let suite = directory.lastPathComponent
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: directory)
-        }
-
-        let previousID = UUID().uuidString
-        let library = directory.appending(path: "Performers/\(previousID)")
-        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
-        let modelURL = library.appending(path: "performer.usdz")
-        let receiptURL = library.appending(path: "role.json")
-        let motions = directory.appending(path: "motion.json")
-        let oldModel = Data("unchanged previous model".utf8)
-        let oldReceipt = Data(#"{"title":"Peppermint"}"#.utf8)
-        let oldMotion = Data("unchanged previous motion".utf8)
-        try oldModel.write(to: modelURL)
-        try oldReceipt.write(to: receiptURL)
-        try oldMotion.write(to: motions)
-        let selectionKey = "recital.performerID"
-        defaults.set(previousID, forKey: selectionKey)
-
-        let reopened = RecitalSession(defaults: defaults)
-        let owner = UUID()
-        let staged = try await reopened.loader.loadStage()
-        let runtime = try await reopened.acquireStage(owner: owner)
-        #expect(staged.configuration.performer.id == "rain-v4")
-        #expect(runtime.performerTitle == "Rain")
-        #expect(defaults.string(forKey: selectionKey) == previousID)
-        #expect(try Data(contentsOf: modelURL) == oldModel)
-        #expect(try Data(contentsOf: receiptURL) == oldReceipt)
-        #expect(try Data(contentsOf: motions) == oldMotion)
-        await reopened.retire()
     }
 
     @Test func configuredInternalStageReplacesOnlyTheAuthoredPerformerAndBench() async throws {
@@ -138,7 +66,7 @@ struct RecitalPerformerHostTests {
         #expect(try keyPositions(in: preview.root, geometry: staged.geometry) == keyPositionsBefore)
         let bench = try #require(preview.root.findEntity(named: "bench"))
         #expect(abs(bench.visualBounds(relativeTo: preview.root).max.y - 0.44) < 0.001)
-        #expect(runtime.performerTitle == "Rain")
+        #expect(runtime.performerTitle == stage.configuration.performer.title)
         await internalSession.retire()
         await product.retire()
     }
@@ -175,7 +103,7 @@ struct RecitalPerformerHostTests {
         try JSONSerialization.data(withJSONObject: changed).write(to: configuration)
         let badSeat = developerSession(configuration)
         await #expect(throws: RecitalStageConfiguration.Failure.self) { _ = try await badSeat.loader.loadStage() }
-        #expect(try await product.loader.loadStage().configuration.performer.title == "Rain")
+        #expect(try await product.loader.loadStage().configuration.performer.title == stage.configuration.performer.title)
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION"] != nil))

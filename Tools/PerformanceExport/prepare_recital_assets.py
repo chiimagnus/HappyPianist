@@ -282,7 +282,7 @@ def main():
     parser.add_argument("--binary",required=True,type=Path)
     parser.add_argument("--output",required=True,type=Path)
     parser.add_argument("--stage-configuration", type=Path,
-                        default=REPO/"Tools/Build/stage-rain-v4.json")
+                        default=REPO/"Resources/Performer/LinQiu/stage.json")
     parser.add_argument("--stage-asset-root",type=Path)
     parser.add_argument("scores", type=Path, nargs="+", help="MusicXML or MXL scores to prepare")
     args=parser.parse_args()

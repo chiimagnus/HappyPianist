@@ -13,7 +13,7 @@ import zipfile
 REPO = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
 GEOMETRY = REPO / "Resources/Piano/piano-geometry.json"
-STAGE = REPO / "Tools/Build/stage-rain-v4.json"
+STAGE = REPO / "Resources/Performer/LinQiu/stage.json"
 STAGE_SCORE = """<score-partwise version="4.0">
 <work><work-title>Stage contract</work-title></work>
 <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
@@ -61,7 +61,7 @@ class StageSelectionTests(unittest.TestCase):
         self.assertFalse(output.exists(), result.stderr)
         return result.stderr
 
-    def test_complete_plan_is_identical_with_explicit_rain_stage(self):
+    def test_complete_plan_is_identical_with_explicit_stage(self):
         output, result = self.run_export(["--stage-configuration", STAGE, "--stage-asset-root", REPO],
                                          name="plan.json", recital=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -122,7 +122,7 @@ class StageSelectionTests(unittest.TestCase):
 
     def test_presentation_changes_preserve_same_musical_candidate(self):
         original, result = self.run_export(["--stage-configuration", STAGE, "--stage-asset-root", REPO],
-                                           name="rain.json")
+                                           name="default.json")
         self.assertEqual(result.returncode, 0, result.stderr)
         changed = copy.deepcopy(self.configuration)
         changed["id"] = "same-assets-different-display"

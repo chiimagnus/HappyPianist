@@ -1,45 +1,6 @@
 # 人物资产制作
 
-正式人物、源模型及标定位于 `Resources/Performer/Rain/`。钢琴见 [钢琴资产](../../Resources/Piano/README.md)。
-
-## Rain 默认人物
-
-[Rain 署名与许可](../../Resources/Performer/Rain/ATTRIBUTION.md) 单独管理。作者原始 `rain-v3.4.blend` 与两端默认直接装配的 `performer.usdz` 均由 Git LFS 管理，不从 `.build` 取资产。正常构建不启动 Blender；重建候选时先执行 `git lfs pull`，再按当前配方离线导出：
-
-```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --threads 4 --disable-autoexec \
-  Resources/Performer/Rain/rain-v3.4.blend --python-exit-code 1 \
-  --python Tools/Performer/native/export_rain_preview.py -- NEW_DIRECTORY \
-  --portrait-study --hand-study --forward-gaze --skin-finish reference-soft
-```
-
-转换使用 Blender 5.1.1；源文件由 5.2 开发版制作，打开时可能警告。生成物保留实际变形骨骼及烘焙后的 UV／材质，不带作者的控制器或着色器网络。重导后重新核验资产与绑定，不能沿用旧字节身份。
-
-Rain 保持原始真人尺度（头顶至鞋底、不含头发约 1.623 m），不缩放人体或拉长骨骼。
-[坐姿标定](native/rain_stage_fit.py) 直接应用已选的米制骨盆、躯干与琴凳标定；常规重导不重新搜索候选。
-在最终 USDZ 读回骨骼和实际三角面，核对直立躯干、左右后坐裤面位于坐垫深度 1/3–1/2、
-落座垂直间隙、整琴及琴凳交叠、鞋底、踏板与双手间隙。
-Rain 绑定姿态应为刚体变换；导出时把 Blender 的微量数值误差投影回旋转，按同一套绑定矩阵生成局部静止矩阵。
-如果偏离已不能视作数值误差，导出失败，不靠放宽原生动作校验接受缩放或剪切。
-外裤面只是可量测代理，不证明臀部承重、动态稳定、88 键可达性或连续触键。
-
-更新生成物时，同步 `rig.json` 的模型身份及两份舞台配置中的模型、标定、rig 和琴凳，
-用[研究绑定](#rain-研究绑定)重新捕获、比对并固定合同，再按[舞台配置](../../docs/configuration.md#选择研发舞台)核对实际打包。
-旧动作绑定原物理身份，不沿用。上一版可沿 Git 与 Git LFS 历史恢复。只回归当前发行资产时，不打开作者 Blend、不重导贴图：
-
-```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
-  --python-exit-code 1 --python Tools/Performer/tests/test_rain_seating.py
-```
-
-### Rain 局部造型研究
-
-`--portrait-study` 调整面部但保留原发型和眼骨；`--skin-finish reference-soft` 烘焙暖米肤色和分区粗糙度，不借用参考项目的纹理或模型。
-`--hand-study` 只调整腕外手型和指关节绑定；`--forward-gaze` 让坐姿视线略向下，不改头骨、取景或按键。
-其余对照配方由[导出脚本](native/export_rain_preview.py)定义。候选只写新目录，旧动作不自动适配。
-
-用 Blender 随附 Python 运行 `Tools/Performer/tests/test_rain_local_proportions.py` 和 `Tools/Performer/tests/test_rain_skin_finish.py`。
-看成品 USDZ 与 Mac 原生舞台的材质和多角度手型。左右手白键、黑键八度与闲指须一起检查；静态够到两键不代表能连续演奏。
+当前两端使用[本机林秋舞台](../../Resources/Performer/LinQiu/README.md)。钢琴见[钢琴资产](../../Resources/Piano/README.md)。
 
 ### 从无骨架的 T-pose 制作静态坐姿
 
@@ -73,7 +34,7 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
 生成目录与模型、坐姿标定一起用于[内部舞台配置](../../docs/configuration.md#performer-import)。
 目录旁的 Blender 文件可编辑骨架，原件不改。仅数出骨骼或观察手靠近键盘不算演奏。
 
-需复现绑定时，在下方流程中用 `export_rain_binding.py --source-profile` 显式提供同版候选舞台。绑定合同不代表能演奏；不复用 Rain 动作。
+需复现绑定时，按[原生导入绑定](#原生导入绑定)提供同版候选舞台。
 
 ### 检查候选人物的静态坐姿
 
@@ -93,45 +54,43 @@ blender=/Applications/Blender.app/Contents/MacOS/Blender
 ### 资产制作与原生运动
 
 原始 Blender 文件及 Python 转换、静态坐姿标定仅负责资产制作和可重复导出；常规演奏求解不执行 Blender，不要求逐曲修改模型。
-`Resources/Performer/Rain/rig.json` 记录同版 USDZ 的双臂、腕和十指骨骼语义。原生求解读取 RealityKit 的实际网格、蒙皮权重与逆绑定，按腕部后代骨骼的权重保留原始手部三角面及边界顶点；解剖运动链在求解空间中重建，再映回导入骨架，不改变原始网格、比例或权重。
+每个资产的 `rig.json` 记录同版 USDZ 的双臂、腕和十指骨骼语义。原生求解读取 RealityKit 的实际网格、蒙皮权重与逆绑定，按腕部后代骨骼的权重保留原始手部三角面及边界顶点；解剖运动链在求解空间中重建，再映回导入骨架，不改变原始网格、比例或权重。
 CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读回 GPU 最终顶点，也不自动证明自然关节域、连续碰撞或完整演奏。
 
-### Rain 研究绑定
+### 原生导入绑定
 
-`Tools/Build/stage-rain-research.json` 选择同版 Rain 与钢琴，引用
-`Resources/Performer/Rain/native-import-contract.json`，用于明确选用的离线研究输入。
-默认舞台也使用此同版绑定。保留研究配置是因为定向对照与研究改指要求 `localResearch`，不是第二套人物。可信导入绑定不等于完整动作或演出验收。
-
-绑定来自两次独立读取：`capture_rain_binding.swift` 用 RealityKit 捕获实际原生数据，
-`export_rain_binding.py` 用 OpenUSD 对照同版 USDZ 和 `rig.json`。
+绑定来自两次独立读取：`capture_performer_binding.swift` 用 RealityKit 捕获实际原生数据，
+`export_performer_binding.py` 用 OpenUSD 对照同版 USDZ 和 `rig.json`。
 捕获保留原 modelID／partID、所有位置与法线、原三角索引、每个蒙皮槽（包括零权重）
 和完整 inverse bind 的 Float 位模式；导出器独立重算哈希。
 源／原生顶点位置须精确相等，有向三角形按实际材质子集对应；
 UV／法线缝的相同源材料顶点可组成等价类，原生索引不合并。
 权重对比包括缺项的零值，原生全部槽仍精确固定。
 
+`performer_directory` 包含当前 USDZ；`source_profile` 是原始舞台清单，相对路径以 `asset_root` 为根。
 以下命令使用新目录，不覆盖先前证据；Blender 随附 Python 提供 OpenUSD，
 这里只读取 USD，不运行 Blender 控制器或修改模型：
 
 ```sh
 mkdir -p "$PWD/.build"
-HP_BINDING_CAPTURE="$(mktemp -d "$PWD/.build/rain-binding-capture.XXXXXX")"
-HP_BINDING_REVIEW="$(mktemp -d "$PWD/.build/rain-binding.XXXXXX")"
+HP_BINDING_CAPTURE="$(mktemp -d "$PWD/.build/performer-binding-capture.XXXXXX")"
+HP_BINDING_REVIEW="$(mktemp -d "$PWD/.build/performer-binding.XXXXXX")"
 xcrun --sdk macosx swiftc -parse-as-library \
   -module-cache-path "$HP_BINDING_CAPTURE/ModuleCache" \
-  Tools/Performer/native/capture_rain_binding.swift \
-  -o "$HP_BINDING_CAPTURE/capture-rain-binding"
-"$HP_BINDING_CAPTURE/capture-rain-binding" \
-  Resources/Performer/Rain/performer.usdz "$HP_BINDING_CAPTURE/native-capture.json"
+  Tools/Performer/native/capture_performer_binding.swift \
+  -o "$HP_BINDING_CAPTURE/capture-performer-binding"
+"$HP_BINDING_CAPTURE/capture-performer-binding" \
+  "$performer_directory/performer.usdz" "$HP_BINDING_CAPTURE/native-capture.json"
 /Applications/Blender.app/Contents/Resources/5.1/python/bin/python3.13 \
-  Tools/Performer/native/export_rain_binding.py --source-root "$PWD" \
+  Tools/Performer/native/export_performer_binding.py --source-root "$asset_root" \
+  --source-profile "$source_profile" \
   --native-capture "$HP_BINDING_CAPTURE/native-capture.json" \
   --output-contract "$HP_BINDING_REVIEW/native-import-contract.json" \
-  --output-profile "$HP_BINDING_REVIEW/stage-rain-research.json" \
+  --output-profile "$HP_BINDING_REVIEW/stage.json" \
   --receipt "$HP_BINDING_REVIEW/receipt.json"
 ```
 
-visionOS 测试直接装配上述同一份合同，不维护第二份夹具。
+把生成的合同放入本机舞台并更新清单；App 和宿主测试读同一份合同。
 绑定复验覆盖真实导入、蒙皮槽、逆绑定和原生静止／采样写出，不证明触键、解剖关节域或完整演奏。
 模型、rig 或验证 SDK 改变后须重新捕获与复验。
 补偿平移与共享采样见[原生绑定验证](../../docs/testing.md#原生绑定与入场)；

@@ -43,3 +43,6 @@ __pycache__/
 # Generated Xcode file lists
 Tools/Build/recital-motions.local.*
 Music/
+# User-authored local performer assets.
+/Resources/Performer/LinQiu/*
+!/Resources/Performer/LinQiu/README.md

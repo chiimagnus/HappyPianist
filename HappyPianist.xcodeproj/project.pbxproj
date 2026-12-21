@@ -17,7 +17,6 @@
 		A11400000000000000000002 /* RecitalAssets in Frameworks */ = {isa = PBXBuildFile; productRef = A11400000000000000000004 /* RecitalAssets */; };
 		A11200000000000000000002 /* MIDIFile in Frameworks */ = {isa = PBXBuildFile; productRef = A11200000000000000000004 /* MIDIFile */; };
 		A10800000000000000000001 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
-		B20500000000000000000007 /* native-import-contract.json in Resources */ = {isa = PBXBuildFile; fileRef = B20500000000000000000006 /* native-import-contract.json */; };
 		A10700000000000000000001 /* MusicCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10700000000000000000003 /* MusicCore */; };
 		A10200000000000000000001 /* MusicXML in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000004 /* MusicXML */; };
 		A10200000000000000000003 /* HappyPianistTestFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A10200000000000000000006 /* HappyPianistTestFixtures */; };
@@ -67,8 +66,6 @@
 /* Begin PBXFileReference section */
 		A10800000000000000000002 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Audio; path = Resources/Audio; sourceTree = SOURCE_ROOT; };
 		B20500000000000000000004 /* piano.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = piano.usdz; path = Resources/Piano/piano.usdz; sourceTree = SOURCE_ROOT; };
-		B20500000000000000000005 /* performer.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = performer.usdz; path = Resources/Performer/Rain/performer.usdz; sourceTree = SOURCE_ROOT; };
-		B20500000000000000000006 /* native-import-contract.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "native-import-contract.json"; path = "Resources/Performer/Rain/native-import-contract.json"; sourceTree = SOURCE_ROOT; };
 		D85596AC2F83FF72005BE7FE /* RealityKitContent */ = {isa = PBXFileReference; lastKnownFileType = text; path = RealityKitContent; sourceTree = "<group>"; };
 		D8C8848D2FC3623C00F1D94F /* HappyPianistAVP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistAVP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D8C8848F2FC3623C00F1D94F /* HappyPianistAVPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistAVPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -231,8 +228,6 @@
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
 				B20500000000000000000004 /* piano.usdz */,
-				B20500000000000000000005 /* performer.usdz */,
-				B20500000000000000000006 /* native-import-contract.json */,
 				A10800000000000000000002 /* Audio */,
 				D85596AB2F83FF72005BE7FE /* Packages */,
 			);
@@ -513,7 +508,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B20500000000000000000007 /* native-import-contract.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -804,7 +798,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-rain-v4.json";
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Resources/Performer/LinQiu/stage.json";
 				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_DYNAMIC_NO_PIC = NO;
@@ -872,7 +866,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Tools/Build/stage-rain-v4.json";
+				R1_STAGE_CONFIGURATION = "$(SRCROOT)/Resources/Performer/LinQiu/stage.json";
 				R1_STAGE_ASSET_ROOT = "$(SRCROOT)";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;

@@ -2,7 +2,7 @@
 """Verify an independent RealityKit capture against the exact USD and rig, then emit a Debug research contract.
 
 Run with Blender's bundled Python (OpenUSD). This does not generate motion or change assets.
-The capture is made by capture_rain_binding.swift before any pose is installed.
+The capture is made by capture_performer_binding.swift before any pose is installed.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -196,8 +196,8 @@ def compare_mesh(mesh, native_parts, source_joint_names, native_joint_names):
                   "sourceVertices": len(points), "nativeVertices": sum(part["vertices"] for part in native_parts)}
 
 
-def export(root, capture, contract_path, profile_path, receipt_path, source_profile=None):
-    profile = json.loads((source_profile or (root / "Tools/Build/stage-rain-v4.json")).read_text())
+def export(root, capture, contract_path, profile_path, receipt_path, source_profile):
+    profile = json.loads(source_profile.read_text())
     performer, piano = profile["performer"], profile["piano"]
     for owner, key in ((performer, "model"), (performer, "rig"), (performer, "calibration"), (piano, "model"), (piano, "geometry")):
         require(sha(root / owner[key]["file"]) == owner[key]["sha256"], "source profile identity mismatch")
@@ -302,7 +302,6 @@ def export(root, capture, contract_path, profile_path, receipt_path, source_prof
     for destination in (contract_path, profile_path, receipt_path):
         destination.parent.mkdir(parents=True, exist_ok=True)
     contract_path.write_text(json.dumps(contract, ensure_ascii=False, separators=(",", ":")) + "\n")
-    profile["id"] = performer["id"].removesuffix("-v4") + "-native-research"
     profile["scope"] = "localResearch"
     profile["performer"]["binding"] = "verifiedNativeBinding"
     profile["performer"]["nativeImportContract"] = dict(file=relative, sha256=sha(contract_path))
@@ -320,7 +319,7 @@ def export(root, capture, contract_path, profile_path, receipt_path, source_prof
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
-    parser.add_argument("--source-profile", type=Path)
+    parser.add_argument("--source-profile", type=Path, required=True)
     parser.add_argument("--native-capture", type=Path, required=True)
     parser.add_argument("--output-contract", type=Path, required=True)
     parser.add_argument("--output-profile", type=Path, required=True)

@@ -90,7 +90,7 @@ struct RecitalPianoContactSurfaceTests {
         #expect(maximumNativeError < 0.000001)
         #expect(maximumReferenceGap < 0.000001)
         #expect(minimumReferenceMargin > 0.001)
-        print("RAIN_NATIVE_KEY_PLATEAUS", "keys", keyboard.keys.count, "depths", [0, 0.5, 1],
+        print("PIANO_NATIVE_KEY_PLATEAUS", "keys", keyboard.keys.count, "depths", [0, 0.5, 1],
               "nativeErrorM", maximumNativeError, "referenceGapM", maximumReferenceGap,
               "referenceMarginM", minimumReferenceMargin, "faceCounts", counts)
         for depth: Float in [-0.001, 1.001, .nan, .infinity] {

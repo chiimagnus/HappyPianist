@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Invoke a local Hand-thesia / 3D Piano Animator research candidate.
 
-The upstream CLI generates landmarks in its own keyboard frame, not a Rain
+The upstream CLI generates landmarks in its own keyboard frame, not a native performer
 motion archive. No upstream source is copied into HappyPianist.
 """
 import argparse

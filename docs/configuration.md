@@ -112,26 +112,17 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 
 ### 选择研发舞台
 
-内置人物为 Rain。Vision Pro 默认构建与 Mac Release 使用 `Tools/Build/stage-rain-v4.json`，
-曲库预览、欣赏及离线导出共用该配置与归档加载者。
-Rain 的 CC BY 4.0 USDZ、原始尺度及静态标定由仓库管理，详见[人物资产制作](../Tools/Performer/README.md#rain-默认人物)。
-正式舞台随包提供已核对的绑定及静止人物；有同版音乐时可回放琴键与踏板，动作另行加载。
+Mac 和 visionOS 共用同一个默认林秋舞台，所有构建配置都读
+[本机人物资产](../Resources/Performer/LinQiu/README.md)中的 `stage.json`。不提供导入或切换人物入口。
+人物素材和钢琴按配置引用并核对身份，不把旧人物的动作重贴到林秋身上。
 
-Rain 的离线研究配置为 `Tools/Build/stage-rain-research.json`，引用同版实际原生捕获与独立源对照产生的绑定；
-它与发行配置使用同一人物模型、标定和琴凳。
-制作及复现见[研究绑定](../Tools/Performer/README.md#rain-研究绑定)。该配置不包含已验收的完整动作。
-调整物理标定或可信合同继续复用现有构建配置与安装工具。
-`R1_STAGE_ASSET_ROOT` 默认是仓库根目录；每个 `file` 相对此根解析，禁止绝对路径、越级与符号链接逃逸，并核对 SHA-256。
-Xcode 脚本沙箱使用配置旁的 `.inputs.xcfilelist` 声明真实输入；修改引用后刷新清单：
+`R1_STAGE_ASSET_ROOT` 默认是仓库根目录。修改资源引用后刷新 Xcode 沙箱输入：
 
 ```sh
-python3 Tools/Build/install-recital-stage.py --source-root "$PWD" \
-  --stage-configuration "$PWD/Tools/Build/stage-rain-v4.json" --write-xcode-inputs
+python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --write-xcode-inputs
 ```
 
-构建工具仅安装所选配置到 App 的 `R1Stage.bundle`，替换旧的构建产物并重写包内相对引用。
-Mac 与 visionOS 默认装配 Rain，不提供导入或切换人物的入口；旧人物和动作文件保留，不读回旧人物选择。
-开发可从现有构建入口显式装配同版视觉候选，舞台标签不影响显示。包内舞台不携带研究动作；动作仍通过同版身份校验。
+构建只把本次选定的舞台装入 `R1Stage.bundle`，不装配演奏动作。复现历史研究用当时的冻结素材与构建命令。
 
 | 配置内容 | 行为与边界 |
 | --- | --- |
@@ -205,8 +196,8 @@ SLERP、实际形态权重线性插值，许可的解剖父级补偿平移由固
 并在同一次 `MeshResource.contents` 捕获中核对全部部件几何、原序蒙皮槽和 inverse bind 哈希。
 模型相对资产根的变换也须匹配。映射及姿态约束只准备一次，逐帧发布不重新读取网格。
 更换资产、转换器或验证 SDK 时，须重新完成实际完整导入、几何和 GPU 审查，再核对或更新合同与固定 SHA。
-内置 Rain 包含已核对的原生绑定，不包含随包动作。原生固定通道、解剖补偿及完整动作的验收判据见[原生绑定与入场](testing.md#原生绑定与入场)；
-研究操作见 [Rain 运行手册](../Tools/Testing/rain-research.md)。
+内置林秋包含独立核验的原生绑定，不包含随包动作。原生固定通道、解剖补偿及完整动作的验收判据见[原生绑定与入场](testing.md#原生绑定与入场)；
+研究操作见 [原生动作运行手册](../Tools/Testing/native-motion-research.md)。
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 带人物动作的版本必须有同版机械触键窗口；仅原谱播放按实际 MIDI 按住区间驱动琴键，不伪造手指或人物动作。
 

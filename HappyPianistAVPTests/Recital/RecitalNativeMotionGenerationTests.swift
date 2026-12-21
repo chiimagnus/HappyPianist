@@ -385,7 +385,7 @@ struct RecitalNativeMotionGenerationTests {
     @Test func writtenResearchReportKeepsCanonicalBytesAndDoesNotOverwrite() throws {
         let source = checkpointFixtureHeader().report
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("rain-report-\(UUID().uuidString).json")
+            .appendingPathComponent("motion-report-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -398,7 +398,7 @@ struct RecitalNativeMotionGenerationTests {
     }
 
     @Test func cancellationPreservesCompleteSamplesAndAnInterruptedTailCannotInventOne() async throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rain-checkpoint-\(UUID().uuidString).jsonl")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("motion-checkpoint-\(UUID().uuidString).jsonl")
         let tornURL = url.deletingPathExtension().appendingPathExtension("torn.jsonl")
         defer {
             try? FileManager.default.removeItem(at: url)
@@ -547,7 +547,7 @@ struct RecitalNativeMotionGenerationTests {
             try data.write(to: directory.appendingPathComponent("motion-\(index + 1).json"),
                            options: .withoutOverwriting)
         }
-        print("RAIN_NATIVE_RESEARCH_CLIPS", publication.clips.count, "rejectedFrames", publication.rejectedFrames.count)
+        print("PERFORMER_NATIVE_RESEARCH_CLIPS", publication.clips.count, "rejectedFrames", publication.rejectedFrames.count)
     }
 
     /// Read a private, independently exported archive only if this run selected its exact plan.
@@ -588,7 +588,7 @@ struct RecitalNativeMotionGenerationTests {
                               configuration.retaining != nil else { throw Generation.Failure.missingBinding }
                         let pending = directory.appendingPathComponent("pending-" + digest + ".json")
                         try encoder.encode(configuration).write(to: pending, options: .withoutOverwriting)
-                        print("RAIN_NATIVE_FOCUSED_PENDING", pending.path)
+                        print("PERFORMER_NATIVE_FOCUSED_PENDING", pending.path)
                         throw Pending.archive
                     }
                     let loader = RecitalArchiveLoader(rootURL: bundle, preparation: ScorePreparationService(),
@@ -647,15 +647,15 @@ struct RecitalNativeMotionGenerationTests {
                                                   started: started, maximumSeconds: opening.budget.maximumSeconds)
             try encoder.encode(gaps).write(to: path.appendingPathComponent("dense-gaps.json"), options: .withoutOverwriting)
             guard gaps.isEmpty else {
-                print("RAIN_NATIVE_FOCUSED_REJECTED", path.path, "badEdgesOrFrames", gaps.count)
+                print("PERFORMER_NATIVE_FOCUSED_REJECTED", path.path, "badEdgesOrFrames", gaps.count)
                 return
             }
             try writePublication(choice.publication, stage: stage, program: choice.program, directory: path,
                                  sourceReportSHA256: RecitalStageResources.digest(report))
             try Task.checkCancellation()
-            print("RAIN_NATIVE_FOCUSED_REVIEW", path.path)
+            print("PERFORMER_NATIVE_FOCUSED_REVIEW", path.path)
         } catch is Generation.Engine.MissingSplice {
-            print("RAIN_NATIVE_FOCUSED_NO_SPLICE")
+            print("PERFORMER_NATIVE_FOCUSED_NO_SPLICE")
         } catch Pending.archive {
             // The baseline and its checkpoint remain valid. No study has been admitted.
         }
@@ -664,13 +664,13 @@ struct RecitalNativeMotionGenerationTests {
     /// Generate event motion for a real catalog entry. Iteration limits apply
     /// only to the endpoint diagnostic, not event generation.
     @MainActor
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_RAIN_MOTION_MODE"] != nil))
-    func actualRainNativeGeneration() async throws {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_NATIVE_MOTION_MODE"] != nil))
+    func actualBundledPerformerGeneration() async throws {
         let environment = ProcessInfo.processInfo.environment
-        let mode = try #require(environment["HAPPYPIANIST_RAIN_MOTION_MODE"])
+        let mode = try #require(environment["HAPPYPIANIST_NATIVE_MOTION_MODE"])
         try #require(mode == "probe" || mode == "generate")
-        let outputRoot = try #require(environment["HAPPYPIANIST_RAIN_MOTION_OUTPUT"])
-        let iterationText = environment["HAPPYPIANIST_RAIN_MOTION_ITERATIONS"] ?? "0"
+        let outputRoot = try #require(environment["HAPPYPIANIST_NATIVE_MOTION_OUTPUT"])
+        let iterationText = environment["HAPPYPIANIST_NATIVE_MOTION_ITERATIONS"] ?? "0"
         let iterations = try #require(Int(iterationText))
         var budget = Generation.Budget()
         budget.maximumIterations = iterations
@@ -681,7 +681,7 @@ struct RecitalNativeMotionGenerationTests {
             stageConfigurationURL: RecitalStageResources.bundledConfigurationURL)
         let catalog = try await loader.catalog()
         let references: [RecitalCatalog.Entry]
-        if let manifest = environment["HAPPYPIANIST_RAIN_MOTION_MANIFEST"] {
+        if let manifest = environment["HAPPYPIANIST_NATIVE_MOTION_MANIFEST"] {
             references = catalog.filter { $0.manifest == manifest }
         } else {
             references = catalog
@@ -690,7 +690,7 @@ struct RecitalNativeMotionGenerationTests {
         let entry = try #require(references.first)
         let program = try await loader.load(entry)
         let stage = try #require(program.stage)
-        let through = try environment["HAPPYPIANIST_RAIN_MOTION_THROUGH"]
+        let through = try environment["HAPPYPIANIST_NATIVE_MOTION_THROUGH"]
             ?? Generation.Request.openingEndOccurrence(in: program)
         let request = try Generation.Request(program: program, throughOccurrenceID: through)
         let engine = try await Generation.Engine.capture(stage: stage)
@@ -713,7 +713,7 @@ struct RecitalNativeMotionGenerationTests {
                 } else {
                     let started = ContinuousClock.now
                     result = try await engine.generate(request: request, stage: stage, budget: explorationBudget, checkpoint: writer.append)
-                    if let path = environment["HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT"] {
+                    if let path = environment["HAPPYPIANIST_NATIVE_MOTION_RESEARCH_ROOT"] {
                         guard path.hasPrefix("/") else { throw Generation.Failure.input("Expected absolute research root") }
                         try await Self.reviewFocused(engine: engine, original: program, root: root,
                             studies: URL(fileURLWithPath: path, isDirectory: true), directory: directory,
@@ -757,12 +757,12 @@ struct RecitalNativeMotionGenerationTests {
                     try encoder.encode(partial).write(
                         to: directory.appendingPathComponent("partial-report.json"), options: .withoutOverwriting)
                 }
-                print("RAIN_NATIVE_CHECKPOINT_RECOVERED", checkpointURL.path,
+                print("PERFORMER_NATIVE_CHECKPOINT_RECOVERED", checkpointURL.path,
                       "samples", recovered.summary.completeSampleCount,
                       "uncomputed", recovered.summary.uncomputedTimes.count,
                       "tailBytes", recovered.summary.incompleteTrailingBytes)
             }
-            print("RAIN_NATIVE_GENERATION_FAILED", directory.path, String(describing: error))
+            print("PERFORMER_NATIVE_GENERATION_FAILED", directory.path, String(describing: error))
             throw error
         }
         let written: Generation.WrittenReport?
@@ -777,14 +777,14 @@ struct RecitalNativeMotionGenerationTests {
             to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
         #expect(recovered.summary.rejection == nil && recovered.summary.incompleteTrailingBytes == 0)
         #expect(recovered.summary.completeSampleCount == report.samples.count)
-        print("RAIN_NATIVE_GENERATION_REPORT", reportURL.path,
+        print("PERFORMER_NATIVE_GENERATION_REPORT", reportURL.path,
               "window", report.requestedWindow, "samples", report.samples.count,
               "failures", report.failures.count, "interpolationSamples", report.interpolationSamples.count)
         if mode == "probe" {
             let bindingProbe = try engine.bindingProbe(report: report, stage: stage)
             let probeURL = directory.appendingPathComponent("binding-round-trip.json")
             try encoder.encode(bindingProbe).write(to: probeURL, options: .withoutOverwriting)
-            print("RAIN_NATIVE_BINDING_ROUND_TRIP", probeURL.path,
+            print("PERFORMER_NATIVE_BINDING_ROUND_TRIP", probeURL.path,
                   "entries", bindingProbe.entries.count,
                   "rejected", bindingProbe.entries.filter { $0.bindingFailure != nil || $0.failure != nil }.count,
                   "unavailable", bindingProbe.failure ?? "none")
@@ -810,7 +810,7 @@ struct RecitalNativeMotionGenerationTests {
             #expect(throws: RecitalCompleteMotionError.identity) {
                 try RecitalResearchMotion(document: legacy, stage: stage, program: program)
             }
-            print("RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC", "actual-rest-only", "midpoint", middle,
+            print("PERFORMER_NATIVE_RESEARCH_LOADER_DIAGNOSTIC", "actual-rest-only", "midpoint", middle,
                   "joints", diagnosticPose.joints.count, "notPlayingFrames", diagnostic.frames.count)
         }
         if mode == "generate" {

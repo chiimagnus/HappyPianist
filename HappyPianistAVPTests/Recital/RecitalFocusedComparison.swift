@@ -97,7 +97,7 @@ extension RecitalNativeMotionGeneration.Report {
     }
 }
 
-/// Soft ranking only. Distances come from this Rain's neutral original-vertex pad centroids
+/// Soft ranking only. Distances come from the performer's neutral original-vertex pad centroids
 /// and the same calibrated contact sites as the event solver. No threshold implies feasibility.
 struct RecitalFocusedShape {
     typealias Event = RecitalNativeMotionGeneration.Event
@@ -185,7 +185,7 @@ extension RecitalNativeMotionGeneration.Engine {
                 basis: basis, focus: focus, writtenVoices: writtenVoices)
         } catch PianoPerformancePlanningFailure.search(let diagnostic) where diagnostic.configuration.retaining != nil &&
             (diagnostic.status == .noDiscreteSolution || diagnostic.status == .searchBudgetExhausted) {
-            print("RAIN_NATIVE_FOCUSED_NO_CANDIDATE", diagnostic.status.rawValue, diagnostic.examinedTransitions)
+            print("PERFORMER_NATIVE_FOCUSED_NO_CANDIDATE", diagnostic.status.rawValue, diagnostic.examinedTransitions)
             plans = []
         }
         try checkBudget()

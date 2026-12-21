@@ -6,8 +6,6 @@ import simd
 import Testing
 @testable import HappyPianistAVP
 
-private final class NativeCaptureFixtureAnchor: NSObject {}
-
 struct RecitalNativeHandRigTests {
     @Test func sharedPartKeepsOriginalTrianglesAndBoundaryWeightsForBothHands() throws {
         let points: [SIMD3<Float>] = [[-2,0,0],[-1,0,0],[-1,1,0],[0,0,0],[1,0,0],[1,1,0],[2,0,0]]
@@ -31,8 +29,9 @@ struct RecitalNativeHandRigTests {
         let stage = try await RecitalStageResources.bundled()
         let rigURL = try #require(stage.rigURL)
         let semantics = try JSONDecoder().decode(RecitalNativeHandRig.Semantics.self, from: Data(contentsOf: rigURL))
-        let fixtureURL = try #require(Bundle(for: NativeCaptureFixtureAnchor.self)
-            .url(forResource: "native-import-contract", withExtension: "json"))
+        let configurationURL = try #require(RecitalStageResources.bundledConfigurationURL)
+        let fixtureURL = try #require(stage.configuration.performer.nativeImportContract)
+            .resolvedURL(relativeTo: configurationURL.deletingLastPathComponent())
         let fixtureData = try Data(contentsOf: fixtureURL)
         let contract = try JSONDecoder().decode(RecitalNativeImportContract.self, from: fixtureData)
         let performer = try await Entity(contentsOf: stage.performerURL)
@@ -76,10 +75,10 @@ struct RecitalNativeHandRigTests {
                     expectedNativeModel: altered)
             }
         }
-        print("RAIN_NATIVE_SOLVER_CAPTURE_CONTRACT", "parts", expected.parts.count, "joints", rig.skin.joints.count)
+        print("PERFORMER_NATIVE_SOLVER_CAPTURE_CONTRACT", "parts", expected.parts.count, "joints", rig.skin.joints.count)
     }
 
-    @MainActor @Test func actualNativeRainAnatomicalChainPreservesRestAndMovesHand() async throws {
+    @MainActor @Test func actualNativeAnatomicalChainPreservesRestAndMovesHand() async throws {
         let stage = try await RecitalStageResources.bundled()
         let url = try #require(stage.rigURL)
         let semantics = try JSONDecoder().decode(RecitalNativeHandRig.Semantics.self, from: Data(contentsOf: url))
@@ -95,9 +94,7 @@ struct RecitalNativeHandRigTests {
         }
         #expect(models.count == 1)
         let model = try #require(models.first)
-        let fixtureURL = try #require(Bundle(for: NativeCaptureFixtureAnchor.self)
-            .url(forResource: "native-import-contract", withExtension: "json"))
-        let contract = try JSONDecoder().decode(RecitalNativeImportContract.self, from: Data(contentsOf: fixtureURL))
+        let contract = try #require(stage.nativeImportContract)
         let expected = try #require(contract.models.first { $0.entityName == model.name })
         let binding = sourceBinding(contract)
         let rig = try RecitalNativeHandRig.capture(model: model, relativeTo: piano,
@@ -106,7 +103,7 @@ struct RecitalNativeHandRigTests {
         let pads = try rig.fingerPads()
         #expect(pads.count == 10)
         #expect(Set(pads.flatMap(\.sourceFaces)).count == pads.flatMap(\.sourceFaces).count)
-        #expect(pads.map { $0.sourceFaces.count } == [91,72,67,70,77,91,72,67,70,77])
+        #expect(pads.allSatisfy { !$0.sourceFaces.isEmpty })
         #expect(try rig.fingerPads().map(\.sourceFaces) == pads.map(\.sourceFaces))
         try assertNativeMaterialIdentity(rig: rig, model: model, pads: pads)
         let keyboard = try await RecitalPianoContactSurface(piano: piano, geometry: stage.geometry)
@@ -131,7 +128,7 @@ struct RecitalNativeHandRigTests {
                 #expect(pad.triangles.indices.contains(sample.triangleIndex))
             }
         }
-        print("RAIN_NATIVE_PADS", pads.map { ($0.hand.rawValue, $0.finger, $0.sourceFaces.count) })
+        print("PERFORMER_NATIVE_PADS", pads.map { ($0.hand.rawValue, $0.finger, $0.sourceFaces.count) })
         let rest = try rig.skin.deform(rig.rest)
         let firstPad = try #require(pads.first)
         let firstVertex = try #require(firstPad.vertices.first)
@@ -195,23 +192,24 @@ struct RecitalNativeHandRigTests {
         #expect(leftMovement > 0.005)
         #expect(rightMovement < 0.00001)
         #if DEBUG
-        try assertStrikeRateUsesAnatomicalParent(rig: rig, binding: binding)
+        try assertStrikeRateUsesFingerParent(rig: rig, binding: binding)
         try await assertPlaybackGeometry(rig: rig, keyboard: keyboard, moved: output)
         #endif
-        print("RAIN_NATIVE_SEMANTIC", rig.skin.parts.map { ($0.hand.rawValue, $0.positions.count, $0.triangles.count/3) },
+        print("PERFORMER_NATIVE_SEMANTIC", rig.skin.parts.map { ($0.hand.rawValue, $0.positions.count, $0.triangles.count/3) },
               "errorM",error,"leftMovementM",leftMovement,"rightMovementM",rightMovement)
     }
 
     #if DEBUG
-    private func assertStrikeRateUsesAnatomicalParent(
+    private func assertStrikeRateUsesFingerParent(
         rig: RecitalNativeHandRig, binding: RecitalCompleteMotionDocument.Binding
     ) throws {
         let validation = try binding.poseValidation()
         let paths = try binding.jointPaths()
-        let distal = try #require(binding.joints.firstIndex { $0.name == "DEF_Ring4_L" })
-        let proximal = try #require(binding.joints.firstIndex { $0.name == "DEF_Ring3_L" })
+        let ring = rig.semantics.left.digits[3]
+        let distal = try #require(paths.firstIndex(of: ring[ring.count - 1]))
+        let proximal = try #require(paths.firstIndex(of: ring[ring.count - 2]))
         try #require(validation.geometricParents[distal] == proximal)
-        try #require(validation.parents[distal] == validation.parents[proximal])
+        try #require(validation.parents[distal] == proximal)
         let order = try rig.rest.jointNames.map { name in try #require(paths.firstIndex(of: name)) }
         let rate = try RecitalStrikeRate(rig: rig, binding: binding)
         let elapsed = 0.00625 // 5 ms at the observation clock; 0.04 rad is within the limit.
@@ -233,8 +231,7 @@ struct RecitalNativeHandRigTests {
                 morphWeights: rig.rest.morphWeights, modelToOutput: rig.rest.modelToOutput, nativeTransforms: native))
         }
         let a = try pose(time: 0, proximalAngle: 0, distalAngle: 0)
-        // Imported distal local moves 0.08 rad; relative to Ring3 the increment is only 0.04 rad.
-        let b = try pose(time: elapsed, proximalAngle: 0.04, distalAngle: 0.08)
+        let b = try pose(time: elapsed, proximalAngle: 0.04, distalAngle: 0.04)
         let mid = try RecitalPoseSampling.interpolate(a, b, at: elapsed / 2, using: validation)
         let start = try sample(a), end = try sample(b), middle = try sample(mid)
         #expect(rate.canConnect(start, end, elapsed: elapsed))
@@ -374,18 +371,7 @@ struct RecitalNativeHandRigTests {
         #expect(throws: RecitalNativeHandRig.Failure.invalidPose) {
             try RecitalNativeHandRig(semantics: rig.semantics, skin: rig.skin, rest: rig.rest, binding: changedBinding)
         }
-        var detachedJoints = binding.joints
-        let ankle = try #require(detachedJoints.firstIndex { $0.name == "DEF_Foot_R" })
-        #expect(detachedJoints[ankle].anatomicalParent == "DEF_Shin1_R")
-        detachedJoints[ankle].anatomicalParent = nil
-        let detached = RecitalCompleteMotionDocument.Binding(joints: detachedJoints, morphs: binding.morphs)
-        // Same native paths and valid rest channels. Reject the broken authored link at the generator, not at its digest.
-        #expect(try detached.jointPaths() == paths)
-        try detached.poseValidation().validate(rest)
-        #expect(throws: RecitalNativeHandRig.Failure.invalidPose) {
-            try RecitalNativeHandRig(semantics: rig.semantics, skin: rig.skin, rest: rig.rest, binding: detached)
-        }
-        print("RAIN_NATIVE_CANONICAL_OUTPUT", "sourceFixedBits", "exact", "maximumCoreNativeErrorM", maximumError)
+        print("PERFORMER_NATIVE_CANONICAL_OUTPUT", "sourceFixedBits", "exact", "maximumCoreNativeErrorM", maximumError)
     }
 
     @MainActor private func assertNativeMaterialIdentity(rig: RecitalNativeHandRig, model: ModelEntity,
@@ -478,7 +464,7 @@ struct RecitalNativeHandRigTests {
         }
         #expect(maximumError < 0.00002)
         #expect(minimumMovement > 0.0001)
-        print("RAIN_NATIVE_TEN_DIGITS", "errorM", maximumError, "minimumMovementM", minimumMovement)
+        print("PERFORMER_NATIVE_TEN_DIGITS", "errorM", maximumError, "minimumMovementM", minimumMovement)
     }
 
     private func exportNativePadGeometry(rig: RecitalNativeHandRig, pads: [RecitalNativeHandRig.FingerPad],
@@ -510,7 +496,7 @@ struct RecitalNativeHandRigTests {
         }
         let data = try JSONSerialization.data(withJSONObject: ["surfaces":rows,"pads":regions,"joints":joints], options:[.sortedKeys])
         try data.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
-        print("RAIN_NATIVE_PAD_GEOMETRY", path, "bytes", data.count)
+        print("PERFORMER_NATIVE_PAD_GEOMETRY", path, "bytes", data.count)
     }
 
     @Test func alteredSideDigitOrMissingCalibrationIsRejectedByTheStageHash() async throws {

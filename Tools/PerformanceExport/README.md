@@ -12,14 +12,14 @@ swift run --package-path Tools/PerformanceExport \
   --recital-performance /path/to/source.musicxml /tmp/title.hpperformance
 ```
 
-Rain is the default stage. Add `--title` to label the version, then put the `.hpperformance` next to the matching score in the [connected score folder](../../docs/configuration.md#曲谱资源库). No manifest or second motion file is needed.
+The export uses the same default LinQiu stage as the app. Add `--title` to label the version, then put the `.hpperformance` next to the matching score in the [connected score folder](../../docs/configuration.md#曲谱资源库). No manifest or second motion file is needed.
 
 | Want to… | Add |
 | --- | --- |
 | Compare normal playback with joint fingering and sustain | `--damper-interpretation joint-fingering-pedal-v2`; export the comparison version without it, from the same source |
 | Include already reviewed same-score, same-plan, same-stage motion | `--motion /path/to/verified-v2.json`; see [external motion](#play-an-external-motion-candidate) |
 | Select another complete fingering decision | `--fingering-candidate 0...7` (default 0, unavailable indices rejected) or `--planning-configuration /path/to/configuration.json`, not both |
-| Select a physical stage | `--stage-configuration Tools/Build/stage-rain-v4.json --stage-asset-root .`; the asset root defaults to the current directory |
+| Select a physical stage | `--stage-configuration Resources/Performer/LinQiu/stage.json --stage-asset-root .`; the asset root defaults to the current directory |
 
 Do not combine joint fingering and sustain with `--motion` or `--research-projection`. If a joint file from an older version is rejected, export it again from its unchanged score. See the [native file and planning contract](../../docs/architecture.md#r1-欣赏归档与播放).
 
@@ -61,9 +61,9 @@ Each successful `<piece>/recital/` contains the unchanged score and its `.hpperf
 
 ## Play an external motion candidate
 
-Prepare `research-local-trs/v2` from the exact native plan and stage. For Hand-thesia retargeting, pass the same comparison JSON with `--projection` and its matching `.hpperformance` with `--recital`. The track needs true source time knots, all frames in its declared interval, and the full joint and morph binding. Use the [runtime interpolation contract](../../docs/configuration.md#原生空间动作合同) and [Rain import binding](../Performer/README.md#rain-研究绑定), not modified identity hashes.
+Prepare `research-local-trs/v2` from the exact native plan and stage. The track needs true source time knots, all frames in its declared interval, and the full joint and morph binding. Use the [runtime interpolation contract](../../docs/configuration.md#原生空间动作合同) and [verified native binding](../Performer/README.md#原生导入绑定), not modified identity hashes.
 
-Follow the [research runbook](../Testing/rain-research.md) to generate and review a native candidate. Package the reviewed track with `--motion` as above. A candidate clip can drive the character only within its declared range; the complete music continues. Matching file identities and valid playback are not [whole-performance acceptance](../../docs/testing.md#r1-quality).
+Follow the [research runbook](../Testing/native-motion-research.md) to generate and review a native candidate. Package the reviewed track with `--motion` as above. A candidate clip can drive the character only within its declared range; the complete music continues. Matching file identities and valid playback are not [whole-performance acceptance](../../docs/testing.md#r1-quality).
 
 ## Verify the tool contract
 

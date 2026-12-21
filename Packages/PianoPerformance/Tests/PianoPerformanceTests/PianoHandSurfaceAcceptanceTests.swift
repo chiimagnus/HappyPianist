@@ -97,7 +97,7 @@ struct PianoHandSurfaceAcceptanceTests {
 
     /// Reuses the independent-block endpoint fixture. The native hook produces a real
     /// review issue; this verifies propagation and preservation of the other block,
-    /// not the Rain pose or its ambiguous key boundary.
+    /// not the original pose or its ambiguous key boundary.
     @Test(arguments: [false, true])
     func knownNativeFaceIssuesPreserveIndependentProgress(hasFaceIdentity: Bool) throws {
         let k = try K(joints: [joint(parent: nil), joint(parent: 0), joint(parent: 0)],

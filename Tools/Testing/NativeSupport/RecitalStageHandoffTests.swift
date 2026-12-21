@@ -35,12 +35,10 @@ struct RecitalStageHandoffTests {
         let configuredPerformer = performerModels(in: root)
         try #require(!configuredPerformer.isEmpty)
         let configuredIdentities = configuredPerformer.map(ObjectIdentifier.init)
-        if stage.performerTitle == "Rain" {
-            let paths = Set(configuredPerformer.flatMap {
-                $0.components[SkeletalPosesComponent.self]?.poses.default?.jointNames ?? []
-            })
-            #expect(paths.count == 393)
-        }
+        let paths = Set(configuredPerformer.flatMap {
+            $0.components[SkeletalPosesComponent.self]?.poses.default?.jointNames ?? []
+        })
+        #expect(paths.count == 342)
         let originalModels = stage.models.map(ObjectIdentifier.init)
         let neutral = stage.models.map { $0.jointTransforms.map(\.matrix) }
         let first = try await loader.load(opening.entry)

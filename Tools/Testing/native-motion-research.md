@@ -1,46 +1,46 @@
-# Rain 原生动作研究运行手册
+# 原生动作研究运行手册
 
-本页说明如何研究、复现和诊断 Rain 的原生动作，不能代替[完整演出验收](../../docs/testing.md#r1-quality)。
+本页说明如何研究、复现和诊断当前演奏者的原生动作，不能代替[完整演出验收](../../docs/testing.md#r1-quality)。
 旧冻结源码、设备和缓存仅供追溯。
 
 ## 准备
 
-在独占的冻结源码副本中核对 Rain／钢琴资产、原生绑定、真实曲谱、演奏计划及依赖身份。
+在独占的冻结源码副本中核对 人物／钢琴资产、原生绑定、真实曲谱、演奏计划及依赖身份。
 当前默认用 [Mac Host](../../docs/testing.md#运行入口)。仅在用户明确恢复 Vision Pro 验收后，
-才用下文的 visionOS 27.2 专用 Simulator 与 `Tools/Build/stage-rain-research.json`。
+才用下文的 visionOS 27.2 专用 Simulator 与 `Resources/Performer/LinQiu/stage.json`。
 
 将变量写入副本的 Scheme `TestAction.EnvironmentVariables`，也可在 `build-for-testing` 后
 复制同目录 `.xctestrun`，只给 `HappyPianistAVPTests` 的 `EnvironmentVariables` 注入变量，再 `test-without-building`。
-由 `RecitalNativeMotionGenerationTests.actualRainNativeGeneration()` 读取。不改共享 Scheme。
+由 `RecitalNativeMotionGenerationTests.actualBundledPerformerGeneration()` 读取。不改共享 Scheme。
 
 | 变量 | 用途 |
 | --- | --- |
-| `HAPPYPIANIST_RAIN_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断 |
+| `HAPPYPIANIST_NATIVE_MOTION_MODE` | `generate`：事件关节求解；`probe`：准备与首音诊断 |
 | `HAPPYPIANIST_TEST_RECITAL_ROOT` | 测试专用归档目录，含 `catalog.json`。App 不预载曲目。 |
-| `HAPPYPIANIST_RAIN_MOTION_MANIFEST` | 多曲归档时指定相对 manifest 路径；单曲时可省略。 |
-| `HAPPYPIANIST_RAIN_MOTION_THROUGH` | 完全松开即截止的物理音 ID。默认取首手、另一手、首手首次返回；无此结构时指定实际 ID |
-| `HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT` | 可选，局部改指的独立档案根目录（绝对路径），以计划摘要为子目录；不与原始归档或输出目录重叠 |
-| `HAPPYPIANIST_RAIN_MOTION_ITERATIONS` | 仅旧求解器每次 0–200 次迭代；不控制事件求解 |
-| `HAPPYPIANIST_RAIN_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
+| `HAPPYPIANIST_NATIVE_MOTION_MANIFEST` | 多曲归档时指定相对 manifest 路径；单曲时可省略。 |
+| `HAPPYPIANIST_NATIVE_MOTION_THROUGH` | 完全松开即截止的物理音 ID。默认取首手、另一手、首手首次返回；无此结构时指定实际 ID |
+| `HAPPYPIANIST_NATIVE_MOTION_RESEARCH_ROOT` | 可选，局部改指的独立档案根目录（绝对路径），以计划摘要为子目录；不与原始归档或输出目录重叠 |
+| `HAPPYPIANIST_NATIVE_MOTION_ITERATIONS` | 仅旧求解器每次 0–200 次迭代；不控制事件求解 |
+| `HAPPYPIANIST_NATIVE_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
 
 ## 执行
 
 以下是 Vision Pro Simulator 复现命令，仅在用户明确恢复该平台验收后执行。
 Mac Host 是独立入口，不把下列命令换个平台名称当作等效求解。
 
-先设置 `HP_RAIN_DEVICE` 为设备 UUID，`HP_RAIN_RUN_ROOT` 为调用者拥有的现有构建目录。首次使用独立缓存；
+先设置 `HP_MOTION_DEVICE` 为设备 UUID，`HP_MOTION_RUN_ROOT` 为调用者拥有的现有构建目录。首次使用独立缓存；
 同一冻结版本后续可复用已核对的构建缓存，每次另用新结果路径。
 
 ```sh
-HP_RAIN_SOURCE="$PWD"
-HP_RAIN_RUN="$(mktemp -d "${HP_RAIN_RUN_ROOT:?指定独占构建目录}/RainProbe.XXXXXX")"
-xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
+HP_MOTION_SOURCE="$PWD"
+HP_MOTION_RUN="$(mktemp -d "${HP_MOTION_RUN_ROOT:?指定独占构建目录}/MotionProbe.XXXXXX")"
+xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
   -scheme HappyPianistAVP -configuration Debug \
-  -destination "platform=visionOS Simulator,id=$HP_RAIN_DEVICE" \
-  -derivedDataPath "$HP_RAIN_RUN/DerivedData" \
-  -clonedSourcePackagesDirPath "$HP_RAIN_RUN/SourcePackages" \
+  -destination "platform=visionOS Simulator,id=$HP_MOTION_DEVICE" \
+  -derivedDataPath "$HP_MOTION_RUN/DerivedData" \
+  -clonedSourcePackagesDirPath "$HP_MOTION_RUN/SourcePackages" \
   -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
-  -resultBundlePath "$HP_RAIN_RUN/probe.xcresult" \
+  -resultBundlePath "$HP_MOTION_RUN/probe.xcresult" \
   -parallel-testing-enabled NO -enableCodeCoverage NO \
   -test-timeouts-enabled YES \
   -default-test-execution-time-allowance 1920 \
@@ -48,10 +48,10 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
   CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES \
   SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule \
   GCC_OPTIMIZATION_LEVEL=3 \
-  CLANG_MODULE_CACHE_PATH="$HP_RAIN_RUN/ModuleCache.noindex" \
-  R1_STAGE_CONFIGURATION="$HP_RAIN_SOURCE/Tools/Build/stage-rain-research.json" \
-  R1_STAGE_ASSET_ROOT="$HP_RAIN_SOURCE" \
-  '-only-testing:HappyPianistAVPTests/RecitalNativeMotionGenerationTests/actualRainNativeGeneration()'
+  CLANG_MODULE_CACHE_PATH="$HP_MOTION_RUN/ModuleCache.noindex" \
+  R1_STAGE_CONFIGURATION="$HP_MOTION_SOURCE/Resources/Performer/LinQiu/stage.json" \
+  R1_STAGE_ASSET_ROOT="$HP_MOTION_SOURCE" \
+  '-only-testing:HappyPianistAVPTests/RecitalNativeMotionGenerationTests/actualBundledPerformerGeneration()'
 ```
 
 求解任务预算 1800 秒，测试上限 1920 秒，外层命令上限 3600 秒。按本轮授权预算执行；
@@ -61,7 +61,7 @@ xcodebuild test -project "$HP_RAIN_SOURCE/HappyPianist.xcodeproj" \
 
 | 模式 | 核验 |
 | --- | --- |
-| probe | `RAIN_NATIVE_GENERATION_REPORT`、`RAIN_NATIVE_BINDING_ROUND_TRIP`、`RAIN_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
+| probe | `PERFORMER_NATIVE_GENERATION_REPORT`、`PERFORMER_NATIVE_BINDING_ROUND_TRIP`、`PERFORMER_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
 | generate | 原生演奏报告、检查点和拒绝记录。核对检查范围与实际 `motion-N.json` 的起止；没有连续证据就不导出 |
 
 生成沿用整曲音乐和琴键时序，不另改指派。琴键下行、持键需要对应手指真实支承；松键后手指可离开，琴键仍按原时序回升。

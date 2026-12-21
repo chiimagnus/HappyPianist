@@ -14,7 +14,7 @@ struct StageSelection {
     static func archive(options: [String: String]) throws -> Self? {
         if options["--stage-configuration"] != nil { return try load(options: options) }
         return try load(options: [
-            "--stage-configuration": exportRepositoryRoot.appendingPathComponent("Tools/Build/stage-rain-v4.json").path,
+            "--stage-configuration": exportRepositoryRoot.appendingPathComponent("Resources/Performer/LinQiu/stage.json").path,
             "--stage-asset-root": exportRepositoryRoot.path,
         ])
     }

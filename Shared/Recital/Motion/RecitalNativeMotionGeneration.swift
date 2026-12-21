@@ -1851,7 +1851,7 @@ enum RecitalNativeMotionGeneration {
             let frames = times.prefix(2).map {
                 RecitalCompleteMotionDocument.Pose(time: $0, joints: binding.joints.map(\.rest), morphs: morphs)
             }
-            return .init(title: "Rain rest contract diagnostic — not a performance", identities: report.identities,
+            return .init(title: "Rest contract diagnostic — not a performance", identities: report.identities,
                 provenance: .init(sourceMotionSHA256: sourceMotionSHA256,
                     method: "Actual trusted native rest; JSON/loader/sampler diagnostic only",
                     morphs: "Unchanged captured named native weights",

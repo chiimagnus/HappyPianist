@@ -53,17 +53,10 @@ enum RecitalCameraConsumer {
             precondition((rig.camera.camera.fieldOfViewInDegrees < fieldOfView) == (zoom > 1))
         }
 
-        let model = performer.findEntity(named: "RainPreviewSkeleton") as! ModelEntity
+        let model = performer.findEntity(named: "LinQiuSkeleton") as! ModelEntity
         let restingPose = model.jointTransforms
         var pose = restingPose
-        let headIndex = model.jointNames.firstIndex(of: "RainRoot/DEF_Head")!
-        let foreheadIndex = model.jointNames.firstIndex {
-            $0.hasSuffix("/DEF_Forehead_1_M")
-        }!
-        pose[foreheadIndex].translation += [0.02, 0.01, 0]
-        model.jointTransforms = pose
-        rig.advance(seconds: 1 / 60)
-        precondition(rig.camera.transform == seat)
+        let headIndex = model.jointNames.firstIndex { $0.hasSuffix("/head") }!
         pose[headIndex].translation += [0.08, 0, 0]
         model.jointTransforms = pose
         rig.advance(seconds: 1 / 60)

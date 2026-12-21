@@ -190,7 +190,7 @@ struct RecitalPerformerMotionHostTests {
 
         // A controlled witness: the moving prefix is initially admissible,
         // but cannot support the next interval. This tests the choice, not
-        // whether this synthetic note was physically playable by Rain.
+        // whether this synthetic note was physically playable by the performer.
         var parked: [Double]?
         var preparedAnotherPalm = false
         var lostContinuation = false

@@ -151,7 +151,7 @@ import Testing
 
     @Test(arguments: [0, 1, 2, 3])
     func widerLinePredicatesUseAnotherExactProjection(_ index: Int) throws {
-        // The cold Rain views contain a shared author and a strictly disjoint pair.
+        // The cold fixture views contain a shared author and a strictly disjoint pair.
         // The third keeps the same wide coordinates but crosses in the triangle interiors.
         let bitPatterns: [[[UInt32]]] = [
             [

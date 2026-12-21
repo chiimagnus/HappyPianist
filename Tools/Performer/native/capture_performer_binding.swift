@@ -36,9 +36,9 @@ private func skinHash(_ values: [MeshJointInfluence]) -> String {
     return digest(bytes)
 }
 
-@main private struct CaptureRainBinding {
+@main private struct CapturePerformerBinding {
     @MainActor static func main() async throws {
-        try require(CommandLine.arguments.count == 3, "usage: capture_rain_binding performer.usdz capture.json")
+        try require(CommandLine.arguments.count == 3, "usage: capture_performer_binding performer.usdz capture.json")
         let source = URL(fileURLWithPath: CommandLine.arguments[1])
         let destination = URL(fileURLWithPath: CommandLine.arguments[2])
         try require(!FileManager.default.fileExists(atPath: destination.path), "capture output already exists")
@@ -77,7 +77,7 @@ private func skinHash(_ values: [MeshJointInfluence]) -> String {
                         "rotation": [q.x, q.y, q.z, q.w], "scale": vector(value.scale)]
             }
             let weights = BlendShapeWeightsComponent(weightsMapping: BlendShapeWeightsMapping(meshResource: component.mesh))
-            try require(weights.weightSet.isEmpty, "Rain evidence requires reviewed morph handling if shapes are added")
+            try require(weights.weightSet.isEmpty, "Capture requires reviewed morph handling if shapes are added")
             var parts: [[String: Any]] = []
             for item in contents.models {
                 for part in item.parts {
@@ -92,7 +92,7 @@ private func skinHash(_ values: [MeshJointInfluence]) -> String {
                     try require(!positions.isEmpty && positions.count == normalValues.count
                                 && influences.count.isMultiple(of: positions.count)
                                 && triangles.count.isMultiple(of: 3) && part.blendShapeNames.isEmpty,
-                                "invalid or unreviewed Rain part")
+                                "invalid or unreviewed performer part")
                     let width = influences.count / positions.count
                     let influenceValues: [[Any]] = influences.map { [$0.jointIndex, $0.weight.bitPattern] }
                     parts.append([

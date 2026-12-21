@@ -83,17 +83,15 @@ struct RecitalStageConfigurationTests {
         root.children.removeAll()
     }
 
-    @Test func defaultStageUsesOriginalScaleRainWithoutMotionBinding() async throws {
+    @Test func defaultStageUsesOriginalScaleLinQiuWithoutPackagedMotion() async throws {
         let stage = try await RecitalStageResources.bundled()
-        #expect(stage.configuration.performer.binding == .staticPreview)
-        #expect(stage.assets == nil)
-        #expect(stage.nativeImportContract == nil)
+        #expect(stage.configuration.performer.binding == .verifiedNativeBinding)
+        #expect(stage.assets != nil)
+        #expect(stage.nativeImportContract != nil)
         #expect(stage.configuration.researchMotions == nil)
-        if stage.configuration.scope == .distribution {
-            #expect(stage.configuration.id == "rain-v4")
-            #expect(stage.configuration.performer.jointCount == 393)
-            #expect(stage.configuration.presentation.scale == 1)
-        }
+        #expect(stage.configuration.performer.id == "linqiu")
+        #expect(stage.configuration.performer.jointCount == 342)
+        #expect(stage.configuration.presentation.scale == 1)
     }
 
     @Test func cancellationCannotPublishASelectedStage() async throws {

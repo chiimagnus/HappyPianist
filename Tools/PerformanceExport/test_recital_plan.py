@@ -238,7 +238,7 @@ class RecitalPlanContracts(base.ExportContracts):
         source, _ = self.candidate_fixture()
         result, plan = self.export_plan(source=source)
         self.assertEqual(result.returncode, 0, result.stderr)
-        prefix = 'Stage configuration: rain-v4; physicalIdentity: '
+        prefix = 'Stage configuration: linqiu; physicalIdentity: '
         physical = next(line.removeprefix(prefix) for line in result.stdout.splitlines() if line.startswith(prefix))
         digest = base.digest(plan.read_bytes())
         motion = {'version': 2, 'kind': 'research-local-trs/v2',

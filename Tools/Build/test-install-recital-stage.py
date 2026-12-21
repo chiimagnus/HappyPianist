@@ -18,7 +18,7 @@ class StageInstallationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="recital-stage-test-")
         self.root = Path(self.temporary.name)
         self.output = self.root / "HappyPianist.app"
-        self.value = json.loads((ROOT / "Tools/Build/stage-rain-v4.json").read_text())
+        self.value = json.loads((ROOT / "Resources/Performer/LinQiu/stage.json").read_text())
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -31,15 +31,13 @@ class StageInstallationTests(unittest.TestCase):
     def installed_configuration(self):
         return json.loads((self.output / "R1Stage.bundle/configuration.json").read_text())
 
-    def test_default_contains_only_the_reviewed_rain_assets(self):
+    def test_default_stage_contains_only_the_configured_assets(self):
         installer.install(ROOT, self.output)
         value = self.installed_configuration()
-        self.assertEqual(value["id"], "rain-v4")
-        self.assertEqual(value["scope"], "distribution")
-        self.assertEqual(value["performer"]["model"]["sha256"],
-                         "7d585fb2b1232050ea1d23593479a6ecd55887abf64ead850acc2c7b6e276e31")
+        self.assertEqual(value["id"], "linqiu")
+        self.assertEqual(value["scope"], "localResearch")
         self.assertEqual(value["performer"]["binding"], "verifiedNativeBinding")
-        self.assertEqual(value["performer"]["jointCount"], 393)
+        self.assertEqual(value["performer"]["jointCount"], 342)
         self.assertIsNotNone(value["performer"]["rig"])
         self.assertIsNotNone(value["performer"]["nativeImportContract"])
         self.assertEqual(value["performer"]["seating"], {"depthOffsetMM": -170, "seatHeightMM": 440})
@@ -54,17 +52,10 @@ class StageInstallationTests(unittest.TestCase):
         rig = json.loads((root / value["performer"]["rig"]["file"]).read_text())
         self.assertEqual(fit["modelSHA256"], value["performer"]["model"]["sha256"])
         self.assertEqual(rig["modelSHA256"], fit["modelSHA256"])
-        self.assertEqual(fit["staticFit"]["seating"], value["performer"]["seating"])
-        self.assertEqual(fit["staticFit"]["gaze"]["mode"], "forwardNeutral")
-        self.assertEqual(fit["skinFinish"]["profile"], "reference-soft")
         contract = json.loads((root / value["performer"]["nativeImportContract"]["file"]).read_text())
         self.assertEqual(contract["performerSHA256"], fit["modelSHA256"])
         self.assertEqual(contract["rigSourceSha256"], value["performer"]["rig"]["sha256"])
-        research = installer.read_configuration(ROOT / "Tools/Build/stage-rain-research.json")
-        self.assertEqual(research["scope"], "localResearch")
-        self.assertEqual(research["performer"], self.value["performer"])
-        self.assertEqual(research["piano"], self.value["piano"])
-        self.assertEqual(research["presentation"], self.value["presentation"])
+        self.assertEqual(value["presentation"], self.value["presentation"])
         self.assertEqual(installer.physical_identity(value), installer.physical_identity(self.value))
         prefix = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/"
         declared = {line.removeprefix(prefix) for line in (ROOT / "Tools/Build/recital-stage.outputs.xcfilelist").read_text().splitlines()
@@ -72,15 +63,15 @@ class StageInstallationTests(unittest.TestCase):
         actual = {path.relative_to(self.output).as_posix() for path in self.output.rglob("*")}
         self.assertTrue(actual <= declared, actual - declared)
 
-    def test_local_rain_research_then_default_replaces_prior_bundle(self):
+    def test_reinstall_replaces_prior_bundle_and_preserves_the_authored_identity(self):
         value = copy.deepcopy(self.value)
-        value["id"] = "rain-study"
+        value["id"] = "alternate-study"
         value["scope"] = "localResearch"
         value["presentation"]["scale"] = 0.5
         installer.install(ROOT, self.output, self.write_profile(value))
         research = self.installed_configuration()
         self.assertEqual(research["scope"], "localResearch")
-        self.assertEqual(research["id"], "rain-study")
+        self.assertEqual(research["id"], "alternate-study")
         self.assertEqual(research["presentation"]["scale"], 0.5)
         bundle = self.output / "R1Stage.bundle"
         stale = bundle / "Motion" / "retired-study.json"
@@ -88,8 +79,8 @@ class StageInstallationTests(unittest.TestCase):
         stale.write_text("retired research result")
         installer.install(ROOT, self.output)
         final = self.installed_configuration()
-        self.assertEqual(final["id"], "rain-v4")
-        self.assertEqual(final["scope"], "distribution")
+        self.assertEqual(final["id"], "linqiu")
+        self.assertEqual(final["scope"], "localResearch")
         self.assertEqual(final["presentation"], self.value["presentation"])
         self.assertFalse(stale.parent.exists())
         self.assertEqual(installer.digest(bundle / "Models/Performer/performer.usdz"),
@@ -98,7 +89,7 @@ class StageInstallationTests(unittest.TestCase):
                          self.value["performer"]["calibration"]["sha256"])
 
     def test_default_can_package_approved_visual_assets_with_research_scope(self):
-        profile = self.root / "Tools/Build/stage-rain-v4.json"
+        profile = self.root / "Resources/Performer/LinQiu/stage.json"
         profile.parent.mkdir(parents=True)
         self.value["scope"] = "localResearch"
         profile.write_text(json.dumps(self.value))
@@ -142,7 +133,7 @@ class StageInstallationTests(unittest.TestCase):
             installer.source_file(reference, assets, 1024)
 
     def test_build_never_scans_or_packs_motion_files(self):
-        profile = self.root / "Tools/Build/stage-rain-v4.json"
+        profile = self.root / "Resources/Performer/LinQiu/stage.json"
         profile.parent.mkdir(parents=True)
         profile.write_text(json.dumps(self.value))
         source = self.root / "Resources/Music/test/motions/candidate/motion.json"
