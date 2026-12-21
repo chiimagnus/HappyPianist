@@ -338,6 +338,40 @@ actor RecitalArchiveLoader {
             physical: nil, stage: loadStage())
     }
 
+    /// Prepare the physical input for a native author without requiring an archive.
+    /// The caller owns the existing score playback and may keep it unchanged if this
+    /// optional preparation or motion generation fails.
+    func prepareNativeMotionProgram(for reference: LoadedRecital) async throws -> LoadedRecital {
+        let entry = reference.entry
+        guard let source = entry.source, source.performanceFile == nil,
+              reference.scoreHash == source.scoreHash, reference.planHash == nil,
+              let stage = reference.stage, stage.nativeImportContract != nil else {
+            throw RecitalArchiveError.inconsistentPerformance
+        }
+        let options = ScorePreparationOptions.r1ReferencePlayback
+        let input = try await preparationSource(songID: source.songID, scoreURL: source.scoreURL,
+                                                folder: source.folderURL, options: options)
+        guard input.identity.scoreRevision == source.scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
+        let hands = PianoHandRouter().assignments(for: input.handRoutingInput)
+        let facts = try input.preparePerformance(handAssignments: hands)
+        let configuration = PianoPerformancePlanningConfiguration(keyboardSHA256: stage.configuration.piano.geometry.sha256,
+                                                                   leadInSeconds: reference.leadInSeconds)
+        let request = try PianoPerformancePlanningRequest(configuration: configuration, keyboardGeometryBytes: stage.geometryBytes)
+        let plan = try PianoPerformancePlanPreparation.prepare(facts.performancePlan, request: request,
+                                                               writtenVoices: facts.writtenPlanningVoices)
+        guard let physical = plan.physicalKeyPlan else { throw RecitalArchiveError.inconsistentPerformance }
+        let prepared = try facts.project(performancePlan: plan)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let planHash = RecitalStageResources.digest(try encoder.encode(plan))
+        let planned = try assemble(entry, prepared: prepared, options: options, configuration: configuration,
+                                   planHash: planHash, physical: physical, stage: stage)
+        guard planned.audioSequence.midiData == reference.audioSequence.midiData else {
+            throw RecitalArchiveError.inconsistentPerformance
+        }
+        return planned
+    }
+
     private func loadPlanned(_ entry: RecitalCatalog.Entry, scoreURL: URL, scoreHash: String,
                              planBytes: Data, reusing previous: ReusablePreparation?, rebuild: Bool,
                              damperInterpretation: PianoDamperInterpretation? = nil) async throws -> LoadedRecital {
