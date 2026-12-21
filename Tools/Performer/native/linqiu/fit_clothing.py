@@ -14,8 +14,8 @@ def bind_clothing(body, sweater, shorts):
                   for vertex in body.data.vertices]
     body.data.calc_loop_triangles()
 
-    def surface(allowed):
-        weights = [tuple((name, weight) for name, weight in row if allowed(name)) for row in influences]
+    def surface(carrier):
+        weights = [tuple((joint, weight) for name, weight in row if (joint := carrier(name))) for row in influences]
         supported = [sum(weight for _, weight in row) >= 0.5 for row in weights]
         triangles = [tuple(triangle.vertices) for triangle in body.data.loop_triangles
                      if all(supported[index] for index in triangle.vertices)]
@@ -35,12 +35,16 @@ def bind_clothing(body, sweater, shorts):
 
         return weights_at
 
-    torso = surface(lambda name: name.startswith(("pelvis", "spine_", "clavicle_")))
-    arms = {side: surface(lambda name, side=side:
-                          name.endswith("_" + side) and
-                          name.startswith(("clavicle_", "upperarm_", "lowerarm_", "wrist_", "hand_")))
-            for side in ("l", "r")}
-    hips = surface(lambda name: name.startswith(("pelvis", "spine_01", "thigh_")))
+    def sleeve_carrier(name, side):
+        if not name.endswith("_" + side):
+            return None
+        if name.startswith(("wrist_", "hand_")):
+            return "lowerarm_twist_01_" + side
+        return name if name.startswith(("clavicle_", "upperarm_", "lowerarm_")) else None
+
+    torso = surface(lambda name: name if name.startswith(("pelvis", "spine_", "clavicle_")) else None)
+    arms = {side: surface(lambda name, side=side: sleeve_carrier(name, side)) for side in ("l", "r")}
+    hips = surface(lambda name: name if name.startswith(("pelvis", "spine_01", "thigh_")) else None)
 
     sleeve_materials = {"sleeves", "cuffs"}
     regions = defaultdict(set)
@@ -102,6 +106,33 @@ def fit_seated_clothing(body, sweater, shorts):
         vertex.co = adjustments[key]
     shorts.data.update()
     return fit_shoulders(body, sweater, surface, skin_points, skin_triangles)
+
+
+def fit_cuffs(sweater, forearms):
+    mesh = sweater.data
+    fabric = defaultdict(set)
+    for face in mesh.polygons:
+        material = mesh.materials[face.material_index].name
+        if material in ("sleeves", "cuffs"):
+            for index in face.vertices:
+                fabric[tuple(mesh.vertices[index].co)].add(material)
+
+    adjusted = {}
+    for elbow, wrist in forearms:
+        axis = (wrist - elbow).normalized()
+        offsets = {point: Vector(point) - wrist for point in fabric if point[0] * wrist.x > 0}
+        along = {point: offset.dot(axis) for point, offset in offsets.items()}
+        seam = min(along[point] for point in offsets if "cuffs" in fabric[point])
+        for point, distance in along.items():
+            fraction = min(1.0, max(0.0, 1 + (distance - seam) / .045))
+            if fraction:
+                radial = (offsets[point] - distance * axis).normalized()
+                adjusted[point] = Vector(point) + fraction**2 * (3 - 2 * fraction) * (.007 * radial - .012 * axis)
+    for vertex in mesh.vertices:
+        point = adjusted.get(tuple(vertex.co))
+        if point is not None:
+            vertex.co = point
+    mesh.update()
 
 
 def fit_waist(body):

@@ -164,6 +164,8 @@ for ob in meshes:
     out_meshes[ob.name]=new
 shoulder_influences=clothing.fit_seated_clothing(out_meshes['Fitted body'],
     out_meshes['Foldover sweater'],out_meshes['Denim cutoffs'])
+clothing.fit_cuffs(out_meshes['Foldover sweater'],
+    [(world[f'lowerarm_{side}'].translation, world[f'hand_{side}'].translation) for side in ('l', 'r')])
 next(record for record in rows if record['source']=='Foldover sweater')['maxNonzeroInfluences']=shoulder_influences
 for ob in original:
     bpy.data.objects.remove(ob,do_unlink=True)
