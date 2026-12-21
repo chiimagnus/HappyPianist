@@ -61,12 +61,16 @@ enum RecitalEventMotion {
         return try Generation.Engine.subdivide(marks, maximumInterval: 0.10)
     }
 
+    private static func fingerLane(_ event: Event) -> Int {
+        (event.hand == .left ? 0 : 5) + event.finger - 1
+    }
+
     // A schedule with an exact same-key rearm still has two mechanical strokes.
     // The usual native interpolation, cap and surface reviews certify them separately.
     static func validateFingerTransfers(_ events: [Event]) throws {
         var previous = [(midi: Int, end: Double)?](repeating: nil, count: 10)
         for event in events {
-            let slot = (event.hand == .left ? 0 : 5) + event.finger - 1
+            let slot = fingerLane(event)
             if let old = previous[slot], !PianoMechanicalGate.permitsFingerTransfer(
                 from: old.midi, at: old.end, to: event.midi, at: event.start
             ) {
@@ -1000,18 +1004,21 @@ enum RecitalEventMotion {
         return index
     }
 
-    /// Two consecutive strokes of one physical key can share a return
-    /// trajectory. Use their actual gate lengths, including compressed
-    /// repetitions; an ordinary rest or an intervening finger ends the pair.
+    /// A return can be shared only when the consecutive strokes of the
+    /// physical key are also consecutive duties of the same finger.
     static func sharedRearms(_ events: [Event]) -> [String: String] {
         var result: [String: String] = [:]
-        for key in Dictionary(grouping: events, by: \.midi).values {
-            for (prior, next) in zip(key, key.dropFirst()) {
-                let free = next.start - prior.end
-                if prior.hand == next.hand, prior.finger == next.finger,
-                   free >= 0, free < min(prior.end - prior.release, next.strike - next.start) {
-                    result[prior.id] = next.id
-                }
+        var priorKey: [Int: Event] = [:]
+        var priorFinger = [String?](repeating: nil, count: 10)
+        for next in events {
+            let lane = fingerLane(next)
+            let previousKey = priorKey.updateValue(next, forKey: next.midi)
+            let previousFinger = priorFinger[lane]
+            priorFinger[lane] = next.id
+            guard let prior = previousKey, prior.id == previousFinger else { continue }
+            let free = next.start - prior.end
+            if free >= 0, free < min(prior.end - prior.release, next.strike - next.start) {
+                result[prior.id] = next.id
             }
         }
         return result

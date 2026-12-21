@@ -147,6 +147,16 @@ struct RecitalPerformerMotionHostTests {
         #expect(RecitalEventMotion.sharedRearms([first, alternate]).isEmpty)
         #expect(RecitalEventMotion.sharedRearms([first, differentKey]).isEmpty)
         #expect(RecitalEventMotion.sharedRearms([first, intervening, following]).isEmpty)
+
+        // An intervening stroke on another key also interrupts the returning
+        // finger's job, but not if a different finger handled that stroke.
+        let transfer = try event("transfer", key: 69, start: 0.5251, strike: 0.5252,
+                                 release: 0.5253, end: 0.5254)
+        let independent = try event("independent", key: 69, finger: 4, start: 0.5251, strike: 0.5252,
+                                    release: 0.5253, end: 0.5254)
+        try RecitalEventMotion.validateFingerTransfers([first, transfer, following])
+        #expect(RecitalEventMotion.sharedRearms([first, transfer, following]).isEmpty)
+        #expect(RecitalEventMotion.sharedRearms([first, independent, following]) == ["first": "following"])
         #expect(first.handDuty(at: first.end) == .release(1))
         #expect(next.handDuty(at: next.start) == .press)
     }
