@@ -28,14 +28,6 @@ final class RecitalSession {
     private static let noteBeamsKey = "recital.noteBeamsEnabled"
     @ObservationIgnored private let defaults: UserDefaults
     private(set) var noteBeamsEnabled: Bool
-    private static let touchesKey = "recital.touchesEnabled"
-    private(set) var touchesEnabled: Bool
-
-    func setTouchesEnabled(_ enabled: Bool) {
-        touchesEnabled = enabled
-        defaults.set(enabled, forKey: Self.touchesKey)
-        sharedStage?.updateTouches(at: positionSeconds)
-    }
     private(set) var requestedArchive: RecitalCatalog.Entry?
     private(set) var program: LoadedRecital?
     private(set) var isLoading = false
@@ -79,7 +71,6 @@ final class RecitalSession {
             try? PropertyListDecoder().decode(LastLibrarySelection.self, from: $0)
         }
         noteBeamsEnabled = self.defaults.bool(forKey: Self.noteBeamsKey)
-        touchesEnabled = self.defaults.bool(forKey: Self.touchesKey)
         self.loader = loader
         self.initiallyMuted = initiallyMuted
     }

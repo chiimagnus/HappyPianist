@@ -924,7 +924,6 @@ struct RecitalPerformerMotionHostTests {
         defer { settings.removePersistentDomain(forName: suite) }
         let session = RecitalSession(loader: loader, initiallyMuted: true, defaults: settings)
         session.setNoteBeamsEnabled(true)
-        session.setTouchesEnabled(true)
         await session.select(version)?.value
         let program = try #require(session.program)
         let clip = try #require(program.researchMotion)
@@ -980,10 +979,6 @@ struct RecitalPerformerMotionHostTests {
                 #expect(session.positionSeconds == original)
                 let beams = try #require(runtime.root.findEntity(named: "RecitalNoteBeams"))
                 #expect(beams.components[OpacityComponent.self] == nil)
-                if clip.touches != nil {
-                    let markers = try #require(runtime.root.findEntity(named: "RecitalTouchMarkers"))
-                    #expect(markers.components[OpacityComponent.self] == nil)
-                }
                 #expect(rig.select(.audience))
                 runtime.setHandsFront(false)
                 #expect(session.positionSeconds == original && session.playbackRate == .half)

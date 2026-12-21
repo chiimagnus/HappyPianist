@@ -14,7 +14,24 @@ import Testing
 
 /// Explicit, local-only export. Replays an external clip; never invokes motion generation.
 struct RecitalTouchExportTests {
-    typealias Track = RecitalTouchTrack
+    private enum TouchEvidence: String, Encodable, Sendable {
+        case contact, penetration, uncertain
+    }
+
+    private struct TouchPoint: Encodable, Sendable {
+        let midi: Int
+        let hand: RecitalSkinSurface.Hand
+        let finger: Int
+        /// Unscaled key-local metres, before the key's current rotation.
+        let position: SIMD3<Float>
+        let evidence: TouchEvidence
+    }
+
+    /// An empty sample records no touch; an unsampled time has no frame.
+    private struct TouchFrame: Encodable, Sendable {
+        let time: Double
+        let points: [TouchPoint]
+    }
 
     private struct InputIdentity: Encodable {
         let performanceFileSHA256: String
@@ -26,7 +43,7 @@ struct RecitalTouchExportTests {
         let kind = "offline-touch-audit"
         let input: InputIdentity
         let requested: ClosedRange<Double>
-        let frames: [Track.Frame]
+        let frames: [TouchFrame]
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HP_TOUCH_PERFORMANCE"] != nil))
@@ -60,8 +77,8 @@ struct RecitalTouchExportTests {
         try #require(samples.count > 1)
 
         let clock = ContinuousClock(), start = clock.now
-        var frames: [Track.Frame] = []
-        try await withThrowingTaskGroup(of: Track.Frame.self) { group in
+        var frames: [TouchFrame] = []
+        try await withThrowingTaskGroup(of: TouchFrame.self) { group in
             for (index, time) in samples.enumerated() {
                 try Task.checkCancellation()
                 if index >= 3, let frame = try await group.next() {
@@ -297,7 +314,7 @@ struct RecitalTouchExportTests {
             reviewers = try keyboard.keys.map { try PianoSurfaceContactReview(keyTriangles: $0.triangles) }
         }
 
-        func measure(_ pose: RecitalSkinSurface.Pose, time: Double, depths: [Float]) throws -> Track.Frame {
+        func measure(_ pose: RecitalSkinSurface.Pose, time: Double, depths: [Float]) throws -> TouchFrame {
             let surfaces = try rig.skin.deform(pose)
             let keys = try depths.enumerated().map { index, depth in
                 if depth == 0 { return raised[index] }
@@ -305,7 +322,7 @@ struct RecitalTouchExportTests {
                 return try keyboard.posedKey(midi: index + 21, depth: depth)
             }
             let tolerance = PianoHandContactSolver.contactDistanceScaleMeters
-            var points: [Track.Point] = []
+            var points: [TouchPoint] = []
             for pad in pads {
                 let vertices = pad.vertices.map { SIMD3<Double>(surfaces[$0.part].positions[$0.index]) }
                 let low = vertices.reduce(SIMD3<Double>(repeating: .infinity), simd_min) - tolerance
@@ -328,7 +345,7 @@ struct RecitalTouchExportTests {
                     let faces = pad.triangles.map { PianoContactGeometry.Triangle(
                         localSkin[$0.x], localSkin[$0.y], localSkin[$0.z]) }
                     let review = reviewers[index].review(skinTriangles: faces, maximumStoredResults: 1)
-                    let evidence: Track.Evidence
+                    let evidence: TouchEvidence
                     let point: SIMD3<Double>
                     if let witness = review.witnesses.first {
                         // Report the actual intrusion projected onto the finite cap,

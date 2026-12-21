@@ -159,7 +159,6 @@ struct RecitalWindowView: View {
                         .disabled(!playbackReady)
                     RecitalPlaybackSpeed(session: session)
                         .disabled(!playbackReady)
-                    RecitalTouchToggle(session: session)
                         .disabled(!playbackReady)
                     Button {
                         showsScore.toggle()
@@ -191,7 +190,6 @@ struct RecitalWindowView: View {
                     Spacer(minLength: 0)
                     programStatus
                 }
-                RecitalTouchStatus(session: session)
             } else {
                 Text("当前曲谱尚无同版完整演出")
                     .font(.subheadline)

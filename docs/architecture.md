@@ -112,8 +112,8 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 
 ### 空间表现
 
-琴键、踏板、制音器、乐谱及人物消费同一计划和时钟。光柱按物理击弦至开始松键呈现，触点只显示真实研究数据；
-二者不反向改写音乐。舞台几何以米为单位，+Y 向上、+Z 朝演奏者。展示变换不改变物理输入；
+琴键、踏板、制音器、乐谱及人物消费同一计划和时钟。光柱按物理击弦至开始松键呈现，不改写音乐。
+舞台几何以米为单位，+Y 向上、+Z 朝演奏者。展示变换不改变物理输入；
 同版动作只有经过验证的实际区间才驱动人物，区间外仍完整播放音乐、琴键和谱面。正式动作还须通过[演奏验收](testing.md#r1-quality)。
 
 ## 原生运行时与会话
@@ -129,7 +129,7 @@ ScorePreparation 显式选择逻辑乐器并建立 `ScoreNotationProjection`；�
 | HappyPianistMacApp / MacRecitalView | Mac 曲库窗口选曲、舞台操作及相机 |
 
 [Shared/PianoStage](../Shared/PianoStage/) 独占钢琴几何、绑定及机构，不处理曲目。
-Shared/Recital 管会话、舞台、乐谱、动作和离线触点；Shared/Audio 管采样与音频 I/O。
+Shared/Recital 管会话、舞台、乐谱和动作；Shared/Audio 管采样与音频 I/O。
 Mac 宿主使用共享原生引擎做生成和几何取证；visionOS 宿主另有专用研究探针。普通播放不运行这些测试。
 
 ### 现有用户流程

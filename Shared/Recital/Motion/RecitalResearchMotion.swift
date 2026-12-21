@@ -69,7 +69,6 @@ struct RecitalResearchMotion: Sendable {
 
     let document: Document
     let window: ClosedRange<Double>
-    var touches: RecitalTouchTrack?
     private let poseValidation: RecitalCompleteMotionDocument.Binding.PoseValidation
     private let times: [Double]
     private let rotationMotion: RecitalRotationMotion?

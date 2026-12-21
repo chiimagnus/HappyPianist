@@ -98,7 +98,6 @@ final class RecitalSpatialRuntime {
     private var motion: RecitalPianoMotion?
     private var piano: GrandPiano?
     private var noteBeams: RecitalNoteBeams?
-    private var touchMarkers: RecitalTouchMarkers?
     private(set) var performer: Entity?
     private var imported: RecitalNativeImportContract.Prepared?
     private var restTransforms: [[Transform]] = []
@@ -273,8 +272,6 @@ final class RecitalSpatialRuntime {
         motion = nil
         noteBeams?.root.removeFromParent()
         noteBeams = nil
-        touchMarkers?.root.removeFromParent()
-        touchMarkers = nil
         piano?.applyMechanics(depths: [Float](repeating: 0, count: 88), sustain: 0)
         keyHighlights?.apply(activeKeys: [])
     }
@@ -352,7 +349,6 @@ final class RecitalSpatialRuntime {
         }
         applyMechanics(motion, at: seconds)
         updateNoteBeams(at: seconds)
-        updateTouches(at: seconds)
     }
 
     private func applyMechanics(_ motion: RecitalPianoMotion, at seconds: Double) {
@@ -369,22 +365,6 @@ final class RecitalSpatialRuntime {
         #if os(macOS)
         keyHighlights?.apply(cues: pressed)
         #endif
-    }
-
-    func updateTouches(at seconds: Double) {
-        guard session?.touchesEnabled == true, let program,
-              let clip = program.researchMotion, clip.window.contains(seconds),
-              let track = clip.touches, let piano else {
-            touchMarkers?.root.removeFromParent()
-            touchMarkers = nil
-            return
-        }
-        if touchMarkers == nil {
-            let markers = RecitalTouchMarkers()
-            piano.entity.addChild(markers.root)
-            touchMarkers = markers
-        }
-        touchMarkers?.apply(track.frame(at: seconds), program: program, keys: piano.keys)
     }
 
     func updateNoteBeams(at seconds: Double) {
