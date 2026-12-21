@@ -1,3 +1,4 @@
+import PianoPerformance
 import simd
 import Testing
 @testable import HappyPianistMac
@@ -86,6 +87,49 @@ struct RecitalPlayingHandFormTests {
             // nanometres, not by a visible change in the hand shape.
             #expect(abs(transferred.drop - curvedDigit.drop) < 1e-7)
             #expect(abs(transferred.rise - curvedDigit.rise) < 1e-7)
+        }
+    }
+
+    @Test func passiveFingerClearanceUsesTheFiniteCapAndFollowsKeyDepth() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        let keyboard = engine.keyboard
+        let rest = Array(repeating: Float(0), count: 88)
+        var pressed = rest
+        pressed[60 - 21] = 1
+        pressed[61 - 21] = 0.5
+        let frames = try A.PassiveKeyDeck.frames(keyboard, depths: [rest, pressed, rest], checkBudget: {})
+        let white = try keyboard.posedKey(midi: 60, depth: 0).cap
+        let black = try keyboard.posedKey(midi: 61, depth: 0).cap
+        let z = (black.minimum.z + black.maximum.z) / 2
+        func under(_ cap: PianoContactGeometry.KeyCap) -> V {
+            V((cap.minimum.x + cap.maximum.x) / 2, white.minimum.y - 0.015, z)
+        }
+        let whitePoint = under(white)
+        let blackPoint = under(black)
+        let clearance = 0.006
+        let whiteRest = try #require(try white.verticalContact(at: whitePoint))
+        let blackRest = try #require(try black.verticalContact(at: blackPoint))
+        let whiteLift = try #require(try frames[0].clearance(at: whitePoint, preferred: clearance))
+        let blackLift = try #require(try frames[0].clearance(at: blackPoint, preferred: clearance))
+        #expect(abs(whiteLift.lift - (clearance - whiteRest.signedVerticalGapMeters)) < 1e-8)
+        #expect(abs(blackLift.lift - (clearance - blackRest.signedVerticalGapMeters)) < 1e-8)
+        #expect(blackLift.lift - whiteLift.lift > 0.005)
+        let unoccupied = V(whitePoint.x, 0, white.maximum.z + 0.01)
+        #expect(try frames[0].clearance(at: unoccupied, preferred: clearance) == nil)
+        let alreadyClear = V(whitePoint.x, whiteRest.point.y + 0.012, z)
+        #expect(try frames[0].clearance(at: alreadyClear, preferred: clearance) == nil)
+
+        for (midi, point) in [(60, whitePoint), (61, blackPoint)] {
+            let liveCap = try keyboard.posedKey(midi: midi, depth: pressed[midi - 21]).cap
+            let live = try #require(try liveCap.verticalContact(at: point))
+            let lift = try #require(try frames[1].clearance(at: point, preferred: clearance))
+            #expect(abs(lift.lift - (clearance - live.signedVerticalGapMeters)) < 1e-8)
+            #expect(lift.gradient == live.gradient)
+            let again = try #require(try frames[2].clearance(at: point, preferred: clearance))
+            let original = try #require(try frames[0].clearance(at: point, preferred: clearance))
+            #expect(again.lift == original.lift)
+            #expect(lift.lift < original.lift)
         }
     }
 }

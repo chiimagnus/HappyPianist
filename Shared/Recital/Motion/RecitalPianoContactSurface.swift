@@ -272,6 +272,14 @@ struct RecitalPianoContactSurface: Sendable {
         Triangle(point(t.a, transformedBy: m), point(t.b, transformedBy: m), point(t.c, transformedBy: m))
     }
 
+    private static func playingTriangles(_ key: Key, by transform: simd_double4x4) -> [Triangle] {
+        key.capTriangleIndices.map { posed(key.triangles[$0], by: transform) }
+    }
+
+    static func playingCap(_ key: Key, depth: Float) throws -> PianoContactGeometry.KeyCap {
+        try .init(triangles: playingTriangles(key, by: pose(key, depth: depth)))
+    }
+
     /// Verification queries the original complete key in key-local space. Only
     /// the finite playing cap needs to move to contact space, not the search BVH.
     struct ReviewKey: Sendable {
@@ -294,7 +302,7 @@ struct RecitalPianoContactSurface: Sendable {
                                   preparedBody: PianoHandSurfaceConstraints.Key?) throws -> ReviewKey {
         let transform = try pose(key, depth: depth)
         let inverse = simd_inverse(transform)
-        let caps = key.capTriangleIndices.map { posed(key.triangles[$0], by: transform) }
+        let caps = playingTriangles(key, by: transform)
         let highest = caps.reduce(-Double.infinity) { max($0, $1.a.y, $1.b.y, $1.c.y) }
         return try .init(depth: depth,
             body: preparedBody?.reposed(contactToKey: inverse)

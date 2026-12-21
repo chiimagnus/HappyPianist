@@ -108,12 +108,13 @@ enum RecitalEventMotion {
         // determines how both hands reach and leave the requested passage.
         let clock = try times(request.events, within: 0...duration)
         let depths = clock.map { request.pianoMotion.keyDepths(at: $0) }
+        let decks = try PassiveKeyDeck.frames(keyboard, depths: depths, checkBudget: checkBudget)
         let retaps = sharedRearms(request.events)
         let goals = try hands.map { hand in
             let guide = try HandBearing(hand: hand, keys: keys, events: request.events)
                 .route(through: clock, checkBudget: checkBudget)
             return Self.goals(hand, keys, caps, request.events, clock, depths, spreadIDs, spread,
-                              retaps: retaps, bearing: guide)
+                              retaps: retaps, bearing: guide, decks: decks)
         }
         let byID = Dictionary(uniqueKeysWithValues: request.events.map { ($0.id, $0) })
         let repeating = hands.map { hand in
@@ -888,6 +889,44 @@ enum RecitalEventMotion {
                     0.0003 - boundary.signedMarginMeters, turn.act(boundary.gradient))
         }
     }
+    /// Passive fingers clear only the actual capped surfaces under them.
+    /// Both hands at a mechanical knot share this deck.
+    struct PassiveKeyDeck {
+        var resting: [PianoContactGeometry.KeyCap] = []
+        var moving: [Int: PianoContactGeometry.KeyCap] = [:]
+
+        static func frames(_ keyboard: RecitalPianoContactSurface, depths: [[Float]],
+                           checkBudget: () throws -> Void) throws -> [Self] {
+            let resting = try keyboard.keys.map { try RecitalPianoContactSurface.playingCap($0, depth: 0) }
+            var byDepth = Array(repeating: [Float: PianoContactGeometry.KeyCap](), count: resting.count)
+            return try depths.map { depthsAtKnot in
+                try checkBudget()
+                var moving: [Int: PianoContactGeometry.KeyCap] = [:]
+                for (i, depth) in depthsAtKnot.enumerated() where depth > 0 {
+                    if let cap = byDepth[i][depth] {
+                        moving[i] = cap
+                    } else {
+                        let cap = try RecitalPianoContactSurface.playingCap(keyboard.keys[i], depth: depth)
+                        byDepth[i][depth] = cap
+                        moving[i] = cap
+                    }
+                }
+                return .init(resting: resting, moving: moving)
+            }
+        }
+
+        func clearance(at point: V, preferred: Double) throws -> (lift: Double, gradient: V)? {
+            var largest: (lift: Double, gradient: V)?
+            for (i, original) in resting.enumerated() {
+                let cap = moving[i] ?? original
+                guard let surface = try cap.verticalContact(at: point) else { continue }
+                let lift = preferred - surface.signedVerticalGapMeters
+                if lift > (largest?.lift ?? 0) { largest = (lift, surface.gradient) }
+            }
+            return largest
+        }
+    }
+
     struct Goal {
         let t: Double
         let blackFront, whiteTop, blackTop: Double
@@ -899,6 +938,7 @@ enum RecitalEventMotion {
         let transport: Bool
         let bearingInterval: ClosedRange<Double>?
         var upcoming: [Target] = []
+        var deck = PassiveKeyDeck()
 
         var supportTargets: [Target] { targets.compactMap { $0?.active == true ? $0 : nil } }
 
@@ -955,7 +995,8 @@ enum RecitalEventMotion {
 
     private static func goals(
         _ h: Hand, _ keys: [Key], _ caps: [ContactCap], _ events: [Event], _ times: [Double], _ depths: [[Float]],
-        _ spreadIDs: Set<String>, _ spread: Double, retaps: [String: String], bearing: [HandBearing.Sample]
+        _ spreadIDs: Set<String>, _ spread: Double, retaps: [String: String], bearing: [HandBearing.Sample],
+        decks: [PassiveKeyDeck]
     ) -> [Goal] {
         let notes = events.filter { ($0.hand == .left) == h.left }
         let focused = notes.filter { spreadIDs.contains($0.id) }
@@ -1055,7 +1096,7 @@ enum RecitalEventMotion {
                 t: t, blackFront: blackFront, whiteTop: whiteTop, blackTop: blackTop, targets: targets,
                 anchor: primary, seed: seed, nominal: phrase.bearing, carry: phrase.carry,
                 transport: phrase.arriving != nil || phrase.activity == 0, bearingInterval: phrase.bearingInterval,
-                upcoming: upcoming)
+                upcoming: upcoming, deck: decks[i])
         }
     }
 
@@ -1415,12 +1456,9 @@ enum RecitalEventMotion {
                         }
                     }
                 }
-                if (tar?.phase ?? .infinity) > 0.080 {
-                    let floor =
-                        hit.z < goal.blackFront + 0.014 ? goal.blackTop + 0.006 : goal.whiteTop + 0.008
-                    if hit.y < floor {
-                        update.add(grad(hit, -down, tip, pip), floor - hit.y, 0.002, f)
-                    }
+                if recoverPassiveForm, (tar?.phase ?? .infinity) > 0.080,
+                   let local = try goal.deck.clearance(at: hit, preferred: 0.006) {
+                    update.add(grad(hit, local.gradient, tip, pip), local.lift, 0.002, f)
                 }
             }
             let step = update.step(h, s)
