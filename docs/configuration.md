@@ -141,20 +141,13 @@ python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --write-xcode-
 正式空间描述携带 `stagePhysicalIdentity`，只有含动作时要求它与当前物理输入一致；
 无动作的完整音乐仍可使用静态人物和真实琴键／踏板回放。
 完整空间动作必须重新建立同版角色的独立可信绑定；不得仅修改动作哈希。静态配置直接由构建安装器装配。
-音乐导出使用同样的配置选择入口，见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
 
 <a id="performer-import"></a>
 ### 内部替换演奏人物
 
 只在开发构建中显式指定 `R1_STAGE_CONFIGURATION`，不要改正式构建基线。
 用同版 USDZ、rig、原生导入合同及个体标定更新配置，再按上文刷新 Xcode 输入清单。
-可先对包含 `performer.usdz`、`performer.json`、`rig.json`、`native-import-contract.json` 的目录做预检（可附 `calibration.json`）：
-
-```sh
-swift run --package-path Tools/PerformanceExport PerformanceExport --validate-performer /path/to/performer
-```
-
-`package-valid` 只证明文件和绑定元数据通过预检；还须用宿主测试验证 RealityKit 读回、坐姿和同版动作。
+可先按人物资产说明完成模型、骨架与绑定检查；最终仍须用宿主测试验证 RealityKit 读回和坐姿。
 资产制作见[人物资产制作](../Tools/Performer/README.md)。
 
 ### 运行时动作
@@ -165,7 +158,7 @@ swift run --package-path Tools/PerformanceExport PerformanceExport --validate-pe
 ### 音乐与空间归档
 
 App 不预装曲目。每首只需原始 MusicXML/MXL 和可选的 `.hpperformance`。「按谱播放」使用原谱的音符、速度、停顿和踏板，不预测指法或踏板，也不另存时间表或音频。
-联评版不含人物动作。可以比较踏板带来的延音；只换指法不会改变声音。若旧联评文件被拒，请用同份原谱[重新导出](../Tools/PerformanceExport/README.md#export-a-recital-version)，不用改谱。详见[归档与播放契约](architecture.md#r1-欣赏归档与播放)。
+联评版不含人物动作。可以比较踏板带来的延音；只换指法不会改变声音。详见[归档与播放契约](architecture.md#r1-欣赏归档与播放)。
 
 谱架由同版 MusicXML 生成原生谱纸和内存纹理，不打包 PDF/PNG；目前最多呈现开篇两页。
 音频由统一音源生成临时 CAF，不随曲谱分发。运行中若音频中断或输出设备变化，会暂停并提示恢复。
@@ -201,8 +194,7 @@ SLERP、实际形态权重线性插值，许可的解剖父级补偿平移由固
 静态转换可以不含 motion，用于明确标注的静态预览及候选审查；正式演出仍须通过同版完整动作与空间验收。
 带人物动作的版本必须有同版机械触键窗口；仅原谱播放按实际 MIDI 按住区间驱动琴键，不伪造手指或人物动作。
 
-资产制作与验证见 [钢琴资产](../Resources/Piano/README.md)、[人物资产](../Tools/Performer/README.md)；
-音乐重建见 [PerformanceExport](../Tools/PerformanceExport/README.md)。
+资产制作与验证见 [钢琴资产](../Resources/Piano/README.md) 与 [人物资产](../Tools/Performer/README.md)。
 
 ## 钢琴音源
 

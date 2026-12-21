@@ -23,7 +23,6 @@ PACKAGE_EDGES = {
         "musiccore", "musicxml", "pianonotation", "pianoperformance", "zipfoundation"
     },
     "realitykitcontent": set(),
-    "performanceexport": {"happypianistcore", "musiccore", "musicxml", "pianoperformance"},
 }
 INDEPENDENT = {"musiccore", "musicxml", "midifile", "midiio", "pianonotation", "pianoperformance",
                "musictranscription"}
@@ -410,8 +409,7 @@ class Project:
     def __init__(self, graph, name, identity):
         self.graph = graph
         self.identity = identity
-        self.allowed_packages = ({"roamer"} if identity == "roamer-project" else
-                                 set(PACKAGE_EDGES) - {"performanceexport"})
+        self.allowed_packages = {"roamer"} if identity == "roamer-project" else set(PACKAGE_EDGES)
         self.path = graph.root / name
         data = structured(["plutil", "-convert", "json", "-o", "-", str(self.path / "project.pbxproj")], self.path)
         self.objects = data["objects"]
@@ -540,12 +538,9 @@ class Project:
 def check(root):
     graph = Graph(root)
     for identity in sorted(PACKAGE_EDGES):
-        if identity == "performanceexport":
-            path = graph.root / "Tools/PerformanceExport"
-        else:
-            matches = [p for p in (graph.root / "Packages").iterdir() if p.name.casefold() == identity]
-            require(len(matches) == 1, f"missing or duplicate repository package: {identity}")
-            path = matches[0]
+        matches = [p for p in (graph.root / "Packages").iterdir() if p.name.casefold() == identity]
+        require(len(matches) == 1, f"missing or duplicate repository package: {identity}")
+        path = matches[0]
         graph.package(identity, path)
     for path in sorted((graph.root / "Packages").iterdir()):
         if (path / "Package.swift").is_file():

@@ -16,7 +16,7 @@ Vision Pro 真机、Simulator 及空间测试入口仅保留给未来明确恢�
 | 原生 UI | [独立原生 UI 测试](#独立原生-ui-测试) |
 | 空间交互 | [Roamer 取景与录制](#roamer-取景与录制) |
 | Vision Pro 真机 | `make test:device DEVICE_ID=<udid>` |
-| 离线工具及资产 | [演奏导出](../Tools/PerformanceExport/README.md) · [钢琴](../Resources/Piano/README.md) · [人物](../Tools/Performer/README.md) |
+| 资产 | [钢琴](../Resources/Piano/README.md) · [人物](../Tools/Performer/README.md) |
 
 优先用 Mac 宿主证明最终结果：用隔离的曲谱文件夹核对曲目发现、版本配对、源文件变更、断开及原件不被修改；
 可独立挂载的原生界面也在宿主检查。系统授权和冷启动恢复须走签名 App 的真实目录选择器，不能用直接注入目录代替。
@@ -246,10 +246,8 @@ xcresult、原始附件、取证和构建身份。
 通过真实曲库发现并冷读当前联评版本，检查文件标签或冻结计划与现行规则不符时不会进入播放。
 合成夹具只验证因果，不代替真实整曲听评；此项通过不代表人物动作通过。
 
-本机整曲保真回归可向 Mac 宿主传入 `TEST_RUNNER_HAPPYPIANIST_JOINT_WHOLE_FIXTURES`。
-在该目录放 `K2/score.musicxml`（Trinity 整曲）和 `Schumann/score.mxl`（《狂欢节·肖邦》），
-并分别用[正式导出](../Tools/PerformanceExport/README.md#export-a-recital-version)生成 `Reference` 和 `Joint` 两个同谱版本。
-此回归核整曲原谱、所有实体键与原踏板、会话准备播放及独立采样文件，不自动写回输入目录。
+本机整曲保真回归可向 Mac 宿主传入 `TEST_RUNNER_HAPPYPIANIST_JOINT_WHOLE_FIXTURES`，
+提供配对的同谱演奏版本；此回归核整曲原谱、所有实体键与原踏板、会话准备播放及独立采样文件，不自动写回输入目录。
 
 <a id="r1-quality"></a>
 ## 完整演出验收
@@ -259,7 +257,7 @@ xcresult、原始附件、取证和构建身份。
 - 发现一处异常，先在整曲和其他曲目中查有没有同类问题，追到共用的动作机制再改。用局部片段复现和反证，不为某首曲或某个小节加特例。
 - 同一算法修正要复查曲首、曲中和曲尾，覆盖近音换指、实际跨区、同手和跨手的持音与新按键重叠。
   既复测已知失败，也保护原本自然的动作；至少再用一首不同织体的真实曲目做回归。
-- 优先生成同一条连续的整曲动作，再处理局部精度。按[原生导出流程](../Tools/PerformanceExport/README.md#play-an-external-motion-candidate)打包，从 Mac 实际曲库冷读；未生成区间[不用旧轨或静止姿态填补](../AGENTS.md#开发前)。
+- 优先生成同一条连续的整曲动作，再处理局部精度；未生成区间[不用旧轨或静止姿态填补](../AGENTS.md#开发前)。
 
 <a id="whole-motion-preview"></a>
 #### 整曲观感预览

@@ -56,10 +56,6 @@ class Fixture:
                 target("NotationIntegrationTests", [product("PianoNotation"), '"HappyPianistTestFixtures"'], True),
             ],
         )
-        self.package("PerformanceExport", [
-            "../../Packages/HappyPianistCore", "../../Packages/MusicCore",
-        ], [target("PerformanceExport", [product("ScorePreparation", "HappyPianistCore"), product("MusicCore")])],
-            path=self.root / "Tools/PerformanceExport", executable=True)
         self.package("Roamer", [], [target("RoamerAutomation")], path=base / "Roamer")
         self.project(self.app_project, roamer=False)
         self.project(self.roamer_project, roamer=True)

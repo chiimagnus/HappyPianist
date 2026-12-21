@@ -1,6 +1,6 @@
 import Foundation
 
-/// Authored asset selection shared by the native host and offline performance export.
+/// Authored asset selection shared by the native host and asset validation tools.
 /// All paths are relative to an explicitly supplied resource root, not to the score archive.
 public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     public static let staticPerformerModelExtensions = ["usd", "usda", "usdc", "usdz"]
