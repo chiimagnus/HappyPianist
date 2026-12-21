@@ -183,10 +183,6 @@ enum RecitalEventMotion {
             let point = center(e).x, half = xAllowance[e.finger - 1] + keys[e.midi - 21].width * 0.41
             return (point - half)...(point + half)
         }
-        private func overlap(_ a: Interval, _ b: Interval) -> Interval? {
-            let lo = max(a.lowerBound, b.lowerBound), hi = min(a.upperBound, b.upperBound)
-            return lo <= hi ? lo...hi : nil
-        }
         private func clip(_ value: Double, _ r: Interval) -> Double {
             min(r.upperBound, max(r.lowerBound, value))
         }
@@ -195,14 +191,86 @@ enum RecitalEventMotion {
             return q * q * q * (10 + q * (6 * q - 15))
         }
 
-        // The previous sample is a route state, not another positional
-        // objective. A note that has only begun preparing may move the palm
-        // inside the held support interval, never replace the old hold.
+        struct LateralKnot {
+            let time: Double
+            let nominal: Double
+            let support: Interval?
+            var nextSupport: Interval? = nil
+            var preparation: Double = 0
+        }
+
+        private static func overlap(_ a: Interval, _ b: Interval) -> Interval? {
+            let lo = max(a.lowerBound, b.lowerBound), hi = min(a.upperBound, b.upperBound)
+            return lo <= hi ? lo...hi : nil
+        }
+
+        /// Whole-score support guide, not a certificate of native contact.
+        /// Propagate the next usable region back on the same physical clock,
+        /// then choose a single continuous route. An incompatible future
+        /// region cannot erase the support owed at an earlier knot.
+        static func lateralRoute(_ knots: [LateralKnot], startingAt initial: Double,
+                                 speed: Double, checkBudget: () throws -> Void) throws -> [Double] {
+            guard !knots.isEmpty else { return [] }
+            var reserved = knots.map(\.support)
+            for i in knots.indices.reversed().dropFirst() {
+                if i.isMultiple(of: 32) { try checkBudget() }
+                guard let ahead = reserved[i + 1] else { continue }
+                let travel = speed * (knots[i + 1].time - knots[i].time)
+                let entry = (ahead.lowerBound - travel)...(ahead.upperBound + travel)
+                if let support = knots[i].support {
+                    reserved[i] = overlap(support, entry) ?? support
+                } else {
+                    reserved[i] = entry
+                }
+            }
+
+            func contained(_ x: Double, by interval: Interval) -> Double {
+                min(interval.upperBound, max(interval.lowerBound, x))
+            }
+            var x = initial, time = knots[0].time
+            return try knots.enumerated().map { i, knot in
+                if i.isMultiple(of: 32) { try checkBudget() }
+                let radius = speed * (knot.time - time)
+                let travel = (x - radius)...(x + radius)
+                let preferred: Double
+                if let support = knot.support {
+                    let stable = contained(x, by: support)
+                    let toward = contained(stable, by: knot.nextSupport ?? support)
+                    preferred = stable + (toward - stable) * knot.preparation
+                } else {
+                    preferred = knot.nominal
+                }
+                if let reservation = reserved[i] {
+                    if let feasible = overlap(travel, reservation) {
+                        x = contained(preferred, by: feasible)
+                    } else {
+                        x = contained(contained(x, by: reservation), by: travel)
+                    }
+                } else {
+                    x = contained(preferred, by: travel)
+                }
+                time = knot.time
+                return x
+            }
+        }
+
         func route(through times: [Double], checkBudget: () throws -> Void) throws -> [Sample] {
-            var i = 0, active = [Event](), last: Event?, released: Event?, x = relaxed.x
+            var i = 0, active = [Event](), last: Event?, released: Event?
+            let speed = max(frame / RecitalEventMotion.approachHorizon, 1.18)
             var z = relaxed.z, time = times.first ?? 0
-            var output = [Sample]()
+            var knots = [LateralKnot](), output = [Sample]()
+            knots.reserveCapacity(times.count)
             output.reserveCapacity(times.count)
+
+            func intersection(_ events: [Event]) -> Interval? {
+                guard let first = events.first else { return nil }
+                var interval = range(first)
+                for e in events.dropFirst() {
+                    guard let common = Self.overlap(interval, range(e)) else { return nil }
+                    interval = common
+                }
+                return interval
+            }
             for (j, now) in times.enumerated() {
                 if j.isMultiple(of: 32) { try checkBudget() }
                 for e in active where e.release <= now && e.release > (released?.release ?? -.infinity) {
@@ -219,77 +287,65 @@ enum RecitalEventMotion {
                 let next = i < notes.count ? notes[i] : nil
                 let pending = active.filter { $0.handDuty(at: now) == .press }
                 let firstArrival = pending.map(\.strike).min()
+                let entering = pending.filter { $0.strike == firstArrival }
                 let bearing = active.filter { $0.handDuty(at: now) == .hold }
-                let physical = bearing.isEmpty ? pending.filter { $0.strike == firstArrival } : bearing
+                // A genuine overlap is available from the start of key
+                // travel. If it does not share a region, retain the old
+                // support; the native author still has to solve both duties.
+                let physical = bearing.isEmpty ? entering : bearing
+                let corridor = intersection(bearing + pending) ?? intersection(physical)
                 let nearest = active.isEmpty ? min(last.map { now - $0.end } ?? .infinity,
                     next.map { $0.start - now } ?? .infinity) : 0
                 let activeLevel = 1 - phase(nearest / RecitalEventMotion.releaseHorizon)
-                let cue = pending.first(where: { $0.strike == firstArrival }) ?? next
-                var corridor: Interval?
-                var feasible = !physical.isEmpty
-                for e in physical {
-                    let b = range(e)
-                    if let old = corridor { corridor = overlap(old, b); if corridor == nil { feasible = false; break } }
-                    else { corridor = b }
-                }
-                let average = physical.isEmpty ? relaxed :
+                let cue = entering.first ?? next
+                var target = physical.isEmpty ? relaxed :
                     physical.reduce(V.zero) { $0 + center($1) } / Double(physical.count)
-                var target = average
                 var carry = 0.0
                 var arriving: String?
-                // A new register needs one hand movement. A nearby note
-                // shares the bearing and should come from its own finger.
                 if let source = bearing.last ?? released, let cue,
                    source.id != cue.id, source.strike < cue.strike,
-                   overlap(range(source), range(cue)) == nil {
+                   Self.overlap(range(source), range(cue)) == nil {
                     let leave = min(source.release, cue.start)
-                    let reach = cue.strike
-                    let u = clip((now - leave) / (reach - leave), 0...1)
+                    let u = clip((now - leave) / (cue.strike - leave), 0...1)
                     carry = sin(.pi * u) * sin(.pi * u)
                     arriving = cue.id
                 }
-                if let c = corridor, feasible {
-                    target.x = clip(x, c)
-                    if let cue {
-                        let toward = range(cue)
-                        let move = max(0, cue.strike - now)
-                        // Move toward the next bearing without leaving the
-                        // current one. Disjoint regions are a transfer, not a
-                        // request to hold two distant keys with one palm.
-                        let advance = overlap(c, toward).map { clip(x, $0) } ?? clip(center(cue).x, c)
-                        target.x += (advance - target.x) * (1 - phase(move / RecitalEventMotion.approachHorizon))
-                    }
+                var knot = LateralKnot(time: now, nominal: target.x, support: corridor)
+                if let corridor, let cue {
+                    let toward = range(cue)
+                    let boundary = clip(center(cue).x, corridor)
+                    knot.nextSupport = Self.overlap(corridor, toward) ?? (boundary...boundary)
+                    knot.preparation = 1 - phase(max(0, cue.strike - now) / RecitalEventMotion.approachHorizon)
                 } else if physical.isEmpty {
                     if let old = released, let next, old.release < next.strike {
                         let a = center(old), b = center(next)
                         let span = next.strike - old.release
-                        // A long quiet rest does not require a hand hanging
-                        // halfway between two registers.
                         let departure = max(old.release, next.strike - max(RecitalEventMotion.releaseHorizon, span * 0.5))
                         let v = phase((now - departure) / (next.strike - departure))
                         target = a + (b - a) * v
                     } else if let cue = next ?? last {
-                        let c = center(cue)
-                        target = relaxed + (c - relaxed) * activeLevel
+                        target = relaxed + (center(cue) - relaxed) * activeLevel
                     }
+                    knot = .init(time: now, nominal: target.x, support: corridor)
                 }
-                let dt = now - time
-                // Perform geometry and arm continuity in the actual native
-                // fitter; this caps only the desired guide's changes on short
-                // mechanical adjacent time stamps, including repeated keys.
-                let dx = dt * max(frame / RecitalEventMotion.approachHorizon, 1.18)
-                x += clip(target.x - x, -dx...dx)
-                z += clip((target.z - 0.013) - z, -dx...dx)
+                let dz = (now - time) * speed
+                z += clip((target.z - 0.013) - z, -dz...dz)
                 let ordered = physical.map { keys[$0.midi - 21].x }.sorted()
                 let aperture = ordered.count <= 1 ? 0 :
                     phase((ordered.last! - ordered.first!) / max(0.001, naturalSpan))
                 let rise = carry * keys.first(where: \.black)!.width * 0.5
-                output.append(.init(bearing: V(x, relaxed.y + (whiteTop + 0.074 - relaxed.y) * activeLevel + rise, z),
+                output.append(.init(bearing: V(0, relaxed.y + (whiteTop + 0.074 - relaxed.y) * activeLevel + rise, z),
                                     effort: aperture, activity: activeLevel, carry: carry, arriving: arriving,
-                                    bearingInterval: feasible ? corridor : nil))
+                                    bearingInterval: corridor))
+                knots.append(knot)
                 time = now
             }
-            return output
+            let lateral = try Self.lateralRoute(knots, startingAt: relaxed.x, speed: speed, checkBudget: checkBudget)
+            return zip(output, lateral).map { sample, x in
+                .init(bearing: V(x, sample.bearing.y, sample.bearing.z), effort: sample.effort,
+                      activity: sample.activity, carry: sample.carry, arriving: sample.arriving,
+                      bearingInterval: sample.bearingInterval)
+            }
         }
     }
 
