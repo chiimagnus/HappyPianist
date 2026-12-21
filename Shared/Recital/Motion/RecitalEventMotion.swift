@@ -415,6 +415,7 @@ enum RecitalEventMotion {
         let axes: [V]
         let vertices: [PadVertex]
         let restMark: V
+        let arch: FingerMaterialArch?
     }
     /// A palm plane in the native rig's contact space. Its landmarks are
     /// measured on the bound palm skin, not on the active finger or wrist axis.
@@ -650,6 +651,78 @@ enum RecitalEventMotion {
             return (hit, c + r2 * (d.restMark - d.pivots[2]), tip, pip)
         }
     }
+    struct FingerMaterialArch {
+        struct Site {
+            let point, distal, middle: V
+        }
+
+        struct Measure {
+            let base, middle, pad: Site
+            let fraction, rise, drop: Double
+            let archGradient, palmNormal: V
+
+            func deficit(to relaxed: Measure) -> SIMD2<Double> {
+                .init(max(0, relaxed.rise - rise), max(0, relaxed.drop - drop))
+            }
+        }
+
+        let base, middle, pad: Ray
+        let length: Double
+
+        init(pivots: [V], skin: [Ray], padSkin: [Ray]) {
+            func restPoint(_ ray: Ray) -> V {
+                (pivots[0] * ray.weights.x + ray.proximal)
+                    + (pivots[1] * ray.weights.y + ray.middle)
+                    + (pivots[2] * ray.weights.z + ray.tip)
+            }
+            func average(_ rays: [Ray]) -> Ray {
+                let q = rays.reduce(Ray(proximal: .zero, middle: .zero, tip: .zero, weights: .zero)) {
+                    .init(proximal: $0.proximal + $1.proximal, middle: $0.middle + $1.middle,
+                          tip: $0.tip + $1.tip, weights: $0.weights + $1.weights)
+                }
+                let count = Double(rays.count)
+                return .init(proximal: q.proximal / count, middle: q.middle / count,
+                             tip: q.tip / count, weights: q.weights / count)
+            }
+            func station(_ point: V) -> Ray {
+                average(skin.sorted {
+                    simd_length_squared(restPoint($0) - point) < simd_length_squared(restPoint($1) - point)
+                }.prefix(12).map { $0 })
+            }
+            let first = station(pivots[0] + (pivots[1] - pivots[0]) * 0.20)
+            let center = station(pivots[1] + (pivots[2] - pivots[1]) * 0.20)
+            let end = average(padSkin)
+            base = first
+            middle = center
+            pad = end
+            length = simd_distance(restPoint(first), restPoint(end))
+        }
+
+        func measure(_ finger: FingerPose, forward: V, normal: V) -> Measure? {
+            func shape(_ sample: Ray) -> Site {
+                let distal = finger.q2.act(sample.tip)
+                let medial = finger.q1.act(sample.middle)
+                let p = finger.a * sample.weights.x + finger.q0.act(sample.proximal)
+                    + finger.b * sample.weights.y + medial + finger.c * sample.weights.z + distal
+                let lever = (finger.c - finger.b) * sample.weights.z + medial + distal
+                return .init(point: p, distal: distal, middle: lever)
+            }
+            let a = shape(base), b = shape(middle), c = shape(pad)
+            let chord = c.point - a.point
+            let span = simd_dot(chord, forward)
+            // A fully folded digit has no forward chord; its existing local
+            // joint arc still owns the recovery from that extreme.
+            guard span > length * 0.10 else { return nil }
+            let center = b.point - a.point
+            let fraction = simd_dot(center, forward) / span
+            guard 0 < fraction, fraction < 1 else { return nil }
+            let rise = simd_dot(center - fraction * chord, normal)
+            let gradient = normal - forward * (simd_dot(chord, normal) / span)
+            return .init(base: a, middle: b, pad: c, fraction: fraction, rise: rise,
+                         drop: -simd_dot(chord, normal), archGradient: gradient, palmNormal: normal)
+        }
+    }
+
     struct State {
         var x = Vars.zero
         var p = V.zero
@@ -1079,7 +1152,10 @@ enum RecitalEventMotion {
             let j = 7 + 4*f
             for i in j..<(j+4) { ref.x[i] = g.seed.x[i] }
         }
-        var state = try fingerPose(h, g, ref, ref, steps: 4, &update)
+        func playingSupport(_ candidate: State) throws -> State {
+            try fingerPose(h, g, candidate, ref, steps: 4, &update, recoverPassiveForm: false)
+        }
+        var state = try playingSupport(ref)
         let reference = palm.x
         var measures = reachFeedback(h, g, state)
         if measures.allSatisfy({ $0.effort < 0.10 }) { return palm }
@@ -1126,7 +1202,7 @@ enum RecitalEventMotion {
             var proposed = state
             for j in 0..<7 { proposed.x[j] += change[j] * 0.75 }
             proposed.limit(h)
-            let after = try fingerPose(h,g,proposed,ref,steps:4,&update)
+            let after = try playingSupport(proposed)
             let newMeasures = reachFeedback(h,g,after)
             guard newMeasures.count == measures.count,
                   newMeasures.allSatisfy({ role in
@@ -1145,6 +1221,38 @@ enum RecitalEventMotion {
         return next
     }
 
+    private struct PassiveFingerForm {
+        let geometry: FingerMaterialArch
+        let target: FingerMaterialArch.Measure
+        let freedom: Double
+
+        init?(_ hand: Hand, _ goal: Goal, _ digit: Int) {
+            guard goal.targets[digit]?.followsKey != true,
+                  let geometry = hand.digits[digit].arch else { return nil }
+            guard let relaxed = geometry.measure(goal.seed.forward(hand, digit),
+                forward: hand.form.forward, normal: hand.form.normal) else { return nil }
+            let idle: Double
+            if let role = goal.targets[digit] {
+                switch role.duty {
+                case .release(let progress): idle = smooth(progress)
+                case .free: idle = smooth(role.phase / approachHorizon)
+                default: return nil
+                }
+            } else { idle = 1 }
+            guard idle > 0 else { return nil }
+            self.geometry = geometry
+            target = relaxed
+            // The hand may unfold in motion. Nearby upcoming roles keep
+            // the authority to prepare; only genuinely passive fingers relax.
+            freedom = (1 + goal.carry) / idle
+        }
+
+        func measure(_ finger: FingerPose, hand: Hand, rotation: Q) -> FingerMaterialArch.Measure? {
+            geometry.measure(finger, forward: rotation.act(hand.form.forward),
+                             normal: rotation.act(hand.form.normal))
+        }
+    }
+
     private static func handFormLoss(_ hand: Hand, _ state: State, _ goal: Goal) -> Double {
         let palm = hand.form.orientationLoss(state.q, goal)
         return (1..<5).reduce(palm) { subtotal, finger in
@@ -1155,7 +1263,8 @@ enum RecitalEventMotion {
     }
 
     private static func fingerPose(
-        _ h: Hand, _ goal: Goal, _ start: State, _ prior: State, steps: Int, _ update: inout Update
+        _ h: Hand, _ goal: Goal, _ start: State, _ prior: State, steps: Int, _ update: inout Update,
+        recoverPassiveForm: Bool = true
     ) throws -> State {
         var s = start
         s.limit(h)
@@ -1172,6 +1281,7 @@ enum RecitalEventMotion {
                 shapePrior[j] += (goal.seed.x[j] - shapePrior[j]) * handForm
             }
         }
+        let passiveForms = (0..<5).map { recoverPassiveForm ? PassiveFingerForm(h, goal, $0) : nil }
         for _ in 0..<steps {
             update.reset((shapePrior - s.x) / scales)
             for f in 0..<5 {
@@ -1189,6 +1299,23 @@ enum RecitalEventMotion {
                     g[j + 2] = simd_dot(finger.flex1, simd_cross(pip ?? p - finger.b, dir))
                     g[j + 3] = simd_dot(finger.flex2, simd_cross(tip ?? p - finger.c, dir))
                     return g
+                }
+                if let posture = passiveForms[f], let measured = posture.measure(finger, hand: h, rotation: s.q) {
+                    func row(_ site: FingerMaterialArch.Site, _ axis: V) -> Vars {
+                        grad(site.point, axis, site.distal, site.middle)
+                    }
+                    let deficit = measured.deficit(to: posture.target)
+                    let flexibility = posture.geometry.length * (0.10 * posture.freedom)
+                    if deficit.x > 0 {
+                        let axis = measured.archGradient
+                        let q = row(measured.middle, axis) - row(measured.base, axis) * (1 - measured.fraction)
+                            - row(measured.pad, axis) * measured.fraction
+                        update.add(q, deficit.x, flexibility, f)
+                    }
+                    if deficit.y > 0 {
+                        let axis = measured.palmNormal
+                        update.add(row(measured.base, axis) - row(measured.pad, axis), deficit.y, flexibility, f)
+                    }
                 }
                 // Reduce inward crowding of adjacent non-thumb rays. Linearize
                 // each endpoint against the current adjacent posture so the wrist
@@ -2255,10 +2382,13 @@ extension RecitalNativeMotionGeneration.Engine {
                     !pad.material.isEmpty
                 else { throw invalid }
                 var mark = V(repeating: .infinity)
-                let vertices = try pad.material.map { point -> E.PadVertex in
-                    guard let r = try ray(point, joints, pivots) else {
+                let padRays = try pad.material.map { point -> E.Ray in
+                    guard let sample = try ray(point, joints, pivots) else {
                         throw RecitalNativeMotionGeneration.Failure.input("Pad uses a joint outside its digit: \(side) \(finger + 1)")
                     }
+                    return sample
+                }
+                let vertices = padRays.map { r -> E.PadVertex in
                     let p = (pivots[1] * r.weights.y + r.middle) + (pivots[2] * r.weights.z + r.tip)
                         + (pivots[0] * r.weights.x + r.proximal)
                     if p.y < mark.y { mark = p }
@@ -2274,7 +2404,8 @@ extension RecitalNativeMotionGeneration.Engine {
                     }
                 }
                 guard edges.count >= vertices.count else { throw invalid }
-                return E.Digit(edges: edges, pivots: pivots, axes: axes, vertices: vertices, restMark: mark)
+                let arch = finger == 0 ? nil : E.FingerMaterialArch(pivots: pivots, skin: edges, padSkin: padRays)
+                return E.Digit(edges: edges, pivots: pivots, axes: axes, vertices: vertices, restMark: mark, arch: arch)
             }
             let palmPoints = sideParts.flatMap { part -> [V] in
                 let first = partOffsets[part]

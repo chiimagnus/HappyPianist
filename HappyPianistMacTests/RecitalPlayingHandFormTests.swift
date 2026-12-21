@@ -48,4 +48,44 @@ struct RecitalPlayingHandFormTests {
             #expect((7..<27).allSatisfy { change[$0] == 0 })
         }
     }
+
+    @Test func nativeFingerArcDistinguishesAnOpenHandFromAFlatFingerWithoutDependingOnTheArm() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        for hand in try engine.eventHands() {
+            let digit = 2
+            let landmarks = try #require(hand.digits[digit].arch)
+            let first = 7 + digit * 4
+            func observe(_ pose: A.State) throws -> A.FingerMaterialArch.Measure {
+                try #require(landmarks.measure(pose.forward(hand, digit),
+                    forward: pose.q.act(hand.form.forward), normal: pose.q.act(hand.form.normal)))
+            }
+            var straight = A.State()
+            straight.limit(hand)
+            var relaxed = straight
+            relaxed.x[first] = 0.18
+            relaxed.x[first + 2] = 0.30
+            relaxed.x[first + 3] = 0.16
+            let flatHand = try observe(straight)
+            let curvedDigit = try observe(relaxed)
+            #expect(curvedDigit.drop > flatHand.drop)
+            #expect(curvedDigit.rise > flatHand.rise)
+            #expect(flatHand.deficit(to: curvedDigit).x > 0)
+            #expect(flatHand.deficit(to: curvedDigit).y > 0)
+            #expect(curvedDigit.deficit(to: flatHand) == .zero)
+
+            // A real transfer reorients the hand without itself flattening
+            // or curling its unoccupied fingers.
+            relaxed.x[0] = 0.13
+            relaxed.x[2] = -0.12
+            relaxed.x[3] = 0.20
+            relaxed.x[5] = -0.16
+            relaxed.refreshArm(hand)
+            let transferred = try observe(relaxed)
+            // Bind axes originate in Float; a rigid pose may differ by
+            // nanometres, not by a visible change in the hand shape.
+            #expect(abs(transferred.drop - curvedDigit.drop) < 1e-7)
+            #expect(abs(transferred.rise - curvedDigit.rise) < 1e-7)
+        }
+    }
 }
