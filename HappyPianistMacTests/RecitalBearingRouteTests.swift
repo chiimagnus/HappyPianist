@@ -1,4 +1,6 @@
+import Foundation
 import PianoPerformance
+import ScorePreparation
 import Testing
 @testable import HappyPianistMac
 
@@ -123,22 +125,31 @@ struct RecitalBearingRouteTests {
         let onlyHold = try sample([old])
         let current = try #require(onlyHold.bearingInterval)
         var near: (G.Event, Bearing.Interval)?
-        for key in 61...69 {
+        var shortGap: G.Event?
+        for key in 61...78 {
             let incoming = try next(key)
             let incomingGuide = try sample([incoming])
             let target = try #require(incomingGuide.bearingInterval)
             let lower = max(current.lowerBound, target.lowerBound)
             let upper = min(current.upperBound, target.upperBound)
-            if lower <= upper && (lower != current.lowerBound || upper != current.upperBound) {
+            if near == nil && lower <= upper && (lower != current.lowerBound || upper != current.upperBound) {
                 near = (incoming, lower...upper)
-                break
             }
+            let gap = target.lowerBound - current.upperBound
+            if shortGap == nil && gap > 0.042 && gap < 0.065 { shortGap = incoming }
+            if near != nil && shortGap != nil { break }
         }
         let (neighbor, shared) = try #require(near)
         let nearGuide = try sample([old, neighbor])
         #expect(nearGuide.bearingInterval == shared)
+        #expect(!nearGuide.contestedBearing)
         #expect(nearGuide.bearing.z == onlyHold.bearing.z)
         #expect(nearGuide.effort == onlyHold.effort)
+
+        let close = try #require(shortGap)
+        let closeGuide = try sample([old, close])
+        #expect(closeGuide.bearingInterval == current)
+        #expect(!closeGuide.contestedBearing)
 
         let far = try next(81)
         let onlyFar = try sample([far])
@@ -146,7 +157,54 @@ struct RecitalBearingRouteTests {
         #expect(separate.lowerBound > current.upperBound)
         let farGuide = try sample([old, far])
         #expect(farGuide.bearingInterval == current)
+        #expect(farGuide.contestedBearing)
         #expect(farGuide.bearing.z == onlyHold.bearing.z)
+    }
+
+    @Test func aRemoteAttackCannotPullTheOldFingerOffBeforeRelease() async throws {
+        typealias A = RecitalEventMotion
+        typealias G = RecitalNativeMotionGeneration
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let program = try await loader.load(MacRecitalDemo.entry(loader: loader))
+        let stage = try #require(program.stage)
+        let request = try G.Request(program: program)
+        let incoming = try #require(request.events.first { note in
+            note.hand == .left && note.midi == 57 && request.events.contains { old in
+                old.hand == .left && old.midi == 41 && old.release == note.strike
+            }
+        })
+        let departing = try #require(request.events.first {
+            $0.hand == .left && $0.midi == 41 && $0.release == incoming.strike
+        })
+        let engine = try await G.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
+        let intent = try A.gestureScore(hands, request: request, geometry: stage.geometry,
+            keyboard: engine.keyboard, duration: request.duration, checkBudget: {})
+        let window = (departing.start - 0.18)...(incoming.strike + 0.30)
+        let indices = intent.clock.indices.filter { window.contains(intent.clock[$0]) }
+        let goals = intent.goals.map { hand in indices.map { hand[$0] } }
+        let clock = indices.map { intent.clock[$0] }
+        let authored = try A.author(hands, goals, clock, repeating: intent.repeating, evidence: { _, _ in nil },
+            checkBudget: {})
+        let before = try #require(clock.lastIndex { $0 < departing.release })
+        let release = try #require(clock.firstIndex(of: departing.release))
+        let after = try #require(clock.lastIndex { $0 < window.upperBound })
+
+        func gap(at index: Int, event: G.Event) throws -> Double {
+            let target = try #require(goals[0][index].targets[event.finger - 1])
+            try #require(target.event.id == event.id)
+            let pose = A.preparationState(hands[0], authored[index], side: 0)
+            let contact = pose.forward(hands[0], event.finger - 1)
+                .samples(hands[0].digits[event.finger - 1], target.normal).hit
+            let error = try target.bearingError(at: contact)
+            return hypot(error.edge, error.rise)
+        }
+        let beforeRelease = try gap(at: before, event: departing)
+        let atRelease = try gap(at: release, event: departing)
+        let afterTravel = try gap(at: after, event: incoming)
+        #expect(beforeRelease < 0.006)
+        #expect(atRelease < 0.006)
+        #expect(afterTravel < 0.012)
     }
 
     private func checkSpeed(_ x: [Double], times: [Double], limit: Double) {

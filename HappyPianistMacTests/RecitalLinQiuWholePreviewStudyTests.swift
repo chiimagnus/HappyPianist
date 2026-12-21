@@ -34,10 +34,9 @@ struct RecitalLinQiuWholePreviewStudyTests {
             let review = try engine.gestureReview(request: request, stage: stage)
             let intent = try RecitalEventMotion.gestureScore(review.hands, request: request, geometry: stage.geometry,
                 keyboard: engine.keyboard, duration: request.duration, checkBudget: check)
-            let mechanicalTimes = Set(request.events.flatMap { [$0.start, $0.strike, $0.release, $0.end] })
             var knots = [intent.clock.startIndex]
             for index in intent.clock.indices.dropFirst() {
-                if index == intent.clock.count - 1 || mechanicalTimes.contains(intent.clock[index])
+                if index == intent.clock.count - 1 || intent.goals.contains(where: { $0[index].anchor })
                     || intent.clock[index] - intent.clock[knots[knots.count - 1]] >= 1.0 / 24 {
                     knots.append(index)
                 }
@@ -49,6 +48,10 @@ struct RecitalLinQiuWholePreviewStudyTests {
                 intent.goals.map { goals in knots.map { goals[$0] } }, knots.map { intent.clock[$0] },
                 repeating: intent.repeating, evidence: { _, _ in nil }, checkBudget: check)
             try #require(samples.first?.time == 0 && samples.last?.time == request.duration)
+            let times = Set(samples.map(\.time))
+            #expect(request.events.allSatisfy { note in
+                [note.start, note.strike, note.release, note.end].allSatisfy(times.contains)
+            })
             print("LINQIU_PREVIEW_AUTHORED", samples.count)
             let ordered = try review.paths.map { name in try #require(engine.rig.rest.jointNames.firstIndex(of: name)) }
             let frames: [RecitalCompleteMotionDocument.Pose] = try samples.map { sample in

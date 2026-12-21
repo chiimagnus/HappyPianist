@@ -9,6 +9,8 @@ import simd
 enum RecitalEventMotion {
     static let approachHorizon = 0.185
     static let releaseHorizon = 0.48
+    private static let wristSpeedMetersPerSecond = 2.4
+    private static let armTimeMargin = 1.25
     typealias Generation = RecitalNativeMotionGeneration
     typealias Event = Generation.Event
 
@@ -153,6 +155,8 @@ enum RecitalEventMotion {
             let carry: Double
             let arriving: String?
             let bearingInterval: Interval?
+            let contestedBearing: Bool
+            var catchingUp = false
         }
         let notes: [Event]
         let keys: [Key]
@@ -304,10 +308,21 @@ enum RecitalEventMotion {
                     i += 1
                 }
                 let next = i < notes.count ? notes[i] : nil
-                let pending = active.filter { $0.handDuty(at: now) == .press }
+                let prior = active.filter { $0.strike < now && now <= $0.release }
+                let remaining = active.filter { now <= $0.strike }
+                let contestedBearing = intersection(prior).map { support in
+                    remaining.contains { event in
+                        let destination = range(event)
+                        let span = max(destination.lowerBound - support.upperBound,
+                                       support.lowerBound - destination.upperBound)
+                        let available = (event.strike - event.start) / RecitalEventMotion.armTimeMargin
+                        return span > RecitalEventMotion.wristSpeedMetersPerSecond * available
+                    }
+                } ?? false
+                let pending = contestedBearing ? remaining : active.filter { $0.handDuty(at: now) == .press }
                 let firstArrival = pending.map(\.strike).min()
                 let entering = pending.filter { $0.strike == firstArrival }
-                let bearing = active.filter { $0.handDuty(at: now) == .hold }
+                let bearing = contestedBearing ? prior : active.filter { $0.handDuty(at: now) == .hold }
                 // A genuine overlap is available from the start of key
                 // travel. If it does not share a region, retain the old
                 // support; the native author still has to solve both duties.
@@ -355,15 +370,20 @@ enum RecitalEventMotion {
                 let rise = carry * keys.first(where: \.black)!.width * 0.5
                 output.append(.init(bearing: V(0, relaxed.y + (whiteTop + 0.074 - relaxed.y) * activeLevel + rise, z),
                                     effort: aperture, activity: activeLevel, carry: carry, arriving: arriving,
-                                    bearingInterval: corridor))
+                                    bearingInterval: corridor, contestedBearing: contestedBearing))
                 knots.append(knot)
                 time = now
             }
             let lateral = try Self.lateralRoute(knots, startingAt: relaxed.x, speed: speed, checkBudget: checkBudget)
+            var owesTransfer = false
             return zip(output, lateral).map { sample, x in
-                .init(bearing: V(x, sample.bearing.y, sample.bearing.z), effort: sample.effort,
+                let catchingUp = owesTransfer && !sample.contestedBearing &&
+                    sample.bearingInterval.map { !$0.contains(x) } == true
+                owesTransfer = sample.contestedBearing || catchingUp
+                return .init(bearing: V(x, sample.bearing.y, sample.bearing.z), effort: sample.effort,
                       activity: sample.activity, carry: sample.carry, arriving: sample.arriving,
-                      bearingInterval: sample.bearingInterval)
+                      bearingInterval: sample.bearingInterval, contestedBearing: sample.contestedBearing,
+                      catchingUp: catchingUp)
             }
         }
     }
@@ -860,8 +880,10 @@ enum RecitalEventMotion {
         let phase: Double
         let duty: Event.HandDuty
         let followsRearm: Bool
+        var closesProtectedHold = false
         var active: Bool { duty.requiresContact }
-        var followsKey: Bool { active || followsRearm }
+        var bearsKey: Bool { active || closesProtectedHold }
+        var followsKey: Bool { bearsKey || followsRearm }
 
         func bearingError(at point: V) throws -> (rise: Double, normal: V, edge: Double, inward: V) {
             let local = turn.inverse.act(point - cap.origin)
@@ -958,10 +980,13 @@ enum RecitalEventMotion {
         let carry: Double
         let transport: Bool
         let bearingInterval: ClosedRange<Double>?
+        var contestedBearing = false
+        var catchingUp = false
         var upcoming: [Target] = []
         var deck = PassiveKeyDeck()
 
         var supportTargets: [Target] { targets.compactMap { $0?.active == true ? $0 : nil } }
+        var needsTravel: Bool { transport || catchingUp }
 
         // Nearer keys are a palm preparation, not a request to press.
         // A future duty of the same finger does not ask it to hold two keys.
@@ -1031,10 +1056,10 @@ enum RecitalEventMotion {
         let blackTop = keys.filter(\.black).map(\.top).max()!
         let whiteTop = keys.filter { !$0.black }.map(\.top).max()!
         return times.enumerated().map { (i, t) in
-            var primary = false
+            let phrase = bearing[i]
+            var primary = i > 0 && bearing[i - 1].catchingUp && !phrase.catchingUp && phrase.bearingInterval != nil
             var targets = [Target?](repeating: nil, count: 5)
             var seed = State()
-            let phrase = bearing[i]
             for f in 0..<5 {
                 let col = lists[f]
                 let c = fingerCursor(col, from: cursors[f], at: t)
@@ -1081,7 +1106,8 @@ enum RecitalEventMotion {
                 if w > 0 {
                     targets[f] = Target(event: n, key: k, cap: cap, turn: turn, weight: w,
                                         center: center, normal: normal, phase: approach, duty: duty,
-                                        followsRearm: followsRearm)
+                                        followsRearm: followsRearm,
+                                        closesProtectedHold: phrase.contestedBearing && duty == .release(0))
                 }
             }
             let distance = focused.reduce(Double.infinity) { min($0, max(0, $1.start - t, t - $1.end)) }
@@ -1120,6 +1146,7 @@ enum RecitalEventMotion {
                 t: t, blackFront: blackFront, whiteTop: whiteTop, blackTop: blackTop, targets: targets,
                 anchor: primary, seed: seed, nominal: phrase.bearing, carry: phrase.carry,
                 transport: phrase.arriving != nil || phrase.activity == 0, bearingInterval: phrase.bearingInterval,
+                contestedBearing: phrase.contestedBearing, catchingUp: phrase.catchingUp,
                 upcoming: upcoming, deck: decks[i])
         }
     }
@@ -1167,7 +1194,7 @@ enum RecitalEventMotion {
                                       includePreparation: Bool = true) -> [ReachFeedback] {
         var held = Set<Int>()
         let steering = g.targets.compactMap { target -> Target? in
-            guard let target, includePreparation ? target.followsKey : target.active else { return nil }
+            guard let target, includePreparation ? target.followsKey : target.bearsKey else { return nil }
             held.insert(target.event.finger)
             return target
         } + (includePreparation ? g.upcoming.filter {
@@ -1206,10 +1233,22 @@ enum RecitalEventMotion {
 
     private static let comfortableReach = 0.10
 
-    static func requiredSupportLoss(_ hand: Hand, _ goal: Goal, _ pose: State) -> Double {
-        reachFeedback(hand, goal, pose, includePreparation: false).reduce(0) { total, contact in
+    struct SupportLoss {
+        var established = 0.0
+        var total = 0.0
+
+        mutating func accumulate(_ loss: Self, over seconds: Double = 1) {
+            established += loss.established * seconds
+            total += loss.total * seconds
+        }
+    }
+
+    static func requiredSupportLoss(_ hand: Hand, _ goal: Goal, _ pose: State) -> SupportLoss {
+        reachFeedback(hand, goal, pose, includePreparation: false).reduce(into: SupportLoss()) { loss, contact in
             let miss = max(0, contact.effort - comfortableReach)
-            return total + miss * miss
+            let penalty = miss * miss
+            loss.total += penalty
+            if goal.contestedBearing && contact.target.event.strike < goal.t { loss.established += penalty }
         }
     }
 
@@ -1338,7 +1377,7 @@ enum RecitalEventMotion {
     /// The range encloses a few natural bend/spread templates; it's a
     /// search guide, never proof that the hand fits or the score cannot.
     static func palmRegion(_ hand: Hand, _ goal: Goal, at palm: State) -> PalmRegion? {
-        palmRegion(hand, shape: goal.seed, targets: goal.supportTargets, at: palm)
+        palmRegion(hand, shape: goal.seed, targets: goal.targets.compactMap { $0?.bearsKey == true ? $0 : nil }, at: palm)
     }
 
     private static func palmRegion(_ hand: Hand, shape seed: State, targets: [Target], at palm: State) -> PalmRegion? {
@@ -1557,7 +1596,7 @@ enum RecitalEventMotion {
         let poses: [State]
         let outgoing: Vars
         var approach: Double = 0
-        var supportLoss: Double = 0
+        var supportLoss = SupportLoss()
     }
 
     private static func directionOfTravel(_ hand: Hand, _ state: State, _ rate: Vars) -> V {
@@ -1582,9 +1621,9 @@ enum RecitalEventMotion {
         let inherited = directionOfTravel(hand, start, incoming)
         let ordinaryTravel = simd_dot(ordinary.p - start.p, heading)
         guard simd_dot(inherited, heading) < 0 || ordinaryTravel < 0 else { return nil }
-        let travel = 1.25 * armCost(hand, start.x, target.x)
+        let travel = armTimeMargin * armCost(hand, start.x, target.x)
         let coasting = State(x: start.x + incoming * elapsed)
-        let toTurn = 1.25 * armCost(hand, start.x, coasting.x)
+        let toTurn = armTimeMargin * armCost(hand, start.x, coasting.x)
         // Position-only lead assumes the arm can reverse instantaneously.
         // Start earlier only by the measured travel and inherited motion.
         guard seconds <= approachHorizon + travel + toTurn else { return nil }
@@ -1601,7 +1640,7 @@ enum RecitalEventMotion {
         let tail: [State]
         let outgoing: [Vars]
         let section: [Sample]
-        let supportLoss: Double
+        let supportLoss: SupportLoss
         let handForm: Double
     }
 
@@ -1651,7 +1690,7 @@ enum RecitalEventMotion {
             }
         }
         var tree = [GesturePrefix(parent: nil, tail: rest, outgoing: [.zero, .zero],
-                                  section: [sample(0, rest[0], rest[1])], supportLoss: 0, handForm: 0)]
+                                  section: [sample(0, rest[0], rest[1])], supportLoss: .init(), handForm: 0)]
         var frontier = [0]
         var reserve: Int?
         for k in seams.indices.dropLast() {
@@ -1669,7 +1708,7 @@ enum RecitalEventMotion {
                 let variants = try hands.indices.map { side -> [HandSegment] in
                     let hand = hands[side], initial = prefix.tail[side], plan = goals[side]
                     let previous = prefix.outgoing[side]
-                    let transport = (start...end).contains { plan[$0].transport }
+                    let transport = (start...end).contains { plan[$0].needsTravel }
                     let coasting = repeating.indices.contains(side) &&
                         repeating[side].contains { $0.contains(clock[start]) && $0.contains(clock[end]) }
                     var choices: [PalmChoice] = transport ? [.lead, .nearSide] : [.stay, .followKeyTravel]
@@ -1677,7 +1716,7 @@ enum RecitalEventMotion {
                     if !plan[end].sharedSupportTargets.isEmpty { choices.append(.respondToReach) }
                     // Coasting does not displace the ordinary candidates:
                     // another finger of this hand can need a new support.
-                    if coasting { choices.insert(.continueTravel, at: 0) }
+                    if coasting || plan[start].catchingUp { choices.insert(.continueTravel, at: 0) }
                     var attack: (target: State, time: Double, turn: PalmSegment?)?
                     let mayTravel = plan[start].supportTargets.allSatisfy { $0.event.release <= clock[end] }
                     if let targeting = followingAttack[side][start], targeting >= end, !coasting,
@@ -1800,14 +1839,14 @@ enum RecitalEventMotion {
                         // This is travel time, not a claim of physical contact.
                         for i in result.indices {
                             let ready = result[i].poses.last!
-                            let travel = armCost(hand, ready.x, attack.target.x) * 1.25
+                            let travel = armCost(hand, ready.x, attack.target.x) * armTimeMargin
                             result[i].approach = max(0, travel - until) / available
                         }
                     }
                     for index in result.indices {
-                        result[index].supportLoss = ((start + 1)...end).reduce(0) { total, knot in
+                        result[index].supportLoss = ((start + 1)...end).reduce(into: SupportLoss()) { total, knot in
                             let loss = requiredSupportLoss(hand, plan[knot], result[index].poses[knot - start])
-                            return total + loss * (clock[knot] - clock[knot - 1])
+                            total.accumulate(loss, over: clock[knot] - clock[knot - 1])
                         }
                     }
                     return result
@@ -1840,15 +1879,21 @@ enum RecitalEventMotion {
                                     handFormLoss(hands[1], right.poses[i], goals[1][t])
                             return total + cost * (clock[t] - clock[t - 1])
                         }
+                        var supportLoss = prefix.supportLoss
+                        supportLoss.accumulate(left.supportLoss)
+                        supportLoss.accumulate(right.supportLoss)
                         complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
                                               outgoing: [left.outgoing, right.outgoing],
                                               section: Array(poses.dropFirst()),
-                                              supportLoss: prefix.supportLoss + left.supportLoss + right.supportLoss,
+                                              supportLoss: supportLoss,
                                               handForm: prefix.handForm + form + elapsed * (left.approach + right.approach)))
                     }
                 }
             }
-            complete.sort { ($0.supportLoss, $0.handForm) < ($1.supportLoss, $1.handForm) }
+            complete.sort {
+                ($0.supportLoss.established, $0.supportLoss.total, $0.handForm) <
+                    ($1.supportLoss.established, $1.supportLoss.total, $1.handForm)
+            }
             guard let best = complete.first else {
                 if let nearestBlock {
                     throw Generation.Failure.noConnectedGesture(section: clock[start]...clock[end],
@@ -1860,7 +1905,7 @@ enum RecitalEventMotion {
             tree.append(best)
             let ahead = min(end + 1, clock.count - 1)
             let playing = hands.indices.filter { side in
-                goals[side][ahead].transport || goals[side][ahead].targets.contains { $0?.active == true }
+                goals[side][ahead].needsTravel || goals[side][ahead].targets.contains { $0?.active == true }
             }
             func different(_ a: GesturePrefix, _ b: GesturePrefix) -> Bool {
                 a.outgoing != b.outgoing || zip(a.tail, b.tail).contains { $0.0.x != $0.1.x }
@@ -2053,7 +2098,7 @@ enum RecitalEventMotion {
     }
 
     static func canConnect(_ h: Hand, _ u: State, _ v: State, _ elapsed: Double) -> Bool {
-        let dt = elapsed / 1.25
+        let dt = elapsed / armTimeMargin
         guard dt > 0, armCost(h, u.x, v.x) <= dt, wristRate(h, u.x, v.x, dt).upper <= 6 else { return false }
         let d = v.x - u.x
         for j in stride(from: 7, to: 27, by: 4) {
@@ -2078,7 +2123,7 @@ enum RecitalEventMotion {
         let extra = 0.5 * (h.l1 * ra * ra + h.l2 * rb * rb)
         let d = y - x
         return max(
-            (simd_distance(a.wrist, b.wrist) + extra) / 2.4,
+            (simd_distance(a.wrist, b.wrist) + extra) / wristSpeedMetersPerSecond,
             max(ra, rb, rw, hypot(d[3], d[4]), hypot(d[5], d[6])) / 5.85)
     }
 }
