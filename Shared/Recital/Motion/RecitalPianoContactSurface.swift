@@ -276,10 +276,6 @@ struct RecitalPianoContactSurface: Sendable {
         key.capTriangleIndices.map { posed(key.triangles[$0], by: transform) }
     }
 
-    static func playingCap(_ key: Key, depth: Float) throws -> PianoContactGeometry.KeyCap {
-        try .init(triangles: playingTriangles(key, by: pose(key, depth: depth)))
-    }
-
     /// Verification queries the original complete key in key-local space. Only
     /// the finite playing cap needs to move to contact space, not the search BVH.
     struct ReviewKey: Sendable {

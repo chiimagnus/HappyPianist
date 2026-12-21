@@ -90,6 +90,57 @@ struct RecitalPlayingHandFormTests {
         }
     }
 
+    @Test func aReturningFingerUsesTheClosedNeighborNotTheProjectedCap() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        let keyboard = engine.keyboard
+        let depths = Array(repeating: Float(0), count: 88)
+        let deck = try #require(try A.PassiveKeyDeck.frames(keyboard, depths: [depths], checkBudget: {}).first)
+        let raised = try keyboard.posedKey(midi: 61, depth: 0)
+        let bounds = raised.surface.maximum - raised.surface.minimum
+        // Find original closed material outside the black key's playing plateau.
+        var sample: V?
+        search: for x in [0.05, 0.10, 0.90, 0.95] {
+            for y in [0.25, 0.45, 0.65] {
+                for z in [0.10, 0.30, 0.50, 0.70, 0.85] {
+                    let p = raised.surface.minimum + V(x, y, z) * bounds
+                    let distance = try raised.surface.signedDistance(to: p)
+                    if distance.isInside, distance.gradient.y >= 0, try raised.cap.verticalContact(at: p) == nil {
+                        sample = p
+                        break search
+                    }
+                }
+            }
+        }
+        let bodyPoint = try #require(sample)
+        let wanted = try raised.surface.signedDistance(to: bodyPoint)
+        let exit = try #require(try deck.returnExit([bodyPoint], excluding: 60))
+        #expect(exit.direction == wanted.gradient)
+        #expect(exit.distance == -wanted.signedDistanceMeters)
+        #expect(try deck.returnExit([bodyPoint], excluding: 61) == nil)
+
+        var lowSample: V?
+        bottom: for x in [0.3, 0.5, 0.7] {
+            for z in [0.3, 0.5, 0.7] {
+                for y in [0.02, 0.06, 0.10] {
+                    let p = raised.surface.minimum + V(x, y, z) * bounds
+                    let near = try raised.surface.signedDistance(to: p)
+                    guard near.isInside, near.gradient.y < 0 else { continue }
+                    let insideNeighbor = try deck.resting.contains { key in
+                        guard key.midi != 61 else { return false }
+                        return try key.surface.signedDistance(to: p).isInside
+                    }
+                    if !insideNeighbor {
+                        lowSample = p
+                        break bottom
+                    }
+                }
+            }
+        }
+        let insideBelow = try #require(lowSample)
+        #expect(try deck.returnExit([insideBelow], excluding: 60) == nil)
+    }
+
     @Test func passiveFingerClearanceUsesTheFiniteCapAndFollowsKeyDepth() async throws {
         let stage = try await RecitalStageResources.bundled()
         let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)

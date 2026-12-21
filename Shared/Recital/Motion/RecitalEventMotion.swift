@@ -635,6 +635,23 @@ enum RecitalEventMotion {
             }
             return (back, left, right, backB, leftB, rightB, backM, leftM, rightM)
         }
+        /// A returning digit may leave its old cap, but not through the body of a neighboring key.
+        func returningClearance(
+            _ digit: Digit, over deck: PassiveKeyDeck, excluding midi: Int
+        ) throws -> (point: V, tip: V, middle: V, distance: Double, direction: V)? {
+            let base = simd_double3x3(q0), middle = simd_double3x3(q1), distal = simd_double3x3(q2)
+            let skin = digit.edges.map { ray in
+                (a * ray.weights.x + base * ray.proximal)
+                    + (b * ray.weights.y + middle * ray.middle)
+                    + (c * ray.weights.z + distal * ray.tip)
+            }
+            guard let exit = try deck.returnExit(skin, excluding: midi) else { return nil }
+            let ray = digit.edges[exit.point]
+            let tip = distal * ray.tip
+            return (skin[exit.point], tip, (c - b) * ray.weights.z + middle * ray.middle + tip,
+                    exit.distance, exit.direction)
+        }
+
         func passiveClearance(_ digit: Digit, over deck: PassiveKeyDeck) throws
             -> (hit: V, tip: V, pip: V, lift: Double, gradient: V)?
         {
@@ -909,27 +926,53 @@ enum RecitalEventMotion {
     /// Passive fingers clear only the actual capped surfaces under them.
     /// Both hands at a mechanical knot share this deck.
     struct PassiveKeyDeck {
-        var resting: [PianoContactGeometry.KeyCap] = []
-        var moving: [Int: PianoContactGeometry.KeyCap] = [:]
+        var resting: [RecitalPianoContactSurface.PosedKey] = []
+        var moving: [Int: RecitalPianoContactSurface.PosedKey] = [:]
 
         static func frames(_ keyboard: RecitalPianoContactSurface, depths: [[Float]],
                            checkBudget: () throws -> Void) throws -> [Self] {
-            let resting = try keyboard.keys.map { try RecitalPianoContactSurface.playingCap($0, depth: 0) }
-            var byDepth = Array(repeating: [Float: PianoContactGeometry.KeyCap](), count: resting.count)
+            let resting = try keyboard.keys.map { try keyboard.posedKey(midi: $0.midi, depth: 0) }
+            var byDepth = Array(repeating: [Float: RecitalPianoContactSurface.PosedKey](), count: resting.count)
             return try depths.map { depthsAtKnot in
                 try checkBudget()
-                var moving: [Int: PianoContactGeometry.KeyCap] = [:]
+                var moving: [Int: RecitalPianoContactSurface.PosedKey] = [:]
                 for (i, depth) in depthsAtKnot.enumerated() where depth > 0 {
-                    if let cap = byDepth[i][depth] {
-                        moving[i] = cap
+                    if let key = byDepth[i][depth] {
+                        moving[i] = key
                     } else {
-                        let cap = try RecitalPianoContactSurface.playingCap(keyboard.keys[i], depth: depth)
-                        byDepth[i][depth] = cap
-                        moving[i] = cap
+                        let key = try keyboard.posedKey(midi: keyboard.keys[i].midi, depth: depth)
+                        byDepth[i][depth] = key
+                        moving[i] = key
                     }
                 }
                 return .init(resting: resting, moving: moving)
             }
+        }
+
+        func returnExit(_ skin: [V], excluding midi: Int) throws -> (point: Int, distance: Double, direction: V)? {
+            guard let first = skin.first else { return nil }
+            var lower = first, upper = first
+            for point in skin.dropFirst() {
+                lower = simd_min(lower, point)
+                upper = simd_max(upper, point)
+            }
+            var worst: (point: Int, distance: Double, direction: V)?
+            for (index, original) in resting.enumerated() where original.midi != midi {
+                let body = (moving[index] ?? original).surface
+                guard (0..<3).allSatisfy({ lower[$0] <= body.maximum[$0] && body.minimum[$0] <= upper[$0] })
+                else { continue }
+                for (i, point) in skin.enumerated() where (0..<3).allSatisfy({
+                    body.minimum[$0] <= point[$0] && point[$0] <= body.maximum[$0]
+                }) {
+                    let exit = try body.signedDistance(to: point)
+                    // Do not offer a path out through the underside of the key.
+                    guard exit.isInside, exit.gradient.y >= 0 else { continue }
+                    if -exit.signedDistanceMeters > (worst?.distance ?? 0) {
+                        worst = (i, -exit.signedDistanceMeters, exit.gradient)
+                    }
+                }
+            }
+            return worst
         }
 
         func clearance(of pad: [V], preferred: Double) throws -> (point: Int, lift: Double, gradient: V)? {
@@ -941,7 +984,7 @@ enum RecitalEventMotion {
             }
             var largest: (point: Int, lift: Double, gradient: V)?
             for (key, original) in resting.enumerated() {
-                let cap = moving[key] ?? original
+                let cap = (moving[key] ?? original).cap
                 let top = cap.maximum.y + preferred
                 guard lower.y < top, upper.x >= cap.minimum.x, lower.x <= cap.maximum.x,
                       upper.z >= cap.minimum.z, lower.z <= cap.maximum.z else { continue }
@@ -1451,6 +1494,10 @@ enum RecitalEventMotion {
                         let contact = try t.bearingError(at: hit)
                         if contact.edge == 0 && contact.rise > 0 {
                             update.add(grad(hit, contact.normal, tip, pip), contact.rise, ySigma, f)
+                        }
+                        if let exit = try finger.returningClearance(d, over: goal.deck, excluding: t.event.midi) {
+                            update.add(grad(exit.point, exit.direction, exit.tip, exit.middle),
+                                       exit.distance, 0.00055, f)
                         }
                     } else {
                         update.add(grad(side, keyAxis), center.x - side.x, xSigma / t.weight, f)
