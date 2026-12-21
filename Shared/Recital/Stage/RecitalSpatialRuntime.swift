@@ -116,6 +116,12 @@ final class RecitalSpatialRuntime {
     }
 
     #if os(macOS)
+    var performerPreviewBench: Entity? {
+        guard stage.configuration.performer.id == "linqiu", let piano,
+              let reference = piano.geometry.bench else { return nil }
+        return piano.entity.findEntity(named: reference.node)
+    }
+
     var handsFraming: RecitalHandsFraming? {
         guard let piano, let low = piano.geometry.keys.first, let high = piano.geometry.keys.last,
               let white = piano.geometry.keys.first(where: { $0.midi == 60 }) else { return nil }

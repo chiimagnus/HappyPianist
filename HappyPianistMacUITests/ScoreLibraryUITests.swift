@@ -71,6 +71,34 @@ final class ScoreLibraryUITests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: score), Data(Self.musicXML.utf8))
     }
 
+    func testRecitalCanSwitchFromTheSystemPerformerMenu() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: bundleID)
+        XCTAssertEqual(app.state, .notRunning)
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let stage = app.windows["Happy Pianist"]
+        let viewpoint = stage.descendants(matching: .any).matching(identifier: "recital.viewpoint").firstMatch
+        XCTAssertTrue(viewpoint.waitForExistence(timeout: 30))
+
+        let performers = app.menuBars.menuBarItems["人物"]
+        XCTAssertTrue(performers.exists)
+        performers.click()
+        let skeleton = performers.menuItems["骨架（静态预览）"]
+        XCTAssertTrue(performers.menuItems["林秋"].exists)
+        XCTAssertTrue(skeleton.exists)
+        skeleton.click()
+        let audience = NSPredicate(format: "value == %@", "观众视角")
+        wait(for: [XCTNSPredicateExpectation(predicate: audience, object: viewpoint)], timeout: 20)
+
+        performers.click()
+        let linQiu = performers.menuItems["林秋"]
+        XCTAssertTrue(linQiu.exists)
+        linQiu.click()
+    }
+
     private func chooseFixture(_ folder: URL, in window: XCUIElement, app: XCUIApplication) {
         let actions = window.descendants(matching: .any).matching(identifier: "library.folderActions").firstMatch
         XCTAssertTrue(actions.wait(for: \.isEnabled, toEqual: true, timeout: 15))

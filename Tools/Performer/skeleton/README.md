@@ -24,3 +24,18 @@ blender -b --factory-startup OUTPUT/PianoSkeleton.blend --python-exit-code 1 \
 
 第二条命令从保存的文件重新加载，写出 `Verification.json` 和舞台、双手、踏板的截图。
 生成的模型和音频不提交到源码仓库。
+
+## Mac App 静态预览
+
+下列命令从现用的 Blender 文件只导出第 1 帧的骨段标记，
+不带人体蒙皮、动画、琴、凳或声音。输出到本机资源目录，不提交生成文件。
+从仓库根目录执行（将 `OUTPUT` 换成上一步的输出目录）：
+
+```sh
+blender -b --factory-startup OUTPUT/PianoSkeleton.blend --python-exit-code 1 \
+  --python Tools/Performer/skeleton/export_preview.py -- \
+  Resources/Performer/PianoSkeleton/PianoSkeletonPreview.usdz
+```
+
+预览按 App 钢琴坐标放置，琴凳与骨架示范的座高和前后位置对齐；
+这不是在 App 钢琴上重新验证过的触键或踩踏动作。

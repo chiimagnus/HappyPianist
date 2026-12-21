@@ -30,6 +30,7 @@
 		FC4D00000000000000000012 /* ScorePreparation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000011 /* ScorePreparation */; };
 		FC4D00000000000000000013 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
 		FC4D0000000000000000001B /* MacAppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = FC4D0000000000000000001C /* MacAppIcon.icon */; };
+		FC4D0000000000000000001D /* PianoSkeletonPreview.usdz in Resources */ = {isa = PBXBuildFile; fileRef = FC4D0000000000000000001E /* PianoSkeletonPreview.usdz */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,6 +74,7 @@
 		F70200000000000000000002 /* HappyPianistMacUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistMacUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC4D00000000000000000002 /* HappyPianistMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC4D0000000000000000001C /* MacAppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = MacAppIcon.icon; path = Resources/App/MacAppIcon.icon; sourceTree = SOURCE_ROOT; };
+		FC4D0000000000000000001E /* PianoSkeletonPreview.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = PianoSkeletonPreview.usdz; path = Resources/Performer/PianoSkeleton/PianoSkeletonPreview.usdz; sourceTree = SOURCE_ROOT; };
 		FC4E00000000000000000002 /* HappyPianistMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -225,6 +227,7 @@
 				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 				FC4D0000000000000000001C /* MacAppIcon.icon */,
+				FC4D0000000000000000001E /* PianoSkeletonPreview.usdz */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
 				B20500000000000000000004 /* piano.usdz */,
@@ -524,6 +527,7 @@
 			files = (
 				FC4D00000000000000000013 /* Audio in Resources */,
 				FC4D0000000000000000001B /* MacAppIcon.icon in Resources */,
+				FC4D0000000000000000001D /* PianoSkeletonPreview.usdz in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -7,6 +7,7 @@ struct MacRecitalView: View {
     let session: RecitalSession
     let owner: UUID
     let library: SongLibraryViewModel
+    let performerChoice: RecitalPerformerPreview.Choice
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
@@ -14,6 +15,7 @@ struct MacRecitalView: View {
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var headCamera: RecitalHeadCamera?
+    @State private var performerPreview: RecitalPerformerPreview?
     @State private var stageScoreRequest: StageScoreRequest?
     @State private var loadedVersions: (request: VersionRequest, entries: [RecitalCatalog.Entry])?
     @State private var retry = 0
@@ -60,11 +62,13 @@ struct MacRecitalView: View {
         .onChange(of: viewpoint) {
             if session.ownsStage(owner) { stage?.setHandsFront(viewpoint == .handsFront) }
         }
+        .onChange(of: performerChoice) { updatePerformer() }
         .onChange(of: programID) { bindCurrentProgram() }
         .task(id: session.program?.scoreHash) { await updatePaper() }
         .onDisappear {
             session.releaseStage(owner: owner, transferring: false)
             stage = nil
+            performerPreview = nil
             Task { [owner] in await session.close(presentation: owner) }
         }
     }
@@ -117,12 +121,24 @@ struct MacRecitalView: View {
             if session.hasSelection {
                 bindCurrentProgram()
             }
+            if performerPreview == nil {
+                performerPreview = try await RecitalPerformerPreview.load(for: loaded)
+                updatePerformer()
+            }
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
             session.spatialError = error.localizedDescription
         }
+    }
+
+    private func updatePerformer() {
+        guard session.ownsStage(owner), let performerPreview else { return }
+        if performerChoice == .skeleton && viewpoint == .firstPerson {
+            viewpoint = .audience
+        }
+        performerPreview.select(performerChoice)
     }
 
     private func bindCurrentProgram() {
@@ -224,7 +240,9 @@ struct MacRecitalView: View {
                 .accessibilityLabel("曲目与版本")
                 Spacer(minLength: 0)
                 if let program = session.program {
-                    RecitalMotionControls(session: session)
+                    if performerChoice == .linQiu {
+                        RecitalMotionControls(session: session)
+                    }
                     Toggle("音符光柱", systemImage: "waveform.path", isOn: Binding(
                         get: { session.noteBeamsEnabled }, set: { session.setNoteBeamsEnabled($0) }
                     ))
@@ -241,7 +259,9 @@ struct MacRecitalView: View {
                 }
                 if stage != nil {
                     Picker("视角", selection: $viewpoint) {
-                        ForEach(RecitalCamera.Viewpoint.allCases.filter { $0 != .firstPerson || headCamera != nil },
+                        ForEach(RecitalCamera.Viewpoint.allCases.filter {
+                            $0 != .firstPerson || (headCamera != nil && performerChoice == .linQiu)
+                        },
                                 id: \.self) { option in
                             Text(option.rawValue).tag(option)
                         }

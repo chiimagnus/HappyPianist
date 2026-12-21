@@ -43,6 +43,8 @@ Makefile 与 Xcode 共用默认 DerivedData，测试报告默认位于 `.build/T
 选出演奏版本后可按空格播放或暂停，拖动进度条定位。
 macOS 与 visionOS 的舞台播放栏均可选择 0.5×、0.7× 或 1.0×，默认 1.0×。
 调速不改变音高；进度条仍显示原曲时间，琴键及人物随同一时间播放。
+Mac 顶部菜单栏的「人物」可在默认「林秋」和「骨架（静态预览）」之间切换，不改变曲目、进度或播放状态。
+骨架不随曲弹奏；从第一人称切到骨架时自动改用观众视角。
 默认从演奏者额头看向琴键，并随头部转动。
 从视角菜单可切换到接近平视的侧面近景「观众视角」，重点观看演奏者的侧脸、双手与键盘。
 捏合缩放只改变视野；双击舞台恢复倍率。
@@ -114,7 +116,8 @@ bash Tools/Build/replace-mac-app.sh "$build/Build/Products/Release/HappyPianistM
 ### 选择研发舞台
 
 Mac 和 visionOS 共用同一个默认林秋舞台，所有构建配置都读本机
-`Resources/Performer/LinQiu/stage.json`。新检出仓库需先准备私有角色资产；资产制作及原生绑定流程见[人物工具说明](../Tools/Performer/README.md)。不提供导入或切换人物入口。
+`Resources/Performer/LinQiu/stage.json`。新检出仓库需先准备私有角色资产；资产制作及原生绑定流程见[人物工具说明](../Tools/Performer/README.md)。
+Mac 的骨架预览另从[独立骨架](../Tools/Performer/skeleton/README.md)导出并随包构建，不替换舞台配置，也不提供任意人物导入。
 人物素材和钢琴按配置引用并核对身份，不把旧人物的动作重贴到林秋身上。
 
 `R1_STAGE_ASSET_ROOT` 默认是仓库根目录。修改资源引用后刷新 Xcode 沙箱输入：

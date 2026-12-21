@@ -8,6 +8,43 @@ import Testing
 
 @MainActor
 struct RecitalPerformerHostTests {
+    @Test func skeletonPreviewSwapsOnlyTheVisiblePerformerAndBench() async throws {
+        let session = RecitalSession()
+        let owner = UUID()
+        let stage = try await session.acquireStage(owner: owner)
+        defer { session.releaseStage(owner: owner, transferring: false) }
+        let performer = try #require(stage.performer)
+        let content = try #require(performer.parent)
+        let pianoKey = try #require(content.findEntity(named: "key_60"))
+        let originalKey = pianoKey.transform
+        let bench = try #require(stage.performerPreviewBench)
+        let originalBench = bench.transform
+        let preview = try #require(try await RecitalPerformerPreview.load(for: stage))
+        let skeleton = try #require(content.findEntity(named: "PianoSkeletonPreview"))
+        #expect(performer.isEnabled && !skeleton.isEnabled)
+        #expect(bench.transform == originalBench)
+
+        preview.select(.skeleton)
+        #expect(!performer.isEnabled && skeleton.isEnabled)
+        let bounds = skeleton.visualBounds(relativeTo: content)
+        #expect(abs(bounds.min.y) < 0.01)
+        #expect((1.19...1.22).contains(bounds.max.y))
+        #expect((0.06...0.09).contains(bounds.min.z))
+        #expect((0.65...0.67).contains(bounds.max.z))
+        let seat = bench.visualBounds(relativeTo: content)
+        #expect(abs(seat.max.y - 0.503) < 0.001)
+        #expect(abs(seat.center.z - 0.678) < 0.001)
+        #expect(pianoKey.transform == originalKey)
+        #expect(stage.performer === performer)
+        #expect(stage.performerTitle == "林秋")
+        #expect(!session.hasSelection)
+
+        preview.select(.linQiu)
+        #expect(performer.isEnabled && !skeleton.isEnabled)
+        #expect(bench.transform == originalBench)
+        #expect(pianoKey.transform == originalKey)
+    }
+
     @Test func bundledLinQiuLoadsThroughTheDefaultStageWithMaterialsAndBones() async throws {
         let session = RecitalSession()
         let stage = try await session.loader.loadStage()
