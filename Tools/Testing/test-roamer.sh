@@ -18,11 +18,15 @@ case "$mode" in
 esac
 export TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_TITLE="${HAPPYPIANIST_UI_RECITAL_TITLE:?Provide the test-local imported score title}"
 export TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS="${HAPPYPIANIST_UI_RECITAL_RENDERED_SECONDS:?Provide the expected whole-second duration}"
-if [ "$mode" = recording ]; then
-    reference_archive="${HAPPYPIANIST_UI_RECITAL_ARCHIVE:?Provide the exact imported recital archive}"
-    reference_archive="$(cd "$reference_archive" && pwd)"
-fi
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+if [ "$mode" = recording ]; then
+    reference_score="${HAPPYPIANIST_UI_RECITAL_SCORE:?Provide the linked MusicXML or MXL file}"
+    reference_performance="${HAPPYPIANIST_UI_RECITAL_PERFORMANCE:?Provide the exact linked .hpperformance file}"
+    identity="$(python3 "$root/Tools/Testing/verify-roamer-recordings.py" linked-inputs "$reference_score" "$reference_performance")"
+    read_identity() { printf '%s' "$identity" | python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+    export TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_VERSION="$(read_identity performanceTitle)"
+    export TEST_RUNNER_HAPPYPIANIST_UI_RECITAL_MOTION_TITLE="$(read_identity motionTitle)"
+fi
 roamer="$(cd "$root/../Roamer" && pwd)"
 cd "$root"
 
@@ -194,6 +198,7 @@ for method in "${methods[@]}"; do
     selectors+=("-only-testing:HappyPianistRoamerTests/RecitalUITests/$method")
 done
 if [ "$mode" = recording ]; then
+    printf '%s\n' "$identity" > "$out/linked-inputs.json"
     python3 Tools/Testing/verify-roamer-recordings.py capture "$device" "$out/reference.caf" > "$out/reference.log" 2>&1 &
     reference_pid=$!
 fi
@@ -221,9 +226,14 @@ if [ "$mode" = recording ]; then
     wait "$reference_pid"
     reference_pid=""
     app="$derived/Build/Products/Debug-xrsimulator/HappyPianistAVP.app"
-    python3 Tools/Testing/verify-roamer-recordings.py "$run" \
-        "$reference_archive" "$out/reference.caf" "$app/Audio/YDP-GrandPiano.sf2"
-    verification_status=$?
+    if container="$(xcrun simctl get_app_container "$device" com.chiimagnus.HappyPianistAVP data)" &&
+       python3 Tools/Testing/verify-roamer-recordings.py "$run" "$out/linked-inputs.json" \
+           "$container/Library/Preferences/com.chiimagnus.HappyPianistAVP.plist" \
+           "$app/R1Stage.bundle/configuration.json" "$out/reference.caf" "$app/Audio/YDP-GrandPiano.sf2"; then
+        verification_status=0
+    else
+        verification_status=$?
+    fi
     printf '%s\n' "$verification_status" > "$out/media-verification.exit"
     exit "$verification_status"
 fi

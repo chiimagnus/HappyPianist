@@ -212,6 +212,8 @@ Vision Pro Simulator 的交互操作统一使用 Roamer。使用已启动的专�
 
 ```sh
 bash Tools/Testing/test-roamer.sh "$UDID" viewpoints
+HAPPYPIANIST_UI_RECITAL_SCORE="/path/to/score.musicxml" \
+HAPPYPIANIST_UI_RECITAL_PERFORMANCE="/path/to/version.hpperformance" \
 bash Tools/Testing/test-roamer.sh "$UDID" recording
 bash Tools/Testing/test-roamer.sh "$UDID" spatial
 bash Tools/Testing/test-roamer.sh "$UDID" notation
@@ -228,9 +230,11 @@ xcresult、原始附件、取证和构建身份。
 实际设备、窗口或尺寸改变后重新校准。
 只移动观察者，逐项确认全景、手键、俯视和脚踏板是否真实可见；先播放再固定录制位姿，结束后交还相机。
 验证实际进度拖动、Scene、播放与暂停、相机恢复；定位失败保留原图和 ROI，不猜点。
-录制用 [verify-roamer-recordings.py](../Tools/Testing/verify-roamer-recordings.py) 核对真实源 CAF、
-PCM、音视频身份及同乐段对齐。
-缺失或损坏的结果包如实记录，以实际日志区分已执行和未到达条件。
+录制使用同目录曲谱和唯一标题的演奏版本。通过 App 最后一次成功准备的记录核对文件摘要；
+[验证器](../Tools/Testing/verify-roamer-recordings.py) 再核对实际琴键资产、源 CAF、原始 PCM、
+四个视角和同乐段对齐。声音相同不代表选中了同一个演奏版本。
+无设备可运行 `python3 Tools/Testing/test-verify-roamer-recordings.py` 验证文件绑定和版本拒绝，
+不能代替真实取景、录制或同步验收。
 
 <a id="fingering-pedal-review"></a>
 ## 指法与踏板的整曲验收

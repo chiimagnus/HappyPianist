@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import math
+import plistlib
 import subprocess
 import sys
 import shutil
@@ -92,23 +93,76 @@ def capture_reference(device, destination):
     raise RuntimeError("No completed native render from this test session")
 
 
+def digest(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def linked_inputs(score, performance):
+    if any(path.is_symlink() or not path.is_file() for path in (score, performance)):
+        raise ValueError("Use the linked source files, not symbolic links or folders")
+    score, performance = score.resolve(strict=True), performance.resolve(strict=True)
+    if score.parent != performance.parent or performance.suffix.lower() != ".hpperformance":
+        raise ValueError("The source score and .hpperformance must be linked beside each other")
+    score_hash = digest(score)
+    # Same outer-size ceiling as the App's library reader.
+    ceiling = 96 * 1024 * 1024
+    with performance.open("rb") as file:
+        raw = file.read(ceiling + 1)
+    if len(raw) > ceiling:
+        raise ValueError("The performance file exceeds the library limit")
+    envelope = json.loads(raw)
+    plan_text = envelope["planJSON"]
+    if envelope["version"] not in (1, 2) or not isinstance(plan_text, str):
+        raise ValueError("Expected a current .hpperformance file with its original planJSON")
+    title = envelope["title"].strip()
+    if not title:
+        raise ValueError("The performance version must have a selectable title")
+    plan = json.loads(plan_text)
+    if plan["sourceScoreIdentity"]["scoreRevision"] != score_hash:
+        raise ValueError("The performance plan is for a different score revision")
+    plan_hash = hashlib.sha256(plan_text.encode("utf-8")).hexdigest()
+    motion = envelope.get("motion")
+    if motion is not None and (motion["identities"]["score"], motion["identities"]["plan"]) != (score_hash, plan_hash):
+        raise ValueError("The embedded motion is for a different score or plan")
+    return {
+        "scoreSHA256": score_hash, "planSHA256": plan_hash,
+        "performanceSHA256": hashlib.sha256(raw).hexdigest(),
+        "keyboardSHA256": plan["physicalKeyPlan"]["planning"]["configuration"]["keyboardSHA256"],
+        "performanceTitle": title,
+        "motionTitle": motion["title"] if motion is not None else "",
+    }
+
+
+def verify_selection(inputs, preferences, stage):
+    selection = plistlib.loads(plistlib.loads(preferences.read_bytes())["recital.lastLibrarySelection"])
+    if (selection["scoreHash"], selection["archiveID"]) != (inputs["scoreSHA256"], inputs["performanceSHA256"]):
+        raise ValueError("The App did not prepare the requested score and performance version")
+    data = stage.read_bytes()
+    geometry = json.loads(data)["piano"]["geometry"]
+    keyboard = (stage.parent / geometry["file"]).resolve(strict=True)
+    if not keyboard.is_relative_to(stage.parent.resolve()):
+        raise ValueError("The keyboard geometry is outside the built stage resource")
+    if digest(keyboard) != geometry["sha256"] or geometry["sha256"] != inputs["keyboardSHA256"]:
+        raise ValueError("The built stage does not contain the keyboard used by this plan")
+    return hashlib.sha256(data).hexdigest(), {
+        "scoreSHA256": selection["scoreHash"], "performanceSHA256": selection["archiveID"],
+    }
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "capture":
         capture_reference(sys.argv[2], Path(sys.argv[3]))
         return
-    if len(sys.argv) != 5:
-        raise SystemExit("Usage: verify-roamer-recordings.py RUN ARCHIVE REFERENCE_CAF SOUNDFONT")
-    root, archive, source, soundfont = map(Path, sys.argv[1:])
-    identity = json.loads((archive / "manifest.json").read_text())
-    assert identity["version"] == 3
-    for key in ("score", "plan", "performance", "keyboard"):
-        entry = identity[key]
-        with (archive / entry["file"]).open("rb") as file:
-            assert hashlib.file_digest(file, "sha256").hexdigest() == entry["sha256"]
-    with source.open("rb") as file:
-        source_hash = hashlib.file_digest(file, "sha256").hexdigest()
-    with soundfont.open("rb") as file:
-        soundfont_hash = hashlib.file_digest(file, "sha256").hexdigest()
+    if len(sys.argv) == 4 and sys.argv[1] == "linked-inputs":
+        print(json.dumps(linked_inputs(*map(Path, sys.argv[2:])), ensure_ascii=False))
+        return
+    if len(sys.argv) != 7:
+        raise SystemExit("Usage: verify-roamer-recordings.py RUN INPUTS APP_PREFERENCES STAGE REFERENCE_CAF SOUNDFONT")
+    root, inputs_file, preferences, stage, source, soundfont = map(Path, sys.argv[1:])
+    inputs = json.loads(inputs_file.read_bytes())
+    stage_hash, selected = verify_selection(inputs, preferences, stage)
+    source_hash, soundfont_hash = digest(source), digest(soundfont)
     evidence = []
     for path in (root / "attachments").glob("*.json"):
         record = json.loads(path.read_text())
@@ -174,7 +228,7 @@ def main():
         results.append(result)
         print(json.dumps(result, ensure_ascii=False), flush=True)
     output = {"referenceTitle": title, "sourceSHA256": source_hash,
-              "planSHA256": identity["plan"]["sha256"], "soundFontSHA256": soundfont_hash,
+              "inputs": inputs, "appSelection": selected, "stageConfigurationSHA256": stage_hash, "soundFontSHA256": soundfont_hash,
               "referenceWindowSeconds": [start, end], "alignmentResolutionSeconds": 1/RATE,
               "takes": results}
     (root / "alignment.json").write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")

@@ -31,11 +31,11 @@ final class RecitalUITests: XCTestCase {
     }
 
     @MainActor
-    private func openRecital(_ app: XCUIApplication) -> String {
+    private func openRecital(_ app: XCUIApplication, versionTitle: String? = nil) -> String {
         let libraryTitle = element(app, "library.selectedTitle")
         if !libraryTitle.exists { selectReference(app) }
         XCTAssertTrue(libraryTitle.waitForExistence(timeout: 30), "Link the reference test score folder before running this suite.")
-        let title = libraryTitle.label
+        let title = versionTitle ?? libraryTitle.label
         let entry = element(app, "library.recital")
         ready(entry)
         entry.tap()
@@ -220,6 +220,11 @@ final class RecitalUITests: XCTestCase {
     @MainActor
     private func openFullScaleReference(_ app: XCUIApplication) throws {
         openReference(app)
+        try restoreFullScale(app)
+    }
+
+    @MainActor
+    private func restoreFullScale(_ app: XCUIApplication) throws {
         if try scale(app) != 100 {
             tap(element(app, "recital.lifeSize"))
             waitForScale(element(app, "recital.scale"), percent: 100)
@@ -433,8 +438,28 @@ final class RecitalUITests: XCTestCase {
 
     @MainActor
     func testRecitalRecording() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let version = try XCTUnwrap(environment["HAPPYPIANIST_UI_RECITAL_VERSION"])
+        let motionTitle = environment["HAPPYPIANIST_UI_RECITAL_MOTION_TITLE"] ?? ""
         let app = launch()
-        try openFullScaleReference(app)
+        selectReference(app)
+        tap(element(app, "library.version"))
+        let versions = app.buttons.matching(NSPredicate(format: "label == %@", version))
+        XCTAssertTrue(versions.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertEqual(versions.count, 1, "Use a uniquely titled version in the linked test folder")
+        tap(versions.firstMatch)
+        XCTAssertEqual(openRecital(app, versionTitle: version), version)
+        ready(element(app, "recital.playPause"), timeout: 90)
+        XCTAssertNotNil(referenceRenderedDuration)
+        XCTAssertEqual(seconds(from: element(app, "recital.duration").label), referenceRenderedDuration)
+        if motionTitle.isEmpty {
+            XCTAssertTrue(element(app, "recital.staticPreview").exists)
+        } else {
+            let motion = element(app, "recital.motionStatus")
+            XCTAssertTrue(motion.waitForExistence(timeout: 30))
+            XCTAssertEqual(motion.value as? String, motionTitle)
+        }
+        try restoreFullScale(app)
         let options = RoamerRecordingOptions(maximumWidth: 1920, maximumHeight: 1080,
                                              framesPerSecond: 30, averageBitRate: 6_000_000,
                                              codec: .h264, keepRaw: true)
@@ -481,7 +506,7 @@ final class RecitalUITests: XCTestCase {
             try capture("Native after recording", with: session)
             pause(app)
             XCTAssertEqual(try scale(app), 100)
-            XCTAssertEqual(element(app, "recital.title").label, referenceTitle)
+            XCTAssertEqual(element(app, "recital.title").label, version)
         }
         closeRecital(app, title: referenceTitle)
     }
