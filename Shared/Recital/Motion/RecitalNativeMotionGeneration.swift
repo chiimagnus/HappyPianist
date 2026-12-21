@@ -1418,17 +1418,37 @@ enum RecitalNativeMotionGeneration {
                     preconversionMeasurement: original, encodedPoseMeasurement: encoded)
             }
 
-            func midpoint(_ a: Sample, _ b: Sample, request: Request) throws -> InterpolationSample {
+            /// An original, rate-feasible edge in the pose representation
+            /// used by the player. Both material queries and ordinary midpoint
+            /// review read this edge; neither reconstructs a second joint curve.
+            struct EncodedEdge: Sendable {
+                let first, last: RecitalCompleteMotionDocument.Pose
+                fileprivate let validation: RecitalCompleteMotionDocument.Binding.PoseValidation
+
+                func pose(at time: Double) throws -> RecitalCompleteMotionDocument.Pose {
+                    try Task.checkCancellation()
+                    return try RecitalPoseSampling.interpolate(first, last, at: time, using: validation)
+                }
+            }
+
+            func encodedEdge(_ a: Sample, _ b: Sample) throws -> EncodedEdge {
                 try Task.checkCancellation()
-                guard let lower = a.time, let upper = b.time else { throw Failure.input("Untimed event") }
-                let time = (lower + upper) / 2
-                guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
+                guard let lower = a.time, let upper = b.time, lower.isFinite, upper.isFinite, lower < upper else {
+                    throw Failure.input("Untimed or unordered event poses")
+                }
                 guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: upper - lower)
                 else { throw Failure.input("No rate-feasible transition between event poses") }
-                let pose = try RecitalPoseSampling.interpolate(
-                    engine.boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
-                    engine.boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
-                    at: time, using: validation)
+                return try .init(first: engine.boundPose(a.pose, time: lower, paths: paths, morphs: morphs),
+                                 last: engine.boundPose(b.pose, time: upper, paths: paths, morphs: morphs),
+                                 validation: validation)
+            }
+
+            func midpoint(_ a: Sample, _ b: Sample, request: Request) throws -> InterpolationSample {
+                let edge = try encodedEdge(a, b)
+                let lower = edge.first.time, upper = edge.last.time
+                let time = (lower + upper) / 2
+                guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
+                let pose = try edge.pose(at: time)
                 let observation = try engine.playbackMeasurement(pose, paths: paths, request: request)
                 return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
             }

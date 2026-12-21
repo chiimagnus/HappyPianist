@@ -2,6 +2,7 @@ import Foundation
 import RealityKit
 import ScorePreparation
 import Testing
+import simd
 @testable import HappyPianistMac
 
 @MainActor
@@ -62,8 +63,25 @@ struct RecitalScoreMotionHostTests {
             let goals = score.goals.map { Array($0.prefix(count)) }
             let samples = try RecitalEventMotion.author(review.hands, goals, clock, repeating: score.repeating,
                 evidence: { try review.rejection($0, $1, request: request) }, checkBudget: check)
-            let frames = try samples.map { sample -> RecitalCompleteMotionDocument.Pose in
-                let native = try review.sample(sample, request: request).pose
+            let observed = try samples.map { try review.sample($0, request: request) }
+            let index = try #require(samples.indices.dropLast().first { samples[$0].values != samples[$0 + 1].values })
+            let first = observed[index], second = observed[index + 1]
+            let edge = try review.encodedEdge(first, second)
+            let lower = edge.first.time, upper = edge.last.time
+            #expect(throws: RecitalCompleteMotionError.coverage) { try edge.pose(at: lower.nextDown) }
+            #expect(throws: RecitalCompleteMotionError.coverage) { try edge.pose(at: upper.nextUp) }
+            #expect(try edge.pose(at: lower).joints.map(\.matrix) == edge.first.joints.map(\.matrix))
+            #expect(try edge.pose(at: upper).joints.map(\.matrix) == edge.last.joints.map(\.matrix))
+            let early = try edge.pose(at: lower + (upper - lower) * 0.125)
+            let late = try edge.pose(at: lower + (upper - lower) * 0.875)
+            #expect(early.joints.map(\.matrix) != late.joints.map(\.matrix))
+            for pose in [early, late] {
+                let native = try engine.playbackMeasurement(pose, paths: review.paths, request: request)
+                #expect(native.covers(request.events, at: pose.time))
+                #expect(native.surface.clear)
+            }
+            let frames = try zip(samples, observed).map { sample, measurement -> RecitalCompleteMotionDocument.Pose in
+                let native = measurement.pose
                 let named = Dictionary(uniqueKeysWithValues: zip(native.jointNames, native.joints))
                 return .init(time: sample.time, joints: try review.paths.map {
                     guard let joint = named[$0] else { throw Motion.Failure.missingBinding }
@@ -74,14 +92,15 @@ struct RecitalScoreMotionHostTests {
             guard interval > 0 else { throw Motion.Failure.unsupportedPose }
             struct AuthoredPrefix: Encodable { let times: [Double]; let values: [[Double]] }
             let authored = try JSONEncoder().encode(AuthoredPrefix(times: samples.map(\.time), values: samples.map(\.values)))
-            return try Motion.ResearchExport(title: "Bare score preparation proof", identities: request.identities,
+            let output = try Motion.ResearchExport(title: "Bare score preparation proof", identities: request.identities,
                 provenance: .init(sourceMotionSHA256: RecitalStageResources.digest(authored),
                     method: "Native author and native edge review on the initial musical window",
                     morphs: "Source native weights",
                     limitations: ["Preparation transport only; does not contain a complete stroke."]),
                 maximumFrameInterval: interval.nextUp, binding: binding, frames: frames)
+            return (output, [early, late])
         }
-        let motion = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+        let (motion, posesOnEdge) = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
         try #require(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["bare.musicxml"])
         let destination = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
@@ -92,6 +111,16 @@ struct RecitalScoreMotionHostTests {
         let (cold, reopened) = try await coldReadNativeMotion(motion, replacing: program, scoreAt: score,
             planJSON: planJSON, into: destination, stageURL: RecitalStageResources.bundledConfigurationURL, after: 0)
         let preview = try #require(reopened.researchMotion)
+        for probe in posesOnEdge {
+            let decoded = try #require(try preview.pose(at: probe.time))
+            #expect(decoded.time == probe.time)
+            try #require(decoded.joints.count == probe.joints.count)
+            for (expected, actual) in zip(probe.joints, decoded.joints) {
+                for column in 0..<4 {
+                    #expect(simd_length(expected.nativeTransform.matrix[column] - actual.nativeTransform.matrix[column]) < 0.00001)
+                }
+            }
+        }
         #expect(preview.window.lowerBound == 0)
         #expect(preview.window.upperBound <= end)
         let session = RecitalSession(loader: cold)
