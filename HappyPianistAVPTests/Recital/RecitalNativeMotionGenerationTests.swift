@@ -45,30 +45,6 @@ struct RecitalNativeMotionGenerationTests {
         }
     }
 
-    @Test(arguments: [RecitalSkinSurface.Hand.left, .right])
-    func preparationUsesOnlyTheTimeAfterTheSameDigitFinishesReleasing(hand: RecitalSkinSurface.Hand) throws {
-        func stroke(_ id: String, _ midi: Int, _ side: RecitalSkinSurface.Hand,
-                    _ finger: Int, _ start: Double, _ end: Double) throws -> Generation.Event {
-            try .init(id: id, attackEventIDs: [id], midi: midi, hand: side, finger: finger,
-                      start: start, strike: start + 0.035, release: end - 0.045, end: end)
-        }
-        let opposite: RecitalSkinSurface.Hand = hand == .left ? .right : .left
-        let held = try stroke("still-held", 68, hand, 2, 0.9, 1.7)
-        let prior = try stroke("releasing", 70, hand, 1, 1, 1.24)
-        let other = try stroke("opposite-thumb", 56, opposite, 1, 1.1, 1.7)
-        let same = try stroke("same-key", 70, hand, 1, 1.25, 1.6)
-        let closed = try stroke("closed-rearm", 70, hand, 1, prior.end, 1.6)
-        let different = try stroke("different-key", 72, hand, 1, 1.25, 1.6)
-        let free = try stroke("free-digit", 72, hand, 3, 1.25, 1.6)
-        let events = [held, prior, other]
-        #expect(RecitalEventMotion.preparationStart(same, events: events) == prior.end)
-        #expect(RecitalEventMotion.preparationStart(closed, events: events) == nil)
-        #expect(RecitalEventMotion.preparationStart(different, events: events) == prior.end)
-        #expect(RecitalEventMotion.preparationStart(free, events: events) == free.start - RecitalEventMotion.approachHorizon)
-        #expect(RecitalEventMotion.preparationStart(free, events: Array(events.reversed())) ==
-                RecitalEventMotion.preparationStart(free, events: events))
-    }
-
     @Test
     func focusedSuccessorPreservesTheRequestedWindowAndHand() throws {
         func event(_ id: String, _ key: Int, _ hand: RecitalSkinSurface.Hand, _ finger: Int,
@@ -405,13 +381,11 @@ struct RecitalNativeMotionGenerationTests {
         } catch Generation.Failure.budgetExceeded {}
     }
 
-    @Test func discontinuousSupportsCannotBeJoinedByAnOtherwiseClearMidpoint() {
+    @MainActor @Test func discontinuousSupportsCannotBeJoinedByAnOtherwiseClearMidpoint() async throws {
         typealias M = RecitalEventMotion
-        let axes: [M.V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 1], [1, 0, 0]]
-        let hands = [true, false].map { left in
-            M.Hand(left: left, shoulder: .zero, elbow: [0, 0, 0.25], wrist: [0, 0, 0.5],
-                   l1: 0.25, l2: 0.25, digits: [], axes: axes, lower: .init(repeating: -1), upper: .init(repeating: 1))
-        }
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await Generation.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
         let rest = Array(repeating: 0.0, count: 54)
         let gap = 0.000078125
         #expect(M.canConnect(hands, from: rest, to: rest, elapsed: gap))
@@ -428,99 +402,6 @@ struct RecitalNativeMotionGenerationTests {
             diagonal[side + 7] = 0.0006
             diagonal[side + 8] = 0.0006
             #expect(!M.canConnect(hands, from: rest, to: diagonal, elapsed: gap))
-        }
-    }
-
-    @Test func saturatedMCPAxisDoesNotPinItsFreePartner() {
-        typealias M = RecitalEventMotion
-        for sign in [-1.0, 1.0] {
-            for fixed in [11, 12] {
-                let free = 23 - fixed
-                var state = M.State()
-                state.x[fixed] = sign * 0.6
-                let window = M.Window(left: state, right: state, dl: 0.001, dr: 0.002,
-                                      lower: .init(repeating: -0.6), upper: .init(repeating: 0.6))
-                var step = M.Vars.zero
-                step[fixed] = sign * 0.12
-                step[free] = -sign * 0.005
-                window.apply(&state, step, 11)
-                #expect(window.contains(state, 11))
-                #expect(state.x[fixed] == sign * 0.6 && state.x[free] == step[free])
-                step[fixed] = -step[fixed]
-                window.apply(&state, step, 11)
-                #expect(window.contains(state, 11))
-                #expect(state.x[fixed] * sign < 0.6 && state.x[free] * sign < -0.005)
-            }
-        }
-    }
-
-    @Test func fingerCorrectionStaysInsideTheSpeedCircleAfterRounding() {
-        typealias M = RecitalEventMotion
-        let dt = 0.00008 / 1.25
-        for sign in [-1.0, 1.0] {
-            var state = M.State()
-            state.x[11] = sign * 0.5
-            var step = M.Vars.zero
-            step[11] = sign * 0.1
-            step[13] = sign * 0.0003
-            let window = M.Window(left: state, right: state, dl: dt, dr: dt,
-                                  lower: .init(repeating: -1), upper: .init(repeating: 1))
-            window.apply(&state, step, 11)
-            #expect(window.contains(state, 11))
-            #expect(sign * state.x[11] > 0.50075)
-            #expect(state.x[13] == step[13])
-        }
-    }
-
-    @Test func fingerCorrectionRejectsRoundedExteriorOfSpeedCircle() {
-        typealias M = RecitalEventMotion
-        // Two adjacent author poses from a held-note repair. The squared
-        // distance passes at this boundary, but the rounded norm is one ULP out.
-        let dt = (61.295129551820736 - 61.28950455182074) / 1.25
-        let radius = 11.85 * dt
-        for sign in [-1.0, 1.0] {
-            var anchor = M.State()
-            anchor.x[11] = sign * 0.15233121031034152
-            anchor.x[12] = sign * -0.059880310876618395
-            var outside = anchor
-            outside.x[11] = sign * 0.17601733331979563
-            outside.x[12] = sign * -0.012104551314097184
-            let dx = outside.x[11] - anchor.x[11]
-            let dy = outside.x[12] - anchor.x[12]
-            let window = M.Window(left: anchor, right: anchor, dl: dt, dr: dt,
-                                  lower: .init(repeating: -1), upper: .init(repeating: 1))
-            #expect(hypot(dx, dy) == radius.nextUp)
-            #expect(!window.contains(outside, 11))
-
-            var corrected = anchor
-            var step = M.Vars.zero
-            step[11] = 4 * dx
-            step[12] = 4 * dy
-            step[13] = 0.006
-            step[14] = -0.011
-            window.apply(&corrected, step, 11)
-            let reached = hypot(corrected.x[11] - anchor.x[11], corrected.x[12] - anchor.x[12])
-            #expect(reached <= radius && reached >= radius.nextDown)
-            #expect(window.contains(corrected, 11))
-            #expect(corrected.x[13] == step[13] && corrected.x[14] == step[14])
-        }
-    }
-
-    @Test func fingerCorrectionKeepsClosedJointLimitsAfterRounding() {
-        typealias Motion = RecitalEventMotion
-        // The fraction to the limit is rounded. Multiplying it back can overshoot by one ULP.
-        for sign in [-1.0, 1.0] {
-            var state = Motion.State()
-            state.x[16] = sign * 0.069
-            var step = Motion.Vars.zero
-            step[16] = sign * 0.515
-            let window = Motion.Window(
-                left: state, right: state, dl: 0.1, dr: 0.1,
-                lower: .init(repeating: -0.2), upper: .init(repeating: 0.2))
-            window.apply(&state, step, 15)
-            var expected = Motion.Vars.zero
-            expected[16] = sign * 0.2
-            #expect(state.x == expected)
         }
     }
 
@@ -903,13 +784,6 @@ struct RecitalNativeMotionGenerationTests {
         let mode = try #require(environment["HAPPYPIANIST_RAIN_MOTION_MODE"])
         try #require(mode == "probe" || mode == "generate")
         let outputRoot = try #require(environment["HAPPYPIANIST_RAIN_MOTION_OUTPUT"])
-        let preparing: Set<String>
-        if let text = environment["HAPPYPIANIST_RAIN_MOTION_PREPARE_OCCURRENCES"] {
-            let ids = text.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-            try #require(mode == "generate" && environment["HAPPYPIANIST_RAIN_MOTION_RESEARCH_ROOT"] == nil)
-            try #require(!ids.isEmpty && !ids.contains("") && Set(ids).count == ids.count)
-            preparing = Set(ids)
-        } else { preparing = [] }
         let iterationText = environment["HAPPYPIANIST_RAIN_MOTION_ITERATIONS"] ?? "0"
         let iterations = try #require(Int(iterationText))
         var budget = Generation.Budget()
@@ -932,18 +806,7 @@ struct RecitalNativeMotionGenerationTests {
         let stage = try #require(program.stage)
         let through = try environment["HAPPYPIANIST_RAIN_MOTION_THROUGH"]
             ?? Generation.Request.openingEndOccurrence(in: program)
-        let full = try Generation.Request(program: program, throughOccurrenceID: through)
-        let request: Generation.Request
-        if preparing.isEmpty { request = full }
-        else {
-            let targets = full.events.filter { preparing.contains($0.id) }
-            try #require(targets.count == preparing.count)
-            let earliest = try #require(targets.map(\.start).min())
-            let latest = try #require(targets.map(\.end).max())
-            let clock = try RecitalEventMotion.times(full.events, within: 0...full.duration)
-            let start = try #require(clock.last(where: { $0 <= max(0, earliest - RecitalEventMotion.approachHorizon) }))
-            request = try Generation.Request(restricting: full, to: start...latest)
-        }
+        let request = try Generation.Request(program: program, throughOccurrenceID: through)
         let engine = try await Generation.Engine.capture(stage: stage)
         let performerTitle = stage.configuration.performer.title
         let directory = URL(fileURLWithPath: outputRoot, isDirectory: true)
@@ -955,11 +818,6 @@ struct RecitalNativeMotionGenerationTests {
         let checkpointURL = directory.appendingPathComponent("checkpoint.jsonl")
         let reportURL = directory.appendingPathComponent("report.json")
         let task: Task<Generation.Report, Error> = Task.detached(priority: .userInitiated) {
-            if !preparing.isEmpty {
-                let report = try await engine.generate(request: request, stage: stage, budget: explorationBudget,
-                    preparing: preparing)
-                return report
-            }
             let writer = try Generation.Checkpoint.Writer(url: checkpointURL)
             defer { try? writer.close() }
             do {
@@ -1028,15 +886,11 @@ struct RecitalNativeMotionGenerationTests {
             written = nil
             try encoder.encode(report).write(to: reportURL, options: .withoutOverwriting)
         }
-        if preparing.isEmpty {
-            let recovered = try Generation.Checkpoint.read(checkpointURL)
-            try encoder.encode(recovered.summary).write(
-                to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
-            #expect(recovered.summary.rejection == nil && recovered.summary.incompleteTrailingBytes == 0)
-            #expect(recovered.summary.completeSampleCount == report.samples.count)
-        } else {
-            #expect(!FileManager.default.fileExists(atPath: checkpointURL.path))
-        }
+        let recovered = try Generation.Checkpoint.read(checkpointURL)
+        try encoder.encode(recovered.summary).write(
+            to: directory.appendingPathComponent("checkpoint-recovery.json"), options: .withoutOverwriting)
+        #expect(recovered.summary.rejection == nil && recovered.summary.incompleteTrailingBytes == 0)
+        #expect(recovered.summary.completeSampleCount == report.samples.count)
         print("RAIN_NATIVE_GENERATION_REPORT", reportURL.path,
               "window", report.requestedWindow, "samples", report.samples.count,
               "failures", report.failures.count, "interpolationSamples", report.interpolationSamples.count)

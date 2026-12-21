@@ -2154,7 +2154,7 @@ enum RecitalEventMotion {
     }
 
     static func allowedFingerTravel(over elapsed: Double) -> Double {
-        correctionSpeed * (elapsed / 1.25)
+        11.85 * (elapsed / 1.25)
     }
 
     static func connectedFingers(from a: State, toward b: State, over elapsed: Double) -> State {
@@ -2195,97 +2195,10 @@ enum RecitalEventMotion {
         return state
     }
 
-    // Intersect the scalar correction with the two adjacent velocity balls.
-    // All updates start feasible. Digit range and rate constraints are convex.
-    struct Window {
-        let left: State, right: State
-        let dl, dr: Double
-        let lower, upper: Vars
-
-        // A zero update along one axis cannot bring an already infeasible
-        // finger into either velocity ball. Check all three joint groups.
-        func contains(_ s: State, _ j: Int) -> Bool {
-            valid(s.x, j, 2) && valid(s.x, j + 2, 1) && valid(s.x, j + 3, 1)
-        }
-
-        private func valid(_ x: Vars, _ j: Int, _ count: Int) -> Bool {
-            guard (j..<(j + count)).allSatisfy({ lower[$0] <= x[$0] && x[$0] <= upper[$0] }) else {
-                return false
-            }
-            func reaches(_ end: State, _ dt: Double) -> Bool {
-                let radius = correctionSpeed * dt
-                let u = x[j] - end.x[j]
-                if count == 1 { return abs(u) <= radius }
-                let v = x[j + 1] - end.x[j + 1]
-                return hypot(u, v) <= radius
-            }
-            return reaches(left, dl) && reaches(right, dr)
-        }
-
-        @inline(__always) private func cap(
-            _ x: Vars, _ delta: Vars, _ start: Int, _ n: Int
-        ) -> Double {
-            var u = 1.0
-            var a = 0.0
-            for j in start..<(start + n) {
-                a += delta[j] * delta[j]
-                if delta[j] > 0 { u = min(u, (upper[j] - x[j]) / delta[j]) }
-                if delta[j] < 0 { u = min(u, (lower[j] - x[j]) / delta[j]) }
-            }
-            if a < 1e-22 { return 0 }
-            func restrict(_ neighbor: State, _ radius: Double) {
-                var b = 0.0
-                var c = -radius * radius
-                for j in start..<(start + n) {
-                    let r = x[j] - neighbor.x[j]
-                    b += delta[j] * r
-                    c += r * r
-                }
-                if a * u * u + 2 * b * u + c > 0 {
-                    u = min(u, (sqrt(max(0, b * b - a * min(0, c))) - b) / a)
-                }
-            }
-            restrict(left, correctionSpeed * dl)
-            restrict(right, correctionSpeed * dr)
-            return max(0, u)
-        }
-        func apply(_ s: inout State, _ d: Vars, _ j: Int) {
-            move(&s.x, d, j, 2)
-            move(&s.x, d, j + 2, 1)
-            move(&s.x, d, j + 3, 1)
-        }
-
-        // MCP, PIP and DIP have separate speed bounds. If one rounded
-        // projection steps outside, shrink that group alone, not its peers.
-        private func move(_ x: inout Vars, _ d: Vars, _ j: Int, _ count: Int) {
-            let start = x
-            var step = d
-            // A fully bent MCP may still vary its spread (and vice versa).
-            for k in j..<(j + count) where (x[k] == upper[k] && step[k] > 0) || (x[k] == lower[k] && step[k] < 0) {
-                step[k] = 0
-            }
-            let fraction = cap(x, step, j, count)
-            for k in j..<(j + count) {
-                x[k] = clamp(x[k] + step[k] * fraction, lower[k], upper[k])
-            }
-            guard !valid(x, j, count), valid(start, j, count) else { return }
-            var rejected = x
-            x = start
-            for _ in 0...Double.significandBitCount {
-                var m = x
-                for k in j..<(j + count) { m[k] = (x[k] + rejected[k]) * 0.5 }
-                if m == x || m == rejected { break }
-                if valid(m, j, count) { x = m } else { rejected = m }
-            }
-        }
-    }
-
     private static func spreadLimit(_ bend: Double) -> Double { 0.014 + 0.060 * min(0.6, abs(bend)) }
 
-    static let correctionSpeed = 11.85
-
     /// Check every interval against the complete proposed positions, including
-    /// transitions between two differently solved supports and corrected knots.
+    /// transitions between two differently solved supports.
     static func canConnect(_ hands: [Hand], from x: [Double], to y: [Double], elapsed: Double) -> Bool {
         guard elapsed.isFinite, elapsed > 0, hands.count == 2, x.count == 54, y.count == 54,
               x.allSatisfy(\.isFinite), y.allSatisfy(\.isFinite) else { return false }
@@ -2466,107 +2379,10 @@ extension RecitalNativeMotionGeneration.Engine {
 }
 
 extension RecitalEventMotion {
-    // 空闲指可在前音持键时预备；仍在按下或回升的同一指不作为预备目标。
-    struct Preparation {
-        let event: Event
-        let before: Double
-        let readyKeyPoint: V
-        let readyWrist: V
-    }
-
-    static func preparation(_ events: [Event], hand: Hand, at end: Sample, ready: Set<String>) -> [Preparation] {
-        let side = hand.left ? 0 : 1
-        let notes = events.filter { ($0.hand == .left) == hand.left }
-        let q = preparationState(hand, end, side: side)
-        return notes.filter { $0.start == end.time && ready.contains($0.id) }.compactMap { e in
-            let point = q.forward(hand, e.finger - 1).samples(hand.digits[e.finger - 1], -down).0
-            guard let endBound = preparationStart(e, events: notes) else { return nil }
-            return Preparation(event: e, before: endBound, readyKeyPoint: point, readyWrist: q.p)
-        }
-    }
-
-    static func preparationStart(_ event: Event, events: [Event]) -> Double? {
-        let previousEnd = events.lazy.filter {
-            $0.hand == event.hand && $0.finger == event.finger && $0.start < event.start
-        }.map(\.end).max()
-        let time = max(event.start - approachHorizon, previousEnd ?? 0)
-        return time < event.start ? time : nil
-    }
-
     static func preparationState(_ hand: Hand, _ sample: Sample, side: Int) -> State {
         var state = State()
         for j in 0..<27 { state.x[j] = sample.values[27 * side + j] }
         state.refreshArm(hand)
         return state
-    }
-
-    // 候选不改击键表。已按指尽量维持原指腹点，实际有限键面和双手净空仍由原生复核。
-    static func preparedSample(_ frame: Sample, left: Sample, right: Sample, hand: Hand,
-                               events: [Event], guides: [Preparation], wrist: Bool) -> Sample? {
-        let t = frame.time
-        let side = hand.left ? 0 : 1
-        guard left.time < t, t < right.time, let start = guides.map(\.before).min(),
-              let end = guides.first?.event.start, start < t, t < end else { return nil }
-        let occupied = events.filter { ($0.hand == .left) == hand.left && $0.start <= t && t <= $0.end }
-        let allGoals = guides.filter { guide in
-            guide.before < t && !occupied.contains { $0.finger == guide.event.finger }
-        }
-        guard !allGoals.isEmpty else { return nil }
-        let original = preparationState(hand, frame, side: side)
-        let a = preparationState(hand, left, side: side)
-        let b = preparationState(hand, right, side: side)
-        let window = Window(left: a, right: b, dl: (t - left.time) / 1.25, dr: (right.time - t) / 1.25,
-                            lower: hand.lower, upper: hand.upper)
-        var s = original
-        var update = Update()
-        for _ in 0..<8 {
-            update.reset(.zero)
-            let arm = ArmFrame(hand, s.x)
-            // 两种候选复用同一个拟合器；固定腕位时只更新相应空闲指。
-            for axis in [keyAxis, -down, V(0, 0, 1)] where wrist {
-                let target = allGoals[0].readyWrist
-                let u = (t - start) / (end - start)
-                let leverage = smooth(u)
-                let point = original.p + (target - original.p) * leverage
-                update.add(arm.jacobian(hand, s.p, axis), simd_dot(point - s.p, axis), 0.013, 0)
-            }
-            for f in 0..<5 {
-                let d = hand.digits[f]
-                let p = s.forward(hand, f)
-                let current = p.samples(d, -down)
-                let base = original.forward(hand, f).samples(d, -down).0
-                let coming = allGoals.first { $0.event.finger == f + 1 }
-                let isHeld = occupied.contains { $0.finger == f + 1 }
-                if !wrist && coming == nil { continue }
-                var target = base
-                if let coming {
-                    let progress = smooth((t - coming.before) / (end - coming.before))
-                    target = base + (coming.readyKeyPoint - base) * progress
-                    // 只预备横向位置，不提前向下一颗键下沉。
-                    target.y = max(base.y, coming.readyKeyPoint.y)
-                }
-                for axis in [keyAxis, -down, V(0, 0, 1)] {
-                    var row = wrist ? arm.jacobian(hand, current.0, axis) : Vars.zero
-                    let j = 7 + 4 * f
-                    row[j] = simd_dot(simd_cross(p.flex0, current.0 - p.a), axis)
-                    row[j + 1] = simd_dot(simd_cross(p.spread, current.0 - p.a), axis)
-                    row[j + 2] = simd_dot(simd_cross(p.flex1, current.pip), axis)
-                    row[j + 3] = simd_dot(simd_cross(p.flex2, current.2), axis)
-                    let tolerance = isHeld ? 0.00009 : coming == nil ? 0.009 : 0.0010
-                    update.add(row, simd_dot(target - current.0, axis), tolerance, f)
-                }
-            }
-            let step = update.step(hand, s) * 0.75
-            if wrist {
-                for j in 0..<7 { s.x[j] += step[j] }
-                s.limit(hand)
-            }
-            for f in 0..<5 where wrist || allGoals.contains(where: { $0.event.finger == f + 1 }) {
-                window.apply(&s, step, 7 + 4 * f)
-            }
-        }
-        var x = frame.values
-        for j in 0..<27 { x[27 * side + j] = s.x[j] }
-        return x == frame.values ? nil : .init(time: t, values: x)
     }
 }

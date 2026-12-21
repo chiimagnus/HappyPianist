@@ -780,9 +780,6 @@ enum RecitalNativeMotionGeneration {
         /// Reconstructed through the exact JointTransform.nativeTransform used by publication.
         let encodedPoseMeasurement: Measurement
 
-        /// The explicit preparation study records a changed candidate separately.
-        var originalSupportValues: [Double]?
-
         var isTimedCandidate: Bool { time != nil && candidateEligibility.hasCandidate }
 
         func eventVerified(for events: [Event]) -> Bool {
@@ -1468,19 +1465,10 @@ enum RecitalNativeMotionGeneration {
 
         func generate(request: Request, stage: LoadedRecitalStage, budget: Budget,
                       spreadIDs: Set<String> = [], spread: Double = 0.05, preserving: Request? = nil,
-                      preparing: Set<String> = [], onSplice: ((ClosedRange<Double>) -> Void)? = nil,
+                      onSplice: ((ClosedRange<Double>) -> Void)? = nil,
                       checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) async throws -> Report {
             try budget.validate()
             let kind = RecitalNativeMotionGeneration.eventVersion
-            if !preparing.isEmpty {
-                let complete = Set(request.events.filter {
-                    request.window.contains($0.start) && request.window.contains($0.end)
-                }.map(\.id))
-                guard checkpoint == nil, preserving == nil, stage.configuration.scope == .localResearch,
-                      preparing.isSubset(of: complete) else {
-                    throw Failure.input("Preparation requires complete local research strokes, without checkpoint or plan splice")
-                }
-            }
             let review = try gestureReview(request: request, stage: stage)
             let (hands, paths, morphs, validation) = (review.hands, review.paths, review.morphs, review.validation)
             let started = ContinuousClock.now
@@ -1616,13 +1604,6 @@ enum RecitalNativeMotionGeneration {
                 }
                 interpolated.append(checked)
                 try checkpoint?(.interpolation(checked))
-            }
-            if !preparing.isEmpty {
-                let original = report(kind: kind, request: request, budget: budget, samples: samples,
-                    failures: failures, interpolation: interpolated, context: context)
-                (samples, interpolated) = try await reviewedPreparation(in: original, request: request, focus: preparing,
-                    hands: hands, paths: paths, morphs: morphs, validation: validation, width: width,
-                    canContinue: mayContinue, sample: eventSample, edge: midpoint)
             }
             context.intervalAuditSeconds = Self.seconds(midStart.duration(to: .now))
             return report(kind: kind, request: request, budget: budget, samples: samples,
@@ -2280,162 +2261,6 @@ enum RecitalNativeMotionGeneration {
                 ], eventContext: context)
         }
 
-        // 只修改已经通过且没有修复节点的小段；攻击以原生已证指腹为目标。
-        // 握住的音、旁键和另一只手，以未改的键深时钟复核。
-        private func reviewedPreparation(
-            in report: Report, request: Request, focus: Set<String>, hands: [RecitalEventMotion.Hand],
-            paths: [String], morphs: [[Double]], validation: RecitalCompleteMotionDocument.Binding.PoseValidation,
-            width: Int, canContinue: @escaping @Sendable () -> Bool,
-            sample inspect: (RecitalEventMotion.Sample) throws -> Sample,
-            edge midpoint: (Sample, Sample) throws -> InterpolationSample
-        ) async throws -> (samples: [Sample], edges: [InterpolationSample]) {
-            typealias Motion = RecitalEventMotion
-            var samples = report.samples
-            var edges = report.interpolationSamples
-            guard report.failures.isEmpty, samples.count > 2, canContinue() else { return (samples, edges) }
-            let frames = samples.compactMap { s in s.time.map { Motion.Sample(time: $0, values: s.values) } }
-            guard frames.count == samples.count else { return (samples, edges) }
-            let at = Dictionary(uniqueKeysWithValues: frames.enumerated().map { ($0.element.time, $0.offset) })
-            let edgeAt = Dictionary(uniqueKeysWithValues: edges.enumerated().map { ($0.element.lowerTime, $0.offset) })
-            let focused = request.events.filter { focus.contains($0.id) }
-
-            func pose(_ sample: Sample) throws -> RecitalCompleteMotionDocument.Pose {
-                guard let time = sample.time else { throw Failure.input("Untimed preparation") }
-                return try boundPose(sample.pose, time: time, paths: paths, morphs: morphs)
-            }
-            func skin(_ sample: Sample) throws -> [RecitalSkinSurface.Surface] {
-                try rig.skin.deform(playbackGeometry(joints: pose(sample).joints, names: paths).native)
-            }
-            func pad(_ event: Event, _ surface: [RecitalSkinSurface.Surface], at time: Double) throws -> SIMD3<Double> {
-                let key = event.midi - 21
-                let depth = request.pianoMotion.keyDepths(at: time)[key]
-                let rest = restingKeys[key]
-                let cap = depth == 0 ? rest.cap : try RecitalPianoContactSurface.reviewKey(rest, depth: depth).cap
-                let region = try self.pad(event)
-                return try region.measure(surfaces: surface, cap: cap).capContact.skinPoint
-            }
-            var destinations: [String: SIMD3<Double>] = [:]
-            var guides = Array(repeating: [Motion.Preparation](), count: hands.count)
-            for (t, requested) in Dictionary(grouping: focused, by: \.start).sorted(by: { $0.key < $1.key }) {
-                try Task.checkCancellation()
-                guard canContinue() else { return (report.samples, report.interpolationSamples) }
-                guard let i = at[t], i > 0 else { continue }
-                let measured = samples[i].encodedPoseMeasurement
-                guard measured.covers(request.events, at: t) else { continue }
-                let accepted = Set(measured.contacts.filter {
-                    $0.nativeDistanceMeters <= Measurement.contactLimit && $0.nativeProjectionInside
-                        && $0.nativeNormalDot <= -0.2 && $0.nativeNormalY <= -0.2
-                }.map(\.occurrenceID))
-                let ready = Set(requested.map(\.id)).intersection(accepted)
-                guard !ready.isEmpty else { continue }
-                let native = try skin(samples[i])
-                for j in hands.indices {
-                    let batch = Motion.preparation(request.events, hand: hands[j], at: frames[i], ready: ready)
-                    for g in batch { destinations[g.event.id] = try pad(g.event, native, at: t) }
-                    guides[j].append(contentsOf: batch)
-                }
-            }
-            let attackAnchors = Set(guides.flatMap { $0 }.map { $0.event.start })
-            guard !attackAnchors.isEmpty else { return (samples, edges) }
-
-            for i in frames.indices.dropFirst().dropLast() {
-                try Task.checkCancellation()
-                guard canContinue() else { return (report.samples, report.interpolationSamples) }
-                let t = frames[i].time
-                guard !attackAnchors.contains(t) else { continue }
-                let approaching = guides.map { group -> [Motion.Preparation] in
-                    let available = group.filter { $0.before < t && t < $0.event.start }
-                    guard let first = available.map({ $0.event.start }).min() else { return [] }
-                    return available.filter { $0.event.start == first }
-                }
-                let events = approaching.flatMap { $0 }.map(\.event)
-                guard !events.isEmpty, frames[i - 1].time < t, t < frames[i + 1].time,
-                      let a = edgeAt[frames[i - 1].time], let b = edgeAt[t],
-                      edges[a].upperTime == t, edges[b].upperTime == frames[i + 1].time,
-                      edges[a].verified(for: request.events),
-                      edges[b].verified(for: request.events),
-                      samples[i - 1].eventVerified(for: request.events),
-                      samples[i].eventVerified(for: request.events),
-                      samples[i + 1].eventVerified(for: request.events),
-                      samples[i].originalSupportValues == nil
-                else { continue }
-                let original = samples[i]
-                let x = frames[i]
-                let left = Motion.Sample(time: frames[i - 1].time, values: samples[i - 1].values)
-                let right = Motion.Sample(time: frames[i + 1].time, values: samples[i + 1].values)
-                func distances(_ sample: Sample) throws -> [Double] {
-                    let surface = try skin(sample)
-                    return try events.map { event in
-                        guard let destination = destinations[event.id] else { throw Failure.missingBinding }
-                        let v = try pad(event, surface, at: t) - destination
-                        return v.x * v.x + v.z * v.z
-                    }
-                }
-                let reference = try distances(original)
-                var options = [[[Double]]]()
-                for j in hands.indices {
-                    let r = 27*j..<27*(j+1)
-                    let original = Array(x.values[r])
-                    var parts = [original]
-                    for wrist in [false, true] {
-                        if let f = Motion.preparedSample(x, left: left, right: right, hand: hands[j],
-                            events: request.events, guides: approaching[j], wrist: wrist) {
-                            let v = Array(f.values[r])
-                            if !parts.contains(v) { parts.append(v) }
-                        }
-                    }
-                    options.append(parts)
-                }
-                var ranked: [(sample: Sample, benefit: Double, wrist: Double)] = []
-                for l in options[0].indices {
-                    for r in options[1].indices where l + r > 0 {
-                        try Task.checkCancellation()
-                        guard canContinue() else { return (report.samples, report.interpolationSamples) }
-                        let values = options[0][l] + options[1][r]
-                        guard Motion.canConnect(hands, from: left.values, to: values, elapsed: t - left.time),
-                              Motion.canConnect(hands, from: values, to: right.values, elapsed: right.time - t)
-                        else { continue }
-                        let f = Motion.Sample(time: t, values: values)
-                        let candidate: Sample
-                        do { candidate = try inspect(f) }
-                        catch PianoHandKinematics.Failure.invalidValue(_) { continue }
-                        guard candidate.eventVerified(for: request.events) else { continue }
-                        let improvement = zip(reference, try distances(candidate)).map { $0 - $1 }
-                        guard improvement.allSatisfy({ $0 >= 0 }) else { continue }
-                        let benefit = improvement.reduce(0, +)
-                        guard benefit > 0 else { continue }
-                        let armTravel = hands.enumerated().reduce(0.0) { total, element in
-                            let (j, h) = element
-                            let previous = Motion.preparationState(h, x, side: j).p
-                            let chosen = Motion.preparationState(h, f, side: j).p
-                            return total + simd_length_squared(chosen - previous)
-                        }
-                        ranked.append((candidate, benefit, armTravel))
-                    }
-                }
-                // 距实际预备点的改善先逐指保留；同量纲比较总改善和腕位改动。
-                ranked.sort { $0.benefit - $0.wrist > $1.benefit - $1.wrist }
-                for trial in ranked where trial.benefit > trial.wrist {
-                    guard canContinue() else { return (report.samples, report.interpolationSamples) }
-                    var candidate = trial.sample
-                    let before = try midpoint(samples[i - 1], candidate)
-                    let after = try midpoint(candidate, samples[i + 1])
-                    guard before.verified(for: request.events),
-                          after.verified(for: request.events) else { continue }
-                    let poses = try [samples[i - 1], candidate, samples[i + 1]].map(pose)
-                    guard try await verifyCorrectedPoses(poses, request: request, paths: paths, validation: validation,
-                        width: width, canContinue: canContinue), canContinue() else { continue }
-                    candidate.originalSupportValues = original.values
-                    samples[i] = candidate
-                    edges[a] = before
-                    edges[b] = after
-                    break
-                }
-            }
-            guard canContinue() else { return (report.samples, report.interpolationSamples) }
-            return (samples, edges)
-        }
-
         private static func doubleMatrix(_ m: simd_float4x4) -> simd_double4x4 {
             .init(SIMD4<Double>(m[0]), SIMD4<Double>(m[1]), SIMD4<Double>(m[2]), SIMD4<Double>(m[3]))
         }
@@ -2443,25 +2268,6 @@ enum RecitalNativeMotionGeneration {
         private static func seconds(_ duration: Duration) -> Double {
             let value = duration.components
             return Double(value.seconds) + Double(value.attoseconds) / 1e18
-        }
-    }
-}
-
-extension RecitalNativeMotionGeneration.Engine {
-    private func verifyCorrectedPoses(
-        _ poses: [RecitalCompleteMotionDocument.Pose], request: RecitalNativeMotionGeneration.Request,
-        paths: [String], validation: RecitalCompleteMotionDocument.Binding.PoseValidation,
-        width: Int, canContinue: @escaping @Sendable () -> Bool
-    ) async throws -> Bool {
-        try await Self.verifyBridge(edges: poses.count - 1, width: width) { i, step, lane in
-            guard canContinue() else { return false }
-            let a = poses[i], b = poses[i + 1]
-            let time = a.time + (b.time - a.time) * (Double(step) / 256)
-            let pose = try RecitalPoseSampling.interpolate(a, b, at: time, using: validation)
-            let m = try self.playbackMeasurement(pose, paths: paths, request: request) {
-                try $0.review(values: [], lane: &lane)
-            }
-            return m.passesGeometry && m.covers(request.events, at: time)
         }
     }
 }
