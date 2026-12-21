@@ -1328,6 +1328,17 @@ enum RecitalEventMotion {
                     // another finger of this hand can need a new support.
                     if coasting { choices.insert(.continueTravel, at: 0) }
                     var result: [HandSegment] = []
+                    let held = plan[start].supportTargets.map(\.event.id)
+                    // Offer an unmoving hand only if no other digit on that
+                    // hand needs to prepare, release or press in this window.
+                    if !held.isEmpty, (0..<7).allSatisfy({ previous[$0] == 0 }),
+                       (start...end).allSatisfy({ i in
+                           plan[i].upcoming.isEmpty &&
+                           plan[i].supportTargets.map(\.event.id) == held &&
+                           plan[i].targets.compactMap { $0 }.allSatisfy { $0.duty == .hold }
+                       }) {
+                        result.append(.init(poses: Array(repeating: initial, count: end - start + 1), outgoing: .zero))
+                    }
                     for choice in choices {
                         try checkBudget()
                         var endArm = try palmPose(hand, plan[end], initial, at: clock[start], choice, &update)
