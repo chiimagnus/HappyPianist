@@ -240,9 +240,10 @@ struct RecitalPerformerMotionHostTests {
         let another = try G.Event(id: "other", attackEventIDs: ["other"], midi: 77, hand: .right,
             finger: 4, start: 0.035, strike: 0.07, release: 0.20, end: 0.245)
         let keys = stage.geometry.keys.map(RecitalMotionKey.init)
-        func target(_ event: G.Event, at time: Double, depth: Float, rearming: Bool = false) throws -> A.Target {
+        func target(_ event: G.Event, at time: Double, depth: Float, rearming: Bool = false,
+                    placedCap: A.ContactCap? = nil) throws -> A.Target {
             let key = keys[event.midi - 21]
-            let cap = try A.ContactCap(engine.keyboard.keys[event.midi - 21])
+            let cap = try placedCap ?? A.ContactCap(engine.keyboard.keys[event.midi - 21])
             let turn = A.Q(angle: Double(cap.angle * depth), axis: A.keyAxis)
             return .init(event: event, key: key, cap: cap, turn: turn, weight: 1,
                 center: key.restingContact(finger: event.finger), normal: turn.act(-A.down),
@@ -254,13 +255,14 @@ struct RecitalPerformerMotionHostTests {
         }
         let initial = A.Sample(time: clock[0], values: seeds[0] + seeds[1])
         func path(holding: Bool = false, rearming: Bool = false, admitEdge: Bool = true,
-                  ordinaryAllowed: Bool = false) throws -> [A.Sample] {
+                  ordinaryAllowed: Bool = false, placedCap: A.ContactCap? = nil,
+                  requiredTerminalHeight: Double? = nil) throws -> [A.Sample] {
             let goals = try hands.enumerated().map { side, hand in
                 try clock.map { t -> A.Goal in
                     var targets = [A.Target?](repeating: nil, count: 5)
                     if side == 1 {
                         let amount = (t - press.start) / (press.strike - press.start)
-                        targets[2] = try target(press, at: t, depth: Float(A.smooth(amount)))
+                        targets[2] = try target(press, at: t, depth: Float(A.smooth(amount)), placedCap: placedCap)
                         if holding || rearming {
                             targets[3] = try target(another, at: t, depth: 1, rearming: rearming)
                         }
@@ -278,6 +280,10 @@ struct RecitalPerformerMotionHostTests {
                       !end.values[27..<34].elementsEqual(initial.values[27..<34]) else {
                     return .outgoingPose
                 }
+                if end.time == press.strike, let requiredTerminalHeight,
+                   A.preparationState(hands[1], end, side: 1).p.y <= requiredTerminalHeight {
+                    return .outgoingPose
+                }
                 return admitEdge ? nil : .encodedMidpoint
             }, checkBudget: {})
         }
@@ -290,6 +296,31 @@ struct RecitalPerformerMotionHostTests {
         #expect(throws: G.Failure.self) { try path(holding: true) }
         #expect(throws: G.Failure.self) { try path(rearming: true) }
         #expect(throws: G.Failure.self) { try path(admitEdge: false) }
+
+        // Place the real cap under the fixture's known pad to exercise a
+        // geometrically nonempty contact band. Acceptance here isolates the
+        // authoring choice; the native stage verifies the actual surfaces.
+        let key = engine.keyboard.keys[press.midi - 21]
+        let cap = try A.ContactCap(key)
+        let center = cap.outline.prefix(3).reduce(A.V.zero, +) / 3
+        let hand = hands[1], start = A.preparationState(hand, initial, side: 1)
+        let pad = start.forward(hand, 2).samples(hand.digits[2], -A.down).hit
+        let p = pad - center - A.V(0, 0.00015, 0)
+        var transform = key.restTransform
+        transform.columns.3 = .init(Float(p.x), Float(p.y), Float(p.z), 1)
+        let placed = try A.ContactCap(.init(midi: key.midi, restTransform: transform, maxAngle: key.maxAngle,
+                                           triangles: key.triangles, capTriangleIndices: key.capTriangleIndices))
+        let nominal = try path(placedCap: placed)
+        let nominalEnd = try #require(nominal.last)
+        let height = A.preparationState(hand, nominalEnd, side: 1).p.y
+        let cleared = try path(placedCap: placed, requiredTerminalHeight: height + 0.00004)
+        #expect(cleared.map(\.time) == clock)
+        #expect(cleared.first?.values == initial.values)
+        #expect(cleared.allSatisfy { $0.values.suffix(20).elementsEqual(initial.values.suffix(20)) })
+        #expect(zip(cleared, nominal).allSatisfy { $0.values.prefix(27).elementsEqual($1.values.prefix(27)) })
+        let clearedEnd = try #require(cleared.last)
+        #expect(A.preparationState(hand, clearedEnd, side: 1).p.y > height + 0.00004)
+        #expect(throws: G.Failure.self) { try path(placedCap: placed, requiredTerminalHeight: height + 0.001) }
     }
 
     @Test func fingerContactCannotMoveThePalmAndAnUnreachableContinuationCanUseTheOtherPrefix() async throws {

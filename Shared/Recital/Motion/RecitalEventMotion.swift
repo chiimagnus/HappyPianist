@@ -1289,11 +1289,19 @@ enum RecitalEventMotion {
 
     private static func carriedPressure(
         _ hand: Hand, _ plan: [Goal], finger: Int, from start: Int, to end: Int,
-        initial: State, incoming: Vars, update: inout PalmUpdate, checkBudget: () throws -> Void
+        initial: State, incoming: Vars, clearanceShare: Double, update: inout PalmUpdate,
+        checkBudget: () throws -> Void
     ) throws -> HandSegment? {
         let first = plan[start].targets[finger]!
         let pad = initial.forward(hand, finger).samples(hand.digits[finger], first.normal).hit
         let site = first.turn.inverse.act(pad - first.cap.origin)
+        var clearance = 0.0
+        if clearanceShare > 0 {
+            guard let firstContact = try first.cap.surface.verticalContact(at: site) else { return nil }
+            let room = Generation.Measurement.contactLimit - max(0, firstContact.signedVerticalGapMeters)
+            guard room > 0 else { return nil }
+            clearance = room * clearanceShare
+        }
         let axes = [keyAxis, -down, V(0, 0, 1)]
         let span = plan[end].t - plan[start].t
         var poses = [initial]
@@ -1308,6 +1316,7 @@ enum RecitalEventMotion {
             for j in 0..<7 { guide.x[j] += incoming[j] * time * (1 - u) * (1 - u) }
             guide.limitArm(hand)
             let wrist = guide.p + target.cap.origin + target.turn.act(site) - pad
+                + target.normal * (clearance * smooth(u))
             var state = guide
             for _ in 0..<24 {
                 update.reset(guide.x - state.x)
@@ -1780,27 +1789,33 @@ enum RecitalEventMotion {
                 }
             }
             if complete.isEmpty, pressing.contains(where: { $0 != nil }) {
-                var both: [(parent: Int, left: HandSegment, right: HandSegment)] = []
-                for (parent, variants) in retries {
-                    let press = try hands.indices.map { side -> HandSegment? in
-                        guard let finger = pressing[side], var candidate = try carriedPressure(
-                            hands[side], goals[side], finger: finger, from: start, to: end,
-                            initial: tree[parent].tail[side], incoming: tree[parent].outgoing[side],
-                            update: &update, checkBudget: checkBudget
-                        ) else { return nil }
-                        candidate.supportLoss = supportLoss(side, along: candidate.poses)
-                        return candidate
+                // Try ordinary key travel first. Only a rejected descent may
+                // use part of the existing contact room to clear nearby skin.
+                // Every choice is still certified as a complete two-hand path.
+                for share in [0.0, 0.5, 0.75] {
+                    var both: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+                    for (parent, variants) in retries {
+                        let press = try hands.indices.map { side -> HandSegment? in
+                            guard let finger = pressing[side], var candidate = try carriedPressure(
+                                hands[side], goals[side], finger: finger, from: start, to: end,
+                                initial: tree[parent].tail[side], incoming: tree[parent].outgoing[side],
+                                clearanceShare: share, update: &update, checkBudget: checkBudget
+                            ) else { return nil }
+                            candidate.supportLoss = supportLoss(side, along: candidate.poses)
+                            return candidate
+                        }
+                        if let left = press[0] {
+                            for right in variants[1] { try admit(parent, left, right) }
+                        }
+                        if let right = press[1] {
+                            for left in variants[0] { try admit(parent, left, right) }
+                            if let left = press[0] { both.append((parent, left, right)) }
+                        }
                     }
-                    if let left = press[0] {
-                        for right in variants[1] { try admit(parent, left, right) }
+                    if complete.isEmpty {
+                        for candidate in both { try admit(candidate.parent, candidate.left, candidate.right) }
                     }
-                    if let right = press[1] {
-                        for left in variants[0] { try admit(parent, left, right) }
-                        if let left = press[0] { both.append((parent, left, right)) }
-                    }
-                }
-                if complete.isEmpty {
-                    for candidate in both { try admit(candidate.parent, candidate.left, candidate.right) }
+                    if !complete.isEmpty { break }
                 }
             }
             complete.sort {
