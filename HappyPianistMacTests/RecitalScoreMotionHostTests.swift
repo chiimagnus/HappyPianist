@@ -238,8 +238,14 @@ struct RecitalScoreMotionHostTests {
             let observed = try samples.map { try review.sample($0, request: request) }
             let index = try #require(samples.indices.dropLast().first { samples[$0].values != samples[$0 + 1].values })
             let first = observed[index], second = observed[index + 1]
-            let edge = try review.encodedEdge(first, second)
+            let certified = try review.certify(samples[index], samples[index + 1], request: request).get()
+            let edge = certified.motion
             let lower = edge.first.time, upper = edge.last.time
+            #expect(certified.midpoint.time == (lower + upper) / 2)
+            #expect(certified.midpoint.verified(for: request.events))
+            let readback = try review.midpoint(first, second, request: request)
+            #expect(readback.measurement?.surface.clear == certified.midpoint.measurement?.surface.clear)
+            #expect(try review.rejection(samples[index], samples[index], request: request) == .rate)
             #expect(throws: RecitalCompleteMotionError.coverage) { try edge.pose(at: lower.nextDown) }
             #expect(throws: RecitalCompleteMotionError.coverage) { try edge.pose(at: upper.nextUp) }
             #expect(try edge.pose(at: lower).joints.map(\.matrix) == edge.first.joints.map(\.matrix))

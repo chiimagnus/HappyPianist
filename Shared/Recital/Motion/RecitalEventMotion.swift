@@ -64,7 +64,7 @@ enum RecitalEventMotion {
         }
     }
 
-    enum EdgeRejection: String, Equatable {
+    enum EdgeRejection: String, Error, Equatable {
         case rate, incomingPose, outgoingPose, encodedMidpoint
     }
 

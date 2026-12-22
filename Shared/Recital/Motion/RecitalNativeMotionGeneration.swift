@@ -1452,7 +1452,10 @@ enum RecitalNativeMotionGeneration {
             }
 
             func midpoint(_ a: Sample, _ b: Sample, request: Request) throws -> InterpolationSample {
-                let edge = try encodedEdge(a, b)
+                try midpoint(of: encodedEdge(a, b), request: request)
+            }
+
+            private func midpoint(of edge: EncodedEdge, request: Request) throws -> InterpolationSample {
                 let lower = edge.first.time, upper = edge.last.time
                 let time = (lower + upper) / 2
                 guard lower < time, time < upper else { throw Failure.input("No representable midpoint") }
@@ -1461,19 +1464,31 @@ enum RecitalNativeMotionGeneration {
                 return .init(time: time, lowerTime: lower, upperTime: upper, measurement: observation, failure: nil)
             }
 
+            struct CertifiedEdge: Sendable {
+                let motion: EncodedEdge
+                let midpoint: InterpolationSample
+            }
+
+            func certify(_ a: RecitalEventMotion.Sample, _ b: RecitalEventMotion.Sample, request: Request)
+            throws -> Result<CertifiedEdge, RecitalEventMotion.EdgeRejection> {
+                try Task.checkCancellation()
+                guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
+                else { return .failure(.rate) }
+                let first = try sample(a, request: request)
+                guard first.eventVerified(for: request.events) else { return .failure(.incomingPose) }
+                let last = try sample(b, request: request)
+                guard last.eventVerified(for: request.events) else { return .failure(.outgoingPose) }
+                let t = (a.time + b.time) / 2
+                guard a.time < t && t < b.time else { return .failure(.encodedMidpoint) }
+                let edge = try encodedEdge(first, last)
+                let middle = try midpoint(of: edge, request: request)
+                guard middle.verified(for: request.events) else { return .failure(.encodedMidpoint) }
+                return .success(.init(motion: edge, midpoint: middle))
+            }
+
             func rejection(_ a: RecitalEventMotion.Sample, _ b: RecitalEventMotion.Sample, request: Request)
             throws -> RecitalEventMotion.EdgeRejection? {
-                // Physically rejected choices never advance the author. The
-                // same encoded readback also supplies evidence at final review.
-                guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
-                else { return .rate }
-                let first = try sample(a, request: request)
-                guard first.eventVerified(for: request.events) else { return .incomingPose }
-                let last = try sample(b, request: request)
-                guard last.eventVerified(for: request.events) else { return .outgoingPose }
-                let t = (a.time + b.time) / 2
-                guard a.time < t && t < b.time, try midpoint(first, last, request: request).verified(for: request.events)
-                else { return .encodedMidpoint }
+                if case .failure(let cause) = try certify(a, b, request: request) { return cause }
                 return nil
             }
         }
@@ -1493,7 +1508,7 @@ enum RecitalNativeMotionGeneration {
             try budget.validate()
             let kind = RecitalNativeMotionGeneration.eventVersion
             let review = try gestureReview(request: request, stage: stage)
-            let (hands, paths, morphs, validation) = (review.hands, review.paths, review.morphs, review.validation)
+            let hands = review.hands
             let started = ContinuousClock.now
             @Sendable func mayContinue() -> Bool { Self.seconds(started.duration(to: .now)) < budget.maximumSeconds }
             func checkBudget() throws {
@@ -1541,18 +1556,13 @@ enum RecitalNativeMotionGeneration {
                     guard Self.seconds(started.duration(to: .now)) < budget.maximumSeconds else { throw Failure.budgetExceeded }
                     guard original[i - 1].time > release else { continue }
                     let a = proposal[i - 1], b = original[i]
-                    guard RecitalEventMotion.canConnect(hands, from: a.values, to: b.values, elapsed: b.time - a.time)
-                    else { continue }
-                    let left = try eventSample(a), right = try eventSample(b)
-                    guard left.eventVerified(for: request.events), right.eventVerified(for: request.events),
-                          try midpoint(left, right).verified(for: request.events) else { continue }
-                    let from = try boundPose(left.pose, time: a.time, paths: paths, morphs: morphs)
-                    let to = try boundPose(right.pose, time: b.time, paths: paths, morphs: morphs)
+                    guard case .success(let proof) = try review.certify(a, b, request: request) else { continue }
+                    let edge = proof.motion
                     let clear = try await Self.verifyBridge(edges: 1, width: min(8, ProcessInfo.processInfo.activeProcessorCount)) { _, step, _ in
-                        guard Self.seconds(started.duration(to: .now)) < budget.maximumSeconds else { throw Failure.budgetExceeded }
-                        let time = from.time + (to.time - from.time) * (Double(step) / 256)
-                        let pose = try RecitalPoseSampling.interpolate(from, to, at: time, using: validation)
-                        let m = try self.playbackMeasurement(pose, paths: paths, request: request)
+                        guard mayContinue() else { throw Failure.budgetExceeded }
+                        let time = a.time + (b.time - a.time) * (Double(step) / 256)
+                        let pose = try edge.pose(at: time)
+                        let m = try self.playbackMeasurement(pose, paths: review.paths, request: request)
                         return m.passesGeometry && m.covers(request.events, at: time)
                     }
                     guard clear else { continue }
