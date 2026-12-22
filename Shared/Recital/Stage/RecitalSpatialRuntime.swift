@@ -40,9 +40,6 @@ final class RecitalSpatialRuntime {
     }
 
     #if os(macOS)
-    private var skeletonDisplay: RecitalSkeletonDisplay?
-    var hasSkeletonAppearance: Bool { skeletonDisplay != nil }
-
     var handsFraming: RecitalHandsFraming? {
         guard let piano, let low = piano.geometry.keys.first, let high = piano.geometry.keys.last,
               let white = piano.geometry.keys.first(where: { $0.midi == 60 }) else { return nil }
@@ -142,15 +139,6 @@ final class RecitalSpatialRuntime {
         }
         try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
-        #if os(macOS)
-        if let joints = stage.configuration.presentation.skeletonJoints {
-            guard let model = models.first,
-                  let display = RecitalSkeletonDisplay(performer: performer, source: model, visibleJoints: joints) else {
-                throw RecitalStageConfiguration.Failure.presentation
-            }
-            skeletonDisplay = display
-        }
-        #endif
         keyHighlights = try RecitalKeyHighlights(root: root)
         if let initialProgram, let initialID {
             try bind(initialProgram, id: initialID, at: session?.positionSeconds ?? 0)
@@ -210,9 +198,6 @@ final class RecitalSpatialRuntime {
             if stage.sustainFoot != nil { performerPose.applyRest(sustain: 0) }
             else { restoreRestPose() }
         }
-        #if os(macOS)
-        skeletonDisplay?.update()
-        #endif
         appliedClipPose = false
         appliedPedalDepth = nil
         program = nil
@@ -268,9 +253,6 @@ final class RecitalSpatialRuntime {
         imported = nil
         keyHighlights = nil
         performer = nil
-        #if os(macOS)
-        skeletonDisplay = nil
-        #endif
     }
 
     private func restoreRestPose() {
@@ -300,9 +282,6 @@ final class RecitalSpatialRuntime {
         }
         appliedClipPose = pose != nil
         appliedPedalDepth = sustain
-        #if os(macOS)
-        if pose != nil || restore { skeletonDisplay?.update() }
-        #endif
         applyMechanics(motion, at: seconds, sustain: sustain)
         updateNoteBeams(at: seconds)
     }

@@ -69,12 +69,10 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
     public struct Presentation: Codable, Equatable, Sendable {
         public let scale: Float
         public let yawRadians: Float
-        public let skeletonJoints: [String]?
 
-        public init(scale: Float = 1, yawRadians: Float = 0, skeletonJoints: [String]? = nil) {
+        public init(scale: Float = 1, yawRadians: Float = 0) {
             self.scale = scale
             self.yawRadians = yawRadians
-            self.skeletonJoints = skeletonJoints
         }
     }
 
@@ -86,7 +84,7 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
             case .format: "演出资产配置无效。"
             case .path: "演出配置的资源路径无效。"
             case .identity: "演出配置的模型或标定身份无效。"
-            case .presentation: "舞台的比例、朝向或可见骨架关节配置无效。"
+            case .presentation: "舞台的比例或朝向配置无效。"
             case .bench: "琴凳的前后位置或座高无效。"
             case .binding: "演奏者的标定或原生绑定合同不完整。"
             case .researchMotion: "包内舞台不能加载内嵌研究动作。"
@@ -172,12 +170,6 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
         guard supportedModel, piano.model.file.hasSuffix(".usdz") else { throw Failure.format }
         guard presentation.scale.isFinite, presentation.scale > 0, presentation.scale <= 1,
               presentation.yawRadians.isFinite, abs(presentation.yawRadians) <= .pi else { throw Failure.presentation }
-        if let visible = presentation.skeletonJoints {
-            guard performer.binding == .verifiedNativeBinding, (2...512).contains(visible.count),
-                  Set(visible).count == visible.count, visible.allSatisfy({
-                      !$0.isEmpty && $0.utf8.count <= 512 && $0.trimmingCharacters(in: .whitespacesAndNewlines) == $0
-                  }) else { throw Failure.presentation }
-        }
         switch performer.binding {
         case .verifiedNativeBinding:
             guard performer.jointCount > 0, performer.nativeImportContract != nil,

@@ -54,7 +54,7 @@ class StageInstallationTests(unittest.TestCase):
         return selection, alternate, alternate_profile, listing
 
     def test_configured_model_is_independently_readable_and_can_be_removed(self):
-        selection, alternate, _, listing = self.model_fixtures()
+        selection, alternate, profile, listing = self.model_fixtures()
         installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
         primary = self.installed_configuration()
         model_root = self.output / "R1Stage.bundle" / "Alternates" / "hands"
@@ -66,6 +66,20 @@ class StageInstallationTests(unittest.TestCase):
             self.assertTrue(installer.source_file(reference, model_root.resolve(), limit).is_file())
         self.assertEqual((model_root / bundled["performer"]["model"]["file"]).read_bytes(), b"distinct model bytes")
         self.assertFalse((model_root / "Calibration").exists())
+
+        retired = copy.deepcopy(alternate)
+        retired["id"] = "retired-stage"
+        retired["performer"].update(id="retired", title="退役模型")
+        retired_profile = self.root / "retired.json"
+        retired_profile.write_text(json.dumps(retired))
+        listing.write_text(json.dumps({"version": 1, "configurations": [profile.name, retired_profile.name]}))
+        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+        self.assertEqual({path.name for path in model_root.parent.iterdir()}, {"hands", "retired"})
+
+        listing.write_text(json.dumps({"version": 1, "configurations": [profile.name]}))
+        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+        self.assertEqual({path.name for path in model_root.parent.iterdir()}, {"hands"})
+        self.assertEqual(json.loads((model_root / "configuration.json").read_text()), bundled)
 
         listing.write_text(json.dumps({"version": 1, "configurations": []}))
         installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
@@ -79,108 +93,16 @@ class StageInstallationTests(unittest.TestCase):
         paths = [profile.name] + [reference["file"] for reference, _, _ in installer.stage_references(alternate)]
         self.assertEqual(input_list.read_text().splitlines()[1:], ["$(R1_STAGE_ASSET_ROOT)/" + path for path in paths])
 
-    def test_skeleton_variant_reuses_verified_assets_and_declares_its_base_as_input(self):
-        selection, _, hands, listing = self.model_fixtures()
-        base = json.loads(selection.read_text())
-        descriptor = self.root / "skeleton.json"
-        joints = ["root/shoulder", "elbow", "hand"]
-        descriptor.write_text(json.dumps({
-            "version": 1, "id": "skeleton", "title": "骨架", "baseConfiguration": selection.name,
-            "skeletonJoints": joints
-        }))
-        listing.write_text(json.dumps({"version": 1, "configurations": [descriptor.name, hands.name]}))
-        inputs = installer.write_model_input_file_list(listing, self.root).read_text().splitlines()[1:]
-        dependencies = [descriptor.name, selection.name] + [
-            reference["file"] for reference, _, _ in installer.stage_references(base)
-        ]
-        self.assertEqual(inputs[:len(dependencies)], ["$(R1_STAGE_ASSET_ROOT)/" + path for path in dependencies])
-        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
-        stage = self.output / "R1Stage.bundle"
-        primary = self.installed_configuration()
-        alternate = stage / "Alternates/skeleton"
-        installed = json.loads((alternate / "configuration.json").read_text())
-        self.assertEqual(installed["id"], "skeleton")
-        self.assertEqual(installed["performer"]["id"], "skeleton")
-        self.assertEqual(installed["performer"]["title"], "骨架")
-        self.assertEqual(installed["presentation"], {**primary["presentation"], "skeletonJoints": joints})
-        self.assertNotIn("skeletonJoints", primary["presentation"])
-        self.assertEqual(installer.physical_identity(installed), installer.physical_identity(primary))
-        self.assertEqual(installer.physical_identity(installed), installer.physical_identity(base))
-        for reference, _, limit in installer.stage_references(installed):
-            self.assertTrue(installer.source_file(reference, alternate.resolve(), limit).is_file())
-        self.assertTrue((stage / "Alternates/hands/configuration.json").exists())
-        self.assertEqual(json.loads(selection.read_text()), base)
-
-    def test_invalid_skeleton_variants_leave_the_installed_model_unchanged(self):
-        selection, _, hands, listing = self.model_fixtures()
-        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
-        bundled = self.output / "R1Stage.bundle" / "Alternates/hands/configuration.json"
-        original = bundled.read_bytes()
-        descriptor = self.root / "skeleton.json"
-        valid = {
-            "version": 1, "id": "skeleton", "title": "骨架", "baseConfiguration": selection.name,
-            "skeletonJoints": ["shoulder", "elbow"]
-        }
-        listing.write_text(json.dumps({"version": 1, "configurations": [descriptor.name]}))
-        for changes, expected in [
-            ({"title": " "}, "invalid skeleton model variant"),
-            ({"baseConfiguration": ""}, "invalid resource path"),
-            ({"baseConfiguration": "../outside.json"}, "invalid resource path"),
-            ({"baseConfiguration": descriptor.name}, "must be a stage configuration"),
-            ({"baseConfiguration": hands.name}, "verified native binding"),
-            ({"id": "../skeleton"}, "invalid Mac model ID"),
-            ({"id": "linqiu"}, "duplicate Mac model ID"),
-            ({"piano": {}}, "invalid skeleton model variant"),
-        ] + [({"skeletonJoints": joints}, "invalid skeleton joint selection") for joints in (
-            None, {}, [], ["shoulder"], ["shoulder", "shoulder"], ["shoulder", " elbow"], ["shoulder", 4],
-            ["shoulder", "x" * 513], [f"joint-{index}" for index in range(513)]
-        )]:
-            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, expected):
-                descriptor.write_text(json.dumps(valid | changes))
-                installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
-            self.assertEqual(bundled.read_bytes(), original)
-
-    def test_authored_linqiu_skeleton_draws_exactly_the_calibrated_digits(self):
-        descriptor = "Tools/Build/linqiu-skeleton.json"
-        _, value = installer.read_listed_model(descriptor, ROOT)
-        performer = value["performer"]
-        selected = set(value["presentation"]["skeletonJoints"])
-        contract = json.loads((ROOT / performer["nativeImportContract"]["file"]).read_text())
-        paths = contract["models"][0]["jointPaths"]
-        self.assertEqual(len(paths), performer["jointCount"])
-        self.assertEqual(len(selected), 63)
-        for selector in selected:
-            self.assertEqual(sum(path.rsplit("/", 1)[-1] == selector for path in paths), 1)
-        rig = json.loads((ROOT / performer["rig"]["file"]).read_text())
-        for side in ("left", "right"):
-            arm = rig[side]["arm"]
-            wrist_prefix = arm[-1] + "/"
-            digits = {path for chain in rig[side]["digits"] for path in chain}
-            rendered = {path for path in paths if path.startswith(wrist_prefix)
-                        and path.rsplit("/", 1)[-1] in selected}
-            self.assertEqual(rendered, digits)
-            self.assertEqual(len(digits), 19)
-            self.assertTrue({path.rsplit("/", 1)[-1] for path in arm} <= selected)
-        listing = self.root / "models.json"
-        listing.write_text(json.dumps({"version": 1, "configurations": [descriptor]}))
-        installer.install(ROOT, self.output, model_list=listing)
-        stage = self.output / "R1Stage.bundle"
-        variant = stage / "Alternates/linqiu-skeleton"
-        bundled = json.loads((variant / "configuration.json").read_text())
-        primary = self.installed_configuration()
-        self.assertEqual(bundled["performer"]["model"], primary["performer"]["model"])
-        self.assertEqual(bundled["performer"]["nativeImportContract"], primary["performer"]["nativeImportContract"])
-        self.assertEqual(installer.physical_identity(bundled), installer.physical_identity(primary))
-        for reference, _, limit in installer.stage_references(bundled):
-            self.assertTrue(installer.source_file(reference, variant.resolve(), limit).is_file())
-
     def test_invalid_model_list_preserves_the_installed_stage(self):
         selection, _, profile, listing = self.model_fixtures()
         installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
         stage = self.output / "R1Stage.bundle"
         installed = (stage / "Alternates/hands/configuration.json").read_bytes()
+        incomplete = self.root / "incomplete.json"
+        incomplete.write_text(json.dumps({"version": 1, "id": "incomplete"}))
         for configurations, expected in (([profile.name, profile.name], "duplicate"),
-                                         ([selection.name], "duplicate"), (["../outside.json"], "invalid resource")):
+                                         ([selection.name], "duplicate"), (["../outside.json"], "invalid resource"),
+                                         ([incomplete.name], "unsupported stage configuration")):
             with self.subTest(configurations=configurations):
                 listing.write_text(json.dumps({"version": 1, "configurations": configurations}))
                 with self.assertRaisesRegex(ValueError, expected):

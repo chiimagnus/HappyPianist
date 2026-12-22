@@ -42,9 +42,6 @@ enum RecitalStageResources {
         let bytes = try Data(contentsOf: url)
         let value = try JSONDecoder().decode(RecitalStageConfiguration.self, from: bytes)
         try value.validate(allowResearchMotions: allowResearchMotions)
-        #if !os(macOS)
-        guard value.presentation.skeletonJoints == nil else { throw RecitalStageConfiguration.Failure.presentation }
-        #endif
         return (value, bytes)
     }
 

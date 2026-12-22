@@ -58,30 +58,15 @@ def physical_identity(value):
     return f'{assets}:bench-v1:{int(bench["depthOffsetMM"])}:{int(bench["seatHeightMM"])}'
 
 
-def read_stage_document(config_path):
+def read_configuration(config_path):
     if not config_path.is_file() or not 0 < config_path.stat().st_size <= 1024 * 1024:
         raise ValueError("invalid stage configuration file")
     value = json.loads(config_path.read_text(encoding="utf-8"))
     if (not isinstance(value, dict) or type(value.get("version")) is not int or value["version"] != 1
-            or not isinstance(value.get("id"), str) or not value["id"]):
+            or not isinstance(value.get("id"), str) or not value["id"]
+            or any(not isinstance(value.get(key), dict) for key in ("presentation", "performer", "piano"))):
         raise ValueError("unsupported stage configuration")
-    return value
-
-
-def validate_skeleton_joints(joints, performer):
-    if (not isinstance(joints, list) or not 2 <= len(joints) <= 512
-            or any(not isinstance(joint, str) or not joint or joint != joint.strip()
-                   or len(joint.encode("utf-8")) > 512 for joint in joints)
-            or len(set(joints)) != len(joints)):
-        raise ValueError("invalid skeleton joint selection")
-    if performer["binding"] != "verifiedNativeBinding":
-        raise ValueError("skeleton presentation needs a verified native binding")
-
-
-def validate_configuration(value):
-    if "baseConfiguration" in value or "skeletonJoints" in value:
-        raise ValueError("the base of a model variant must be a stage configuration")
-    scope = value["scope"]
+    scope = value.get("scope")
     if scope not in ("distribution", "localResearch"):
         raise ValueError("unknown stage scope")
     presentation = value["presentation"]
@@ -101,8 +86,6 @@ def validate_configuration(value):
         raise ValueError("verified binding needs rig or calibration, and a native contract")
     if performer["binding"] == "staticPreview" and performer.get("nativeImportContract"):
         raise ValueError("static preview cannot declare a verified native contract")
-    if "skeletonJoints" in presentation:
-        validate_skeleton_joints(presentation["skeletonJoints"], performer)
     if value.get("researchMotions"):
         raise ValueError("stage profiles select physical assets only; import actions at runtime")
     if not performer["title"]:
@@ -114,10 +97,6 @@ def validate_configuration(value):
         if len(source_hash) != 64 or any(c not in "0123456789abcdef" for c in source_hash):
             raise ValueError("invalid source asset identity")
     return value
-
-
-def read_configuration(config_path):
-    return validate_configuration(read_stage_document(config_path))
 
 
 def stage_references(value):
@@ -132,23 +111,7 @@ def read_model_list(model_list_path, root):
     if (not isinstance(selection, dict) or type(selection.get("version")) is not int
             or selection["version"] != 1 or not isinstance(selection.get("configurations"), list)):
         raise ValueError("invalid Mac model list")
-    return [read_listed_model(name, root) for name in selection["configurations"]]
-
-
-def read_listed_model(name, root):
-    value = read_stage_document(asset_file(name, root, 1 << 20))
-    if "baseConfiguration" not in value and "skeletonJoints" not in value:
-        return [name], validate_configuration(value)
-    if (set(value) != {"version", "id", "title", "baseConfiguration", "skeletonJoints"}
-            or not isinstance(value["title"], str) or not value["title"].strip()):
-        raise ValueError("invalid skeleton model variant")
-    base_name = value["baseConfiguration"]
-    base = read_configuration(asset_file(base_name, root, 1 << 20))
-    validate_skeleton_joints(value["skeletonJoints"], base["performer"])
-    base["id"] = value["id"]
-    base["performer"].update(id=value["id"], title=value["title"])
-    base["presentation"]["skeletonJoints"] = value["skeletonJoints"]
-    return [name, base_name], base
+    return [(name, read_configuration(asset_file(name, root, 1 << 20))) for name in selection["configurations"]]
 
 
 def write_inputs(path, names):
@@ -175,8 +138,8 @@ def write_input_file_list(configuration_path, asset_root=None):
 def write_model_input_file_list(model_list_path, root):
     root = root.resolve(strict=True)
     names = []
-    for configurations, value in read_model_list(model_list_path, root):
-        names.extend(configurations)
+    for name, value in read_model_list(model_list_path, root):
+        names.append(name)
         for reference, _, limit in stage_references(value):
             source_file(reference, root, limit)
             names.append(reference["file"])

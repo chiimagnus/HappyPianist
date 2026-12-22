@@ -150,7 +150,7 @@ struct MacRecitalView: View {
     private func present(_ runtime: RecitalSpatialRuntime) throws {
         guard let performer = runtime.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
         displayedModelURL = session.modelConfigurationURL
-        headCamera = runtime.hasSkeletonAppearance ? nil : RecitalHeadCamera(performer: performer)
+        headCamera = RecitalHeadCamera(performer: performer)
         if headCamera == nil, viewpoint == .firstPerson { viewpoint = .audience }
         runtime.setHandsFront(viewpoint == .handsFront)
         stage = runtime
