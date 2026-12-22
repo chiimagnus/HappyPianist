@@ -313,15 +313,15 @@ actor RecitalArchiveLoader {
     }
 
     private func loadScore(for entry: RecitalCatalog.Entry, source: RecitalCatalog.Entry.Source) async throws -> LoadedRecital {
-        // A playable source does not have to be physically achievable by a particular performer.
-        let options = ScorePreparationOptions.referencePlayback
+        // Listening and motion preparation start from the same piano timing;
+        // listening does not require a physically achievable key assignment.
+        let options = ScorePreparationOptions.r1ReferencePlayback
         let input = try await preparationSource(songID: source.songID, scoreURL: source.scoreURL,
                                                 folder: source.folderURL, options: options)
         guard input.identity.scoreRevision == source.scoreHash else { throw RecitalArchiveError.inconsistentPerformance }
         let hands = PianoHandRouter().assignments(for: input.handRoutingInput)
-        let facts = try input.preparePerformance(handAssignments: hands)
-        let prepared = try facts.project(performancePlan: facts.performancePlan)
-        return try assemble(entry, prepared: prepared, options: options, configuration: nil, planHash: nil,
+        let audition = try input.prepareAudition(handAssignments: hands)
+        return try assemble(entry, prepared: audition.prepared, options: audition.options, configuration: nil, planHash: nil,
             physical: nil, stage: loadStage())
     }
 

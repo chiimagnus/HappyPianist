@@ -7,6 +7,102 @@ import simd
 
 @MainActor
 struct RecitalScoreMotionHostTests {
+    @Test func repeatedKeysKeepTheAuditionClockWhenMotionIsPrepared() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let score = folder.appending(path: "repeated-key.musicxml")
+        let input = repeatedKeySource(partName: "Piano", midiProgram: 1)
+        try input.write(to: score)
+
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let entries = try await loader.libraryChoices(for: score, songID: UUID(), title: "Repeated key")
+        try #require(entries.count == 1)
+        let entry = try #require(entries.first)
+        let reference = try await loader.load(entry)
+        let program = try await loader.prepareNativeMotionProgram(for: reference)
+        try #require(reference.performance.notes.count == 2 && program.performance.notes.count == 2)
+        #expect(reference.performance.notes.allSatisfy { $0.finger == nil })
+        #expect(program.performance.notes.allSatisfy { $0.finger != nil })
+        #expect(reference.audioSequence.midiData == program.audioSequence.midiData)
+        let first = reference.performance.notes[0], repeatNote = reference.performance.notes[1]
+        #expect(first.midi == repeatNote.midi)
+        #expect(repeatNote.time - first.time == 0.5)
+        #expect(abs(repeatNote.time - first.release - 0.08) < 0.001)
+        #expect(program.performance.notes[0].releaseEnd <= program.performance.notes[1].attackStart)
+        #expect(reference.performance.pedals.isEmpty && program.performance.pedals.isEmpty)
+        #expect(try Data(contentsOf: score) == input)
+    }
+
+    @Test func aFluteKeepsItsGenericRepeatTimingForAudition() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let score = folder.appending(path: "flute.musicxml")
+        try repeatedKeySource(partName: "Flute", midiProgram: 74).write(to: score)
+
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let entries = try await loader.libraryChoices(for: score, songID: UUID(), title: "Flute")
+        let reference = try await loader.load(try #require(entries.first))
+        try #require(reference.prepared.scoreContext.logicalInstrument.classification == .other)
+        try #require(reference.performance.notes.count == 2)
+        #expect(reference.preparationOptions == .referencePlayback)
+        #expect(reference.performance.notes[0].release == reference.performance.notes[1].time)
+    }
+
+    private func repeatedKeySource(partName: String, midiProgram: Int) -> Data {
+        Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>\(partName)</part-name>
+          <score-instrument id="I1"><instrument-name>\(partName)</instrument-name></score-instrument>
+          <midi-instrument id="I1"><midi-channel>1</midi-channel><midi-program>\(midiProgram)</midi-program></midi-instrument>
+        </score-part></part-list>
+          <part id="P1"><measure number="1">
+            <attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+            <direction><sound tempo="120"/></direction>
+            <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+            <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+          </measure></part>
+        </score-partwise>
+        """.utf8)
+    }
+
+    @Test func anOverlappingKeyRemainsAudibleWithoutAPlayableOwnershipPlan() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let score = folder.appending(path: "overlapping-key.musicxml")
+        try Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+          <part id="P1"><measure number="1">
+            <attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+            <note><pitch><step>F</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>half</type></note>
+            <backup><duration>2</duration></backup>
+            <note><rest/><duration>1</duration><voice>2</voice><type>quarter</type></note>
+            <note><pitch><step>F</step><octave>5</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
+          </measure></part>
+        </score-partwise>
+        """.utf8).write(to: score)
+
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let entries = try await loader.libraryChoices(for: score, songID: UUID(), title: "Overlapping key")
+        let reference = try await loader.load(try #require(entries.first))
+        #expect(reference.audioSequence.events.contains {
+            if case .noteOn(midi: 77, velocity: _) = $0.kind { return true }
+            return false
+        })
+        #expect(reference.performance.notes.contains { $0.midi == 77 })
+        #expect(reference.prepared.performancePlan.physicalKeyPlan == nil)
+        do {
+            _ = try await loader.prepareNativeMotionProgram(for: reference)
+            Issue.record("An unsupported overlapping key unexpectedly acquired physical ownership")
+        } catch ScorePreparationError.unexpected(let stage, let reason) {
+            #expect(stage == "physicalKeyPlan")
+            #expect(reason.contains("physical-key-overlapping-logical-owners-unsupported"))
+        }
+    }
+
     @Test func preparesAndPlaysAScoreWithoutAnActionArchive() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

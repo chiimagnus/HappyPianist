@@ -3,9 +3,29 @@ import MusicXML
 import ScorePerformance
 
 public extension ScorePreparationInput {
+    /// Audition uses the selected musical interpretation without requiring a physical key owner.
+    func prepareAudition(handAssignments: [ScoreSourceNoteID: ScoreHandAssignment])
+        throws -> (prepared: PreparedScorePerformance, options: ScorePreparationOptions) {
+        // An explicitly different instrument keeps its generic note timing.
+        let audition = logicalInstrument.classification == .other
+            ? ScorePreparationOptions(scoreOrder: options.scoreOrder)
+            : options
+        let facts = try preparePerformance(handAssignments: handAssignments, repeatTurn: nil,
+            profile: audition.interpretationProfile, includePhysicalKeyOwnership: false)
+        return (try facts.project(performancePlan: facts.performancePlan), audition)
+    }
+
     /// Applies product interpretation to the neutral hand decisions chosen by the caller.
     func preparePerformance(handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
                             repeatTurn: PianoPerformancePlanningConfiguration.RepeatTurn? = nil) throws -> ScorePerformancePreparation {
+        try preparePerformance(handAssignments: handAssignments, repeatTurn: repeatTurn,
+            profile: options.interpretationProfile, includePhysicalKeyOwnership: true)
+    }
+
+    private func preparePerformance(handAssignments: [ScoreSourceNoteID: ScoreHandAssignment],
+                                    repeatTurn: PianoPerformancePlanningConfiguration.RepeatTurn?,
+                                    profile: MusicXMLInterpretationProfile,
+                                    includePhysicalKeyOwnership: Bool) throws -> ScorePerformancePreparation {
         try Task.checkCancellation()
         let expressivityOptions = MusicXMLExpressivityOptions(wedgeEnabled: true, graceEnabled: true,
             fermataEnabled: true, arpeggiateEnabled: true, wordsSemanticsEnabled: true)
@@ -16,13 +36,13 @@ public extension ScorePreparationInput {
             tempoRamps: wordsSemantics.derivedTempoRamps, partID: structuralPartID)
         let pedalTimeline = MusicXMLPedalTimeline(events: preparedScore.pedalEvents + wordsSemantics.derivedPedalEvents)
         let fermataTimeline = MusicXMLFermataTimeline(fermataEvents: preparedScore.fermataEvents,
-            notes: preparedScore.notes, interpretationProfile: options.interpretationProfile)
+            notes: preparedScore.notes, interpretationProfile: profile)
         let attributeTimeline = try MusicXMLCoreMapping.attributeTimeline(preparedScore, displayStaffScopes: displayStaves.scopes)
         let timingSchedule = try ScoreTimingScheduleBuilder().build(
             sourceNotes: sourceScore.notes,
             notes: preparedScore.notes, performanceTimingEnabled: true, graceEnabled: expressivityOptions.graceEnabled,
             logicalInstruments: [logicalInstrument], arpeggiateEnabled: expressivityOptions.arpeggiateEnabled,
-            interpretationProfile: options.interpretationProfile)
+            interpretationProfile: profile)
         let velocityResolver = MusicXMLVelocityResolver(dynamicEvents: preparedScore.dynamicEvents,
             wedgeEvents: preparedScore.wedgeEvents, wedgeEnabled: expressivityOptions.wedgeEnabled)
         let sourcePlan = ScorePerformancePlanBuilder().build(
@@ -32,7 +52,8 @@ public extension ScorePreparationInput {
             timingSchedule: timingSchedule, velocityResolver: velocityResolver, expressivity: expressivityOptions,
             handAssignments: handAssignments, tempoMap: tempoMap, pedalTimeline: pedalTimeline,
             tempoAnnotations: wordsSemantics.tempoAnnotations, fermataTimeline: fermataTimeline,
-            interpretationProfile: options.interpretationProfile, sourceNotes: sourceScore.notes)
+            interpretationProfile: profile, sourceNotes: sourceScore.notes,
+            includePhysicalKeyOwnership: includePhysicalKeyOwnership)
         let performancePlan = try repeatTurn.map {
             try performRepeatTurn($0, in: sourcePlan, tempo: tempoMap)
         } ?? sourcePlan

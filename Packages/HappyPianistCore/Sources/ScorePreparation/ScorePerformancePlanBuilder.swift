@@ -20,7 +20,8 @@ public struct ScorePerformancePlanBuilder {
         tempoAnnotations: [MusicXMLTempoWordAnnotation] = [],
         fermataTimeline: MusicXMLFermataTimeline? = nil,
         interpretationProfile: MusicXMLInterpretationProfile = .generic,
-        sourceNotes: [MusicXMLNoteEvent]? = nil
+        sourceNotes: [MusicXMLNoteEvent]? = nil,
+        includePhysicalKeyOwnership: Bool = true
     ) -> ScorePerformancePlan {
         let memberPartIDs = Set(logicalInstrument.memberPartIDs)
         let timingByNoteIndex = timingSchedule.entries.reduce(into: [Int: ScoreTimingEntry]()) { entries, entry in
@@ -146,7 +147,8 @@ public struct ScorePerformancePlanBuilder {
             profile: interpretationProfile, approximations: &approximations)
 
         let controllers = pedalTimeline?.controllerChanges().map(controllerEvent) ?? []
-        let physicalKeyPlan = interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID
+        let usesPianoOwnership = interpretationProfile.id == ScorePhysicalKeyPlan.r1PhysicalOwnershipID
+        let physicalKeyPlan = includePhysicalKeyOwnership && usesPianoOwnership
             ? makePhysicalKeyPlan(events: events, notes: notes, timingByNoteIndex: timingByNoteIndex,
                 handAssignments: handAssignments, tempoMap: tempoMap ?? ScoreTempoMap(performanceEvents: []),
                 controllers: controllers, pauseTicks: Set(annotations.filter { $0.kind == .pause }.map(\.tick)),
@@ -157,7 +159,7 @@ public struct ScorePerformancePlanBuilder {
                 sourceIdentity.scoreRevision,
                 sourceIdentity.logicalInstrumentID,
                 order.applied.rawValue,
-                interpretationProfile.id,
+                usesPianoOwnership && !includePhysicalKeyOwnership ? "r1-piano-audition-v1" : interpretationProfile.id,
             ].joined(separator: "|")),
             sourceScoreIdentity: sourceIdentity,
             order: ScorePerformanceOrderSelection(musicXMLOrder: order),
