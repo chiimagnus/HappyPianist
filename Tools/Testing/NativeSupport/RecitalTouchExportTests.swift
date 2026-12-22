@@ -39,11 +39,80 @@ struct RecitalTouchExportTests {
     }
 
     private struct TouchReport: Encodable {
-        let version = 1
+        let version = 2
         let kind = "offline-touch-audit"
         let input: InputIdentity
         let requested: ClosedRange<Double>
         let frames: [TouchFrame]
+        let notes: [NoteAudit]
+    }
+
+    private struct NoteAudit: Encodable {
+        struct ObservedKey: Encodable {
+            let midi: Int
+            let evidence: TouchEvidence
+        }
+
+        struct Sample: Encodable {
+            let target: TouchEvidence?
+            let otherKeys: [ObservedKey]
+        }
+
+        struct Hold: Encodable {
+            let sampled: Int
+            let targetContacts: Int
+            let firstUnconfirmedAfterContact: Double?
+        }
+
+        let note: RecitalPerformance.Note
+        let pressStart: Sample?
+        let strike: Sample?
+        let releaseStart: Sample?
+        let releaseEnd: Sample?
+        let hold: Hold?
+    }
+
+    private static func audit(_ notes: [RecitalPerformance.Note], frames: [TouchFrame],
+                              range: ClosedRange<Double>) -> [NoteAudit] {
+        let indices = Dictionary(uniqueKeysWithValues: frames.enumerated().map { ($0.element.time, $0.offset) })
+        return notes.compactMap { note in
+            guard note.attackStart <= range.upperBound, range.lowerBound <= note.releaseEnd else { return nil }
+            guard let finger = note.finger, let hand = RecitalSkinSurface.Hand(rawValue: note.hand.rawValue) else {
+                return .init(note: note, pressStart: nil, strike: nil, releaseStart: nil, releaseEnd: nil, hold: nil)
+            }
+            func observe(_ frame: TouchFrame) -> NoteAudit.Sample {
+                let points = frame.points.filter { $0.hand == hand && $0.finger == finger }
+                return .init(target: points.first { $0.midi == note.midi }?.evidence,
+                    otherKeys: points.filter { $0.midi != note.midi }.map { .init(midi: $0.midi, evidence: $0.evidence) })
+            }
+            func sample(_ time: Double) -> NoteAudit.Sample? {
+                indices[time].map { observe(frames[$0]) }
+            }
+            let hold: NoteAudit.Hold?
+            if let first = indices[max(note.time, range.lowerBound)],
+               let last = indices[min(note.release, range.upperBound)], first <= last {
+                var sampled = 0
+                var contacts = 0
+                var firstUnconfirmed: Double?
+                for index in first...last where frames[index].time < note.release {
+                    let frame = frames[index]
+                    sampled += 1
+                    if frame.points.contains(where: {
+                        $0.hand == hand && $0.finger == finger && $0.midi == note.midi && $0.evidence == .contact
+                    }) {
+                        contacts += 1
+                    } else if contacts > 0, firstUnconfirmed == nil {
+                        firstUnconfirmed = frame.time
+                    }
+                }
+                hold = sampled > 0 ? .init(sampled: sampled, targetContacts: contacts,
+                    firstUnconfirmedAfterContact: firstUnconfirmed) : nil
+            } else {
+                hold = nil
+            }
+            return .init(note: note, pressStart: sample(note.attackStart), strike: sample(note.time),
+                releaseStart: sample(note.release), releaseEnd: sample(note.releaseEnd), hold: hold)
+        }
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HP_TOUCH_PERFORMANCE"] != nil))
@@ -73,7 +142,7 @@ struct RecitalTouchExportTests {
         let sampler = try Sampler(rig: fixture.rig, keyboard: fixture.keyboard)
         let times = clip.document.rotationFrames?.map(\.time) ?? clip.document.frames?.map(\.time) ?? []
         let boundaries = piano.strokes.flatMap { [$0.start, $0.strike, $0.release, $0.end] }
-        let samples = Self.sampleTimes(poses: times, events: boundaries, in: range)
+        let samples = Self.withMidpoints(Self.sampleTimes(poses: times, events: boundaries, in: range))
         try #require(samples.count > 1)
 
         let clock = ContinuousClock(), start = clock.now
@@ -111,7 +180,9 @@ struct RecitalTouchExportTests {
             try data.write(to: url, options: .atomic)
             print(log, url.path, data.count, RecitalStageResources.digest(data))
         }
-        try write(TouchReport(input: identity, requested: range, frames: frames), to: "touches.json", log: "TOUCH_OUTPUT")
+        let audit = Self.audit(loaded.performance.notes, frames: frames, range: range)
+        try write(TouchReport(input: identity, requested: range, frames: frames, notes: audit),
+                  to: "touches.json", log: "TOUCH_OUTPUT")
         if env["HP_TOUCH_STRIKES"] == "1" {
             let report = StrikeReport(input: identity,
                 pads: sampler.pads.map { .init(hand: $0.hand, finger: $0.finger) },
@@ -130,6 +201,23 @@ struct RecitalTouchExportTests {
         return real.union(ordinary).sorted()
     }
 
+    private static func withMidpoints(_ times: [Double]) -> [Double] {
+        var samples: [Double] = []
+        for (lower, upper) in zip(times, times.dropFirst()) {
+            samples.append(lower)
+            let middle = lower + (upper - lower) / 2
+            if lower < middle, middle < upper { samples.append(middle) }
+        }
+        if let last = times.last { samples.append(last) }
+        return samples
+    }
+
+    @Test func measuresDecodedInteriorsWithoutDuplicatingRepresentableEndpoints() {
+        let boundary = 1.0
+        #expect(Self.withMidpoints([boundary, boundary.nextUp, 2, 4]) == [boundary, boundary.nextUp, 1.5, 2, 3, 4])
+        #expect(Self.withMidpoints([]).isEmpty)
+    }
+
     @Test func keepsTheRealRepetitionButDropsAdjacentFloatingPointSamples() {
         let release = 22.929207589285717, nextAttack = 22.929285714285715
         let requested = release.nextDown...nextAttack.nextUp
@@ -137,6 +225,41 @@ struct RecitalTouchExportTests {
                                  events: [release, nextAttack], in: requested) == [release, nextAttack])
         #expect(Self.sampleTimes(poses: [], events: [release, nextAttack],
                                  in: release.nextUp...nextAttack) == [release.nextUp, nextAttack])
+    }
+
+    @Test func noteAuditSeparatesWrongKeyMissingEvidenceAndClippedBoundaries() throws {
+        let played = RecitalPerformance.Note(id: "played", attackEventIDs: ["played"], midi: 61,
+            time: 1, release: 2, velocity: 80, hand: .left, finger: 2, attackStart: 0.9, releaseEnd: 2.1)
+        let repeated = RecitalPerformance.Note(id: "repeated", attackEventIDs: ["repeated"], midi: 61,
+            time: 2.2, release: 3, velocity: 80, hand: .left, finger: 2, attackStart: 2.1, releaseEnd: 3.1)
+        let unassigned = RecitalPerformance.Note(id: "unassigned", attackEventIDs: ["unassigned"], midi: 62,
+            time: 1, release: 2, velocity: 80, hand: .unknown, finger: nil, attackStart: 1, releaseEnd: 2)
+        let target = TouchPoint(midi: 61, hand: .left, finger: 2, position: .zero, evidence: .contact)
+        let neighbor = TouchPoint(midi: 60, hand: .left, finger: 2, position: .zero, evidence: .penetration)
+        let otherHand = TouchPoint(midi: 61, hand: .right, finger: 2, position: .zero, evidence: .contact)
+        let otherFinger = TouchPoint(midi: 61, hand: .left, finger: 3, position: .zero, evidence: .contact)
+        let frames: [TouchFrame] = [
+            .init(time: 1, points: [neighbor, otherHand, otherFinger]),
+            .init(time: 1.2, points: [target]),
+            .init(time: 1.8, points: []),
+            .init(time: 2, points: []),
+            .init(time: 2.1, points: [target]),
+            .init(time: 2.2, points: [target])
+        ]
+        let result = Self.audit([played, repeated, unassigned], frames: frames, range: 1...2.2)
+        try #require(result.count == 3)
+        #expect(result[0].pressStart == nil)
+        #expect(try #require(result[0].strike).target == nil)
+        #expect(result[0].strike?.otherKeys.map(\.midi) == [60])
+        #expect(result[0].hold?.sampled == 3)
+        #expect(result[0].hold?.targetContacts == 1)
+        #expect(result[0].hold?.firstUnconfirmedAfterContact == 1.8)
+        #expect(result[0].releaseEnd?.target == .contact)
+        #expect(result[1].strike?.target == .contact)
+        #expect(result[1].hold?.sampled == 1)
+        #expect(result[1].releaseEnd == nil)
+        #expect(result[2].strike == nil)
+        #expect(result[2].hold == nil)
     }
 
     private struct StrikeReport: Encodable {

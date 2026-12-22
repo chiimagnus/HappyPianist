@@ -257,6 +257,8 @@ xcresult、原始附件、取证和构建身份。
 - 发现一处异常，先在整曲和其他曲目中查有没有同类问题，追到共用的动作机制再改。用局部片段复现和反证，不为某首曲或某个小节加特例。
 - 同一算法修正要复查曲首、曲中和曲尾，覆盖近音换指、实际跨区、同手和跨手的持音与新按键重叠。
   既复测已知失败，也保护原本自然的动作；至少再用一首不同织体的真实曲目做回归。
+- 用 [SKY-Piano 真人样本](../Tools/Testing/native-motion-research.md#真人参考对照)对照准备时机和手部动作，
+  不用动捕标记替代林秋指腹的触键证据。
 - 优先生成同一条连续的整曲动作，再处理局部精度；未生成区间[不用旧轨或静止姿态填补](../AGENTS.md#开发前)。
 
 <a id="whole-motion-preview"></a>
@@ -367,7 +369,8 @@ CG-001 要求合法多 exporter corpus、实际音频输出及钢琴家盲评；
 在 Mac 宿主运行 `RecitalTouchExportTests/exportLinkedMotion()`。
 给测试进程设置 `HP_TOUCH_SCORE` 与 `HP_TOUCH_PERFORMANCE`，指向同目录的原谱和含人物动作的 `.hpperformance`。
 默认测动作的实际区间；用 `HP_TOUCH_FROM` 和 `HP_TOUCH_THROUGH` 同时指定其中一段（秒）。
-`TOUCH_OUTPUT` 指向离线报告，含实际演奏包摘要与动作身份；不能挂为舞台触点附件。
+`TOUCH_OUTPUT` 指向离线报告，含演奏包与动作身份、解码端点和中点采样，以及按物理音归并的击键、持键和松键证据。
+没有记录的边界是未测；已测但没有目标键证据的边界不是通过。无计划指法只留原始观测，不推测手指。
 按[皮肤接触诊断](#真实皮肤接触与手部素材)解读样本；若需[独立按键观察](../Tools/Testing/native-motion-research.md#独立观察按键)，设置 `HP_TOUCH_STRIKES=1`。
 离散测量不保证连续路径，也不代替[木条检查](#mac-motion-host)。测到空帧不等于该段没测量。
 
