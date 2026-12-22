@@ -229,6 +229,69 @@ struct RecitalPerformerMotionHostTests {
         #expect(throws: G.Failure.self) { try author(until: held.release, otherRearming: true) }
     }
 
+    @Test func aPreparedSingleFingerCanFollowTheKeyWithoutRefittingTheHand() async throws {
+        typealias A = RecitalEventMotion
+        typealias G = RecitalNativeMotionGeneration
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await G.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
+        let press = try G.Event(id: "press", attackEventIDs: ["press"], midi: 81, hand: .right,
+            finger: 3, start: 0.1, strike: 0.135, release: 0.25, end: 0.295)
+        let another = try G.Event(id: "other", attackEventIDs: ["other"], midi: 77, hand: .right,
+            finger: 4, start: 0.035, strike: 0.07, release: 0.20, end: 0.245)
+        let keys = stage.geometry.keys.map(RecitalMotionKey.init)
+        func target(_ event: G.Event, at time: Double, depth: Float, rearming: Bool = false) throws -> A.Target {
+            let key = keys[event.midi - 21]
+            let cap = try A.ContactCap(engine.keyboard.keys[event.midi - 21])
+            let turn = A.Q(angle: Double(cap.angle * depth), axis: A.keyAxis)
+            return .init(event: event, key: key, cap: cap, turn: turn, weight: 1,
+                center: key.restingContact(finger: event.finger), normal: turn.act(-A.down),
+                phase: 0, duty: rearming ? .free : event.handDuty(at: time), followsRearm: rearming)
+        }
+        let clock = [press.start, 0.10875, 0.1175, 0.12625, press.strike]
+        let seeds = hands.map { hand in
+            (0..<27).map { A.clamp(0, hand.lower[$0], hand.upper[$0]) }
+        }
+        let initial = A.Sample(time: clock[0], values: seeds[0] + seeds[1])
+        func path(holding: Bool = false, rearming: Bool = false, admitEdge: Bool = true,
+                  ordinaryAllowed: Bool = false) throws -> [A.Sample] {
+            let goals = try hands.enumerated().map { side, hand in
+                try clock.map { t -> A.Goal in
+                    var targets = [A.Target?](repeating: nil, count: 5)
+                    if side == 1 {
+                        let amount = (t - press.start) / (press.strike - press.start)
+                        targets[2] = try target(press, at: t, depth: Float(A.smooth(amount)))
+                        if holding || rearming {
+                            targets[3] = try target(another, at: t, depth: 1, rearming: rearming)
+                        }
+                    }
+                    return .init(t: t, blackFront: 0.1, whiteTop: 0.7, blackTop: 0.71,
+                        targets: targets, anchor: t == press.strike, seed: .init(), nominal: hand.wrist,
+                        carry: 0, transport: false, bearingInterval: nil)
+                }
+            }
+            // Isolate which responsibilities this route may change.
+            // Native contact and interpolation are checked by GestureReview.
+            return try A.author(hands, goals, clock, continuing: initial, evidence: { _, end in
+                if ordinaryAllowed { return nil }
+                guard end.values.suffix(20).elementsEqual(initial.values.suffix(20)),
+                      !end.values[27..<34].elementsEqual(initial.values[27..<34]) else {
+                    return .outgoingPose
+                }
+                return admitEdge ? nil : .encodedMidpoint
+            }, checkBudget: {})
+        }
+        let fitted = try path()
+        #expect(fitted.map(\.time) == clock)
+        #expect(fitted.first?.values == initial.values)
+        let ordinary = try path(ordinaryAllowed: true)
+        #expect(zip(fitted, ordinary).allSatisfy { $0.values.prefix(27).elementsEqual($1.values.prefix(27)) })
+        #expect(ordinary.dropFirst().contains { !$0.values.suffix(20).elementsEqual(initial.values.suffix(20)) })
+        #expect(throws: G.Failure.self) { try path(holding: true) }
+        #expect(throws: G.Failure.self) { try path(rearming: true) }
+        #expect(throws: G.Failure.self) { try path(admitEdge: false) }
+    }
+
     @Test func fingerContactCannotMoveThePalmAndAnUnreachableContinuationCanUseTheOtherPrefix() async throws {
         typealias A = RecitalEventMotion
         typealias G = RecitalNativeMotionGeneration

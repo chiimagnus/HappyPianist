@@ -1269,6 +1269,73 @@ enum RecitalEventMotion {
         return state
     }
 
+    /// A single prepared stroke can carry its existing hand form along the
+    /// moving key, without asking unoccupied fingers to search for a new pose.
+    /// Only a complete, unopposed descent can use this guide.
+    private static func isolatedPressure(_ plan: [Goal], from start: Int, to end: Int) -> Int? {
+        let support = plan[start].supportTargets
+        guard support.count == 1, let first = support.first, first.duty == .press,
+              first.event.start == plan[start].t, first.event.strike == plan[end].t else { return nil }
+        let event = first.event
+        let finger = event.finger - 1
+        return (start...end).allSatisfy { i in
+            plan[i].targets[finger]?.event.id == event.id &&
+                plan[i].targets[finger]?.duty == (i == end ? .hold : .press) &&
+                plan[i].targets.enumerated().allSatisfy { j, target in
+                    j == finger || target == nil || (target?.duty == .free && target?.followsRearm == false)
+                }
+        } ? finger : nil
+    }
+
+    private static func carriedPressure(
+        _ hand: Hand, _ plan: [Goal], finger: Int, from start: Int, to end: Int,
+        initial: State, incoming: Vars, update: inout PalmUpdate, checkBudget: () throws -> Void
+    ) throws -> HandSegment? {
+        let first = plan[start].targets[finger]!
+        let pad = initial.forward(hand, finger).samples(hand.digits[finger], first.normal).hit
+        let site = first.turn.inverse.act(pad - first.cap.origin)
+        let axes = [keyAxis, -down, V(0, 0, 1)]
+        let span = plan[end].t - plan[start].t
+        var poses = [initial]
+        for i in (start + 1)...end {
+            try checkBudget()
+            let target = plan[i].targets[finger]!
+            let time = plan[i].t - plan[start].t
+            let u = time / span
+            // Inherit the previous momentum at first contact; it fades as
+            // the key bottoms out instead of resetting at the phase seam.
+            var guide = initial
+            for j in 0..<7 { guide.x[j] += incoming[j] * time * (1 - u) * (1 - u) }
+            guide.limitArm(hand)
+            let wrist = guide.p + target.cap.origin + target.turn.act(site) - pad
+            var state = guide
+            for _ in 0..<24 {
+                update.reset(guide.x - state.x)
+                let arm = ArmFrame(hand, state.x)
+                for axis in axes {
+                    update.add(arm.jacobian(hand, arm.wrist, axis), simd_dot(wrist - arm.wrist, axis), 0.00035)
+                }
+                for direction in [hand.form.forward, hand.form.normal] {
+                    let point = arm.qH.act(direction) * hand.form.palmLength
+                    let desired = guide.q.act(direction) * hand.form.palmLength
+                    for axis in axes {
+                        let row = arm.jacobian(hand, arm.wrist + point, axis) - arm.jacobian(hand, arm.wrist, axis)
+                        update.add(row, simd_dot(desired - point, axis), 0.00035)
+                    }
+                }
+                let step = update.step(hand, state)
+                for j in 0..<7 { state.x[j] += step[j] * 0.8 }
+                state.limitArm(hand)
+                if (0..<7).allSatisfy({ abs(step[$0]) < 0.000005 }) { break }
+            }
+            guard canConnect(hand, poses.last!, state, plan[i].t - plan[i - 1].t) else { return nil }
+            poses.append(state)
+        }
+        // The reference has the key's zero terminal velocity; sampled
+        // motion still has to pass the same native edge checks.
+        return .init(poses: poses, outgoing: .zero)
+    }
+
     // One tangent belongs to both segments at the join. A change of
     // pressure phase does not restart the momentum of the whole arm.
     struct PalmSegment {
@@ -1460,6 +1527,7 @@ enum RecitalEventMotion {
             var closing: [(parent: Int, left: HandSegment, right: HandSegment)] = []
             var retries: [(parent: Int, variants: [[HandSegment]])] = []
             let offsets = 1...end - start
+            let pressing = goals.map { isolatedPressure($0, from: start, to: end) }
             let retainsSupport = goals.map { plan in
                 plan[start].supportTargets.contains { old in
                     old.duty == .hold && plan[start + 1].supportTargets.contains { next in
@@ -1673,7 +1741,7 @@ enum RecitalEventMotion {
                         }
                     }
                 }
-                if complete.isEmpty, retainsSupport.contains(true) {
+                if complete.isEmpty, retainsSupport.contains(true) || pressing.contains(where: { $0 != nil }) {
                     retries.append((parent, variants))
                 }
             }
@@ -1705,6 +1773,30 @@ enum RecitalEventMotion {
                             }
                             if let b = continued[1][j] { try admit(parent, left, b) }
                         }
+                    }
+                }
+                if complete.isEmpty {
+                    for candidate in both { try admit(candidate.parent, candidate.left, candidate.right) }
+                }
+            }
+            if complete.isEmpty, pressing.contains(where: { $0 != nil }) {
+                var both: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+                for (parent, variants) in retries {
+                    let press = try hands.indices.map { side -> HandSegment? in
+                        guard let finger = pressing[side], var candidate = try carriedPressure(
+                            hands[side], goals[side], finger: finger, from: start, to: end,
+                            initial: tree[parent].tail[side], incoming: tree[parent].outgoing[side],
+                            update: &update, checkBudget: checkBudget
+                        ) else { return nil }
+                        candidate.supportLoss = supportLoss(side, along: candidate.poses)
+                        return candidate
+                    }
+                    if let left = press[0] {
+                        for right in variants[1] { try admit(parent, left, right) }
+                    }
+                    if let right = press[1] {
+                        for left in variants[0] { try admit(parent, left, right) }
+                        if let left = press[0] { both.append((parent, left, right)) }
                     }
                 }
                 if complete.isEmpty {
