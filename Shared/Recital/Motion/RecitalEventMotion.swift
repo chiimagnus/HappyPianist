@@ -864,7 +864,7 @@ enum RecitalEventMotion {
                     targets[f] = Target(event: n, key: k, cap: cap, turn: turn, weight: w,
                                         center: center, normal: normal, phase: approach, duty: duty,
                                         followsRearm: followsRearm,
-                                        closesProtectedHold: phrase.contestedBearing && duty == .release(0))
+                                        closesProtectedHold: phrase.contestedBearing && duty.closesHeldEdge)
                 }
             }
             let distance = focused.reduce(Double.infinity) { min($0, max(0, $1.start - t, t - $1.end)) }

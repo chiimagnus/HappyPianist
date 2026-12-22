@@ -57,6 +57,9 @@ enum RecitalNativeMotionGeneration {
                 case .free, .release: false
                 }
             }
+
+            // At zero release progress the key is still at full depth.
+            var closesHeldEdge: Bool { self == .release(0) }
         }
 
         /// The keyboard clock includes the key spring's travel. The finger
@@ -305,9 +308,8 @@ enum RecitalNativeMotionGeneration {
         let highestKeyCapY: Double
         let contacts: [ContactMeasurement]
         let surface: SurfaceReview
-        // Only the finger driving or holding a key must supply support. Every
-        // contact observation remains present and all skin and key bodies are
-        // still audited while a hand approaches or releases.
+        // A loaded edge includes its final pose. Releasing afterwards
+        // removes support, not the native body and skin checks.
         static let contactLimit = 0.0004
         static func supports(distance: Double, inside: Bool, normalDot: Double, normalY: Double) -> Bool {
             distance <= contactLimit && inside && normalDot <= -0.2 && normalY <= -0.2
@@ -317,8 +319,9 @@ enum RecitalNativeMotionGeneration {
         }
         var passesContacts: Bool {
             contacts.allSatisfy {
-                !$0.duty.requiresContact || Self.supports(distance: $0.nativeDistanceMeters, inside: $0.nativeProjectionInside,
-                                                          normalDot: $0.nativeNormalDot, normalY: $0.nativeNormalY)
+                !($0.duty.requiresContact || $0.duty.closesHeldEdge)
+                    || Self.supports(distance: $0.nativeDistanceMeters, inside: $0.nativeProjectionInside,
+                                     normalDot: $0.nativeNormalDot, normalY: $0.nativeNormalY)
             }
         }
 

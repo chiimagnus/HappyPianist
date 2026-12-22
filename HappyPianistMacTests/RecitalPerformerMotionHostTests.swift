@@ -84,13 +84,17 @@ struct RecitalPerformerMotionHostTests {
         #expect(arriving.handDuty(at: 0.9) == .free)
         #expect(arriving.handDuty(at: 0.965) == .press)
         #expect(!((try observed(1.0.nextDown, missing: ["departing"])).passesGeometry))
-        let released = try observed(1, missing: ["departing"])
-        #expect(released.contacts.count == 3)
-        #expect(released.covers(events, at: 1))
-        #expect(released.passesGeometry)
+        // The end of the loaded edge still shares the old contact. Once
+        // the spring moves, that finger is free; the other roles are unchanged.
+        let release = try observed(1, missing: [])
+        #expect(release.contacts.count == 3)
+        #expect(release.covers(events, at: 1))
+        #expect(release.passesGeometry)
+        #expect(!((try observed(1, missing: ["departing"])).passesGeometry))
         #expect(!((try observed(1, missing: ["held"])).passesGeometry))
         #expect(!((try observed(1, missing: ["arriving"])).passesGeometry))
-        #expect(!((try observed(1, missing: ["departing"], onRail: true)).passesGeometry))
+        #expect((try observed(1.0.nextUp, missing: ["departing"])).passesGeometry)
+        #expect(!((try observed(1.0.nextUp, missing: ["departing"], onRail: true)).passesGeometry))
 
         let lower = 1.014, upper = 1.016
         let t = (lower + upper) / 2
@@ -105,13 +109,13 @@ struct RecitalPerformerMotionHostTests {
         let wrongTime = G.InterpolationSample(time: t.nextUp, lowerTime: lower, upperTime: upper,
             measurement: between, failure: nil)
         #expect(!wrongTime.verified(for: events))
-        let fakePhase = try observed(1.0.nextDown, missing: [])
+        let fakePhase = try observed(1.0.nextUp, missing: [])
         #expect(!fakePhase.covers(events, at: 1))
 
         let unknownRail = try JSONDecoder().decode(G.SurfaceReview.self, from: Data(
             #"{"clear":true,"skinStatus":"clear","crossingPairs":[],"crossingKinds":[],"keyWitnesses":[],"issues":[],"reviewedKeyFaces":0,"depthBoundFacetTests":0}"#.utf8))
         let withoutEvidence = G.Measurement(maximumCoreNativeDifferenceMeters: 0, lowestCoreVertexY: 1,
-            lowestNativeVertexY: 1, highestKeyCapY: 0, contacts: released.contacts, surface: unknownRail)
+            lowestNativeVertexY: 1, highestKeyCapY: 0, contacts: release.contacts, surface: unknownRail)
         #expect(!withoutEvidence.passesGeometry)
 
         let repeated = try G.Event(id: "repeat", attackEventIDs: ["repeat"], midi: departing.midi, hand: .left,
@@ -314,6 +318,8 @@ struct RecitalPerformerMotionHostTests {
         #expect(A.handoffDuties(descent, from: handover.start)?.held.event.id == "remote")
         #expect(A.handoffDuties(descent, from: handover.start)?.incoming.event.id == "handover")
         #expect(release.supportTargets.map(\.event.id) == ["handover"])
+        #expect(release.targets[1]?.duty.closesHeldEdge == true)
+        #expect(crossing(at: event.release.nextUp).targets[1]?.duty.closesHeldEdge == false)
         #expect(A.handoffDuties(release, from: handover.start)?.held.event.id == "remote")
         #expect(A.handoffDuties(release, from: event.release) == nil)
 
