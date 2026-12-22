@@ -181,6 +181,13 @@ enum RecitalNativeMotionGeneration {
     }
 
     struct ContactMeasurement: Codable, Sendable {
+        struct MaterialWitness: Codable, Sendable {
+            let barycentric: SIMD3<Double>
+            let corePoint: SIMD3<Double>
+            let nativePoint: SIMD3<Double>
+            let capPoint: SIMD3<Double>
+        }
+
         let occurrenceID: String
         let hand: String
         let finger: Int
@@ -201,6 +208,7 @@ enum RecitalNativeMotionGeneration {
         let sourcePartID: String
         let sourceTriangle: Int
         let sourceKeyCapTriangle: Int
+        var materialWitness: MaterialWitness? = nil
     }
 
     struct MaterialPart: Codable, Sendable {
@@ -2168,6 +2176,10 @@ enum RecitalNativeMotionGeneration {
                 let predicted = region.vertices.map { core[partOffsets[$0.part] + $0.index] }
                 let a = try PianoHandContactSolver.measureContact(vertices: predicted, triangles: region.triangles, cap: cap)
                 let b = try region.measure(surfaces: surfaces, cap: cap)
+                let face = region.triangles[b.triangleIndex]
+                let barycentric = b.capContact.skinBarycentric
+                let corePoint = predicted[face.x] * barycentric.x + predicted[face.y] * barycentric.y
+                    + predicted[face.z] * barycentric.z
                 return ContactMeasurement(occurrenceID: event.id, hand: event.hand.rawValue, finger: event.finger,
                     midi: event.midi, depth: keys[event.midi - 21].depth,
                     coreDistanceMeters: a.capContact.distanceMeters, nativeDistanceMeters: b.capContact.distanceMeters,
@@ -2179,7 +2191,9 @@ enum RecitalNativeMotionGeneration {
                     sourceModelID: region.sourceFaces[b.triangleIndex].part.modelID,
                     sourcePartID: region.sourceFaces[b.triangleIndex].part.partID,
                     sourceTriangle: region.sourceFaces[b.triangleIndex].triangle,
-                    sourceKeyCapTriangle: keyboard.keys[event.midi - 21].capTriangleIndices[b.capContact.triangleIndex])
+                    sourceKeyCapTriangle: keyboard.keys[event.midi - 21].capTriangleIndices[b.capContact.triangleIndex],
+                    materialWitness: .init(barycentric: barycentric, corePoint: corePoint,
+                                           nativePoint: b.capContact.skinPoint, capPoint: b.capContact.point))
             }
             return .init(maximumCoreNativeDifferenceMeters: zip(core, actual).map {
                 simd_distance($0.0, SIMD3<Double>($0.1))

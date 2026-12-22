@@ -5,8 +5,13 @@ import RecitalAssets
 enum RecitalWholeMotionPreview {
     typealias Motion = RecitalNativeMotionGeneration
 
+    struct Take: Sendable {
+        let samples: [RecitalEventMotion.Sample]
+        let export: Motion.ResearchExport
+    }
+
     static func author(engine: Motion.Engine, stage: LoadedRecitalStage, request: Motion.Request,
-                       scoreTitle: String, checkBudget: () throws -> Void) throws -> Motion.ResearchExport {
+                       scoreTitle: String, checkBudget: () throws -> Void) throws -> Take {
         guard request.window == 0...request.duration else {
             throw Motion.Failure.input("A whole preview requires the whole musical clock")
         }
@@ -49,10 +54,11 @@ enum RecitalWholeMotionPreview {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let bytes = try encoder.encode(ProvenanceTrack(times: samples.map(\.time), values: samples.map(\.values)))
-        return Motion.ResearchExport(title: "\(scoreTitle) · \(stage.configuration.performer.title)整曲观感预览",
+        let export = Motion.ResearchExport(title: "\(scoreTitle) · \(stage.configuration.performer.title)整曲观感预览",
             identities: request.identities, provenance: .init(sourceMotionSHA256: RecitalStageResources.digest(bytes),
                 method: "同谱同版原生手势作者，保留机械音事件的低密度观感预览。",
                 morphs: "保持该人物实际静态绑定", limitations: ["尚未通过严格手部几何复验。"]),
             maximumFrameInterval: interval.nextUp, binding: review.binding, frames: frames)
+        return .init(samples: samples, export: export)
     }
 }
