@@ -6,15 +6,31 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Browsing the connected folder never starts an instrument or stage.
-struct RecitalResourceLibraryView: View {
+struct RecitalResourceLibraryView<SidebarHeader: View>: View {
     let library: SongLibraryViewModel
     let session: RecitalSession
     @Binding var selection: UUID?
-    var onPlay: (@MainActor (RecitalCatalog.Entry) -> Void)?
+    let modelPhysicalIdentity: String?
+    let canOpenPerformance: Bool
+    let sidebarHeader: SidebarHeader
+    let onPlay: (@MainActor (RecitalCatalog.Entry) -> Void)?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
     @State private var pickerOpen = false
+
+    init(library: SongLibraryViewModel, session: RecitalSession, selection: Binding<UUID?>,
+         modelPhysicalIdentity: String? = nil, canOpenPerformance: Bool = true,
+         @ViewBuilder sidebarHeader: () -> SidebarHeader = { EmptyView() },
+         onPlay: (@MainActor (RecitalCatalog.Entry) -> Void)? = nil) {
+        self.library = library
+        self.session = session
+        _selection = selection
+        self.modelPhysicalIdentity = modelPhysicalIdentity
+        self.canOpenPerformance = canOpenPerformance
+        self.sidebarHeader = sidebarHeader()
+        self.onPlay = onPlay
+    }
 
     var body: some View {
         navigation
@@ -49,6 +65,7 @@ struct RecitalResourceLibraryView: View {
                 }
             }
             .listStyle(.sidebar)
+            .safeAreaInset(edge: .top, spacing: 0) { sidebarHeader }
             .navigationSplitViewColumnWidth(min: 180, ideal: 228, max: 360)
         } detail: {
             if entries.isEmpty {
@@ -56,7 +73,8 @@ struct RecitalResourceLibraryView: View {
             } else if browse.visibleEntries.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else if let selectedEntry = browse.selectedEntry {
-                RecitalResourceDetail(entry: selectedEntry, library: library, session: session, onPlay: onPlay)
+                RecitalResourceDetail(entry: selectedEntry, library: library, session: session,
+                    modelPhysicalIdentity: modelPhysicalIdentity, canOpenPerformance: canOpenPerformance, onPlay: onPlay)
                     .id(selectedEntry.id)
             } else {
                 ContentUnavailableView("选择一份曲谱", systemImage: "music.note.list",
@@ -175,6 +193,8 @@ private struct RecitalResourceDetail: View {
     let entry: SongLibraryEntry
     let library: SongLibraryViewModel
     let session: RecitalSession
+    let modelPhysicalIdentity: String?
+    let canOpenPerformance: Bool
     let onPlay: (@MainActor (RecitalCatalog.Entry) -> Void)?
 
     @State private var written: PreparedWrittenScore?
@@ -183,7 +203,16 @@ private struct RecitalResourceDetail: View {
     @State private var scoreError: String?
     @State private var versionError: String?
 
-    private var selectedVersion: RecitalCatalog.Entry? { versions.first { $0.id == choice } }
+    private var availableVersions: [RecitalCatalog.Entry] {
+        versions.filter { $0.isAvailable(forModel: modelPhysicalIdentity) }
+    }
+
+    private var selectedVersion: RecitalCatalog.Entry? {
+        let available = availableVersions
+        return available.first { $0.id == choice }
+            ?? session.lastLibrarySelection?.matching(in: available)
+            ?? available.first
+    }
 
     var body: some View {
         detail
@@ -222,9 +251,10 @@ private struct RecitalResourceDetail: View {
     }
 
     @ViewBuilder private var versionControl: some View {
-        if versions.count > 1 {
-            Picker("演奏版本", selection: $choice) {
-                ForEach(versions) { version in
+        let available = availableVersions
+        if available.count > 1 {
+            Picker("演奏版本", selection: Binding(get: { selectedVersion?.id }, set: { choice = $0 })) {
+                ForEach(available) { version in
                     Text(verbatim: version.source?.performanceFile == nil ? "按谱播放" : version.title)
                         .tag(Optional(version.id))
                 }
@@ -267,6 +297,7 @@ private struct RecitalResourceDetail: View {
     @ViewBuilder private var playButton: some View {
         if let onPlay, let selectedVersion {
             Button("欣赏", systemImage: "play") { onPlay(selectedVersion) }
+                .disabled(!canOpenPerformance)
                 .accessibilityIdentifier("library.recital")
         }
     }
@@ -286,9 +317,6 @@ private struct RecitalResourceDetail: View {
                     title: entry.resourceTitle, folderURL: resolved.folderURL,
                     scoreRevision: score.identity.scoreRevision)
                 try Task.checkCancellation()
-                choice = matches.first { $0.id == choice }?.id
-                    ?? session.lastLibrarySelection?.matching(in: matches)?.id
-                    ?? matches.first?.id
                 versions = matches
             } catch {
                 guard !Task.isCancelled else { return }

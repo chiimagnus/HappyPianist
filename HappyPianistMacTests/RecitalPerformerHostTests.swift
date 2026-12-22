@@ -14,7 +14,12 @@ struct RecitalPerformerHostTests {
         let score = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_SWITCH_MODEL_SCORE"]))
         let action = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_SWITCH_MODEL_ACTION"]))
         let originalURL = try #require(RecitalStageResources.bundledConfigurationURL)
-        let handsURL = originalURL.deletingLastPathComponent().appending(path: "Alternates/linqiu-hands/configuration.json")
+        let configured = try await MacRecitalModel.bundled()
+        let fullModel = try #require(configured.first { $0.configurationURL == originalURL })
+        let handsModel = try #require(configured.first {
+            $0.configurationURL.deletingLastPathComponent().lastPathComponent == "linqiu-hands"
+        })
+        let handsURL = handsModel.configurationURL
         let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
         let session = RecitalSession(loader: loader, initiallyMuted: true)
         let owner = UUID()
@@ -25,6 +30,8 @@ struct RecitalPerformerHostTests {
         let selected = try #require(choices.first {
             $0.source?.performanceFile?.standardizedFileURL.path == action.standardizedFileURL.path
         })
+        #expect(selected.isAvailable(forModel: fullModel.physicalIdentity))
+        #expect(!selected.isAvailable(forModel: handsModel.physicalIdentity))
         let loading = try #require(session.select(selected))
         #expect(session.isLoading)
         await #expect(throws: CancellationError.self) {
@@ -106,6 +113,33 @@ struct RecitalPerformerHostTests {
         #expect(session.program?.unboundResearchMotion == nil && session.isPlaying)
         #expect(moved.models.first?.jointNames.count == 342)
         await session.retire()
+
+        session.selectModelWhileClosed(handsURL)
+        #expect(session.modelConfigurationURL == handsURL)
+        #expect(!session.hasLoadedModel && session.presentationID == nil && !session.hasSelection && !session.isPlaying)
+        if let alternatePath = environment["HAPPYPIANIST_SWITCH_MODEL_ALTERNATE_ACTION"] {
+            let alternateURL = URL(fileURLWithPath: alternatePath).standardizedFileURL
+            let handsEdition = try #require(choices.first {
+                $0.source?.performanceFile?.standardizedFileURL.path == alternateURL.path
+            })
+            #expect(handsEdition.isAvailable(forModel: handsModel.physicalIdentity))
+            #expect(!handsEdition.isAvailable(forModel: fullModel.physicalIdentity))
+            session.present(owner)
+            await session.select(handsEdition)?.value
+            let reopened = try await session.acquireStage(owner: owner)
+            let handsProgram = try #require(session.programForStage)
+            let motion = try #require(handsProgram.researchMotion)
+            #expect(motion.document.identities.physicalConfiguration == handsModel.physicalIdentity)
+            #expect(reopened.models.first?.jointNames.count == 263)
+            try reopened.bind(handsProgram, id: session.spatialProgramID, at: 0)
+            session.spatialState = .open
+            session.togglePlayback()
+            try await waitForRecitalState {
+                reopened.requestFrame()
+                return reopened.metrics.lastMusicSeconds > 0.10 && session.isPlaying
+            }
+            await session.retire()
+        }
     }
 
     @Test func bundledLinQiuLoadsThroughTheDefaultStageWithMaterialsAndBones() async throws {

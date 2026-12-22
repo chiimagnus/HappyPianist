@@ -22,8 +22,14 @@ struct RecitalCatalog: Codable, Sendable {
             let scoreHash: String
             let performanceFile: URL?
             var folderURL: URL? = nil
+            var motionPhysicalIdentity: String? = nil
         }
         var source: Source? = nil
+
+        func isAvailable(forModel physicalIdentity: String?) -> Bool {
+            guard let motionIdentity = source?.motionPhysicalIdentity else { return true }
+            return motionIdentity == physicalIdentity
+        }
     }
     let version: Int
     let pieces: [Entry]

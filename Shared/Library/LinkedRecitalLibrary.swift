@@ -1,7 +1,10 @@
+#if !os(macOS)
 import CryptoKit
+#endif
 import Foundation
 import Library
 import MusicXML
+import RecitalAssets
 import ScorePerformance
 import ScorePreparation
 
@@ -21,11 +24,26 @@ struct RecitalPerformanceFile: Decodable, Sendable {
     private static let motionMarkers = [Data(",\n  \"motion\" : ".utf8), Data(",\"motion\":".utf8)]
     private static let markerOverlap = motionMarkers.reduce(0) { max($0, $1.count - 1) }
 
+    struct Version {
+        let id: String
+        let title: String
+        let motionPhysicalIdentity: String?
+    }
+
     private struct Header: Decodable {
+        #if os(macOS)
+        struct Motion: Decodable {
+            let identities: RecitalStageConfiguration.ResearchMotion.Identities
+        }
+        #endif
+
         let version: Int
         let title: String
         let planJSON: String
         let damperInterpretation: PianoDamperInterpretation?
+        #if os(macOS)
+        let motion: Motion?
+        #endif
 
         private struct ScoreIdentity: Decodable {
             struct SourceIdentity: Decodable { let scoreRevision: String }
@@ -50,11 +68,10 @@ struct RecitalPerformanceFile: Decodable, Sendable {
         }
     }
 
-    /// The exporter appends motion after the ordinary v1 object fields.
-    /// Probe that prefix before reading large motion; other valid JSON layouts use the same shallow decoder.
-    static func matchingVersion(scoreHash: String, read: (Int) throws -> Data) throws -> (id: String, title: String)? {
+    /// Reject unrelated scores before their frame payload. For matching files, decode only version metadata.
+    static func matchingVersion(scoreHash: String, read: (Int) throws -> Data) throws -> Version? {
         var bytes = Data()
-        while bytes.count < prefixLimit {
+        prefix: while bytes.count < prefixLimit {
             let searchStart = max(0, bytes.count - markerOverlap)
             let more = try nextChunk(after: bytes.count, upTo: min(chunkBytes, prefixLimit - bytes.count), read: read)
             guard !more.isEmpty else { return try inspectComplete(bytes, scoreHash: scoreHash) }
@@ -64,12 +81,18 @@ struct RecitalPerformanceFile: Decodable, Sendable {
                 var header = Data(bytes[..<motion.lowerBound])
                 header.append(125) // Close the top-level object before the optional motion.
                 guard let decoded = try? JSONDecoder().decode(Header.self, from: header) else { continue }
+                #if os(macOS)
+                guard try decoded.matchingTitle(scoreHash: scoreHash) != nil else { return nil }
+                break prefix
+                #else
                 guard let title = try decoded.matchingTitle(scoreHash: scoreHash) else { return nil }
-                return (try finishDigest(prefix: bytes, read: read), title)
+                return Version(id: try finishDigest(prefix: bytes, read: read), title: title,
+                               motionPhysicalIdentity: nil)
+                #endif
             }
         }
         while true {
-            let more = try nextChunk(after: bytes.count, read: read)
+            let more = try nextChunk(after: bytes.count, upTo: 1_048_576, read: read)
             guard !more.isEmpty else { return try inspectComplete(bytes, scoreHash: scoreHash) }
             bytes.append(more)
         }
@@ -83,12 +106,22 @@ struct RecitalPerformanceFile: Decodable, Sendable {
         return bytes
     }
 
-    private static func inspectComplete(_ bytes: Data, scoreHash: String) throws -> (id: String, title: String)? {
+    private static func inspectComplete(_ bytes: Data, scoreHash: String) throws -> Version? {
         let header = try JSONDecoder().decode(Header.self, from: bytes)
         guard let title = try header.matchingTitle(scoreHash: scoreHash) else { return nil }
-        return (RecitalStageResources.digest(bytes), title)
+        #if os(macOS)
+        if let motion = header.motion {
+            guard header.version == 1, motion.identities.score == scoreHash,
+                  !motion.identities.physicalConfiguration.isEmpty else { return nil }
+        }
+        return Version(id: RecitalStageResources.digest(bytes), title: title,
+                       motionPhysicalIdentity: header.motion?.identities.physicalConfiguration)
+        #else
+        return Version(id: RecitalStageResources.digest(bytes), title: title, motionPhysicalIdentity: nil)
+        #endif
     }
 
+    #if !os(macOS)
     private static func finishDigest(prefix: Data, read: (Int) throws -> Data) throws -> String {
         var digest = SHA256()
         digest.update(data: prefix)
@@ -101,6 +134,7 @@ struct RecitalPerformanceFile: Decodable, Sendable {
         }
         return digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
+    #endif
 
     static func checkedTitle(_ title: String, version: Int,
                              damperInterpretation: PianoDamperInterpretation?) throws -> String {
@@ -215,7 +249,8 @@ extension RecitalArchiveLoader {
                 }), expectedID == nil || expectedID == version.id else { return nil }
                 return .init(id: version.id, title: version.title, composer: "", manifest: "",
                     source: .init(songID: source.songID, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
-                                  performanceFile: file, folderURL: source.folderURL))
+                                  performanceFile: file, folderURL: source.folderURL,
+                                  motionPhysicalIdentity: version.motionPhysicalIdentity))
             }
         } catch is CancellationError { throw CancellationError() }
         catch { return nil }

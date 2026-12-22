@@ -7,7 +7,9 @@ struct MacRecitalView: View {
     let session: RecitalSession
     let owner: UUID
     let library: SongLibraryViewModel
+    let modelPhysicalIdentity: String?
     @Binding var requestedModelURL: URL?
+    @Binding var modelSwitchError: String?
     @Binding var showsSkeleton: Bool
 
     @Environment(\.openWindow) private var openWindow
@@ -16,7 +18,6 @@ struct MacRecitalView: View {
 
     @State private var stage: RecitalSpatialRuntime?
     @State private var displayedModelURL: URL?
-    @State private var modelSwitchError: String?
     @State private var headCamera: RecitalHeadCamera?
     @State private var stageScoreRequest: StageScoreRequest?
     @State private var loadedVersions: (request: VersionRequest, entries: [RecitalCatalog.Entry])?
@@ -46,9 +47,10 @@ struct MacRecitalView: View {
         .task(id: requestedModelURL) { [requestedModelURL] in
             if let requestedModelURL { await switchModel(to: requestedModelURL) }
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        .task(id: requestedModelURL == nil ? scenePhase : .inactive) {
+            guard scenePhase == .active, requestedModelURL == nil else { return }
             await library.loadLibrary()
+            guard requestedModelURL == nil else { return }
             await session.restoreLastLibrarySelection { songID in
                 try await library.resolve(songID: songID).get()
             }
@@ -57,7 +59,7 @@ struct MacRecitalView: View {
             await updateCurrentVersions(request)
         }
         .task(id: stageScoreRequest?.id) { [request = stageScoreRequest] in
-            if let request {
+            if let request, requestedModelURL == nil {
                 let song = request.song
                 await session.loadLibrarySource(presentation: owner) {
                     try await library.resolve(songID: song.id).get()
@@ -72,18 +74,10 @@ struct MacRecitalView: View {
         .task(id: PaperRequest(stage: stage.map(ObjectIdentifier.init), scoreHash: session.program?.scoreHash)) {
             await updatePaper()
         }
-        .alert("无法切换模型", isPresented: Binding(
-            get: { modelSwitchError != nil },
-            set: { if !$0 { modelSwitchError = nil } }
-        )) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text(verbatim: modelSwitchError ?? "")
-        }
         .onDisappear {
             session.releaseStage(owner: owner, transferring: false)
+            session.endPresentation(owner)
             stage = nil
-            Task { [owner] in await session.close(presentation: owner) }
         }
     }
 
@@ -115,6 +109,7 @@ struct MacRecitalView: View {
     }
 
     private func selectProgram(_ entry: RecitalCatalog.Entry) {
+        guard requestedModelURL == nil, entry.isAvailable(forModel: modelPhysicalIdentity) else { return }
         stageScoreRequest = nil
         showsScore = false
         if !session.requests(entry) || (!session.hasSelection && !session.isLoading) {
@@ -210,7 +205,6 @@ struct MacRecitalView: View {
     private struct VersionRequest: Equatable {
         let song: SongLibraryEntry?
         let revision: Int
-        let model: URL?
     }
 
     private struct PaperRequest: Equatable {
@@ -221,7 +215,7 @@ struct MacRecitalView: View {
     private var versionRequest: VersionRequest {
         let owner = session.requestedArchive?.source?.songID
         return .init(song: library.entries.first { $0.id == owner },
-                     revision: library.revision, model: session.modelConfigurationURL)
+                     revision: library.revision)
     }
 
     private func updateCurrentVersions(_ request: VersionRequest) async {
@@ -251,11 +245,12 @@ struct MacRecitalView: View {
                     let request = versionRequest
                     ForEach(library.entries) { song in
                         if let versions = loadedVersions, versions.request == request, song.id == request.song?.id {
-                            if versions.entries.count == 1, let only = versions.entries.first {
+                            let available = versions.entries.filter { $0.isAvailable(forModel: modelPhysicalIdentity) }
+                            if available.count == 1, let only = available.first {
                                 versionToggle(only, title: song.resourceTitle)
                             } else {
                                 Menu {
-                                    ForEach(versions.entries) { version in
+                                    ForEach(available) { version in
                                         versionToggle(version, title: version.source?.performanceFile == nil ? "按谱播放" : nil)
                                     }
                                 } label: {
@@ -264,6 +259,7 @@ struct MacRecitalView: View {
                             }
                         } else {
                             Button(song.resourceTitle) {
+                                guard requestedModelURL == nil else { return }
                                 showsScore = false
                                 stageScoreRequest = .init(song: song)
                             }
@@ -273,6 +269,7 @@ struct MacRecitalView: View {
                     Text(selectionTitle).font(.headline).lineLimit(1)
                 }
                 .menuStyle(.borderlessButton)
+                .disabled(requestedModelURL != nil)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("曲目与版本")
                 .accessibilityValue(selectionTitle)

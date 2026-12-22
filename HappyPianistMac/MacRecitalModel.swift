@@ -4,6 +4,7 @@ import RecitalAssets
 struct MacRecitalModel: Identifiable, Sendable {
     let configurationURL: URL
     let title: String
+    let physicalIdentity: String
     let supportsSkeleton: Bool
 
     var id: URL { configurationURL }
@@ -33,7 +34,7 @@ struct MacRecitalModel: Identifiable, Sendable {
             try Task.checkCancellation()
             let (configuration, _) = try RecitalStageResources.configuration(at: url, allowResearchMotions: false)
             let performer = configuration.performer
-            return .init(configurationURL: url, title: performer.title,
+            return .init(configurationURL: url, title: performer.title, physicalIdentity: configuration.physicalIdentity,
                          supportsSkeleton: performer.binding == .verifiedNativeBinding && performer.jointCount > 1)
         }
     }

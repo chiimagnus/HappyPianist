@@ -30,6 +30,16 @@ SwiftPM 与宿主使用 Swift Testing；独立 UI 目标使用 XCTest/XCUIAutoma
 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入其中的 `configuration.json`。
 不把外部资产提交为夹具。成功装配不证明坐姿或动作已通过验收。
 
+模型动作路由在 Mac 宿主验证。按[Mac 模型配置](configuration.md#mac-models)装配完整林秋和双手，
+在隔离目录放同谱原件、全身动作版和双手动作版。给
+`changingTheModelPreservesThePlayingVersionAndKeepsMotionOnItsOwnRig()` 传
+`TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_SCORE`、`TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_ACTION`
+与 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_ALTERNATE_ACTION`，
+核对同谱动作互不串用、播放中切换保留时钟，以及关闭舞台时只选择配置、重开后绑定该模型的动作。
+同一构建目录从非空模型清单切回空清单时，核对不残留备选模型。
+K.2 持键回归使用独立的冻结输入 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE` 与
+`TEST_RUNNER_HAPPYPIANIST_BEARING_K2_PERFORMANCE`，不随装配模型改变。
+
 Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解器。
 可选首击测试只验第一个完整机械音，不代替[完整演出验收](#r1-quality)。
 以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入宿主沙盒中已装配的
@@ -169,16 +179,6 @@ xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMacUITests \
   -destination 'platform=macOS' -parallel-testing-enabled NO \
   HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistMac.UIAcceptance test
 ```
-
-验证模型菜单时，按[Mac 模型配置](configuration.md#mac-models)装配完整林秋和双手，
-向构建传入 `R1_MAC_MODEL_LIST` 并设置 `TEST_RUNNER_HAPPYPIANIST_TEST_ALTERNATE_MODEL_TITLE=林秋双手`。
-默认空清单检查只有主模型，且没有内置曲目入口。
-同一构建目录从非空切回空清单，核对不残留备选模型。
-实际播放中切换用 `changingTheModelPreservesThePlayingVersionAndKeepsMotionOnItsOwnRig()`：
-在同一 Mac 宿主包中装配两模型，传入已配对全身版的 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_SCORE`
-与 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_ACTION`，核对阶段切换、原时钟及回到原绑定。
-真实 K.2 持键回归使用独立的冻结输入 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE` 与
-`TEST_RUNNER_HAPPYPIANIST_BEARING_K2_PERFORMANCE`，不随装配模型菜单改变。
 
 ### visionOS
 

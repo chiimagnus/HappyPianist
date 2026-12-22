@@ -502,6 +502,50 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
+    @Test func sameScoreVersionsBelongToTheirPhysicalModelsNotTheirNames() async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = try await makeRecitalArchiveFixture(parent: directory)
+        let score = fixture.directory.appending(path: "score.musicxml")
+        let sharedFile = try performanceFile(fixture, title: "Shared timing", root: fixture.directory)
+        let header = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: sharedFile)) as? [String: Any])
+        let scoreHash = RecitalStageResources.digest(try Data(contentsOf: score))
+        let plan = try #require(header["planJSON"] as? String)
+        let planHash = RecitalStageResources.digest(Data(plan.utf8))
+        let fullBody = "full:rig:bench-v1:0:0"
+        let hands = "hands:rig"
+        let foreignScore = String(repeating: "a", count: 64)
+        for (title, identity, scoreIdentity) in [
+            ("Looks like hands", fullBody, scoreHash),
+            ("Looks like full body", hands, scoreHash),
+            ("Wrong score", hands, foreignScore),
+            ("Missing identity", "", scoreHash)
+        ] {
+            var envelope = header
+            envelope["title"] = title
+            envelope["motion"] = ["identities": [
+                "score": scoreIdentity, "plan": planHash, "physicalConfiguration": identity
+            ]]
+            try JSONSerialization.data(withJSONObject: envelope).write(to:
+                fixture.directory.appending(path: title + ".hpperformance"))
+        }
+        let loader = stageLoader()
+        let song = UUID()
+        let versions = try await loader.libraryChoices(for: score, songID: song, title: "Score")
+        #expect(versions.count == 4)
+        #expect(Set(versions.filter { $0.isAvailable(forModel: fullBody) }.map(\.title))
+                == ["Score", "Shared timing", "Looks like hands"])
+        #expect(Set(versions.filter { $0.isAvailable(forModel: hands) }.map(\.title))
+                == ["Score", "Shared timing", "Looks like full body"])
+        #expect(Set(versions.filter { $0.isAvailable(forModel: "changed-rig") }.map(\.title))
+                == ["Score", "Shared timing"])
+        let fullBodyVersion = try #require(versions.first { $0.source?.motionPhysicalIdentity == fullBody })
+        let fullBodyRestore = try await loader.preferredLibraryChoice(for: score, songID: song, title: "Score",
+            archiveID: fullBodyVersion.id)
+        #expect(fullBodyRestore.preferred == fullBodyVersion)
+        #expect(fullBodyRestore.preferred?.isAvailable(forModel: hands) == false)
+    }
+
     @Test func anArchiveCannotOverrideTheStageKeyboard() async throws {
         let fixture = try await makeRecitalArchiveFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }

@@ -52,11 +52,12 @@ final class RecitalSession {
     @ObservationIgnored private var observationTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var stageLoad: Task<RecitalSpatialRuntime, Error>?
-    @ObservationIgnored private var sharedStage: RecitalSpatialRuntime?
+    private var sharedStage: RecitalSpatialRuntime?
     @ObservationIgnored private var stageOwner: UUID?
     #if os(macOS)
     private(set) var modelConfigurationURL: URL?
     private var modelStage: LoadedRecitalStage?
+    var hasLoadedModel: Bool { sharedStage != nil }
 
     var programForStage: LoadedRecital? {
         guard let modelStage else { return program }
@@ -81,6 +82,9 @@ final class RecitalSession {
         }
         noteBeamsEnabled = self.defaults.bool(forKey: Self.noteBeamsKey)
         self.loader = loader
+        #if os(macOS)
+        modelConfigurationURL = loader.stageConfigurationURL
+        #endif
         self.initiallyMuted = initiallyMuted
     }
 
@@ -127,9 +131,6 @@ final class RecitalSession {
             guard stageOwner == owner else { throw CancellationError() }
             sharedStage = runtime
             stageLoad = nil
-            #if os(macOS)
-            modelConfigurationURL = loader.stageConfigurationURL
-            #endif
             return runtime
         } catch {
             if stageOwner == owner, !Task.isCancelled { stageLoad = nil }
@@ -140,9 +141,18 @@ final class RecitalSession {
     func ownsStage(_ owner: UUID) -> Bool { stageOwner == owner }
 
     #if os(macOS)
+    func selectModelWhileClosed(_ configurationURL: URL) {
+        guard presentationID == nil, stageOwner == nil, sharedStage == nil, !isLoading,
+              configurationURL != modelConfigurationURL else { return }
+        loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
+                                      stageConfigurationURL: configurationURL)
+        modelConfigurationURL = configurationURL
+    }
+
     func switchModel(to configurationURL: URL, owner: UUID) async throws -> RecitalSpatialRuntime {
         guard !isLoading, ownsStage(owner), let current = sharedStage else { throw CancellationError() }
         if configurationURL == loader.stageConfigurationURL { return current }
+        let previousBindingID = spatialProgramID
         let previousStage = try await loader.loadStage()
         let nextLoader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
             stageConfigurationURL: configurationURL)
@@ -159,8 +169,9 @@ final class RecitalSession {
         defer { if !installed { runtime.stop() } }
         try await runtime.load()
         try Task.checkCancellation()
-        guard !isLoading, ownsStage(owner), sharedStage === current else { throw CancellationError() }
-        let previousBindingID = spatialProgramID
+        guard !isLoading, ownsStage(owner), sharedStage === current, spatialProgramID == previousBindingID else {
+            throw CancellationError()
+        }
         let newlyBound: LoadedRecital?
         if let program,
            program.unboundResearchMotion?.identities.physicalConfiguration == nextStage.configuration.physicalIdentity {
@@ -212,7 +223,7 @@ final class RecitalSession {
             sharedStage?.stop()
             sharedStage = nil
             #if os(macOS)
-            modelConfigurationURL = nil
+            modelStage = nil
             #endif
         }
     }
@@ -292,14 +303,15 @@ final class RecitalSession {
     func restoreLastLibrarySelection(resolve: (UUID) async throws -> ResolvedSongLibraryEntry) async {
         guard let previous = lastLibrarySelection, !hasSelection, !isLoading, requestedArchive == nil else { return }
         let restoreGeneration = generation
+        let selectionLoader = loader
         do {
             let owner = try await resolve(previous.songID)
             guard owner.entry.id == previous.songID, !Task.isCancelled, generation == restoreGeneration else { return }
-            let (base, preferred) = try await loader.preferredLibraryChoice(
+            let (base, preferred) = try await selectionLoader.preferredLibraryChoice(
                 for: owner.scoreURL, songID: owner.entry.id, title: owner.entry.resourceTitle,
                 previousScoreHash: previous.scoreHash, archiveID: previous.archiveID, folderURL: owner.folderURL,
                 fileNameHint: previous.fileNameHint)
-            guard !Task.isCancelled, generation == restoreGeneration else { return }
+            guard !Task.isCancelled, loader === selectionLoader, generation == restoreGeneration else { return }
             let selected = preferred ?? base
             let load = select(selected)
             let selectionGeneration = generation

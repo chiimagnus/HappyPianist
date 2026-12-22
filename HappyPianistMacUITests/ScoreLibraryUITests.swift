@@ -85,44 +85,6 @@ final class ScoreLibraryUITests: XCTestCase {
         XCTAssertFalse(scores.menuItems["载入双手 Demo"].exists)
     }
 
-    func testModelMenuSwitchesBetweenConfiguredModels() throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let alternateTitle = environment["HAPPYPIANIST_TEST_ALTERNATE_MODEL_TITLE"] else {
-            throw XCTSkip("Configure and specify a model without a head camera.")
-        }
-        let primaryTitle = environment["HAPPYPIANIST_TEST_PRIMARY_MODEL_TITLE"] ?? "林秋"
-        continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: bundleID)
-        XCTAssertEqual(app.state, .notRunning)
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
-        app.launch()
-        defer { app.terminate() }
-
-        let stage = app.windows["Happy Pianist"]
-        let viewpoint = stage.descendants(matching: .any).matching(identifier: "recital.viewpoint").firstMatch
-        XCTAssertTrue(viewpoint.waitForExistence(timeout: 30))
-
-        let firstPerson = NSPredicate(format: "value == %@", "第一人称")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: firstPerson, object: viewpoint)], timeout: 10),
-                       .completed)
-        XCTAssertFalse(app.menuBars.menuBarItems["人物"].exists)
-        let models = app.menuBars.menuBarItems["模型"]
-        XCTAssertTrue(models.waitForExistence(timeout: 10))
-        models.click()
-        let alternate = models.menuItems[alternateTitle]
-        XCTAssertTrue(alternate.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        XCTAssertTrue(models.menuItems[primaryTitle].exists)
-        XCTAssertTrue(models.menuItems["显示骨架"].exists)
-        alternate.click()
-        let audience = NSPredicate(format: "value == %@", "观众视角")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: audience, object: viewpoint)], timeout: 30),
-                       .completed)
-        let screenshot = XCTAttachment(screenshot: stage.screenshot())
-        screenshot.name = "配置模型·\(alternateTitle)"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
-    }
-
     private func chooseFixture(_ folder: URL, in window: XCUIElement, app: XCUIApplication) {
         let actions = window.descendants(matching: .any).matching(identifier: "library.folderActions").firstMatch
         XCTAssertTrue(actions.wait(for: \.isEnabled, toEqual: true, timeout: 15))

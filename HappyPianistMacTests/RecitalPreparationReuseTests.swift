@@ -30,15 +30,19 @@ struct RecitalPreparationReuseTests {
     func streamedVersionUsesExactBytesForCanonicalAndReorderedFields(_ motionFirst: Bool) throws {
         let associated = String(repeating: "a", count: 64)
         let title = "曲谱 / \"Quotes\""
+        let identity = "model:rig:calibration"
         let bytes: Data
         if motionFirst {
             let plan = "{\"sourceScoreIdentity\":{\"scoreRevision\":\"\(associated)\"}}"
-            bytes = try JSONSerialization.data(withJSONObject: ["motion": [:], "planJSON": plan,
+            let motion = ["identities": ["score": associated, "plan": associated, "physicalConfiguration": identity]]
+            bytes = try JSONSerialization.data(withJSONObject: ["motion": motion, "planJSON": plan,
                 "title": title, "version": 1], options: [.prettyPrinted, .sortedKeys])
         } else {
             bytes = try motionPrefix(title: title, revision: associated)
                 + Data(repeating: 32, count: 256 * 1_024)
-                + Data("0]} }".utf8)
+                + Data("""
+                    0],"identities":{"score":"\(associated)","plan":"\(associated)","physicalConfiguration":"\(identity)"} } }
+                    """.utf8)
         }
         var offset = 0
         let candidate = try RecitalPerformanceFile.matchingVersion(scoreHash: associated) { requested in
@@ -50,6 +54,7 @@ struct RecitalPreparationReuseTests {
         let version = try #require(candidate)
         #expect(version.id == RecitalStageResources.digest(bytes))
         #expect(version.title == title)
+        #expect(version.motionPhysicalIdentity == identity)
         #expect(offset == bytes.count)
     }
 

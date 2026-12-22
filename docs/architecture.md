@@ -136,7 +136,9 @@ Mac 宿主使用共享原生引擎做生成和几何取证；visionOS 宿主另�
 
 ### 现有用户流程
 
-macOS 和 visionOS 共用 SwiftUI 曲库视图。宿主持有窗口浏览状态；曲库预览不准备播放，也不更改演出会话。
+macOS 和 visionOS 共用 SwiftUI 曲库视图。宿主持有窗口浏览状态；预览曲谱不准备播放。
+Mac 曲库按动作声明的物理配置身份筛选版本，包含模型、标定和舞台基准，不以标题或文件名匹配。
+筛选不修改原谱或计划，也不替代播放前的完整验证。
 点「欣赏」后才由宿主交接到舞台。visionOS 的 value WindowGroup 按请求 UUID 打开或关闭，
 目标窗口 active 后交接，不用 pushWindow 继承不同窗口样式。操作见[曲谱资源库](configuration.md#曲谱资源库)。
 
