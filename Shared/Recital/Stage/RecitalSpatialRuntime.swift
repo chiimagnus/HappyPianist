@@ -41,17 +41,7 @@ final class RecitalSpatialRuntime {
 
     #if os(macOS)
     private var skeletonDisplay: RecitalSkeletonDisplay?
-
-    var supportsSkeleton: Bool {
-        (models.first?.jointNames.count ?? 0) > 1
-    }
-
-    func setSkeletonVisible(_ visible: Bool) {
-        if visible, skeletonDisplay == nil, let performer, let model = models.first {
-            skeletonDisplay = RecitalSkeletonDisplay(performer: performer, source: model)
-        }
-        skeletonDisplay?.setVisible(visible)
-    }
+    var hasSkeletonAppearance: Bool { skeletonDisplay != nil }
 
     var handsFraming: RecitalHandsFraming? {
         guard let piano, let low = piano.geometry.keys.first, let high = piano.geometry.keys.last,
@@ -152,6 +142,15 @@ final class RecitalSpatialRuntime {
         }
         try await RecitalStaticStage.install(piano: piano, performer: performer, stage: stage, on: root)
         try current()
+        #if os(macOS)
+        if let joints = stage.configuration.presentation.skeletonJoints {
+            guard let model = models.first,
+                  let display = RecitalSkeletonDisplay(performer: performer, source: model, visibleJoints: joints) else {
+                throw RecitalStageConfiguration.Failure.presentation
+            }
+            skeletonDisplay = display
+        }
+        #endif
         keyHighlights = try RecitalKeyHighlights(root: root)
         if let initialProgram, let initialID {
             try bind(initialProgram, id: initialID, at: session?.positionSeconds ?? 0)

@@ -8,6 +8,88 @@ import Testing
 
 @MainActor
 struct RecitalPerformerHostTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_SKELETON_ACTION"] != nil))
+    func configuredSkeletonUsesAnatomicalLinksAndKeepsThePlayingTrack() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let score = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_SKELETON_SCORE"]))
+        let action = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_SKELETON_ACTION"]))
+        let primaryURL = try #require(RecitalStageResources.bundledConfigurationURL)
+        let configured = try await MacRecitalModel.bundled()
+        let appearance = try #require(configured.first {
+            $0.configurationURL.deletingLastPathComponent().lastPathComponent == "linqiu-skeleton"
+        })
+
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
+        let owner = UUID()
+        session.present(owner)
+        defer { session.releaseStage(owner: owner, transferring: false) }
+        let original = try await session.acquireStage(owner: owner)
+        let originalModel = try #require(original.models.first)
+        let performer = try #require(original.performer)
+        #expect(RecitalSkeletonDisplay(performer: performer, source: originalModel,
+                                       visibleJoints: ["hand_l", "missing_joint"]) == nil)
+        #expect(RecitalSkeletonDisplay(performer: performer, source: originalModel,
+                                       visibleJoints: ["head", "ball_r"]) == nil)
+        #expect(performer.isEnabled && !original.hasSkeletonAppearance)
+        let choices = try await loader.libraryChoices(for: score, songID: UUID(), title: "骨架验收")
+        let selected = try #require(choices.first {
+            $0.source?.performanceFile?.standardizedFileURL.path == action.standardizedFileURL.path
+        })
+        #expect(selected.isAvailable(forModel: appearance.physicalIdentity))
+        await session.select(selected)?.value
+        let originalProgram = try #require(session.program)
+        let originalMotion = try #require(originalProgram.researchMotion)
+        let originalStage = try #require(originalProgram.stage)
+        let rigURL = try #require(originalStage.rigURL)
+        let rig = try JSONDecoder().decode(RecitalHandRigSemantics.self, from: Data(contentsOf: rigURL))
+        try original.bind(originalProgram, id: session.spatialProgramID, at: 0)
+        session.spatialState = .open
+        session.seek(to: originalProgram.performance.notes.first?.time ?? 0)
+        try await waitForRecitalState { !session.isBusy }
+        session.togglePlayback()
+        try await waitForRecitalState { session.isPlaying }
+        let before = session.positionSeconds
+
+        let runtime = try await session.switchModel(to: appearance.configurationURL, owner: owner)
+        let skeleton = try #require(runtime.root.findEntity(named: "RecitalSkeleton"))
+        let projected = try #require(session.programForStage)
+        let projectionStage = try #require(projected.stage)
+        let configuredJoints = try #require(projectionStage.configuration.presentation.skeletonJoints)
+        let projectedModel = try #require(runtime.models.first)
+        #expect(runtime.hasSkeletonAppearance && skeleton.isEnabled && runtime.performer?.isEnabled == false)
+        #expect(projectionStage.configuration.physicalIdentity == originalStage.configuration.physicalIdentity)
+        #expect(projectionStage.configurationSHA256 != originalStage.configurationSHA256)
+        #expect(projectedModel.jointNames == originalModel.jointNames && projectedModel.jointNames.count == 342)
+        #expect(projected.researchMotion?.window == originalMotion.window && session.requests(selected))
+        #expect(projected.audioSequence.midiData == originalProgram.audioSequence.midiData)
+        #expect(session.isPlaying && session.positionSeconds >= before)
+        #expect(skeleton.children.count == configuredJoints.count - 1)
+        for hand in [rig.left, rig.right] {
+            let wrist = try #require(hand.arm.last)
+            let fingers = skeleton.children.filter { $0.name.hasPrefix(wrist + "/") }
+            #expect(Set(fingers.map(\.name)) == Set(hand.digits.flatMap { $0 }))
+            #expect(fingers.allSatisfy { $0.scale.x > 0 && $0.scale.x <= 0.0038 })
+        }
+        #expect(!skeleton.children.contains { $0.name.hasSuffix("/index_02_bulge_l") })
+        let indexTip = try #require(skeleton.children.first { $0.name.hasSuffix("/index_03_l") })
+        #expect(indexTip.scale.x < 0.0025)
+        let beforeMovement = skeleton.children.map(\.transform)
+        let previousTime = session.positionSeconds
+        try await waitForRecitalState {
+            runtime.requestFrame()
+            return runtime.metrics.lastMusicSeconds > previousTime
+                && skeleton.children.map(\.transform) != beforeMovement
+        }
+
+        let restored = try await session.switchModel(to: primaryURL, owner: owner)
+        #expect(!restored.hasSkeletonAppearance && restored.performer?.isEnabled == true)
+        #expect(restored.root.findEntity(named: "RecitalSkeleton") == nil)
+        #expect(session.isPlaying && session.requests(selected))
+        #expect(runtime.root.children.isEmpty)
+        await session.retire()
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_SWITCH_MODEL_SCORE"] != nil))
     func changingTheModelPreservesThePlayingVersionAndKeepsMotionOnItsOwnRig() async throws {
         let environment = ProcessInfo.processInfo.environment

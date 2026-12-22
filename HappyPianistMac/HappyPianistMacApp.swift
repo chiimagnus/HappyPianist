@@ -13,7 +13,6 @@ struct HappyPianistMacApp: App {
     @State private var models: Result<[MacRecitalModel], any Error>?
     @State private var requestedModelURL: URL?
     @State private var modelSwitchError: String?
-    @State private var showsSkeleton = false
 
     private var activeModel: MacRecitalModel? {
         guard case .success(let installed) = models else { return nil }
@@ -34,8 +33,7 @@ struct HappyPianistMacApp: App {
         Window("Happy Pianist", id: "recital") {
             MacRecitalView(session: session, owner: stageOwner, library: library,
                            modelPhysicalIdentity: activeModel?.physicalIdentity,
-                           requestedModelURL: $requestedModelURL, modelSwitchError: $modelSwitchError,
-                           showsSkeleton: $showsSkeleton)
+                           requestedModelURL: $requestedModelURL, modelSwitchError: $modelSwitchError)
                 .frame(minWidth: 720, minHeight: 480)
                 .preferredColorScheme(.dark)
                 .task { await readModels() }
@@ -46,10 +44,6 @@ struct HappyPianistMacApp: App {
             CommandMenu("曲谱") {
                 Button("曲谱资源库…", systemImage: "music.note.list") { openWindow(id: Self.libraryWindowID) }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-            }
-            CommandMenu("模型") {
-                Toggle("显示骨架", isOn: $showsSkeleton)
-                    .disabled(!session.hasLoadedModel || requestedModelURL != nil || activeModel?.supportsSkeleton != true)
             }
         }
 

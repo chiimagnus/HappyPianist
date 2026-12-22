@@ -37,6 +37,9 @@ SwiftPM 与宿主使用 Swift Testing；独立 UI 目标使用 XCTest/XCUIAutoma
 与 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_ALTERNATE_ACTION`，
 核对同谱动作互不串用、播放中切换保留时钟，以及关闭舞台时只选择配置、重开后绑定该模型的动作。
 同一构建目录从非空模型清单切回空清单时，核对不残留备选模型。
+验证骨架外观时，在同一清单装配林秋骨架，向 `configuredSkeletonUsesAnatomicalLinksAndKeepsThePlayingTrack()`
+传 `TEST_RUNNER_HAPPYPIANIST_SKELETON_SCORE` 和 `TEST_RUNNER_HAPPYPIANIST_SKELETON_ACTION`。
+用林秋的同版动作核对两手只画五指主链，骨架随实际播放变化，切回网格仍保留演奏与时钟。
 K.2 持键回归使用独立的冻结输入 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE` 与
 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_PERFORMANCE`，不随装配模型改变。
 

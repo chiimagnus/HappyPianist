@@ -10,7 +10,6 @@ struct MacRecitalView: View {
     let modelPhysicalIdentity: String?
     @Binding var requestedModelURL: URL?
     @Binding var modelSwitchError: String?
-    @Binding var showsSkeleton: Bool
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
@@ -69,7 +68,6 @@ struct MacRecitalView: View {
         .onChange(of: viewpoint) {
             if session.ownsStage(owner) { stage?.setHandsFront(viewpoint == .handsFront) }
         }
-        .onChange(of: showsSkeleton) { updateSkeleton() }
         .onChange(of: programID) { bindCurrentProgram() }
         .task(id: PaperRequest(stage: stage.map(ObjectIdentifier.init), scoreHash: session.program?.scoreHash)) {
             await updatePaper()
@@ -152,18 +150,10 @@ struct MacRecitalView: View {
     private func present(_ runtime: RecitalSpatialRuntime) throws {
         guard let performer = runtime.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
         displayedModelURL = session.modelConfigurationURL
-        headCamera = RecitalHeadCamera(performer: performer)
+        headCamera = runtime.hasSkeletonAppearance ? nil : RecitalHeadCamera(performer: performer)
         if headCamera == nil, viewpoint == .firstPerson { viewpoint = .audience }
         runtime.setHandsFront(viewpoint == .handsFront)
         stage = runtime
-        if !runtime.supportsSkeleton { showsSkeleton = false }
-        updateSkeleton()
-    }
-
-    private func updateSkeleton() {
-        guard session.ownsStage(owner), let stage else { return }
-        if showsSkeleton && viewpoint == .firstPerson { viewpoint = .audience }
-        stage.setSkeletonVisible(showsSkeleton)
     }
 
     private func bindCurrentProgram() {
@@ -293,7 +283,7 @@ struct MacRecitalView: View {
                 if stage != nil {
                     Picker("视角", selection: $viewpoint) {
                         ForEach(RecitalCamera.Viewpoint.allCases.filter {
-                            $0 != .firstPerson || (headCamera != nil && !showsSkeleton)
+                            $0 != .firstPerson || headCamera != nil
                         },
                                 id: \.self) { option in
                             Text(option.rawValue).tag(option)

@@ -46,7 +46,7 @@ macOS 与 visionOS 的舞台播放栏均可选择 0.5×、0.7× 或 1.0×，默�
 在[曲谱资源库](#曲谱资源库)切换模型不会重选正在演奏的曲目或重启音频。
 原版本的动作若与新模型不匹配，声音与琴键继续，不播放该动作。
 要欣赏另一份动作，在曲库选中对应演奏版本再点「欣赏」。
-双手等无头部模型或使用菜单栏「模型 → 显示骨架」时改用观众视角。
+双手等无头部模型和骨架模型使用观众视角。
 完整林秋默认从额头看向琴键，并随头部转动。
 从视角菜单可切换到接近平视的侧面近景「观众视角」，重点观看演奏者的侧脸、双手与键盘。
 捏合缩放只改变视野；双击舞台恢复倍率。
@@ -161,17 +161,24 @@ python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --write-xcode-
 <a id="mac-models"></a>
 ### 配置 Mac 曲库模型
 
-主模型仍由 `R1_STAGE_CONFIGURATION` 选择。需要并列查看其他模型时，创建本机 JSON 清单：
+主模型由 `R1_STAGE_CONFIGURATION` 选择，Mac 默认模型清单另外装配「林秋骨架」。
+需要并列查看其他模型时，创建本机 JSON 清单：
 
 ```json
 {
   "version": 1,
-  "configurations": ["Resources/Performer/LinQiuHands/stage.json"]
+  "configurations": [
+    "Resources/Performer/LinQiuHands/stage.json",
+    "Tools/Build/linqiu-skeleton.json"
+  ]
 }
 ```
 
 各路径相对于 `R1_STAGE_ASSET_ROOT`。模型 ID 不重复，所有模型使用同版钢琴和几何。
-先为候选生成[独立导入合同](../Tools/Performer/README.md#原生导入绑定)，再刷新 Xcode 输入；
+独立物理模型须先生成[独立导入合同](../Tools/Performer/README.md#原生导入绑定)；
+「林秋骨架」引用林秋的配置，仍用同一个物理绑定和演奏动作，只画清单声明的可见关节。
+将「林秋骨架」加入清单后，可从曲谱资源库左栏的「模型」下拉选择。
+刷新 Xcode 输入后，
 为上文的 Mac 构建命令追加 `R1_MAC_MODEL_LIST="$models"`。
 
 ```sh
@@ -179,7 +186,9 @@ models="/absolute/path/to/models.json"
 python3 Tools/Build/install-recital-stage.py --source-root "$PWD" --model-list "$models" --write-xcode-inputs
 ```
 
-省略此参数时只装配主模型。模型下拉不创建、复制或导入曲谱；
+要仅装配主模型，传入 `configurations` 为空数组的模型清单。
+更换钢琴时，清单中的其他模型也必须改用同版钢琴；骨架展示配置只用于 Mac。
+模型下拉不创建、复制或导入曲谱；
 用普通[曲谱资源库](#曲谱资源库)加载同谱、同模型的演奏文件。
 
 ### 运行时动作

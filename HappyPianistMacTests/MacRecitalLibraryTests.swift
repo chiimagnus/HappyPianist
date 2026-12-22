@@ -219,46 +219,6 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
-    @MainActor @Test func showingSkeletonKeepsThePlayingScoreAndClock() async throws {
-        let directory = try isolatedDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let fixture = try await makeRecitalArchiveFixture(fermata: true, withPedal: true, parent: directory)
-        let score = fixture.directory.appending(path: "score.musicxml")
-        let loader = stageLoader()
-        let session = RecitalSession(loader: loader, initiallyMuted: true)
-        let owner = UUID()
-        defer { session.releaseStage(owner: owner, transferring: false) }
-        session.present(owner)
-        let stage = try await session.acquireStage(owner: owner)
-        let performer = try #require(stage.performer)
-        let choices = try await loader.libraryChoices(for: score, songID: UUID(), title: "Switch test")
-        await session.select(try #require(choices.first))?.value
-        let program = try #require(session.program)
-        let id = session.spatialProgramID
-        let pianoKey = try #require(stage.root.findEntity(named: "key_60"))
-        let rest = pianoKey.transform
-        try stage.bind(program, id: id, at: 0)
-        session.spatialState = .open
-        session.setPlaybackRate(.half)
-        try await waitForRecitalState { !session.isBusy }
-        session.togglePlayback()
-        try await waitForRecitalState { session.isPlaying && session.positionSeconds > 0 }
-        let before = session.positionSeconds
-        stage.setSkeletonVisible(true)
-        let skeleton = try #require(stage.root.findEntity(named: "RecitalSkeleton"))
-        #expect(skeleton.isEnabled && !performer.isEnabled)
-        try await waitForRecitalState {
-            stage.requestFrame()
-            return session.positionSeconds > before && pianoKey.transform != rest
-        }
-        let during = session.positionSeconds
-        stage.setSkeletonVisible(false)
-        #expect(!skeleton.isEnabled && performer.isEnabled)
-        try await waitForRecitalState { session.positionSeconds > during }
-        #expect(session.isPlaying && session.spatialProgramID == id && session.program?.scoreHash == program.scoreHash)
-        await session.retire()
-    }
-
     @Test(arguments: ["version", "title", "planJSON"])
     func invalidPerformanceEnvelopeDoesNotBecomeAnEdition(_ field: String) async throws {
         let directory = try isolatedDirectory()
