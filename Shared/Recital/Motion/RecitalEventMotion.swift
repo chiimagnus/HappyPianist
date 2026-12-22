@@ -1354,6 +1354,7 @@ enum RecitalEventMotion {
         let outgoing: Vars
         var approach: Double = 0
         var supportLoss = SupportLoss()
+        var closingSupportOnly = false
     }
 
     private static func directionOfTravel(_ hand: Hand, _ state: State, _ rate: Vars) -> V {
@@ -1456,6 +1457,36 @@ enum RecitalEventMotion {
             let next = seams[min(k + 2, seams.count - 1)]
             var complete: [GesturePrefix] = []
             var nearestBlock: (edge: ClosedRange<Double>, cause: EdgeRejection)?
+            var closing: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+            let offsets = 1...end - start
+            func admit(_ parent: Int, _ left: HandSegment, _ right: HandSegment) throws {
+                try checkBudget()
+                let poses = (0...end - start).map { i in sample(start + i, left.poses[i], right.poses[i]) }
+                for i in offsets {
+                    try checkBudget()
+                    let before = poses[i - 1], after = poses[i]
+                    if let cause = try evidence(before, after) {
+                        // Keep the last reached edge, never the unverified receiving pose.
+                        if nearestBlock == nil || before.time > nearestBlock!.edge.lowerBound {
+                            nearestBlock = (before.time...after.time, cause)
+                        }
+                        return
+                    }
+                }
+                let form = offsets.reduce(0.0) { total, i in
+                    let t = start + i
+                    let cost = handFormLoss(hands[0], left.poses[i], goals[0][t]) +
+                                handFormLoss(hands[1], right.poses[i], goals[1][t])
+                    return total + cost * (clock[t] - clock[t - 1])
+                }
+                var supportLoss = tree[parent].supportLoss
+                supportLoss.accumulate(left.supportLoss)
+                supportLoss.accumulate(right.supportLoss)
+                complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
+                    outgoing: [left.outgoing, right.outgoing], section: Array(poses.dropFirst()),
+                    supportLoss: supportLoss,
+                    handForm: tree[parent].handForm + form + elapsed * (left.approach + right.approach)))
+            }
             // Ordinarily follow the selected prefixes. A third, already
             // measured route is only tried if neither can enter this section.
             let parents = frontier + (reserve.map { [$0] } ?? [])
@@ -1503,15 +1534,21 @@ enum RecitalEventMotion {
                     }
                     var result: [HandSegment] = []
                     let held = plan[start].supportTargets.map(\.event.id)
-                    // Offer an unmoving hand only if no other digit on that
-                    // hand needs to prepare, release or press in this window.
+                    // A held key has not moved at the first release sample.
+                    // Keep the already supported pose as a choice through
+                    // that endpoint; a future key cannot end its support.
+                    let closesHeldEdge = plan[end].targets.contains { $0?.duty.closesHeldEdge == true }
                     if !held.isEmpty, (0..<7).allSatisfy({ previous[$0] == 0 }),
                        (start...end).allSatisfy({ i in
-                           plan[i].upcoming.isEmpty &&
-                           plan[i].supportTargets.map(\.event.id) == held &&
-                           plan[i].targets.compactMap { $0 }.allSatisfy { $0.duty == .hold }
+                           let duties = plan[i].targets.compactMap { $0 }
+                           let required = closesHeldEdge ? duties.filter { $0.duty != .free || $0.followsRearm } : duties
+                           return (closesHeldEdge || plan[i].upcoming.isEmpty) &&
+                               required.map(\.event.id) == held && required.allSatisfy {
+                                   $0.duty == .hold || (i == end && $0.duty.closesHeldEdge)
+                               }
                        }) {
-                        result.append(.init(poses: Array(repeating: initial, count: end - start + 1), outgoing: .zero))
+                        result.append(.init(poses: Array(repeating: initial, count: end - start + 1), outgoing: .zero,
+                                            closingSupportOnly: closesHeldEdge))
                     }
                     for choice in choices {
                         try checkBudget()
@@ -1583,7 +1620,8 @@ enum RecitalEventMotion {
                             span.append(connectedFingers(from: previous, toward: fitted, over: clock[i] - clock[i - 1]))
                         }
                         if !result.contains(where: { other in
-                            other.outgoing == outgoing && zip(other.poses, span).allSatisfy({ $0.x == $1.x })
+                            !other.closingSupportOnly && other.outgoing == outgoing &&
+                                zip(other.poses, span).allSatisfy({ $0.x == $1.x })
                         }) {
                             result.append(.init(poses: span, outgoing: outgoing))
                         }
@@ -1608,44 +1646,20 @@ enum RecitalEventMotion {
                     }
                     return result
                 }
-                let offsets = 1...end - start
                 for left in variants[0] {
                     for right in variants[1] {
-                        try checkBudget()
-                        let poses = (0...end - start).map { i in sample(start + i, left.poses[i], right.poses[i]) }
-                        var rejection: (edge: ClosedRange<Double>, cause: EdgeRejection)?
-                        for i in offsets {
-                            try checkBudget()
-                            let before = poses[i - 1], after = poses[i]
-                            if let cause = try evidence(before, after) {
-                                rejection = (before.time...after.time, cause)
-                                break
-                            }
+                        if left.closingSupportOnly || right.closingSupportOnly {
+                            closing.append((parent, left, right))
+                        } else {
+                            try admit(parent, left, right)
                         }
-                        if let rejection {
-                            // Keep the furthest genuinely reached edge for
-                            // diagnosis, never its unverified receiving pose.
-                            if nearestBlock == nil || rejection.edge.lowerBound > nearestBlock!.edge.lowerBound {
-                                nearestBlock = rejection
-                            }
-                            continue
-                        }
-                        let form = offsets.reduce(0.0) { total, i in
-                            let t = start + i
-                            let cost = handFormLoss(hands[0], left.poses[i], goals[0][t]) +
-                                    handFormLoss(hands[1], right.poses[i], goals[1][t])
-                            return total + cost * (clock[t] - clock[t - 1])
-                        }
-                        var supportLoss = prefix.supportLoss
-                        supportLoss.accumulate(left.supportLoss)
-                        supportLoss.accumulate(right.supportLoss)
-                        complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
-                                              outgoing: [left.outgoing, right.outgoing],
-                                              section: Array(poses.dropFirst()),
-                                              supportLoss: supportLoss,
-                                              handForm: prefix.handForm + form + elapsed * (left.approach + right.approach)))
                     }
                 }
+            }
+            // Keep ordinary preparation whenever it gives a valid connection.
+            // A stationary close only rescues a seam that otherwise fails.
+            if complete.isEmpty {
+                for candidate in closing { try admit(candidate.parent, candidate.left, candidate.right) }
             }
             complete.sort {
                 ($0.supportLoss.established, $0.supportLoss.total, $0.handForm) <

@@ -170,6 +170,65 @@ struct RecitalPerformerMotionHostTests {
         #expect(next.handDuty(at: next.start) == .press)
     }
 
+    @Test func aStillLoadedHandCanReachItsReleaseBoundaryWithoutLeavingTheKey() async throws {
+        typealias A = RecitalEventMotion
+        typealias G = RecitalNativeMotionGeneration
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await G.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
+        let held = try G.Event(id: "held", attackEventIDs: ["held"], midi: 66, hand: .right,
+                              finger: 3, start: 0.04, strike: 0.075, release: 0.14, end: 0.185)
+        let pending = try G.Event(id: "pending", attackEventIDs: ["pending"], midi: 78, hand: .right,
+                                 finger: 4, start: 0.185, strike: 0.22, release: 0.4, end: 0.445)
+        let keys = stage.geometry.keys.map(RecitalMotionKey.init)
+        func target(_ event: G.Event, at time: Double, depth: Float, followsRearm: Bool = false) throws -> A.Target {
+            let key = keys[event.midi - 21]
+            let cap = try A.ContactCap(engine.keyboard.keys[event.midi - 21])
+            let turn = A.Q(angle: Double(cap.angle * depth), axis: A.keyAxis)
+            return .init(event: event, key: key, cap: cap, turn: turn, weight: 1,
+                center: key.restingContact(finger: event.finger), normal: turn.act(-A.down),
+                phase: max(0, event.start - time), duty: event.handDuty(at: time), followsRearm: followsRearm)
+        }
+        func author(until end: Double, otherStarting: Bool = false, otherRearming: Bool = false,
+                    ordinaryAllowed: Bool = false) throws -> [A.Sample] {
+            let clock = [0.10, 0.12, end]
+            let goals = try hands.enumerated().map { side, hand in
+                try clock.map { t -> A.Goal in
+                    var roles = [A.Target?](repeating: nil, count: 5)
+                    var upcoming = [A.Target]()
+                    if side == 1 {
+                        roles[2] = try target(held, at: t, depth: 1)
+                        upcoming = [try target(pending, at: t, depth: 0)]
+                        if otherRearming {
+                            roles[3] = try target(pending, at: t, depth: 0, followsRearm: true)
+                        } else if t != end { roles[3] = upcoming.first }
+                        if t == end, otherStarting {
+                            let arrives = try G.Event(id: "another", attackEventIDs: ["another"], midi: 69,
+                                hand: .right, finger: 4, start: end, strike: end + 0.035, release: 0.3, end: 0.345)
+                            roles[3] = try target(arrives, at: t, depth: 0)
+                        }
+                    }
+                    return .init(t: t, blackFront: 0.1, whiteTop: 0.7, blackTop: 0.71,
+                        targets: roles, anchor: t == end, seed: .init(), nominal: hand.wrist,
+                        carry: 0, transport: false, bearingInterval: nil, upcoming: upcoming)
+                }
+            }
+            let values = hands.flatMap { hand in (0..<27).map { A.clamp(0, hand.lower[$0], hand.upper[$0]) } }
+            let initial = A.Sample(time: clock[0], values: values)
+            // Isolate candidate generation. Real geometry is checked by the native author.
+            return try A.author(hands, goals, clock, continuing: initial, evidence: { _, destination in
+                let stationary = destination.values.suffix(27).elementsEqual(values.suffix(27))
+                if ordinaryAllowed, destination.time == end { #expect(!stationary) }
+                return ordinaryAllowed || stationary ? nil : .outgoingPose
+            }, checkBudget: {})
+        }
+        #expect(try author(until: held.release).map(\.time) == [0.10, 0.12, held.release])
+        #expect(try author(until: held.release, ordinaryAllowed: true).last?.time == held.release)
+        #expect(throws: G.Failure.self) { try author(until: held.release.nextUp) }
+        #expect(throws: G.Failure.self) { try author(until: held.release, otherStarting: true) }
+        #expect(throws: G.Failure.self) { try author(until: held.release, otherRearming: true) }
+    }
+
     @Test func fingerContactCannotMoveThePalmAndAnUnreachableContinuationCanUseTheOtherPrefix() async throws {
         typealias A = RecitalEventMotion
         typealias G = RecitalNativeMotionGeneration
