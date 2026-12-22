@@ -5,7 +5,6 @@ import Foundation
 struct PianoSamplerGraph {
     let engine: AVAudioEngine
     let sampler: AVAudioUnitSampler
-    let sequencer: AVAudioSequencer
 
     static let soundFontResourceName = "YDP-GrandPiano"
 
@@ -18,12 +17,6 @@ struct PianoSamplerGraph {
             bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB), bankLSB: 0)
         // 保留普通演奏的力度差异；仅在接近满幅时由原生限制器控制峰值。
         sampler.overallGain = 3
-    }
-
-    static func prepareSequence(_ sequencer: AVAudioSequencer, sampler: AVAudioUnitSampler) {
-        for track in sequencer.tracks { track.destinationAudioUnit = sampler }
-        sequencer.tempoTrack.destinationAudioUnit = sampler
-        sequencer.prepareToPlay()
     }
 
     static func outputVolume(for userVolume: Float) -> Float {
@@ -50,10 +43,6 @@ struct PianoSamplerGraph {
         engine.connect(sampler, to: limiter, format: nil)
         engine.connect(limiter, to: mixer, format: nil)
         mixer.outputVolume = outputVolume(for: 1)
-        return Self(
-            engine: engine,
-            sampler: sampler,
-            sequencer: AVAudioSequencer(audioEngine: engine)
-        )
+        return Self(engine: engine, sampler: sampler)
     }
 }

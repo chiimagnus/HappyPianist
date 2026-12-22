@@ -1,5 +1,7 @@
+import AudioToolbox
 import AVFAudio
 import Foundation
+import MIDIFile
 
 struct PianoAudioFormat: Sendable {
     let sampleRate: Double
@@ -22,9 +24,32 @@ enum PianoOfflineRenderError: LocalizedError {
     }
 }
 
-/// Render the performance through the shared sampler, instrument and sequencer.
-/// Render to a private file so seeking and resuming never retrigger held notes.
+/// Renders the original MIDI order through one sample clock on the piano sampler.
+/// Seeking and resuming then play the resulting file, rather than retriggering a note.
 enum PianoOfflineRenderer {
+    private struct SamplerEvent {
+        let frame: AUEventSampleTime
+        let bytes: [UInt8]
+    }
+
+    private static func samplerEvents(_ midiData: Data, sampleRate: Double) throws -> [SamplerEvent] {
+        // RecitalMIDISequenceBuilder already composed the music's tempo changes
+        // into one seconds-based performance track at 60 BPM.
+        let midi = try MIDIFileReader().read(midiData)
+        guard midi.format == .simultaneousTracks, case let .ticksPerQuarter(ticksPerSecond) = midi.division,
+              midi.tracks.count == 2, midi.tracks[0].count == 2, midi.tracks[0][0].tick == 0,
+              midi.tracks[0][0].message == .tempo(microsecondsPerQuarter: 1_000_000)
+        else { throw PianoOfflineRenderError.invalidInput }
+        return try midi.tracks[1].dropLast().map { event in
+            guard case let .channel(message) = event.message,
+                  let frame = AUEventSampleTime(exactly: (Double(event.tick) * sampleRate / Double(ticksPerSecond)).rounded())
+            else { throw PianoOfflineRenderError.invalidInput }
+            var bytes = [message.status, message.data1]
+            if let value = message.data2 { bytes.append(value) }
+            return .init(frame: frame, bytes: bytes)
+        }
+    }
+
     static func render(midiData: Data, minimumDuration: Double,
                        soundFontURL: URL, outputURL: URL) throws -> PianoAudioFormat {
         let sampleRate = 48_000.0
@@ -38,18 +63,16 @@ enum PianoOfflineRenderer {
         try Task.checkCancellation()
 
         let graph = try PianoSamplerGraph.offline(format: format, maximumFrameCount: blockSize)
-        defer {
-            graph.sequencer.stop()
-            graph.engine.stop()
-        }
+        defer { graph.engine.stop() }
         try PianoSamplerGraph.loadSoundBank(graph.sampler, soundFontURL)
-        try graph.sequencer.load(from: midiData, options: [])
-        PianoSamplerGraph.prepareSequence(graph.sequencer, sampler: graph.sampler)
         graph.engine.prepare()
         try graph.engine.start()
-        try graph.sequencer.start()
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: graph.engine.manualRenderingFormat, frameCapacity: blockSize)
+        let samplerRate = graph.sampler.outputFormat(forBus: 0).sampleRate
+        guard let scheduleMIDI = graph.sampler.auAudioUnit.scheduleMIDIEventBlock,
+              let buffer = AVAudioPCMBuffer(pcmFormat: graph.engine.manualRenderingFormat, frameCapacity: blockSize)
         else { throw PianoOfflineRenderError.renderFailed }
+        let events = try samplerEvents(midiData, sampleRate: samplerRate)
+        var nextEvent = events.startIndex
 
         let minimumFrames = Int64((minimumDuration * sampleRate).rounded(.up))
         let maximumFrames = minimumFrames + tailLimit
@@ -66,6 +89,17 @@ enum PianoOfflineRenderer {
             while written < maximumFrames {
                 try Task.checkCancellation()
                 let count = AVAudioFrameCount(min(Int64(blockSize), maximumFrames - written))
+                // The converter can pull ahead of the 48 kHz output block. Queue
+                // one more block in the sampler's own clock, without restamping it.
+                let horizon = Double(written + Int64(count) + Int64(blockSize)) * samplerRate / sampleRate
+                while nextEvent < events.endIndex, Double(events[nextEvent].frame) < horizon {
+                    let event = events[nextEvent]
+                    event.bytes.withUnsafeBufferPointer { bytes in
+                        scheduleMIDI(event.frame, 0, bytes.count, bytes.baseAddress!)
+                    }
+                    // A temporary render retry must not enqueue these events again.
+                    nextEvent += 1
+                }
                 switch try graph.engine.renderOffline(count, to: buffer) {
                 case .success:
                     guard buffer.frameLength == count, let channels = buffer.floatChannelData
@@ -83,7 +117,7 @@ enum PianoOfflineRenderer {
                     written += Int64(count)
                     // ponytail: 原生采样器不公开声部数；以完整乐曲后连续一秒低于
                     // -100 dBFS 作为尾音结束判据，超时失败而不是截断仍可闻的尾音。
-                    if written >= minimumFrames && peak < 0.00001 {
+                    if nextEvent == events.endIndex && written >= minimumFrames && peak < 0.00001 {
                         quietFrames += Int64(count)
                     } else {
                         quietFrames = 0

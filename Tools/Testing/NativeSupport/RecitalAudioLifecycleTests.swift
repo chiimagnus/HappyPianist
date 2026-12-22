@@ -13,6 +13,56 @@ import Testing
 /// Exercises the complete audio pipeline with a small native score.
 @Suite(.serialized)
 struct RecitalAudioLifecycleTests {
+
+    @Test func samplerFollowsPedalAndNoteOffOrderWithinTheSameRenderBlock() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let soundFont = try #require(PianoSamplerGraph.soundFontURL())
+
+        func render(_ name: String, release: Double, pedalDown: Double? = nil) throws -> [Float] {
+            var events: [ScorePerformanceChannelEvent] = [
+                .init(timeSeconds: 0.30, kind: .noteOn(midi: 41, velocity: 96)),
+                .init(timeSeconds: release, kind: .noteOff(midi: 41))
+            ]
+            if let pedalDown {
+                events += [
+                    .init(timeSeconds: pedalDown, kind: .controlChange(controller: 64, value: 127)),
+                    .init(timeSeconds: 1.20, kind: .controlChange(controller: 64, value: 0))
+                ]
+            }
+            let sequence = try RecitalMIDISequenceBuilder().buildSequence(from: events)
+            let url = directory.appending(path: "\(name).caf")
+            let format = try PianoOfflineRenderer.render(midiData: sequence.midiData, minimumDuration: 1.6,
+                                                         soundFontURL: soundFont, outputURL: url)
+            let audio = try AVAudioFile(forReading: url)
+            #expect(audio.length == format.frameCount)
+            #expect(audio.length >= 2 * 48_000)
+            let count = AVAudioFrameCount(0.35 * format.sampleRate)
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: count))
+            audio.framePosition = AVAudioFramePosition(0.75 * format.sampleRate)
+            try audio.read(into: buffer, frameCount: count)
+            try #require(buffer.frameLength == count)
+            let channels = try #require(buffer.floatChannelData)
+            return (0..<Int(format.channels)).flatMap {
+                Array(UnsafeBufferPointer(start: channels[$0], count: Int(count)))
+            }
+        }
+
+        // Both events fit within the same 1024-frame output block. Do not
+        // move either to a previous block or change the raw MIDI ordering.
+        let release = 2_342.0 / 3_840.0
+        let unpedaled = try render("dry", release: release)
+        let physicallyHeld = try render("held", release: 1.20)
+        let underPedal = try render("short-pedal", release: release, pedalDown: 0.601)
+        let oneTickBefore = try render("one-tick", release: release, pedalDown: 2_341.0 / 3_840.0)
+        let sameTick = try render("same-tick", release: release, pedalDown: release)
+        #expect(underPedal == physicallyHeld)
+        #expect(oneTickBefore == physicallyHeld)
+        #expect(sameTick == unpedaled)
+        #expect(physicallyHeld.reduce(0.0) { $0 + Double($1 * $1) } >
+                10 * unpedaled.reduce(0.0) { $0 + Double($1 * $1) })
+    }
     @Test func nativeMusicHasOneSourceAndAudibleOpeningAndEnding() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -91,12 +141,15 @@ struct RecitalAudioLifecycleTests {
             #expect(!stillPaused.playing)
             #expect(stillPaused.seconds == paused.seconds)
             #expect(stillPaused.renderedSeconds == paused.renderedSeconds)
-            try await player.seek(to: firstAttack)
-            let firstPosition = await player.snapshot()
-            #expect(abs(firstPosition.seconds - firstAttack) <= 1 / sampleRate)
-            try await player.play()
-            _ = try await playback(player) { $0.playing && $0.renderedSeconds > firstAttack + 0.05 }
-            await player.pause()
+            for rate in [RecitalPlaybackRate.half, .reduced, .normal] {
+                try await player.setPlaybackRate(rate)
+                try await player.seek(to: firstAttack)
+                let firstPosition = await player.snapshot()
+                #expect(abs(firstPosition.seconds - firstAttack) <= 1 / sampleRate)
+                try await player.play()
+                _ = try await playback(player) { $0.playing && $0.renderedSeconds > firstAttack + 0.05 }
+                await player.pause()
+            }
             let tailStart = rendered.duration - 0.2
             try await player.seek(to: tailStart)
             let tail = await player.snapshot()

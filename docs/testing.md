@@ -47,7 +47,7 @@ Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解�
 这验证回放语义，不证明会生成整曲动作。
 同谱两版用 `switchingNativeMotionVersionsKeepsTheScoreAndStage()`，给宿主设置
 `HAPPYPIANIST_VARIANT_SCORE`、`HAPPYPIANIST_VARIANT_A`、`HAPPYPIANIST_VARIANT_B` 和一处两版动作不同的 `HAPPYPIANIST_VARIANT_TIME`（秒）。
-两端共用的 `RecitalAudioLifecycleTests` 从双文件曲库冷读验证音符、踏板、声量及原生播放进度。
+两端共用的 `RecitalAudioLifecycleTests` 检查双文件曲库的声音与播放进度，还用实际 PCM 区分同一渲染块内先踩后松、提前一个 MIDI tick 和同 tick 先松后踩。
 同一曲库入口还用于检查真实琴键、制音器、舞台释放（`RecitalKeyboardClockTests`）与谱纸纹理、尺寸和取消（`RecitalScorePaperTests`）。
 
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
