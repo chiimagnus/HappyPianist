@@ -127,7 +127,7 @@ def fit_cuffs(sweater, forearms):
             fraction = min(1.0, max(0.0, 1 + (distance - seam) / .045))
             if fraction:
                 radial = (offsets[point] - distance * axis).normalized()
-                adjusted[point] = Vector(point) + fraction**2 * (3 - 2 * fraction) * (.007 * radial - .012 * axis)
+                adjusted[point] = Vector(point) + fraction**2 * (3 - 2 * fraction) * (.009 * radial - .012 * axis)
     for vertex in mesh.vertices:
         point = adjusted.get(tuple(vertex.co))
         if point is not None:
