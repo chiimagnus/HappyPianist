@@ -29,7 +29,18 @@ verify_app "$staging/new.app"
 
 installed_process='^/Applications/HappyPianistMac\.app/Contents/MacOS/HappyPianistMac( |$)'
 if /usr/bin/pgrep -f "$installed_process" >/dev/null; then
-    /usr/bin/osascript -e "tell application id \"$bundle_id\" to quit"
+    /usr/bin/osascript -l JavaScript - "$bundle_id" "$installed" <<'JXA'
+function run(parameters) {
+    ObjC.import('AppKit')
+    const matches = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(parameters[0])
+    for (let index = 0; index < matches.count; index++) {
+        const application = matches.objectAtIndex(index)
+        if (ObjC.unwrap(application.bundleURL.path) === parameters[1] && !application.terminate && !application.isTerminated) {
+            throw Error('The installed app declined to quit.')
+        }
+    }
+}
+JXA
     for attempt in {1..30}; do
         if ! /usr/bin/pgrep -f "$installed_process" >/dev/null; then break; fi
         sleep 0.2
