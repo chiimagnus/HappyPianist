@@ -73,7 +73,7 @@ xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
 ## 研究动作预览
 
 生成得到的 `motion-N.json` 是严格几何研究片段；它绑定原报告字节。旧检查点留作记录，要复现请用当时的源码。
-[整曲观感预览](../../docs/testing.md#whole-motion-preview)另用完整新候选验收，不把局部研究段或严格触键结果当整曲观感。
+不把局部研究段或严格触键结果当整曲观感。
 
 使用同版计划封装的 `.hpperformance`，放在[已连接文件夹](../../docs/recital.md#曲谱资源库)中的原谱旁。
 研究 JSON 不可单独播放；接受条件见[舞台与动作合同](../../docs/architecture.md#native-motion-contract)。
@@ -81,6 +81,20 @@ xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
 恢复 Vision Pro 交互验收时，使用 [Roamer](../../docs/testing.md#roamer-取景与录制)。
 
 首／中／尾加载验证不能代替几何中点或 GPU 观察。Debug 研究候选必须明确实际范围及接触残差，不能提升为正式完整动作。
+
+### 生成 Mac 整曲候选
+
+用林秋双手的 `R1_STAGE_CONFIGURATION` 准备 [Mac 宿主](../../docs/testing.md#mac-motion-host)，
+运行 `RecitalLinQiuWholePreviewStudyTests/exportThenColdReadTheWholeCharacterPreview()`。
+
+| 测试进程变量 | 输入 |
+| --- | --- |
+| `HAPPYPIANIST_PERFORMER_MOTION_SCORE` | MusicXML 或 MXL 原谱 |
+| `HAPPYPIANIST_PERFORMER_MOTION_PLAN` | 原谱旁同版、无动作的 `.hpperformance` |
+| `LINQIU_WHOLE_PREVIEW_DESTINATION` | 隔离宿主可写的空目录 |
+
+测试用稀疏轨迹保留机械事件，输出原谱和动作并冷读播放。该入口不做严格几何复验；
+输出交给[整曲验收](../../docs/testing.md#whole-motion-preview)，不更新原件或安装包。
 
 ## 原生测量反馈改指
 
@@ -101,6 +115,12 @@ xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
 持键重叠、已松键和同手和弦分开看。指甲标记、林秋骨点和实际指腹不得混作同一种测量。
 记录外部样本身份、选段和排除条件，原始数据不入库或打包；
 要据此改动作，再回到[同版原速整曲预览](../../docs/testing.md#whole-motion-preview)和林秋的实体键面复验。
+
+### 简化指腹的对照
+
+若求解的几何成本值得优化，可试从真实蒙皮标定的骨局部偏移和有限指腹范围；不要用固定的世界竖直偏移代替指节转动。
+用同一批伸屈、黑白键边缘和跨距姿态比较代理与原始蒙皮的漏判、误判及耗时。
+未经对照的代理只用于研究；最终验收仍用[实际解码蒙皮与实体键](../../docs/testing.md#真实皮肤接触与手部素材)。
 
 ## 独立观察按键
 
