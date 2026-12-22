@@ -7,14 +7,16 @@ struct MacRecitalView: View {
     let session: RecitalSession
     let owner: UUID
     let library: SongLibraryViewModel
-    let performerChoice: RecitalPerformerDisplay.Choice
-    @Binding var requestsDemo: Bool
+    @Binding var requestedModelURL: URL?
+    @Binding var showsSkeleton: Bool
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
     private var loader: RecitalArchiveLoader { session.loader }
 
     @State private var stage: RecitalSpatialRuntime?
+    @State private var displayedModelURL: URL?
+    @State private var modelSwitchError: String?
     @State private var headCamera: RecitalHeadCamera?
     @State private var stageScoreRequest: StageScoreRequest?
     @State private var loadedVersions: (request: VersionRequest, entries: [RecitalCatalog.Entry])?
@@ -41,6 +43,9 @@ struct MacRecitalView: View {
             }
         }
         .task(id: retry) { await load() }
+        .task(id: requestedModelURL) { [requestedModelURL] in
+            if let requestedModelURL { await switchModel(to: requestedModelURL) }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await library.loadLibrary()
@@ -50,11 +55,6 @@ struct MacRecitalView: View {
         }
         .task(id: versionRequest) { [request = versionRequest] in
             await updateCurrentVersions(request)
-        }
-        .task(id: requestsDemo) {
-            guard requestsDemo else { return }
-            await loadDemo()
-            if !Task.isCancelled { requestsDemo = false }
         }
         .task(id: stageScoreRequest?.id) { [request = stageScoreRequest] in
             if let request {
@@ -67,9 +67,19 @@ struct MacRecitalView: View {
         .onChange(of: viewpoint) {
             if session.ownsStage(owner) { stage?.setHandsFront(viewpoint == .handsFront) }
         }
-        .onChange(of: performerChoice) { updatePerformer() }
+        .onChange(of: showsSkeleton) { updateSkeleton() }
         .onChange(of: programID) { bindCurrentProgram() }
-        .task(id: session.program?.scoreHash) { await updatePaper() }
+        .task(id: PaperRequest(stage: stage.map(ObjectIdentifier.init), scoreHash: session.program?.scoreHash)) {
+            await updatePaper()
+        }
+        .alert("无法切换模型", isPresented: Binding(
+            get: { modelSwitchError != nil },
+            set: { if !$0 { modelSwitchError = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(verbatim: modelSwitchError ?? "")
+        }
         .onDisappear {
             session.releaseStage(owner: owner, transferring: false)
             stage = nil
@@ -85,6 +95,7 @@ struct MacRecitalView: View {
                           togglePlayback: togglePlayback, seekPlayback: { offset in
                               if playbackReady { session.seek(by: offset) }
                           })
+                .id(ObjectIdentifier(stage))
                 .ignoresSafeArea()
         }
         if let error = session.spatialError ?? session.errorMessage {
@@ -96,8 +107,8 @@ struct MacRecitalView: View {
             }
             .padding(24)
             .background(.regularMaterial, in: .rect(cornerRadius: 18))
-        } else if stage == nil || session.isLoading {
-            ProgressView(stage == nil ? "准备舞台" : "准备演奏")
+        } else if stage == nil || session.isLoading || requestedModelURL != nil {
+            ProgressView(stage == nil ? "准备舞台" : (requestedModelURL != nil ? "准备模型" : "准备演奏"))
                 .padding(20)
                 .background(.regularMaterial, in: .rect(cornerRadius: 18))
         }
@@ -117,16 +128,10 @@ struct MacRecitalView: View {
         do {
             let loaded = try await session.acquireStage(owner: owner)
             try Task.checkCancellation()
-            guard let performer = loaded.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
-            headCamera = RecitalHeadCamera(performer: performer)
-            if headCamera == nil, viewpoint == .firstPerson { viewpoint = .audience }
-            loaded.setHandsFront(viewpoint == .handsFront)
-            stage = loaded
+            try present(loaded)
             if session.hasSelection {
                 bindCurrentProgram()
             }
-            try await loaded.loadPerformerDisplay()
-            updatePerformer()
         } catch is CancellationError {
             return
         } catch {
@@ -135,33 +140,43 @@ struct MacRecitalView: View {
         }
     }
 
-    private func updatePerformer() {
-        guard session.ownsStage(owner), let stage, stage.performerDisplay != nil else { return }
-        if performerChoice != .linQiu && viewpoint == .firstPerson {
-            viewpoint = .audience
-        }
-        stage.selectPerformer(performerChoice)
-    }
-
-    private func loadDemo() async {
+    private func switchModel(to url: URL) async {
+        defer { if requestedModelURL == url { requestedModelURL = nil } }
         do {
-            let entry = try await MacRecitalDemo.entry(loader: loader)
-            try Task.checkCancellation()
-            stageScoreRequest = nil
-            showsScore = false
-            session.select(entry, remember: false)
+            let loaded = try await session.switchModel(to: url, owner: owner)
+            guard session.ownsStage(owner), session.modelConfigurationURL == url else { return }
+            try present(loaded)
         } catch is CancellationError {
             return
         } catch {
-            session.spatialError = error.localizedDescription
+            guard !Task.isCancelled, session.ownsStage(owner) else { return }
+            modelSwitchError = error.localizedDescription
         }
     }
 
+    private func present(_ runtime: RecitalSpatialRuntime) throws {
+        guard let performer = runtime.performer else { throw RecitalArchiveError.inconsistentSpatialAssets }
+        displayedModelURL = session.modelConfigurationURL
+        headCamera = RecitalHeadCamera(performer: performer)
+        if headCamera == nil, viewpoint == .firstPerson { viewpoint = .audience }
+        runtime.setHandsFront(viewpoint == .handsFront)
+        stage = runtime
+        if !runtime.supportsSkeleton { showsSkeleton = false }
+        updateSkeleton()
+    }
+
+    private func updateSkeleton() {
+        guard session.ownsStage(owner), let stage else { return }
+        if showsSkeleton && viewpoint == .firstPerson { viewpoint = .audience }
+        stage.setSkeletonVisible(showsSkeleton)
+    }
+
     private func bindCurrentProgram() {
-        guard let stage, session.ownsStage(owner), session.hasSelection else { return }
+        guard let stage, session.ownsStage(owner), displayedModelURL == session.modelConfigurationURL else { return }
+        guard let program = session.programForStage else { return }
         let id = session.spatialProgramID
         do {
-            try stage.bind(session.program, id: id, at: session.positionSeconds)
+            try stage.bind(program, id: id, at: session.positionSeconds)
             session.spatialState = .open
         } catch {
             session.spatialError = error.localizedDescription
@@ -179,10 +194,10 @@ struct MacRecitalView: View {
                 throw RecitalArchiveError.inconsistentSpatialAssets
             }
             let pages = try await RecitalScorePaper.make(paper)
-            guard !Task.isCancelled, session.ownsStage(owner) else { return }
+            guard !Task.isCancelled, session.ownsStage(owner), self.stage === stage else { return }
             desk.addChild(pages)
         } catch {
-            guard !Task.isCancelled, session.ownsStage(owner) else { return }
+            guard !Task.isCancelled, session.ownsStage(owner), self.stage === stage else { return }
             session.spatialError = error.localizedDescription
         }
     }
@@ -195,12 +210,18 @@ struct MacRecitalView: View {
     private struct VersionRequest: Equatable {
         let song: SongLibraryEntry?
         let revision: Int
+        let model: URL?
+    }
+
+    private struct PaperRequest: Equatable {
+        let stage: ObjectIdentifier?
+        let scoreHash: String?
     }
 
     private var versionRequest: VersionRequest {
         let owner = session.requestedArchive?.source?.songID
         return .init(song: library.entries.first { $0.id == owner },
-                     revision: library.revision)
+                     revision: library.revision, model: session.modelConfigurationURL)
     }
 
     private func updateCurrentVersions(_ request: VersionRequest) async {
@@ -254,6 +275,7 @@ struct MacRecitalView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("曲目与版本")
+                .accessibilityValue(selectionTitle)
                 Spacer(minLength: 0)
                 if let program = session.program {
                     RecitalMotionControls(session: session)
@@ -274,7 +296,7 @@ struct MacRecitalView: View {
                 if stage != nil {
                     Picker("视角", selection: $viewpoint) {
                         ForEach(RecitalCamera.Viewpoint.allCases.filter {
-                            $0 != .firstPerson || (headCamera != nil && performerChoice == .linQiu)
+                            $0 != .firstPerson || (headCamera != nil && !showsSkeleton)
                         },
                                 id: \.self) { option in
                             Text(option.rawValue).tag(option)

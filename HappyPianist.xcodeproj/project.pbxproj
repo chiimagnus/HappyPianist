@@ -30,8 +30,6 @@
 		FC4D00000000000000000012 /* ScorePreparation in Frameworks */ = {isa = PBXBuildFile; productRef = FC4D00000000000000000011 /* ScorePreparation */; };
 		FC4D00000000000000000013 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = A10800000000000000000002 /* Audio */; };
 		FC4D0000000000000000001B /* MacAppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = FC4D0000000000000000001C /* MacAppIcon.icon */; };
-		FC4D0000000000000000001D /* LinQiuHands.usdz in Resources */ = {isa = PBXBuildFile; fileRef = FC4D0000000000000000001E /* LinQiuHands.usdz */; };
-		FC4D0000000000000000001F /* RecitalDemo in Resources */ = {isa = PBXBuildFile; fileRef = FC4D00000000000000000020 /* RecitalDemo */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -75,8 +73,6 @@
 		F70200000000000000000002 /* HappyPianistMacUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistMacUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC4D00000000000000000002 /* HappyPianistMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HappyPianistMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC4D0000000000000000001C /* MacAppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = MacAppIcon.icon; path = Resources/App/MacAppIcon.icon; sourceTree = SOURCE_ROOT; };
-		FC4D0000000000000000001E /* LinQiuHands.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; name = LinQiuHands.usdz; path = Resources/Performer/LinQiuHands/LinQiuHands.usdz; sourceTree = SOURCE_ROOT; };
-		FC4D00000000000000000020 /* RecitalDemo */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RecitalDemo; path = Resources/RecitalDemo; sourceTree = SOURCE_ROOT; };
 		FC4E00000000000000000002 /* HappyPianistMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HappyPianistMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -229,8 +225,6 @@
 				FC4D00000000000000000005 /* Shared */,
 				A10900000000000000000001 /* App Resources */,
 				FC4D0000000000000000001C /* MacAppIcon.icon */,
-				FC4D0000000000000000001E /* LinQiuHands.usdz */,
-				FC4D00000000000000000020 /* RecitalDemo */,
 				D85596BF2F83FF74005BE7FE /* HappyPianistAVPTests */,
 				F70100000000000000000003 /* HappyPianistAVPUITests */,
 				B20500000000000000000004 /* piano.usdz */,
@@ -476,7 +470,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\" --temporary-root \"$TEMP_DIR\"\n";
 		};
 		FC4D00000000000000000018 /* Stage configured recital assets */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -485,10 +479,12 @@
 			files = ();
 			inputFileListPaths = (
 				"$(R1_STAGE_CONFIGURATION).inputs.xcfilelist",
+				"$(R1_MAC_MODEL_LIST).inputs.xcfilelist",
 			);
 			inputPaths = (
 				"$(SRCROOT)/Tools/Build/install-recital-stage.py",
 				"$(R1_STAGE_CONFIGURATION)",
+				"$(R1_MAC_MODEL_LIST)",
 			);
 			name = "Stage configured recital assets";
 			outputFileListPaths = (
@@ -497,7 +493,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 \"$SRCROOT/Tools/Build/install-recital-stage.py\" --source-root \"$SRCROOT\" --resources-root \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --stage-configuration \"$R1_STAGE_CONFIGURATION\" --asset-root \"$R1_STAGE_ASSET_ROOT\" --model-list \"$R1_MAC_MODEL_LIST\" --temporary-root \"$TEMP_DIR\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -530,8 +526,6 @@
 			files = (
 				FC4D00000000000000000013 /* Audio in Resources */,
 				FC4D0000000000000000001B /* MacAppIcon.icon in Resources */,
-				FC4D0000000000000000001D /* LinQiuHands.usdz in Resources */,
-				FC4D0000000000000000001F /* RecitalDemo in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -947,6 +941,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 27.2;
 				HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				R1_MAC_MODEL_LIST = "$(SRCROOT)/Tools/Build/recital-models.json";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
@@ -1003,6 +998,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 27.2;
 				HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER = com.chiimagnus.HappyPianistMac;
+				R1_MAC_MODEL_LIST = "$(SRCROOT)/Tools/Build/recital-models.json";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;

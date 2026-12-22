@@ -44,7 +44,7 @@ final class RecitalSession {
 
     enum SpatialState { case closed, opening, open }
 
-    @ObservationIgnored let loader: RecitalArchiveLoader
+    @ObservationIgnored private(set) var loader: RecitalArchiveLoader
     @ObservationIgnored private let initiallyMuted: Bool
     @ObservationIgnored private var audio: RecitalAudioPlayer?
     @ObservationIgnored private var preparedAudio: RecitalAudioRender?
@@ -54,8 +54,17 @@ final class RecitalSession {
     @ObservationIgnored private var stageLoad: Task<RecitalSpatialRuntime, Error>?
     @ObservationIgnored private var sharedStage: RecitalSpatialRuntime?
     @ObservationIgnored private var stageOwner: UUID?
+    #if os(macOS)
+    private(set) var modelConfigurationURL: URL?
+    private var modelStage: LoadedRecitalStage?
 
-    /// Both apps use only the stage installed by the selected build configuration.
+    var programForStage: LoadedRecital? {
+        guard let modelStage else { return program }
+        return program.map { Self.stageProgram($0, with: modelStage) }
+    }
+    #endif
+
+    /// Start from the primary model installed by the build configuration.
     convenience init(defaults: UserDefaults = .standard) {
         self.init(loader: RecitalArchiveLoader(
             rootURL: nil,
@@ -118,6 +127,9 @@ final class RecitalSession {
             guard stageOwner == owner else { throw CancellationError() }
             sharedStage = runtime
             stageLoad = nil
+            #if os(macOS)
+            modelConfigurationURL = loader.stageConfigurationURL
+            #endif
             return runtime
         } catch {
             if stageOwner == owner, !Task.isCancelled { stageLoad = nil }
@@ -126,6 +138,68 @@ final class RecitalSession {
     }
 
     func ownsStage(_ owner: UUID) -> Bool { stageOwner == owner }
+
+    #if os(macOS)
+    func switchModel(to configurationURL: URL, owner: UUID) async throws -> RecitalSpatialRuntime {
+        guard !isLoading, ownsStage(owner), let current = sharedStage else { throw CancellationError() }
+        if configurationURL == loader.stageConfigurationURL { return current }
+        let previousStage = try await loader.loadStage()
+        let nextLoader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
+            stageConfigurationURL: configurationURL)
+        let nextStage = try await nextLoader.loadStage()
+        let currentPiano = previousStage.configuration.piano
+        let nextPiano = nextStage.configuration.piano
+        guard currentPiano.model.sha256 == nextPiano.model.sha256,
+              currentPiano.geometry.sha256 == nextPiano.geometry.sha256 else {
+            throw RecitalArchiveError.inconsistentSpatialAssets
+        }
+        try Task.checkCancellation()
+        let runtime = RecitalSpatialRuntime(stage: nextStage, session: self)
+        var installed = false
+        defer { if !installed { runtime.stop() } }
+        try await runtime.load()
+        try Task.checkCancellation()
+        guard !isLoading, ownsStage(owner), sharedStage === current else { throw CancellationError() }
+        let previousBindingID = spatialProgramID
+        let newlyBound: LoadedRecital?
+        if let program,
+           program.unboundResearchMotion?.identities.physicalConfiguration == nextStage.configuration.physicalIdentity {
+            newlyBound = try await nextLoader.bindDeferredMotion(in: program, to: nextStage)
+        } else {
+            newlyBound = nil
+        }
+        try Task.checkCancellation()
+        guard !isLoading, ownsStage(owner), sharedStage === current, spatialProgramID == previousBindingID else {
+            throw CancellationError()
+        }
+        let bindingID = UUID()
+        let stagedProgram = (newlyBound ?? program).map { Self.stageProgram($0, with: nextStage) }
+        try runtime.bind(stagedProgram, id: bindingID, at: positionSeconds)
+        current.stop()
+        loader = nextLoader
+        modelStage = nextStage
+        modelConfigurationURL = configurationURL
+        if let newlyBound { program = newlyBound }
+        spatialProgramID = bindingID
+        if stagedProgram != nil { spatialState = .open }
+        spatialError = nil
+        sharedStage = runtime
+        installed = true
+        return runtime
+    }
+
+    private static func stageProgram(_ program: LoadedRecital, with stage: LoadedRecitalStage) -> LoadedRecital {
+        var staged = program
+        if program.stage?.configuration.physicalIdentity != stage.configuration.physicalIdentity {
+            staged.spatial = nil
+        }
+        if program.researchMotion?.document.identities.physicalConfiguration != stage.configuration.physicalIdentity {
+            staged.researchMotion = nil
+        }
+        staged.stage = stage
+        return staged
+    }
+    #endif
 
     func releaseStage(owner: UUID, transferring: Bool) {
         guard stageOwner == owner else { return }
@@ -137,6 +211,9 @@ final class RecitalSession {
             stageLoad = nil
             sharedStage?.stop()
             sharedStage = nil
+            #if os(macOS)
+            modelConfigurationURL = nil
+            #endif
         }
     }
 
@@ -267,7 +344,7 @@ final class RecitalSession {
     }
 
     @discardableResult
-    func select(_ entry: RecitalCatalog.Entry, remember: Bool = true) -> Task<Void, Never>? {
+    func select(_ entry: RecitalCatalog.Entry) -> Task<Void, Never>? {
         let previousPreparation = (entry.source == nil ? program : nil).map { (prepared: $0.prepared, options: $0.preparationOptions) }
         let oldAudio = beginSelection(entry)
         enqueue(cleanup: { await oldAudio?.close() }) { [weak self] in
@@ -295,7 +372,7 @@ final class RecitalSession {
             durationSeconds = format.duration
             isLoading = false
             try await refresh(nextAudio)
-            if remember { rememberLibrarySelection(loaded.entry) }
+            rememberLibrarySelection(loaded.entry)
         }
         return operationTask
     }

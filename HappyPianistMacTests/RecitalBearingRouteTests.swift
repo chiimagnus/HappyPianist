@@ -161,11 +161,17 @@ struct RecitalBearingRouteTests {
         #expect(farGuide.bearing.z == onlyHold.bearing.z)
     }
 
-    @Test func aRemoteAttackCannotPullTheOldFingerOffBeforeRelease() async throws {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE"] != nil))
+    func aRemoteAttackCannotPullTheOldFingerOffBeforeRelease() async throws {
         typealias A = RecitalEventMotion
         typealias G = RecitalNativeMotionGeneration
         let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
-        let program = try await loader.load(MacRecitalDemo.entry(loader: loader))
+        let environment = ProcessInfo.processInfo.environment
+        let score = URL(filePath: try #require(environment["TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE"]))
+        let performance = URL(filePath: try #require(environment["TEST_RUNNER_HAPPYPIANIST_BEARING_K2_PERFORMANCE"]))
+        let entries = try await loader.libraryChoices(for: score, songID: UUID(), title: "K.2 Trinity")
+        let selected = try #require(entries.first { $0.source?.performanceFile == performance })
+        let program = try await loader.load(selected)
         let stage = try #require(program.stage)
         let request = try G.Request(program: program)
         let incoming = try #require(request.events.first { note in

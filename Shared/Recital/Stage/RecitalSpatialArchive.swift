@@ -32,7 +32,7 @@ struct RecitalSpatialAssets: Codable, Sendable {
     let piano: RecitalManifest.File
     let geometry: RecitalManifest.File
     let performerSourceSha256: String
-    let rigSourceSha256: String
+    let rigSourceSha256: String?
     let meshes: [Mesh]
     let pianoSourceSha256: String
     let joints: [Joint]
@@ -42,7 +42,8 @@ struct RecitalSpatialAssets: Codable, Sendable {
     @discardableResult
     func validate(keyboardHash: String?) throws -> (binding: RecitalCompleteMotionDocument.Binding, paths: [String]) {
         guard version == 3, units == "metres", upAxis == "Y", pianistDirection == "+Z",
-              Self.isDigest(performerSourceSha256), Self.isDigest(rigSourceSha256), Self.isDigest(pianoSourceSha256),
+              Self.isDigest(performerSourceSha256), rigSourceSha256.map(Self.isDigest) ?? true,
+              Self.isDigest(pianoSourceSha256),
               !meshes.isEmpty, meshes.count <= 128,
               Set(meshes.map(\.name)).count == meshes.count, Set(meshes.map(\.native)).count == meshes.count,
               Set(meshes.map(\.source)).count == meshes.count,

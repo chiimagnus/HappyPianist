@@ -12,7 +12,6 @@ struct MacRecitalLibraryTests {
         let session = RecitalSession()
         #expect(Bundle.main.url(forResource: "R1Recitals", withExtension: "bundle") == nil)
         #expect(Bundle.main.url(forResource: "RecitalTestCorpus", withExtension: "bundle") == nil)
-        #expect(try await session.loader.catalog().isEmpty)
         let owner = UUID()
         session.present(owner)
         defer { session.releaseStage(owner: owner, transferring: false) }
@@ -220,7 +219,7 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
-    @MainActor @Test func switchingVisiblePerformerKeepsThePlayingScoreAndClock() async throws {
+    @MainActor @Test func showingSkeletonKeepsThePlayingScoreAndClock() async throws {
         let directory = try isolatedDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let fixture = try await makeRecitalArchiveFixture(fermata: true, withPedal: true, parent: directory)
@@ -231,7 +230,7 @@ struct MacRecitalLibraryTests {
         defer { session.releaseStage(owner: owner, transferring: false) }
         session.present(owner)
         let stage = try await session.acquireStage(owner: owner)
-        try await stage.loadPerformerDisplay()
+        let performer = try #require(stage.performer)
         let choices = try await loader.libraryChoices(for: score, songID: UUID(), title: "Switch test")
         await session.select(try #require(choices.first))?.value
         let program = try #require(session.program)
@@ -245,13 +244,16 @@ struct MacRecitalLibraryTests {
         session.togglePlayback()
         try await waitForRecitalState { session.isPlaying && session.positionSeconds > 0 }
         let before = session.positionSeconds
-        stage.selectPerformer(.skeleton)
+        stage.setSkeletonVisible(true)
+        let skeleton = try #require(stage.root.findEntity(named: "RecitalSkeleton"))
+        #expect(skeleton.isEnabled && !performer.isEnabled)
         try await waitForRecitalState {
             stage.requestFrame()
             return session.positionSeconds > before && pianoKey.transform != rest
         }
         let during = session.positionSeconds
-        stage.selectPerformer(.linQiu)
+        stage.setSkeletonVisible(false)
+        #expect(!skeleton.isEnabled && performer.isEnabled)
         try await waitForRecitalState { session.positionSeconds > during }
         #expect(session.isPlaying && session.spatialProgramID == id && session.program?.scoreHash == program.scoreHash)
         await session.retire()

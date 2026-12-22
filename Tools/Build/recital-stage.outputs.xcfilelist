@@ -1,4 +1,4 @@
-# The stage installer owns only this finite resource layout, including removals on profile changes.
+# The installer publishes the complete stage directory and its primary configuration as one build output.
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Stage.bundle
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Stage.bundle/Models
 $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/R1Stage.bundle/Models/Performer

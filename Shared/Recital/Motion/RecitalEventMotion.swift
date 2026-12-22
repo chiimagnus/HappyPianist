@@ -93,7 +93,7 @@ enum RecitalEventMotion {
         // Restrict only the returned range. The surrounding music still
         // determines how both hands reach and leave the requested passage.
         let clock = try times(request.events, within: 0...duration)
-        let depths = clock.map { request.pianoMotion.keyDepths(at: $0) }
+        let depths = clock.map { request.keyMotion.keyDepths(at: $0) }
         let decks = try PassiveKeyDeck.frames(keyboard, depths: depths, checkBudget: checkBudget)
         let retaps = sharedRearms(request.events)
         let goals = try hands.map { hand in

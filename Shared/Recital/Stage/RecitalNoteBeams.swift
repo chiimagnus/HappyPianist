@@ -19,7 +19,7 @@ final class RecitalNoteBeams {
         root.name = "RecitalNoteBeams"
     }
 
-    func apply(_ strokes: [RecitalPianoMotion.Stroke], at seconds: Double, until end: Double) {
+    func apply(_ strokes: [RecitalKeyMotion.Stroke], at seconds: Double, until end: Double) {
         guard seconds != lastSeconds else { return }
         lastSeconds = seconds
         let lookahead = 3.2

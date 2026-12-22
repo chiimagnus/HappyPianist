@@ -463,7 +463,7 @@ struct RecitalCompleteMotionDocument: Decodable, Sendable {
               abs(frames[0].pose.time) <= 1e-8,
               abs(frames[frames.count - 1].pose.time - performance.duration) <= 1e-8
         else { throw RecitalCompleteMotionError.coverage }
-        _ = try RecitalPianoMotion(performance: performance)
+        _ = try RecitalKeyMotion(notes: performance.notes)
         guard Set(performance.notes.map(\.id)).count == performance.notes.count,
               performance.notes.allSatisfy({ $0.hand != .unknown })
         else { throw RecitalCompleteMotionError.contact }

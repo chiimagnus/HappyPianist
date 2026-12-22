@@ -31,6 +31,97 @@ class StageInstallationTests(unittest.TestCase):
     def installed_configuration(self):
         return json.loads((self.output / "R1Stage.bundle/configuration.json").read_text())
 
+    def model_fixtures(self):
+        primary = copy.deepcopy(self.value)
+        for reference, relative, _ in installer.stage_references(primary):
+            file = self.root / relative
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(relative)
+            reference.update(file=relative, sha256=installer.digest(file))
+        selection = self.write_profile(primary)
+        alternate = copy.deepcopy(primary)
+        alternate["id"] = "hands-stage"
+        alternate["performer"].update(id="hands", title="双手", binding="staticPreview", jointCount=0)
+        for key in ("rig", "calibration", "nativeImportContract", "seating"):
+            alternate["performer"].pop(key)
+        model = self.root / "hands.usdz"
+        model.write_bytes(b"distinct model bytes")
+        alternate["performer"]["model"] = {"file": model.name, "sha256": installer.digest(model)}
+        alternate_profile = self.root / "hands stage.json"
+        alternate_profile.write_text(json.dumps(alternate))
+        listing = self.root / "models.json"
+        listing.write_text(json.dumps({"version": 1, "configurations": [alternate_profile.name]}))
+        return selection, alternate, alternate_profile, listing
+
+    def test_configured_model_is_independently_readable_and_can_be_removed(self):
+        selection, alternate, _, listing = self.model_fixtures()
+        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+        primary = self.installed_configuration()
+        model_root = self.output / "R1Stage.bundle" / "Alternates" / "hands"
+        bundled = json.loads((model_root / "configuration.json").read_text())
+        self.assertEqual(bundled["performer"]["title"], "双手")
+        self.assertEqual(bundled["piano"], primary["piano"])
+        self.assertEqual(installer.physical_identity(bundled), installer.physical_identity(alternate))
+        for reference, _, limit in installer.stage_references(bundled):
+            self.assertTrue(installer.source_file(reference, model_root.resolve(), limit).is_file())
+        self.assertEqual((model_root / bundled["performer"]["model"]["file"]).read_bytes(), b"distinct model bytes")
+        self.assertFalse((model_root / "Calibration").exists())
+
+        listing.write_text(json.dumps({"version": 1, "configurations": []}))
+        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+        self.assertFalse(model_root.parent.exists())
+        self.assertEqual(self.installed_configuration(), primary)
+
+    def test_model_list_declares_the_exact_input_closure_for_xcode(self):
+        _, alternate, profile, listing = self.model_fixtures()
+        input_list = installer.write_model_input_file_list(listing, self.root)
+        self.assertEqual(input_list.name, listing.name + ".inputs.xcfilelist")
+        paths = [profile.name] + [reference["file"] for reference, _, _ in installer.stage_references(alternate)]
+        self.assertEqual(input_list.read_text().splitlines()[1:], ["$(R1_STAGE_ASSET_ROOT)/" + path for path in paths])
+
+    def test_invalid_model_list_preserves_the_installed_stage(self):
+        selection, _, profile, listing = self.model_fixtures()
+        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+        stage = self.output / "R1Stage.bundle"
+        installed = (stage / "Alternates/hands/configuration.json").read_bytes()
+        for configurations, expected in (([profile.name, profile.name], "duplicate"),
+                                         ([selection.name], "duplicate"), (["../outside.json"], "invalid resource")):
+            with self.subTest(configurations=configurations):
+                listing.write_text(json.dumps({"version": 1, "configurations": configurations}))
+                with self.assertRaisesRegex(ValueError, expected):
+                    installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+                self.assertEqual((stage / "Alternates/hands/configuration.json").read_bytes(), installed)
+
+    def test_cross_piano_and_unsafe_model_id_do_not_replace_an_installed_stage(self):
+        selection, alternate, profile, listing = self.model_fixtures()
+        installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+        original = self.installed_configuration()
+        for invalid, expected in (("piano", "must use the same piano"), ("id", "invalid Mac model ID"),
+                                  ("digest", "SHA-256 mismatch")):
+            invalid_profile = copy.deepcopy(alternate)
+            if invalid == "piano":
+                invalid_profile["piano"]["geometry"]["sha256"] = "0" * 64
+            elif invalid == "id":
+                invalid_profile["performer"]["id"] = "../hands"
+            else:
+                invalid_profile["performer"]["model"]["sha256"] = "0" * 64
+            with self.subTest(invalid=invalid):
+                profile.write_text(json.dumps(invalid_profile))
+                with self.assertRaisesRegex(ValueError, expected):
+                    installer.install(ROOT, self.output, selection, asset_root=self.root, model_list=listing)
+                self.assertEqual(self.installed_configuration(), original)
+
+    def test_profile_with_only_foot_calibration_does_not_require_a_hand_rig(self):
+        self.value["performer"].pop("rig")
+        installer.install(ROOT, self.output, self.write_profile(self.value))
+        bundled = self.installed_configuration()
+        self.assertNotIn("rig", bundled["performer"])
+        self.assertEqual(bundled["performer"]["binding"], "verifiedNativeBinding")
+        self.value["performer"].pop("calibration")
+        with self.assertRaisesRegex(ValueError, "needs rig or calibration"):
+            installer.install(ROOT, self.output, self.write_profile(self.value))
+        self.assertEqual(self.installed_configuration(), bundled)
+
     def test_default_stage_contains_only_the_configured_assets(self):
         installer.install(ROOT, self.output)
         value = self.installed_configuration()

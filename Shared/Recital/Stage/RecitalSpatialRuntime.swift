@@ -4,82 +4,6 @@ import RecitalAssets
 import RealityKit
 import simd
 
-struct RecitalPianoMotion: Sendable {
-    struct Stroke: Sendable {
-        let midi: Int
-        let start: Double
-        let strike: Double
-        let leftHand: Bool
-        let release: Double
-        let end: Double
-    }
-    let strokes: [Stroke]
-    let pedals: [RecitalPerformance.Pedal]
-
-    init(performance: RecitalPerformance) throws {
-        strokes = try performance.notes.map { note in
-            let start = note.attackStart, end = note.releaseEnd, release = note.release
-            let validStroke = note.finger == nil
-                ? (start == note.time && end == release && release > note.time)
-                : (start < note.time && release >= note.time && end > release)
-            guard (21...108).contains(note.midi), [start, note.time, release, end].allSatisfy(\.isFinite),
-                  start >= 0, validStroke else {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-            return Stroke(midi: note.midi, start: start, strike: note.time,
-                          leftHand: note.hand == .left, release: release, end: end)
-        }
-        for perKey in Dictionary(grouping: strokes.filter { $0.start < $0.strike }, by: \.midi).values {
-            let ordered = perKey.sorted { $0.strike < $1.strike }
-            for pair in zip(ordered, ordered.dropFirst()) where pair.0.end > pair.1.start + 0.0000001 {
-                throw RecitalArchiveError.inconsistentSpatialAssets
-            }
-        }
-        pedals = performance.pedals
-    }
-
-    func keyDepths(at seconds: Double, pressedKey: (Stroke) -> Void = { _ in }) -> [Float] {
-        var depths = [Float](repeating: 0, count: 88)
-        guard seconds.isFinite else { return depths }
-        for stroke in strokes where stroke.start <= seconds && seconds <= stroke.end {
-            let depth: Double
-            if seconds < stroke.strike {
-                depth = Self.smooth((seconds - stroke.start) / (stroke.strike - stroke.start))
-            } else if seconds < stroke.release {
-                depth = 1
-                pressedKey(stroke)
-            } else if stroke.release == stroke.end {
-                depth = 0
-            } else {
-                depth = 1 - Self.smooth((seconds - stroke.release) / (stroke.end - stroke.release))
-            }
-            depths[stroke.midi - 21] = max(depths[stroke.midi - 21], Float(depth))
-        }
-        return depths
-    }
-
-    func pedalDepth(at seconds: Double) -> Float {
-        guard seconds.isFinite else { return 0 }
-        var before = 0.0
-        for (index, event) in pedals.enumerated() {
-            let start = max(event.time - 0.04, index > 0 ? (pedals[index - 1].time + event.time) / 2 : -.infinity)
-            let end = min(event.time + 0.03, index + 1 < pedals.count ? (event.time + pedals[index + 1].time) / 2 : .infinity)
-            if seconds < start { return Float(before) }
-            if seconds < end {
-                let t = min(1, max(0, (seconds - start) / (end - start)))
-                return Float(before + (event.value - before) * t * t * (3 - 2 * t))
-            }
-            before = event.value
-        }
-        return Float(before)
-    }
-
-    private static func smooth(_ value: Double) -> Double {
-        let t = min(1, max(0, value))
-        return t * t * t * (t * (t * 6 - 15) + 10)
-    }
-}
-
 @MainActor
 final class RecitalSpatialRuntime {
     struct Metrics: Sendable {
@@ -116,16 +40,17 @@ final class RecitalSpatialRuntime {
     }
 
     #if os(macOS)
-    private(set) var performerDisplay: RecitalPerformerDisplay?
+    private var skeletonDisplay: RecitalSkeletonDisplay?
 
-    func loadPerformerDisplay() async throws {
-        guard performerDisplay == nil, stage.configuration.performer.id == "linqiu",
-              let performer, let source = models.first else { return }
-        performerDisplay = try await RecitalPerformerDisplay.load(performer: performer, source: source)
+    var supportsSkeleton: Bool {
+        (models.first?.jointNames.count ?? 0) > 1
     }
 
-    func selectPerformer(_ choice: RecitalPerformerDisplay.Choice) {
-        performerDisplay?.select(choice)
+    func setSkeletonVisible(_ visible: Bool) {
+        if visible, skeletonDisplay == nil, let performer, let model = models.first {
+            skeletonDisplay = RecitalSkeletonDisplay(performer: performer, source: model)
+        }
+        skeletonDisplay?.setVisible(visible)
     }
 
     var handsFraming: RecitalHandsFraming? {
@@ -287,7 +212,7 @@ final class RecitalSpatialRuntime {
             else { restoreRestPose() }
         }
         #if os(macOS)
-        performerDisplay?.update()
+        skeletonDisplay?.update()
         #endif
         appliedClipPose = false
         appliedPedalDepth = nil
@@ -345,7 +270,7 @@ final class RecitalSpatialRuntime {
         keyHighlights = nil
         performer = nil
         #if os(macOS)
-        performerDisplay = nil
+        skeletonDisplay = nil
         #endif
     }
 
@@ -377,7 +302,7 @@ final class RecitalSpatialRuntime {
         appliedClipPose = pose != nil
         appliedPedalDepth = sustain
         #if os(macOS)
-        if pose != nil || restore { performerDisplay?.update() }
+        if pose != nil || restore { skeletonDisplay?.update() }
         #endif
         applyMechanics(motion, at: seconds, sustain: sustain)
         updateNoteBeams(at: seconds)
@@ -410,7 +335,7 @@ final class RecitalSpatialRuntime {
             piano.entity.addChild(beams.root)
             noteBeams = beams
         }
-        noteBeams?.apply(motion.strokes, at: seconds, until: program.duration)
+        noteBeams?.apply(motion.keys.strokes, at: seconds, until: program.duration)
     }
 
     private static func seconds(_ duration: Duration) -> Double {

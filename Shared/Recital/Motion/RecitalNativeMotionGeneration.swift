@@ -25,7 +25,7 @@ enum RecitalNativeMotionGeneration {
             switch self {
             case let .input(reason): "演奏求解的输入不适用：\(reason)"
             case let .missingOccurrence(id): "找不到演奏事件：\(id)"
-            case .missingBinding: "人物、琴凳或钢琴未建立同版演奏绑定。"
+            case .missingBinding: "人物与钢琴未建立同版演奏绑定。"
             case .unsupportedPose: "当前求解器无法表达该姿态。"
             case .budgetExceeded: "在当前求解时间预算内未完成动作，原有播放未替换。"
             case let .noConnectedGesture(section, edge, cause):
@@ -104,7 +104,7 @@ enum RecitalNativeMotionGeneration {
         let events: [Event]
         let window: ClosedRange<Double>
         let identities: Identities
-        let pianoMotion: RecitalPianoMotion
+        let keyMotion: RecitalKeyMotion
         let duration: Double
 
         init(program: LoadedRecital, throughOccurrenceID: String? = nil) throws {
@@ -133,7 +133,7 @@ enum RecitalNativeMotionGeneration {
             window = 0...end
             identities = .init(score: program.scoreHash, plan: planHash,
                 physicalConfiguration: stage.configuration.physicalIdentity)
-            pianoMotion = try .init(performance: program.performance)
+            keyMotion = try .init(notes: program.performance.notes)
         }
 
         init(restricting source: Self, to window: ClosedRange<Double>) throws {
@@ -142,7 +142,7 @@ enum RecitalNativeMotionGeneration {
             self.window = window
             self.events = source.events
             self.identities = source.identities
-            self.pianoMotion = source.pianoMotion
+            self.keyMotion = source.keyMotion
             self.duration = source.duration
         }
 
@@ -1140,6 +1140,7 @@ enum RecitalNativeMotionGeneration {
     struct Engine: Sendable {
         let rig: RecitalNativeHandRig
         let keyboard: RecitalPianoContactSurface
+        private let capturedPhysicalIdentity: String?
         private typealias ReviewKey = RecitalPianoContactSurface.ReviewKey
         private let restingKeys: [ReviewKey]
         let parameters: [RecitalNativeHandRig.Parameter]
@@ -1158,7 +1159,12 @@ enum RecitalNativeMotionGeneration {
         let regions: [Region]
 
         init(rig: RecitalNativeHandRig, keyboard: RecitalPianoContactSurface) throws {
+            try self.init(rig: rig, keyboard: keyboard, physicalIdentity: nil)
+        }
+
+        private init(rig: RecitalNativeHandRig, keyboard: RecitalPianoContactSurface, physicalIdentity: String?) throws {
             self.rig = rig; self.keyboard = keyboard
+            capturedPhysicalIdentity = physicalIdentity
             parameters = try RecitalSkinSurface.Hand.allCases.flatMap { try rig.researchParameters(for: $0) }
             kinematics = try rig.kinematics(parameters: parameters)
             materials = try rig.materialPoints().flatMap { $0 }
@@ -1238,7 +1244,10 @@ enum RecitalNativeMotionGeneration {
                 modelSHA256: stage.configuration.performer.model.sha256, expectedNativeModel: expectedModel,
                 expectedBinding: binding)
             let keyboard = try await RecitalPianoContactSurface(piano: piano, geometry: stage.geometry)
-            let task = Task.detached(priority: .userInitiated) { try Self(rig: rig, keyboard: keyboard) }
+            let physicalIdentity = stage.configuration.physicalIdentity
+            let task = Task.detached(priority: .userInitiated) {
+                try Self(rig: rig, keyboard: keyboard, physicalIdentity: physicalIdentity)
+            }
             return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         }
 
@@ -1246,6 +1255,7 @@ enum RecitalNativeMotionGeneration {
         func probe(request: Request, budget: Budget,
                    checkpoint: ((Checkpoint.Record) throws -> Void)? = nil) throws -> Report {
             try budget.validate()
+            guard request.identities.physicalConfiguration == capturedPhysicalIdentity else { throw Failure.missingBinding }
             guard let first = request.events.first else { throw Failure.input("No physical events") }
             let kind = "native-endpoint-probe/v1", times = [first.start]
             var samples: [Sample] = [], failures: [FailedSample] = []
@@ -1408,6 +1418,7 @@ enum RecitalNativeMotionGeneration {
         struct GestureReview: Sendable {
             let engine: Engine
             let hands: [RecitalEventMotion.Hand]
+            let binding: RecitalCompleteMotionDocument.Binding
             let paths: [String]
             let morphs: [[Double]]
             let validation: RecitalCompleteMotionDocument.Binding.PoseValidation
@@ -1494,11 +1505,17 @@ enum RecitalNativeMotionGeneration {
         }
 
         func gestureReview(request: Request, stage: LoadedRecitalStage) throws -> GestureReview {
-            guard stage.configuration.physicalIdentity == request.identities.physicalConfiguration,
-                  let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
-            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
-            return try .init(engine: self, hands: eventHands(), paths: binding.jointPaths(),
+            let (assets, binding) = try verifiedBinding(for: request.identities, stage: stage)
+            return try .init(engine: self, hands: eventHands(), binding: binding, paths: binding.jointPaths(),
                              morphs: capturedMorphs(binding: binding, assets: assets), validation: binding.poseValidation())
+        }
+
+        private func verifiedBinding(for identities: Identities, stage: LoadedRecitalStage)
+        throws -> (RecitalSpatialAssets, RecitalCompleteMotionDocument.Binding) {
+            guard identities.physicalConfiguration == capturedPhysicalIdentity,
+                  identities.physicalConfiguration == stage.configuration.physicalIdentity,
+                  let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
+            return try (assets, .make(assets: assets))
         }
 
         func generate(request: Request, stage: LoadedRecitalStage, budget: Budget,
@@ -1738,7 +1755,7 @@ enum RecitalNativeMotionGeneration {
         func solve(request: Request, time: Double?, initial: [Double], budget: Budget) throws -> Sample {
             let started = ContinuousClock.now
             let seconds = time ?? request.window.lowerBound
-            let depths = request.pianoMotion.keyDepths(at: seconds)
+            let depths = request.keyMotion.keyDepths(at: seconds)
             let keys = try keyboard.keys.map { try keyboard.posedKey(midi: $0.midi, depth: depths[$0.midi - 21]) }
             let active = time == nil ? [] : request.events.filter { $0.handDuty(at: seconds).requiresContact }
             let contacts = try active.map { event -> PianoHandContactSolver.Contact in
@@ -1825,7 +1842,7 @@ enum RecitalNativeMotionGeneration {
                 return SIMD3(p.x, p.y, p.z)
             }
             let evaluated = ContinuousClock.now
-            let keys = try reviewKeys(request.pianoMotion.keyDepths(at: seconds))
+            let keys = try reviewKeys(request.keyMotion.keyDepths(at: seconds))
             let measured = try measure(native: native, core: core, request: request, time: seconds, keys: keys)
             let preMeasured = ContinuousClock.now
             let stored = NativePose(jointNames: native.jointNames, joints: output.joints)
@@ -1850,12 +1867,10 @@ enum RecitalNativeMotionGeneration {
         /// the JSON/loader/sampler contract and must never be registered as playing motion.
         func restContractDiagnostic(report: Report, stage: LoadedRecitalStage,
                                     sourceMotionSHA256: String) throws -> ResearchExport {
-            guard stage.configuration.scope == .localResearch, let assets = stage.assets,
-                  stage.nativeImportContract != nil,
-                  report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
+            guard stage.configuration.scope == .localResearch,
                   report.requestedWindow.count == 2, report.requestedWindow[0] < report.requestedWindow[1],
                   RecitalSpatialAssets.isDigest(sourceMotionSHA256) else { throw Failure.missingBinding }
-            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            let (assets, binding) = try verifiedBinding(for: report.identities, stage: stage)
             let morphs = try capturedMorphs(binding: binding, assets: assets)
             let times = try Self.sampleTimes(events: report.events,
                 window: report.requestedWindow[0]...report.requestedWindow[1],
@@ -1884,10 +1899,10 @@ enum RecitalNativeMotionGeneration {
 
         private func publication(report: Report, stage: LoadedRecitalStage, title: String,
                                  writtenDigest: String?) throws -> Publication {
-            guard report.kind == RecitalNativeMotionGeneration.eventVersion, let context = report.eventContext,
-                  report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
-                  let assets = stage.assets, stage.nativeImportContract != nil else { throw Failure.missingBinding }
-            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
+            guard report.kind == RecitalNativeMotionGeneration.eventVersion, let context = report.eventContext else {
+                throw Failure.missingBinding
+            }
+            let (assets, binding) = try verifiedBinding(for: report.identities, stage: stage)
             let validation = try binding.poseValidation()
             let paths = try binding.jointPaths()
             let restMorphs = try capturedMorphs(binding: binding, assets: assets)
@@ -1989,12 +2004,10 @@ enum RecitalNativeMotionGeneration {
         /// No solver iteration or frame is authored here. This isolates Float TRS
         /// round-trip errors before an expensive continuous solve is attempted.
         func bindingProbe(report: Report, stage: LoadedRecitalStage) throws -> BindingProbe {
-            guard report.identities.physicalConfiguration == stage.configuration.physicalIdentity,
-                  let assets = stage.assets, stage.nativeImportContract != nil else {
+            guard let (assets, binding) = try? verifiedBinding(for: report.identities, stage: stage) else {
                 return .init(identities: report.identities, binding: nil, entries: [],
                              failure: "No verified actual native binding is available")
             }
-            let binding = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
             let validation = try binding.poseValidation()
             let paths = try binding.jointPaths()
             let morphs = try capturedMorphs(binding: binding, assets: assets)
@@ -2182,7 +2195,7 @@ enum RecitalNativeMotionGeneration {
         ) throws -> Measurement {
             let geometry = try playbackGeometry(joints: pose.joints, names: paths)
             return try measure(native: geometry.native, core: geometry.core, request: request, time: pose.time,
-                               keys: reviewKeys(request.pianoMotion.keyDepths(at: pose.time)), audit: audit)
+                               keys: reviewKeys(request.keyMotion.keyDepths(at: pose.time)), audit: audit)
         }
 
         func playbackGeometry(joints: [RecitalCompleteMotionDocument.JointTransform], names: [String])

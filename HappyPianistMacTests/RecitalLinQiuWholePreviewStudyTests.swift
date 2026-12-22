@@ -1,5 +1,6 @@
 import Foundation
 import RealityKit
+import RecitalAssets
 import ScorePreparation
 import Testing
 @testable import HappyPianistMac
@@ -20,55 +21,17 @@ struct RecitalLinQiuWholePreviewStudyTests {
         let candidate = try #require(choices.first { $0.source?.performanceFile == plan })
         let source = try await loader.load(candidate)
         let stage = try #require(source.stage)
-        let assets = try #require(stage.assets)
         let request = try Motion.Request(program: source)
         let input = try JSONDecoder().decode(RecitalPerformanceFile.self, from: Data(contentsOf: plan))
         let start = ContinuousClock.now
         let engine = try await Motion.Engine.capture(stage: stage)
-        let album = try RecitalCompleteMotionDocument.Binding.make(assets: assets)
         let worker = Task.detached {
             func check() throws {
                 try Task.checkCancellation()
                 if start.duration(to: .now) > .seconds(1200) { throw Motion.Failure.budgetExceeded }
             }
-            let review = try engine.gestureReview(request: request, stage: stage)
-            let intent = try RecitalEventMotion.gestureScore(review.hands, request: request, geometry: stage.geometry,
-                keyboard: engine.keyboard, duration: request.duration, checkBudget: check)
-            var knots = [intent.clock.startIndex]
-            for index in intent.clock.indices.dropFirst() {
-                if index == intent.clock.count - 1 || intent.goals.contains(where: { $0[index].anchor })
-                    || intent.clock[index] - intent.clock[knots[knots.count - 1]] >= 1.0 / 24 {
-                    knots.append(index)
-                }
-            }
-            print("LINQIU_PREVIEW_SCORED", knots.count)
-            // Art preview only. The exact native contact gate is tested separately,
-            // not declared satisfied and not bypassed in the app's production path.
-            let samples = try RecitalEventMotion.author(review.hands,
-                intent.goals.map { goals in knots.map { goals[$0] } }, knots.map { intent.clock[$0] },
-                repeating: intent.repeating, evidence: { _, _ in nil }, checkBudget: check)
-            try #require(samples.first?.time == 0 && samples.last?.time == request.duration)
-            let times = Set(samples.map(\.time))
-            #expect(request.events.allSatisfy { note in
-                [note.start, note.strike, note.release, note.end].allSatisfy(times.contains)
-            })
-            print("LINQIU_PREVIEW_AUTHORED", samples.count)
-            let ordered = try review.paths.map { name in try #require(engine.rig.rest.jointNames.firstIndex(of: name)) }
-            let frames: [RecitalCompleteMotionDocument.Pose] = try samples.map { sample in
-                try check()
-                let worlds = try engine.kinematics.pose(values: sample.values, points: []).worldMatrices
-                let joints = try engine.rig.nativeOutput(worlds: worlds).joints
-                return .init(time: sample.time, joints: ordered.map { joints[$0] }, morphs: review.morphs)
-            }
-            print("LINQIU_PREVIEW_NATIVE_FRAMES", frames.count)
-            let interval = try #require(zip(frames, frames.dropFirst()).map { $1.time - $0.time }.max())
-            struct ProvenanceTrack: Encodable { let times: [Double]; let values: [[Double]] }
-            let bytes = try JSONEncoder().encode(ProvenanceTrack(times: samples.map(\.time), values: samples.map(\.values)))
-            return Motion.ResearchExport(title: "\(scoreName) · 林秋整曲观感预览", identities: request.identities,
-                provenance: .init(sourceMotionSHA256: RecitalStageResources.digest(bytes),
-                    method: "同谱同版原生手势作者，保留机械音事件的低密度观感预览。",
-                    morphs: "保持该人物实际静态绑定", limitations: ["尚未通过严格手部几何复验。"]),
-                maximumFrameInterval: interval.nextUp, binding: album, frames: frames)
+            return try RecitalWholeMotionPreview.author(engine: engine, stage: stage, request: request,
+                scoreTitle: scoreName, checkBudget: check)
         }
         let take = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -88,9 +51,12 @@ struct RecitalLinQiuWholePreviewStudyTests {
         let playable = try await reopened.load(selected)
         let decoded = try #require(playable.researchMotion)
         #expect(decoded.window == 0...request.duration)
+        #expect(decoded.binding.joints.count == stage.configuration.performer.jointCount)
         #expect(playable.planHash == source.planHash)
         #expect(playable.audioSequence.midiData == source.audioSequence.midiData)
-        #expect(playable.performance.pedals.map { [$0.time, Double($0.value)] } == source.performance.pedals.map { [$0.time, Double($0.value)] })
+        let reopenedRequest = try Motion.Request(program: playable)
+        #expect(reopenedRequest.events == request.events)
+        #expect(playable.performance.pedals.map { [$0.time, $0.value] } == source.performance.pedals.map { [$0.time, $0.value] })
         let session = RecitalSession(loader: reopened, initiallyMuted: true)
         await session.select(selected)?.value
         try #require(session.canPlay)

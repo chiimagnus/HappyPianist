@@ -148,6 +148,7 @@ struct LoadedRecital: Sendable {
     var scorePaper: RecitalScorePaperContent? = nil
     var stage: LoadedRecitalStage? = nil
     var researchMotion: RecitalResearchMotion? = nil
+    var unboundResearchMotion: RecitalResearchMotion.Document? = nil
 
     var duration: Double { performance.duration }
 
@@ -306,11 +307,28 @@ actor RecitalArchiveLoader {
             planBytes: Data(envelope.planJSON.utf8), reusing: nil, rebuild: false,
             damperInterpretation: envelope.damperInterpretation)
         if let document = envelope.motion {
-            guard let stage = program.stage else { throw RecitalCompleteMotionError.identity }
-            program.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
+            guard let stage = program.stage, let planHash = program.planHash,
+                  document.identities.matches(score: program.scoreHash, plan: planHash) else {
+                throw RecitalCompleteMotionError.identity
+            }
+            if document.identities.physicalConfiguration == stage.configuration.physicalIdentity {
+                program.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
+            } else {
+                program.unboundResearchMotion = document
+            }
         }
         return program
     }
+
+    #if os(macOS)
+    func bindDeferredMotion(in program: LoadedRecital, to stage: LoadedRecitalStage) throws -> LoadedRecital {
+        guard let document = program.unboundResearchMotion else { throw RecitalCompleteMotionError.identity }
+        var bound = program
+        bound.researchMotion = try RecitalResearchMotion(document: document, stage: stage, program: program)
+        bound.unboundResearchMotion = nil
+        return bound
+    }
+    #endif
 
     private func loadScore(for entry: RecitalCatalog.Entry, source: RecitalCatalog.Entry.Source) async throws -> LoadedRecital {
         // Listening and motion preparation start from the same piano timing;
@@ -378,7 +396,7 @@ actor RecitalArchiveLoader {
             throw RecitalArchiveError.inconsistentSpatialAssets
         }
         if configuration.retaining != nil {
-            let externalStudyStage = stageConfigurationURL != RecitalStageResources.bundledConfigurationURL
+            let externalStudyStage = stageConfigurationURL.map { !RecitalStageResources.isBundledConfiguration($0) } ?? false
                 && stage.configuration.scope == .localResearch
             guard entry.source?.performanceFile != nil || externalStudyStage else {
                 throw RecitalArchiveError.inconsistentPerformance

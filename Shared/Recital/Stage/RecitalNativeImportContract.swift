@@ -287,7 +287,7 @@ struct RecitalNativeImportContract: Codable, Sendable {
     let version: Int
     let performerSHA256: String
     let performerSourceSha256: String
-    let rigSourceSha256: String
+    let rigSourceSha256: String?
     let pianoSHA256: String
     let pianoSourceSha256: String
     let geometrySHA256: String

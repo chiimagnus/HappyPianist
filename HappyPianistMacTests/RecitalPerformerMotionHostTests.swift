@@ -800,7 +800,7 @@ struct RecitalPerformerMotionHostTests {
             #expect(measured.covers(request.events, at: time))
             #expect(measured.passesGeometry == (measured.surface.clear &&
                 measured.surface.frontRail?.status == "clear" && measured.passesContacts))
-            let depths = request.pianoMotion.keyDepths(at: time)
+            let depths = request.keyMotion.keyDepths(at: time)
             let bodies = try engine.keyboard.keys.map {
                 try RecitalPianoContactSurface.reviewKey($0, depth: depths[$0.midi - 21]).body
             }

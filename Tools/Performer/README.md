@@ -27,16 +27,18 @@
 ### 资产制作与原生运动
 
 原始 Blender 文件及 Python 转换、静态坐姿标定仅负责资产制作和可重复导出；常规演奏求解不执行 Blender，不要求逐曲修改模型。
-每个资产的 `rig.json` 记录同版 USDZ 的双臂、腕和十指骨骼语义。原生求解读取 RealityKit 的实际网格、蒙皮权重与逆绑定，按腕部后代骨骼的权重保留原始手部三角面及边界顶点；解剖运动链在求解空间中重建，再映回导入骨架，不改变原始网格、比例或权重。
+手部资产的 `rig.json` 记录同版 USDZ 的双臂、腕和十指骨骼语义。原生求解读取 RealityKit 的实际网格、蒙皮权重与逆绑定，按腕部后代骨骼的权重保留原始手部三角面及边界顶点；解剖运动链在求解空间中重建，再映回导入骨架，不改变原始网格、比例或权重。
+仅足部的配置不声明手部 rig；从实际脚模型与琴踏板标定 `sustainFoot`，不从全身轨道提取一段当作新的足部动作。
 CPU 线性蒙皮与原生骨骼状态可对照验证；这不等同于直接读回 GPU 最终顶点，也不自动证明自然关节域、连续碰撞或完整演奏。
 
 ### 林秋双手
 
-双手 Demo 的独立人物资产只保留林秋的双手、指甲和前臂皮肤，保留原来的钢琴坐姿坐标、
+独立双手模型只保留林秋的双手、指甲和前臂皮肤，保留原来的钢琴坐姿坐标、
 相关关节、修形骨、各顶点权重与材质。前臂近肘端是开放的截取边界，不是完整人体。
 用 Blender 打开 `Resources/Performer/LinQiuHands/LinQiuHands.blend`，打开视图叠加并进入姿态模式编辑；
-`LinQiuHands.usdz` 随 Mac App 装配，以原生关节路径接收同版动作；
-同目录的 `rig.json` 供资产和接触分析，模型本身不带演奏动画。
+为 `LinQiuHands.usdz` 生成独立原生合同，再加入 [Mac 模型配置](../../docs/configuration.md#mac-models)。
+源舞台清单指向双手 USDZ 和同目录的 `rig.json`，填实际骨数，保留同一钢琴；
+不要沿用全身的坐姿、足部校准、导入合同或动作。模型本身不带演奏动画。
 
 在仓库根目录用 Blender 5.1 生成到新目录：
 
@@ -55,7 +57,7 @@ output=Resources/Performer/LinQiuHands
 ### 原生导入绑定
 
 绑定来自两次独立读取：`capture_performer_binding.swift` 用 RealityKit 捕获实际原生数据，
-`export_performer_binding.py` 用 OpenUSD 对照同版 USDZ 和 `rig.json`。
+`export_performer_binding.py` 用 OpenUSD 对照同版 USDZ；配置含手部能力时另核对 `rig.json`。
 捕获保留原 modelID／partID、所有位置与法线、原三角索引、每个蒙皮槽（包括零权重）
 和完整 inverse bind 的 Float 位模式；导出器独立重算哈希。
 源／原生顶点位置须精确相等，有向三角形按实际材质子集对应；

@@ -22,6 +22,12 @@ enum RecitalStageResources {
         Bundle.main.resourceURL?.appending(path: "R1Stage.bundle/configuration.json")
     }
 
+    static func isBundledConfiguration(_ url: URL) -> Bool {
+        guard let bundled = bundledConfigurationURL else { return false }
+        let directory = bundled.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        return url.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(directory.path + "/")
+    }
+
     @concurrent
     static func bundled() async throws -> LoadedRecitalStage {
         guard let url = bundledConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
@@ -84,6 +90,15 @@ enum RecitalStageResources {
             let url = try validated($0, root: root, limit: 1_048_576)
             return try JSONDecoder().decode(Calibration.self, from: Data(contentsOf: url))
         }
+        if let assets = native.assets {
+            guard native.rigURL != nil || calibration?.sustainFoot != nil else {
+                throw RecitalStageConfiguration.Failure.binding
+            }
+            if let sustain = calibration?.sustainFoot {
+                let (_, paths) = try assets.validate(keyboardHash: configuration.piano.geometry.sha256)
+                _ = try sustain.bind(paths: paths)
+            }
+        }
         try Task.checkCancellation()
         return LoadedRecitalStage(configuration: configuration, configurationSHA256: digest(bytes),
             performerURL: performer, pianoURL: piano.modelURL, geometryURL: piano.geometryURL,
@@ -100,15 +115,15 @@ enum RecitalStageResources {
         if let reference = configuration.performer.nativeImportContract {
             let url = try validated(reference, root: root, limit: 1_048_576)
             let contract = try RecitalNativeImportContract.verified(data: Data(contentsOf: url), expectedSHA256: reference.sha256)
-            guard let rig = configuration.performer.rig,
-                  contract.sourceJoints.count == configuration.performer.jointCount else {
+            guard contract.sourceJoints.count == configuration.performer.jointCount else {
                 throw RecitalStageConfiguration.Failure.binding
             }
             let selectedAssets = RecitalSpatialAssets(version: 3, units: "metres", upAxis: "Y", pianistDirection: "+Z",
                 performer: .init(file: configuration.performer.model.file, sha256: configuration.performer.model.sha256),
                 piano: .init(file: configuration.piano.model.file, sha256: configuration.piano.model.sha256),
                 geometry: .init(file: configuration.piano.geometry.file, sha256: configuration.piano.geometry.sha256),
-                performerSourceSha256: configuration.performer.sourceSHA256, rigSourceSha256: rig.sha256,
+                performerSourceSha256: configuration.performer.sourceSHA256,
+                rigSourceSha256: configuration.performer.rig?.sha256,
                 meshes: contract.sourceMeshes, pianoSourceSha256: configuration.piano.sourceSHA256,
                 joints: contract.sourceJoints)
             try contract.validate(assets: selectedAssets)
@@ -158,7 +173,7 @@ extension RecitalArchiveLoader {
         guard let stageConfigurationURL else { throw RecitalArchiveError.inconsistentSpatialAssets }
         if let loadedStage, !revalidating { return loadedStage }
         let stage = try RecitalStageResources.resolve(configurationURL: stageConfigurationURL,
-            allowResearchMotions: stageConfigurationURL != RecitalStageResources.bundledConfigurationURL)
+            allowResearchMotions: !RecitalStageResources.isBundledConfiguration(stageConfigurationURL))
         if revalidating {
             guard loadedStage.map({ $0.configurationSHA256 == stage.configurationSHA256 }) ?? true else {
                 throw RecitalArchiveError.inconsistentSpatialAssets

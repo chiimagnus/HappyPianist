@@ -4,14 +4,14 @@ import RealityKit
 import RecitalAssets
 import simd
 
-extension RecitalPerformerPackage.Rig {
+extension RecitalHandRigSemantics {
     func chain(_ side: RecitalSkinSurface.Hand) -> Chain { side == .left ? left : right }
 }
 
 /// An anatomical interpretation of the imported skeleton, not a second character mesh.
 /// Reparenting in the solver preserves every rest-world matrix and inverse bind.
 struct RecitalNativeHandRig: Sendable {
-    typealias Semantics = RecitalPerformerPackage.Rig
+    typealias Semantics = RecitalHandRigSemantics
 
     enum Failure: Error, Equatable {
         case invalidSemantics

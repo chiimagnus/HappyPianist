@@ -172,7 +172,8 @@ public struct RecitalStageConfiguration: Codable, Equatable, Sendable {
               presentation.yawRadians.isFinite, abs(presentation.yawRadians) <= .pi else { throw Failure.presentation }
         switch performer.binding {
         case .verifiedNativeBinding:
-            guard performer.jointCount > 0, performer.rig != nil, performer.nativeImportContract != nil else {
+            guard performer.jointCount > 0, performer.nativeImportContract != nil,
+                  performer.rig != nil || performer.calibration != nil else {
                 throw Failure.binding
             }
         case .staticPreview:

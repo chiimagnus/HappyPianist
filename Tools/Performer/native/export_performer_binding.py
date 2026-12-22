@@ -199,8 +199,12 @@ def compare_mesh(mesh, native_parts, source_joint_names, native_joint_names):
 def export(root, capture, contract_path, profile_path, receipt_path, source_profile):
     profile = json.loads(source_profile.read_text())
     performer, piano = profile["performer"], profile["piano"]
-    for owner, key in ((performer, "model"), (performer, "rig"), (performer, "calibration"), (piano, "model"), (piano, "geometry")):
-        require(sha(root / owner[key]["file"]) == owner[key]["sha256"], "source profile identity mismatch")
+    rig_reference, calibration = performer.get("rig"), performer.get("calibration")
+    require(rig_reference is not None or calibration is not None, "native binding needs rig or calibration")
+    references = [performer["model"], piano["model"], piano["geometry"]]
+    references.extend(reference for reference in (rig_reference, calibration) if reference is not None)
+    for reference in references:
+        require(sha(root / reference["file"]) == reference["sha256"], "source profile identity mismatch")
     raw = json.loads(capture.read_text())
     require(raw["version"] == 2 and raw["performerSHA256"] == performer["model"]["sha256"], "capture belongs to another performer")
     require(len(raw["models"]) == 1, "expected one native skinned model")
@@ -211,22 +215,23 @@ def export(root, capture, contract_path, profile_path, receipt_path, source_prof
     require(len(skeletons) == 1, "source has no unique skeleton")
     source_paths, poses, skeleton_receipt = compare_skeleton(skeletons[0], model)
     native_paths = [joint["path"] for joint in model["skeleton"]]
-    rig = json.loads((root / performer["rig"]["file"]).read_text())
-    require(rig["version"] == 1 and rig["modelSHA256"] == performer["model"]["sha256"], "rig identity mismatch")
     native_parents = {joint["path"]: (native_paths[joint["parent"]] if joint["parent"] is not None else None) for joint in model["skeleton"]}
-    anatomical = {}
-    for side in ("left", "right"):
-        chain = rig[side]
-        require(len(chain["arm"]) == 3 and len(chain["digits"]) == 5, "invalid anatomical chain")
-        for names in [chain["arm"]] + [[chain["arm"][-1]] + digit for digit in chain["digits"]]:
-            require(all(name in native_parents for name in names), "rig contains an unknown joint")
-            for parent, child in zip(names, names[1:]):
-                if native_parents[child] != parent:
-                    require(child not in anatomical or anatomical[child] == parent, "conflicting anatomical parent")
-                    anatomical[child] = parent
+    anatomical, geometry = {}, {}
+    if rig_reference is not None:
+        rig = json.loads((root / rig_reference["file"]).read_text())
+        require(rig["version"] == 1 and rig["modelSHA256"] == performer["model"]["sha256"], "rig identity mismatch")
+        for side in ("left", "right"):
+            chain = rig[side]
+            require(len(chain["arm"]) == 3 and len(chain["digits"]) == 5, "invalid anatomical chain")
+            for names in [chain["arm"]] + [[chain["arm"][-1]] + digit for digit in chain["digits"]]:
+                require(all(name in native_parents for name in names), "rig contains an unknown joint")
+                for parent, child in zip(names, names[1:]):
+                    if native_parents[child] != parent:
+                        require(child not in anatomical or anatomical[child] == parent, "conflicting anatomical parent")
+                        anatomical[child] = parent
+        geometry = rig.get("geometry", {})
     require(len({path.split("/")[-1] for path in native_paths}) == len(native_paths), "binding short names are ambiguous")
     # Discrete geometric attachments; native path and inverse binding remain immutable.
-    geometry = rig.get("geometry", {})
     byShort = {p.rsplit("/", 1)[-1]: p for p in native_paths}
     attach = geometry.get("bridges", {})
     require(all(k in byShort and v in byShort for k, v in attach.items()), "unknown geometry attachment")
@@ -294,7 +299,8 @@ def export(root, capture, contract_path, profile_path, receipt_path, source_prof
     captured_model = {key: value for key, value in model.items() if key not in ("skeleton", "pose", "instances")}
     captured_model["parts"] = [{key: value for key, value in part.items() if key != "buffers"} for part in model["parts"]]
     contract = dict(version=3, performerSHA256=performer["model"]["sha256"], performerSourceSha256=performer["sourceSHA256"],
-        rigSourceSha256=performer["rig"]["sha256"], pianoSHA256=piano["model"]["sha256"], pianoSourceSha256=piano["sourceSHA256"],
+        rigSourceSha256=rig_reference["sha256"] if rig_reference is not None else None,
+        pianoSHA256=piano["model"]["sha256"], pianoSourceSha256=piano["sourceSHA256"],
         geometrySHA256=piano["geometry"]["sha256"], units="metres", upAxis="Y", pianistDirection="+Z",
         sourceMeshes=bindings, sourceJoints=joints, models=[captured_model])
     require(not contract_path.exists() and not profile_path.exists() and not receipt_path.exists(), "output exists; retain prior evidence and choose a new output")
@@ -306,7 +312,7 @@ def export(root, capture, contract_path, profile_path, receipt_path, source_prof
     profile["performer"]["binding"] = "verifiedNativeBinding"
     profile["performer"]["nativeImportContract"] = dict(file=relative, sha256=sha(contract_path))
     profile_path.write_text(json.dumps(profile, ensure_ascii=False, indent=2) + "\n")
-    receipt = dict(performerSHA256=performer["model"]["sha256"], rigSHA256=performer["rig"]["sha256"],
+    receipt = dict(performerSHA256=performer["model"]["sha256"], rigSHA256=contract["rigSourceSha256"],
         captureSHA256=sha(capture), contractSHA256=sha(contract_path), sourceNativeSkeleton=skeleton_receipt,
         anatomicalCompensationJoints=anatomical, meshes=mesh_receipts,
         limitations=["No motion, continuous contact, GPU vertex readback, musical or visual acceptance is implied.",

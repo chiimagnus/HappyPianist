@@ -1,0 +1,58 @@
+import Foundation
+import PianoPerformance
+import RecitalAssets
+
+enum RecitalWholeMotionPreview {
+    typealias Motion = RecitalNativeMotionGeneration
+
+    static func author(engine: Motion.Engine, stage: LoadedRecitalStage, request: Motion.Request,
+                       scoreTitle: String, checkBudget: () throws -> Void) throws -> Motion.ResearchExport {
+        guard request.window == 0...request.duration else {
+            throw Motion.Failure.input("A whole preview requires the whole musical clock")
+        }
+        let review = try engine.gestureReview(request: request, stage: stage)
+        let intent = try RecitalEventMotion.gestureScore(review.hands, request: request, geometry: stage.geometry,
+            keyboard: engine.keyboard, duration: request.duration, checkBudget: checkBudget)
+        var knots = [intent.clock.startIndex]
+        for index in intent.clock.indices.dropFirst() {
+            if index == intent.clock.count - 1 || intent.goals.contains(where: { $0[index].anchor })
+                || intent.clock[index] - intent.clock[knots[knots.count - 1]] >= 1.0 / 24 {
+                knots.append(index)
+            }
+        }
+        let samples = try RecitalEventMotion.author(review.hands,
+            intent.goals.map { goals in knots.map { goals[$0] } }, knots.map { intent.clock[$0] },
+            repeating: intent.repeating, evidence: { _, _ in nil }, checkBudget: checkBudget)
+        let times = Set(samples.map(\.time))
+        guard samples.first?.time == 0, samples.last?.time == request.duration,
+              request.events.allSatisfy({ note in
+                  [note.start, note.strike, note.release, note.end].allSatisfy(times.contains)
+              }) else { throw Motion.Failure.input("The preview omits mechanical events") }
+
+        let columns = Dictionary(uniqueKeysWithValues: engine.rig.rest.jointNames.enumerated().map {
+            ($0.element, $0.offset)
+        })
+        let ordered = try review.paths.map { name in
+            guard let index = columns[name] else { throw Motion.Failure.missingBinding }
+            return index
+        }
+        let frames: [RecitalCompleteMotionDocument.Pose] = try samples.map { sample in
+            try checkBudget()
+            let worlds = try engine.kinematics.pose(values: sample.values, points: []).worldMatrices
+            let joints = try engine.rig.nativeOutput(worlds: worlds).joints
+            return .init(time: sample.time, joints: ordered.map { joints[$0] }, morphs: review.morphs)
+        }
+        guard let interval = zip(frames, frames.dropFirst()).map({ $1.time - $0.time }).max() else {
+            throw Motion.Failure.input("The preview has no playable intervals")
+        }
+        struct ProvenanceTrack: Encodable { let times: [Double]; let values: [[Double]] }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let bytes = try encoder.encode(ProvenanceTrack(times: samples.map(\.time), values: samples.map(\.values)))
+        return Motion.ResearchExport(title: "\(scoreTitle) · \(stage.configuration.performer.title)整曲观感预览",
+            identities: request.identities, provenance: .init(sourceMotionSHA256: RecitalStageResources.digest(bytes),
+                method: "同谱同版原生手势作者，保留机械音事件的低密度观感预览。",
+                morphs: "保持该人物实际静态绑定", limitations: ["尚未通过严格手部几何复验。"]),
+            maximumFrameInterval: interval.nextUp, binding: review.binding, frames: frames)
+    }
+}

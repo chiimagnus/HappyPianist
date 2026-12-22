@@ -39,6 +39,9 @@ Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解�
 可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
 也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
 求解返回报告后会保存报告与发布拒绝原因；只有完整区间通过，才导出谱和演奏文件，冷读后验证首音按、持、松。
+足部独立回放用 `sustainFootPlaysWithoutHandCalibration()`：传入
+`TEST_RUNNER_HAPPYPIANIST_FOOT_ONLY_CONFIGURATION`，指向宿主沙盒中只有足部标定、无手部 rig 的原生舞台。
+核对脚部和踏板回程，不移动其他通道，也不进入手部捕获。
 琴键前木条取证可用 `TEST_RUNNER_HAPPYPIANIST_FRONT_RAIL_ARCHIVE` 指向 K.2 Trinity 的 `fingers-contact.hpperformance`；
 宿主冷读原谱与原生姿态，对比完整和按包围盒筛选的原面见证，不改演奏文件。
 要验证内嵌动作的回放，给 `embeddedClipRestoresThePerformerOutsideItsWindowAndKeepsTheFullScore()` 提供
@@ -167,6 +170,16 @@ xcodebuild -project HappyPianist.xcodeproj -scheme HappyPianistMacUITests \
   HAPPYPIANIST_MAC_BUNDLE_IDENTIFIER=com.chiimagnus.HappyPianistMac.UIAcceptance test
 ```
 
+验证模型菜单时，按[Mac 模型配置](configuration.md#mac-models)装配完整林秋和双手，
+向构建传入 `R1_MAC_MODEL_LIST` 并设置 `TEST_RUNNER_HAPPYPIANIST_TEST_ALTERNATE_MODEL_TITLE=林秋双手`。
+默认空清单检查只有主模型，且没有内置曲目入口。
+同一构建目录从非空切回空清单，核对不残留备选模型。
+实际播放中切换用 `changingTheModelPreservesThePlayingVersionAndKeepsMotionOnItsOwnRig()`：
+在同一 Mac 宿主包中装配两模型，传入已配对全身版的 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_SCORE`
+与 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_ACTION`，核对阶段切换、原时钟及回到原绑定。
+真实 K.2 持键回归使用独立的冻结输入 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE` 与
+`TEST_RUNNER_HAPPYPIANIST_BEARING_K2_PERFORMANCE`，不随装配模型菜单改变。
+
 ### visionOS
 
 仅在用户重新授权 visionOS 验收后执行。
@@ -259,9 +272,11 @@ xcresult、原始附件、取证和构建身份。
 #### 整曲观感预览
 
 - 冻结原谱及同版演奏计划。预览只改人物动作，不改声部、音符、实际琴键事件、踏板或播放时钟。
-- Mac 可用 `RecitalLinQiuWholePreviewStudyTests`，向宿主提供原谱、同谱无动作的演奏文件和空的输出路径
+- Mac 用所需模型的 `R1_STAGE_CONFIGURATION` 构建，再运行 `RecitalLinQiuWholePreviewStudyTests`，
+  向宿主提供原谱、同谱无动作的演奏文件和空的输出路径
   （`HAPPYPIANIST_PERFORMER_MOTION_SCORE`、`HAPPYPIANIST_PERFORMER_MOTION_PLAN`、`LINQIU_WHOLE_PREVIEW_DESTINATION`）。
   支持 MusicXML 和 MXL；保留按、击、松键时点，以较疏的采样生成同版观感预览，再从输出目录重载并启动播放。
+  双手用独立双手配置直接生成；拒绝套用全身版本。输出从普通曲库打开，不随 App 装配。
 - 用同一份导出原速、有声、从头到尾独立审看，核对双手与声音、琴键的同步和动作衔接。
   自然的横移、换指和按松优先；明显迈步、跳位、手掌穿琴身或身体大面积穿模是观感问题。
   手指偏离落点、小范围交叠或偶尔看起来按错键都可以接受，不因这些细节卡住预览；记录可复查的时码。

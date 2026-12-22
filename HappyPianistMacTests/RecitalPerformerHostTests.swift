@@ -8,71 +8,103 @@ import Testing
 
 @MainActor
 struct RecitalPerformerHostTests {
-    @Test func demoMovesBothDisplaysFromOnePlaybackClock() async throws {
-        let suite = "recital-demo-" + UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let session = RecitalSession(defaults: defaults)
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_SWITCH_MODEL_SCORE"] != nil))
+    func changingTheModelPreservesThePlayingVersionAndKeepsMotionOnItsOwnRig() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let score = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_SWITCH_MODEL_SCORE"]))
+        let action = URL(fileURLWithPath: try #require(environment["HAPPYPIANIST_SWITCH_MODEL_ACTION"]))
+        let originalURL = try #require(RecitalStageResources.bundledConfigurationURL)
+        let handsURL = originalURL.deletingLastPathComponent().appending(path: "Alternates/linqiu-hands/configuration.json")
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let session = RecitalSession(loader: loader, initiallyMuted: true)
         let owner = UUID()
         session.present(owner)
-        let stage = try await session.acquireStage(owner: owner)
+        let original = try await session.acquireStage(owner: owner)
         defer { session.releaseStage(owner: owner, transferring: false) }
-        let performer = try #require(stage.performer)
-        let content = try #require(performer.parent)
-        try await stage.loadPerformerDisplay()
-        let hands = try #require(content.findEntity(named: "LinQiuHands"))
-        let source = try #require(stage.models.first)
-        let handModel = try #require(hands.findEntity(named: source.name) as? ModelEntity)
-        let skeleton = try #require(content.findEntity(named: "RecitalSkeleton"))
-        let link = try #require(skeleton.findEntity(named: "index_03_r"))
-        let joints = handModel.jointNames
-        let startingJoints = handModel.jointTransforms
-        #expect(handModel.transformMatrix(relativeTo: content) == source.transformMatrix(relativeTo: content))
-        let entry = try await MacRecitalDemo.entry(loader: session.loader)
-        await session.select(entry, remember: false)?.value
+        let choices = try await loader.libraryChoices(for: score, songID: UUID(), title: "Model switch")
+        let selected = try #require(choices.first {
+            $0.source?.performanceFile?.standardizedFileURL.path == action.standardizedFileURL.path
+        })
+        let loading = try #require(session.select(selected))
+        #expect(session.isLoading)
+        await #expect(throws: CancellationError.self) {
+            _ = try await session.switchModel(to: handsURL, owner: owner)
+        }
+        await loading.value
         let program = try #require(session.program)
-        #expect(session.lastLibrarySelection == nil)
-        #expect(try #require(program.researchMotion).window == 0...program.duration)
-        let id = session.spatialProgramID
-        try stage.bind(program, id: id, at: 0)
-        let first = try #require(program.performance.notes.min { $0.time < $1.time })
-        let key = try #require(content.findEntity(named: "key_\(first.midi)"))
-        let restingKey = key.transform
+        let originalStage = try #require(program.stage)
+        let originalMotion = try #require(program.researchMotion)
+        let originalModel = try #require(original.models.first)
+        #expect(originalModel.jointNames.count == 342)
+        try original.bind(program, id: session.spatialProgramID, at: 0)
         session.spatialState = .open
-        stage.selectPerformer(.hands)
-        #expect(hands.isEnabled && !performer.isEnabled && !skeleton.isEnabled)
         session.togglePlayback()
+        try await waitForRecitalState { session.isPlaying && session.positionSeconds > 0.10 }
+        let before = session.positionSeconds
+        let hands = try await session.switchModel(to: handsURL, owner: owner)
+        let nativeHands = try #require(hands.models.first)
+        let projected = try #require(session.programForStage)
+        let handsStage = try #require(projected.stage)
+        #expect(nativeHands.jointNames.count == 263)
+        #expect(!nativeHands.jointNames.contains { $0.contains("/foot_") })
+        #expect(handsStage.sustainFoot == nil)
+        #expect(handsStage.configuration.physicalIdentity != originalStage.configuration.physicalIdentity)
+        #expect(projected.researchMotion == nil)
+        #expect(projected.audioSequence.midiData == program.audioSequence.midiData)
+        #expect(projected.planHash == program.planHash)
+        #expect(session.program?.entry == selected)
+        #expect(session.isPlaying && session.positionSeconds >= before)
+        #expect(original.root.children.isEmpty)
+
         try await waitForRecitalState {
-            stage.requestFrame()
-            return session.isPlaying && stage.metrics.lastMusicSeconds >= first.time && key.transform != restingKey
+            hands.requestFrame()
+            return hands.metrics.lastMusicSeconds > before && session.isPlaying
         }
-        let byName = Dictionary(uniqueKeysWithValues: zip(source.jointNames, source.jointTransforms))
-        #expect(handModel.jointTransforms == joints.compactMap { byName[$0] })
-        for suffix in ["_l", "_r"] {
-            #expect(joints.indices.contains { joints[$0].hasSuffix(suffix)
-                && handModel.jointTransforms[$0] != startingJoints[$0] })
+        let pedalOn = try #require(program.performance.pedals.first { $0.value > 0 })
+        let pedalOff = try #require(program.performance.pedals.first { $0.time > pedalOn.time && $0.value == 0 })
+        let pedal = try #require(hands.root.findEntity(named: handsStage.geometry.sustain.node))
+        let pedalSampling = try RecitalPianoMotion(performance: projected.performance)
+        for time in [pedalOn.time + 0.04, pedalOff.time + 0.04] {
+            try hands.bind(projected, id: UUID(), at: time)
+            let depth = pedalSampling.pedalDepth(at: time)
+            let expected = simd_quatf(angle: handsStage.geometry.sustain.maxAngle * depth, axis: [1, 0, 0])
+            #expect(abs(simd_dot(pedal.orientation.vector, expected.vector)) > 0.99999)
         }
-        stage.selectPerformer(.skeleton)
-        let startingLink = link.transform
-        let seconds = stage.metrics.lastMusicSeconds
-        try await waitForRecitalState {
-            stage.requestFrame()
-            return stage.metrics.lastMusicSeconds > seconds && link.transform != startingLink
+        try hands.bind(projected, id: session.spatialProgramID, at: session.positionSeconds)
+        let invalid = handsURL.deletingLastPathComponent().appending(path: "missing.json")
+        await #expect(throws: (any Error).self) {
+            _ = try await session.switchModel(to: invalid, owner: owner)
         }
-        #expect(skeleton.isEnabled && !hands.isEnabled && !performer.isEnabled)
-        #expect(session.isPlaying && session.spatialProgramID == id)
+        #expect(try await session.acquireStage(owner: owner) === hands)
+
+        let unmutatedPlan = try RecitalNativeMotionGeneration.Request(program: projected)
+        let fullCapture = try await RecitalNativeMotionGeneration.Engine.capture(stage: originalStage)
+        #expect(throws: RecitalNativeMotionGeneration.Failure.missingBinding) {
+            _ = try fullCapture.gestureReview(request: unmutatedPlan, stage: handsStage)
+        }
+        #expect(throws: RecitalNativeMotionGeneration.Failure.missingBinding) {
+            _ = try fullCapture.probe(request: unmutatedPlan, budget: .init())
+        }
+
+        let restored = try await session.switchModel(to: originalURL, owner: owner)
+        #expect(try #require(session.programForStage?.researchMotion).window == originalMotion.window)
+        #expect(session.program?.entry == selected && session.isPlaying)
+        #expect(restored.models.first?.jointNames.count == 342)
+        #expect(hands.root.children.isEmpty)
+
+        let alternate = try await session.switchModel(to: handsURL, owner: owner)
+        await session.select(selected)?.value
+        let deferred = try #require(session.program)
+        #expect(deferred.planHash == program.planHash && deferred.audioSequence.midiData == program.audioSequence.midiData)
+        #expect(deferred.researchMotion == nil && deferred.unboundResearchMotion != nil)
+        try alternate.bind(session.programForStage, id: session.spatialProgramID, at: 0)
+        session.spatialState = .open
         session.togglePlayback()
-        try await waitForRecitalState { !session.isPlaying && !session.isBusy }
-        let later = min(program.duration - 1, seconds + 5)
-        let beforeSeek = link.transform
-        session.seek(to: later)
-        try await waitForRecitalState {
-            stage.requestFrame()
-            return !session.isBusy && abs(stage.metrics.lastMusicSeconds - later) < 0.002
-        }
-        #expect(link.transform != beforeSeek)
-        stage.selectPerformer(.linQiu)
-        #expect(performer.isEnabled && !skeleton.isEnabled && !hands.isEnabled)
+        try await waitForRecitalState { session.isPlaying && session.positionSeconds > 0.10 }
+        let moved = try await session.switchModel(to: originalURL, owner: owner)
+        #expect(try #require(session.programForStage?.researchMotion).window == originalMotion.window)
+        #expect(session.program?.unboundResearchMotion == nil && session.isPlaying)
+        #expect(moved.models.first?.jointNames.count == 342)
         await session.retire()
     }
 

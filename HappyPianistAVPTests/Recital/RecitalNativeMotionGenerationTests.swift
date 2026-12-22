@@ -625,8 +625,8 @@ struct RecitalNativeMotionGenerationTests {
                     }
                     for time in times {
                         try Task.checkCancellation()
-                        let depths = a.pianoMotion.keyDepths(at: time)
-                        guard depths.count == 88, depths == b.pianoMotion.keyDepths(at: time) else {
+                        let depths = a.keyMotion.keyDepths(at: time)
+                        guard depths.count == 88, depths == b.keyMotion.keyDepths(at: time) else {
                             throw Generation.Failure.input("Study key motion change")
                         }
                     }

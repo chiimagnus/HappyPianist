@@ -1,5 +1,6 @@
 import Foundation
 import RealityKit
+import ScorePreparation
 import simd
 import Testing
 @testable import HappyPianistMac
@@ -7,6 +8,18 @@ import Testing
 @MainActor
 struct RecitalSustainFootHostTests {
     @Test func bundledSustainFootUsesTheScorePedalAndDoesNotMoveTheOtherChannels() async throws {
+        try await assertSustainFoot(session: RecitalSession(), independentlyBound: false)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HAPPYPIANIST_FOOT_ONLY_CONFIGURATION"] != nil))
+    func sustainFootPlaysWithoutHandCalibration() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["HAPPYPIANIST_FOOT_ONLY_CONFIGURATION"])
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
+            stageConfigurationURL: URL(fileURLWithPath: path))
+        try await assertSustainFoot(session: RecitalSession(loader: loader), independentlyBound: true)
+    }
+
+    private func assertSustainFoot(session: RecitalSession, independentlyBound: Bool) async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "PerformerSustain-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -21,11 +34,16 @@ struct RecitalSustainFootHostTests {
         <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>
         </measure></part></score-partwise>
         """.utf8).write(to: score)
-        let session = RecitalSession()
         let choices = try await session.loader.libraryChoices(for: score, songID: UUID(), title: "Sustain")
         let program = try await session.loader.load(try #require(choices.first))
         let stage = try #require(program.stage)
         let calibration = try #require(stage.sustainFoot)
+        if independentlyBound {
+            #expect(stage.rigURL == nil)
+            await #expect(throws: RecitalNativeMotionGeneration.Failure.input("Missing native anatomical calibration")) {
+                _ = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+            }
+        }
         let motion = try RecitalPianoMotion(performance: program.performance)
         let on = try #require(program.performance.pedals.first { $0.value > 0 })
         let off = try #require(program.performance.pedals.first { $0.time > on.time && $0.value == 0 })

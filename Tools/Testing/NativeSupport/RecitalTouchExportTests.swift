@@ -68,7 +68,7 @@ struct RecitalTouchExportTests {
             range = lower...upper
         }
 
-        let piano = try RecitalPianoMotion(performance: loaded.performance)
+        let piano = try RecitalKeyMotion(notes: loaded.performance.notes)
         let fixture = try await Fixture(stage: stage, clip: clip)
         let sampler = try Sampler(rig: fixture.rig, keyboard: fixture.keyboard)
         let times = clip.document.rotationFrames?.map(\.time) ?? clip.document.frames?.map(\.time) ?? []

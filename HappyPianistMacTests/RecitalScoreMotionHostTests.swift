@@ -361,7 +361,7 @@ func coldReadNativeMotion(
     let pair = try #require(zip(take.frames, take.frames.dropFirst()).first { $0.0.time <= time && time < $0.1.time })
     let middle = (pair.0.time + pair.1.time) / 2
     let keyTimes = [middle] + requested.events.prefix(2).flatMap { [$0.start, $0.strike, $0.release, $0.end] }
-    #expect(keyTimes.allSatisfy { reopened.pianoMotion.keyDepths(at: $0) == requested.pianoMotion.keyDepths(at: $0) })
+    #expect(keyTimes.allSatisfy { reopened.keyMotion.keyDepths(at: $0) == requested.keyMotion.keyDepths(at: $0) })
     let decoded = try #require(try clip.pose(at: middle))
     let original = try RecitalPoseSampling.interpolate(pair.0, pair.1, at: middle, using: take.binding.poseValidation())
     #expect(decoded.joints.map { $0.nativeTransform.matrix } == original.joints.map { $0.nativeTransform.matrix })

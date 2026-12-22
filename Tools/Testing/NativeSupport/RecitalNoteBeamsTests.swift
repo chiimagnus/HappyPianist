@@ -19,7 +19,7 @@ struct RecitalNoteBeamsTests {
         let entities = try keys.map { key in try #require(piano.findEntity(named: key.node)) }
         let beams = RecitalNoteBeams(keys: Array(zip(entities, keys)))
         let strokes = keys.map { key in
-            RecitalPianoMotion.Stroke(midi: key.midi, start: 4.95, strike: 5,
+            RecitalKeyMotion.Stroke(midi: key.midi, start: 4.95, strike: 5,
                                       leftHand: key.midi < 60, release: 6, end: 6.05)
         }
         func show(_ time: Double) -> [Entity] {
@@ -58,7 +58,7 @@ struct RecitalNoteBeamsTests {
     @Test func repeatedNotesRespectShortPlaybackWindow() async throws {
         let stage = try await RecitalStageResources.bundled()
         let beams = RecitalNoteBeams(keys: stage.geometry.keys.map { (Entity(), $0) })
-        let strokes: [RecitalPianoMotion.Stroke] = [
+        let strokes: [RecitalKeyMotion.Stroke] = [
             .init(midi: 60, start: 0.9, strike: 1, leftHand: true, release: 1.4, end: 1.41),
             .init(midi: 60, start: 1.45, strike: 1.5, leftHand: false, release: 2, end: 2.01),
             .init(midi: 60, start: 2.1, strike: 2.2, leftHand: false, release: 3, end: 3.01)

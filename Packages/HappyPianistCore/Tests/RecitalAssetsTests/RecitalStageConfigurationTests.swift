@@ -144,12 +144,28 @@ struct RecitalStageConfigurationTests {
         try preview.validate(allowResearchMotions: true)
         #expect(preview.performer.calibration == nil)
         try preview.validate(allowResearchMotions: false)
-        let missingRig = try configuration {
+        let missingCalibration = try configuration {
             var performer = $0["performer"] as! [String: Any]
             performer.removeValue(forKey: "rig")
+            performer.removeValue(forKey: "calibration")
             $0["performer"] = performer
         }
-        #expect(throws: RecitalStageConfiguration.Failure.binding) { try missingRig.validate(allowResearchMotions: true) }
+        #expect(throws: RecitalStageConfiguration.Failure.binding) {
+            try missingCalibration.validate(allowResearchMotions: true)
+        }
+    }
+
+    @Test(arguments: ["rig", "calibration"])
+    func verifiedPartialModelsRequireTheirOwnBindingNotTheOtherCalibration(omitted: String) throws {
+        let original = try configuration()
+        let partial = try configuration {
+            var performer = $0["performer"] as! [String: Any]
+            performer.removeValue(forKey: omitted)
+            $0["performer"] = performer
+        }
+        try partial.validate(allowResearchMotions: false)
+        #expect(partial.performer.binding == .verifiedNativeBinding)
+        #expect(partial.physicalIdentity != original.physicalIdentity)
     }
 
     @Test func researchMotionRequiresExplicitResearchScope() throws {
