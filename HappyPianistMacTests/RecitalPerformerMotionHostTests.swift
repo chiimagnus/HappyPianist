@@ -1023,8 +1023,13 @@ struct RecitalPerformerMotionHostTests {
             let clip = try #require(program.researchMotion)
             let pose = try #require(try clip.pose(at: actual))
             let joints = Dictionary(uniqueKeysWithValues:
-                zip(try clip.binding.jointPaths(), pose.joints.map { $0.nativeTransform.matrix }))
-            let expected = try model.jointNames.map { try #require(joints[$0]) }
+                zip(try clip.binding.jointPaths(), pose.joints.map(\.nativeTransform)))
+            var expectedTransforms = try model.jointNames.map { try #require(joints[$0]) }
+            if let foot = try program.stage?.sustainFoot?.bind(paths: model.jointNames) {
+                let sustain = try RecitalPianoMotion(performance: program.performance).pedalDepth(at: actual)
+                foot.compose(depth: sustain, into: &expectedTransforms)
+            }
+            let expected = expectedTransforms.map(\.matrix)
             let displayed = model.jointTransforms.map(\.matrix)
             #expect(displayed.count == expected.count)
             for (a, b) in zip(displayed, expected) {
