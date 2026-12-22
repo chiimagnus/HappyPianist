@@ -7,16 +7,15 @@ Open a score to hear it and see the notation and keys. Development and testing c
 
 ## How to use
 
-1. On Mac, open “曲谱 → 曲谱资源库” (Score Library, ⇧⌘L) and choose the folder that contains your MusicXML/MXL files.
-2. Select a score and choose “欣赏” to listen. A matching performance file appears as an optional version. Without matching motion, the music still plays and the performer stays still.
+1. On Mac, open “曲谱 → 曲谱资源库” (Score Library, ⇧⌘L) and choose your MusicXML/MXL folder.
+2. Select a score. If the “模型” (Model) picker at the top of the sidebar is enabled, choose a model first. Then choose “按谱播放” (Play from Score) or a performance version for that score.
+3. Click “欣赏” and press Space when the stage is ready. The music and keys still play without matching performer motion.
 
-See [scores and performance versions](docs/configuration.md#曲谱资源库) and [playback and views](docs/configuration.md#mac-recital). Full-length performer animation has not yet passed acceptance.
-
-Git does not contain `Resources/`. A complete local resource directory is required before building or running from a fresh checkout; it is not downloaded or restored by the repository.
+See the [guide to the library, models, and playback](docs/recital.md) (Chinese).
 
 ## Development
 
-Run `make doctor`, then follow the [Mac setup](docs/configuration.md#mac-recital). See [configuration](docs/configuration.md#vision-pro) for the toolchain and platform limits.
+Git does not include `Resources/`. Prepare the [local assets](docs/configuration.md#资源与权限), then follow the [Mac build and installation instructions](docs/configuration.md#mac-recital).
 
 [Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [Testing](docs/testing.md)
 · [Development rules](AGENTS.md)

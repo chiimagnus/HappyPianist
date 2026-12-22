@@ -1,13 +1,14 @@
 # 原生动作研究运行手册
 
-本页说明如何研究、复现和诊断当前演奏者的原生动作，不能代替[完整演出验收](../../docs/testing.md#r1-quality)。
-旧冻结源码、设备和缓存仅供追溯。
+本页用于复现实验和解读诊断，不代替[完整演出验收](../../docs/testing.md#r1-quality)。
+日常使用 [Mac 动作宿主](../../docs/testing.md#mac-motion-host)，生成、回放和几何诊断使用各自的测试入口。
 
-## 准备
+## Vision Pro 冻结研究
 
-在独占的冻结源码副本中核对 人物／钢琴资产、原生绑定、真实曲谱、演奏计划及依赖身份。
-当前默认用 [Mac Host](../../docs/testing.md#运行入口)。仅在用户明确恢复 Vision Pro 验收后，
-才用下文的 visionOS 27.2 专用 Simulator 与 `Resources/Performer/LinQiu/stage.json`。
+仅在明确恢复 Vision Pro 验收后使用以下流程。选择专用 visionOS 27.2 Simulator；
+在独占源码副本中核对模型、钢琴、绑定、原谱、计划及依赖。复现历史实验用原版本和冻结输入，不换现行素材补齐。
+
+### 准备
 
 将变量写入副本的 Scheme `TestAction.EnvironmentVariables`，也可在 `build-for-testing` 后
 复制同目录 `.xctestrun`，只给 `HappyPianistAVPTests` 的 `EnvironmentVariables` 注入变量，再 `test-without-building`。
@@ -23,10 +24,7 @@
 | `HAPPYPIANIST_NATIVE_MOTION_ITERATIONS` | 仅旧求解器每次 0–200 次迭代；不控制事件求解 |
 | `HAPPYPIANIST_NATIVE_MOTION_OUTPUT` | 本轮独占的绝对输出目录，运行创建唯一 UUID 子目录 |
 
-## 执行
-
-以下是 Vision Pro Simulator 复现命令，仅在用户明确恢复该平台验收后执行。
-Mac Host 是独立入口，不把下列命令换个平台名称当作等效求解。
+### 执行
 
 先设置 `HP_MOTION_DEVICE` 为设备 UUID，`HP_MOTION_RUN_ROOT` 为调用者拥有的现有构建目录。首次使用独立缓存；
 同一冻结版本后续可复用已核对的构建缓存，每次另用新结果路径。
@@ -64,15 +62,9 @@ xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
 | probe | `PERFORMER_NATIVE_GENERATION_REPORT`、`PERFORMER_NATIVE_BINDING_ROUND_TRIP`、`PERFORMER_NATIVE_RESEARCH_LOADER_DIAGNOSTIC`；准备姿态不计作触键或演奏帧 |
 | generate | 原生演奏报告、检查点和拒绝记录。核对检查范围与实际 `motion-N.json` 的起止；没有连续证据就不导出 |
 
-生成沿用整曲音乐和琴键时序，不另改指派。琴键下行、持键需要对应手指真实支承；松键后手指可离开，琴键仍按原时序回升。
-先选掌路，再求局部指动作。仍由一指承重时，可以围绕它在有限键帽上的支点转运整只手，为下一指准备，但不能提前压键。允许手自然张开，不预设统一弯曲角。支点只是选路依据，不是触键证据。
-在同一支承区间内向同一目标预备时，从该段起始掌位按乐曲时间插值，不把每次观察的相位再次叠到上一掌位。
-相邻掌路共用接头速度；同指同键的短回弹沿原掌路经过，不重新摆掌。
-相邻姿态必须同时通过速限、两个原生端点和播放器插值中点，才能连入掌路；检查包含持键、键体、手部蒙皮和前木条。找不到连续路线时，报告阻断的曲段和采样边，不用拒绝的姿态继续求解。
-预备、持键与松键由同一个作者编排；最终检查只复验选定姿态。
-选路先比较已按、应持的键上显著的支承偏差，再比较手型和下一音的到达成本。
-这里用校准指腹与键帽的近似误差排序，不把误差小当作蒙皮通过。
-具体采样见[原生动作生成](../../Shared/Recital/Motion/RecitalNativeMotionGeneration.swift)，几何证据见[皮肤接触诊断](../../docs/testing.md#真实皮肤接触与手部素材)。
+按[动作职责](../../docs/architecture.md#角色与演奏能力分离)区分掌路、指形和选路结果。
+对照失败报告中的原生端点、解码中点与[实际皮肤接触证据](../../docs/testing.md#真实皮肤接触与手部素材)；
+掌路支点和近似指腹残差是排序依据，不是触键通过。
 
 `eventContext.solveSeconds` 含手部标定和关节拟合，不含舞台捕获、验证、导出；`endpointAuditSeconds` 和 `intervalAuditSeconds` 是两阶段各自的墙钟时长，不能和逐样本耗时混算。超时为协作退出，已开始的几何检查可能延后返回。
 
@@ -83,7 +75,8 @@ xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
 生成得到的 `motion-N.json` 是严格几何研究片段；它绑定原报告字节。旧检查点留作记录，要复现请用当时的源码。
 [整曲观感预览](../../docs/testing.md#whole-motion-preview)另用完整新候选验收，不把局部研究段或严格触键结果当整曲观感。
 
-按[运行时动作](../../docs/configuration.md#运行时动作)将候选与同版演奏计划封入 `.hpperformance`，放在[已连接文件夹](../../docs/configuration.md#曲谱资源库)中的原谱旁。研究 JSON 不可单独播放。
+使用同版计划封装的 `.hpperformance`，放在[已连接文件夹](../../docs/recital.md#曲谱资源库)中的原谱旁。
+研究 JSON 不可单独播放；接受条件见[舞台与动作合同](../../docs/architecture.md#native-motion-contract)。
 核对 App bundle 未包含候选，文件身份不匹配时拒绝；在实际测试平台核对播放、暂停、定位、切换与关闭。
 恢复 Vision Pro 交互验收时，使用 [Roamer](../../docs/testing.md#roamer-取景与录制)。
 

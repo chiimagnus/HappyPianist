@@ -25,49 +25,40 @@ Vision Pro 真机、Simulator 及空间测试入口仅保留给未来明确恢�
 SwiftPM 与宿主使用 Swift Testing；独立 UI 目标使用 XCTest/XCUIAutomation。
 共享核心不自动执行其依赖包的独立测试。
 
-人物宿主测试验证正式装配的林秋，也用隔离目录检查舞台、琴凳与琴键。
-验证自有资产时，将构建装配的 `R1Stage.bundle` 放入宿主沙盒，以
-`TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入其中的 `configuration.json`。
-不把外部资产提交为夹具。成功装配不证明坐姿或动作已通过验收。
-
-模型动作路由在 Mac 宿主验证。按[Mac 模型配置](configuration.md#mac-models)装配完整林秋和双手，
-在隔离目录放同谱原件、全身动作版和双手动作版。给
-`changingTheModelPreservesThePlayingVersionAndKeepsMotionOnItsOwnRig()` 传
-`TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_SCORE`、`TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_ACTION`
-与 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_ALTERNATE_ACTION`，
-核对同谱动作互不串用、播放中切换保留时钟，以及关闭舞台时只选择配置、重开后绑定该模型的动作。
-同一构建目录从非空模型清单切回空清单时，核对不残留备选模型。
-K.2 持键回归使用独立的冻结输入 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE` 与
-`TEST_RUNNER_HAPPYPIANIST_BEARING_K2_PERFORMANCE`，不随装配模型改变。
-
-Mac 的 `RecitalPerformerMotionHostTests` 使用与原生研究相同的求解器。
-可选首击测试只验第一个完整机械音，不代替[完整演出验收](#r1-quality)。
-以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 传入宿主沙盒中已装配的
-`R1Stage.bundle/configuration.json`，以 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_OUTPUT`
-指定沙盒中的空输出目录；用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_SCORE` 和
-`TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_PLAN` 指向同目录的原谱与仅含原计划的 `.hpperformance`。
-可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 扩展到指定物理音。
-也可用 `TEST_RUNNER_HAPPYPIANIST_PERFORMER_MOTION_FROM` 选择另一个真实音作为检查起点。
-求解返回报告后会保存报告与发布拒绝原因；只有完整区间通过，才导出谱和演奏文件，冷读后验证首音按、持、松。
-足部独立回放用 `sustainFootPlaysWithoutHandCalibration()`：传入
-`TEST_RUNNER_HAPPYPIANIST_FOOT_ONLY_CONFIGURATION`，指向宿主沙盒中只有足部标定、无手部 rig 的原生舞台。
-核对脚部和踏板回程，不移动其他通道，也不进入手部捕获。
-琴键前木条取证可用 `TEST_RUNNER_HAPPYPIANIST_FRONT_RAIL_ARCHIVE` 指向 K.2 Trinity 的 `fingers-contact.hpperformance`；
-宿主冷读原谱与原生姿态，对比完整和按包围盒筛选的原面见证，不改演奏文件。
-要验证内嵌动作的回放，给 `embeddedClipRestoresThePerformerOutsideItsWindowAndKeepsTheFullScore()` 提供
-`TEST_RUNNER_HAPPYPIANIST_PERFORMANCE_SCORE` 与 `TEST_RUNNER_HAPPYPIANIST_PERFORMANCE_FILE`：
-一份原谱和同版、含局部动作的 `.hpperformance`。宿主在隔离目录冷读这对文件，核对动作区间内外的角色姿态及完整曲目的音乐与琴键。
-这验证回放语义，不证明会生成整曲动作。
-同谱两版用 `switchingNativeMotionVersionsKeepsTheScoreAndStage()`，给宿主设置
-`HAPPYPIANIST_VARIANT_SCORE`、`HAPPYPIANIST_VARIANT_A`、`HAPPYPIANIST_VARIANT_B` 和一处两版动作不同的 `HAPPYPIANIST_VARIANT_TIME`（秒）。
-两端共用的 `RecitalAudioLifecycleTests` 检查双文件曲库的声音与播放进度，还用实际 PCM 区分同一渲染块内先踩后松、提前一个 MIDI tick 和同 tick 先松后踩。
-同一曲库入口还用于检查真实琴键、制音器、舞台释放（`RecitalKeyboardClockTests`）与谱纸纹理、尺寸和取消（`RecitalScorePaperTests`）。
-
 Xcode 测试选择器使用实际 target 与完整函数签名；无参函数也保留括号。
 核对真实测试定义、参数实例、跳过、失败、退出状态及 xcresult；零执行不算通过。
 复用已构建二进制前核对源码、配置、实际产物身份。各并行任务独占可写构建、结果与夹具目录。
 Makefile、scheme 和测试脚本是命令及超时配置的真源；不以延长超时掩盖卡死。
 外层命令预算覆盖测试及收尾，轮询不缩短任务寿命。
+
+<a id="mac-motion-host"></a>
+## Mac 模型与动作宿主
+
+使用[上方 Mac App Host 命令](#运行入口)。将私有夹具放进隔离宿主可读的位置，不提交原谱或模型。
+以下是**测试进程**变量名；从 shell 注入 `xcodebuild test` 时加一层 `TEST_RUNNER_`。
+例如模型切换的原谱用 `TEST_RUNNER_HAPPYPIANIST_SWITCH_MODEL_SCORE`；
+K.2 持键用例的进程变量本身带前缀，从 shell 注入时用 `TEST_RUNNER_TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE`，演奏文件同理。
+
+| 验证内容 | 测试与夹具 |
+| --- | --- |
+| 独立舞台导入 | `RecitalPerformerHostTests` 默认验证包内主模型。自备舞台用 `HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION` 指向已装配的 `R1Stage.bundle/configuration.json`。 |
+| 播放中切换模型 | `changingTheModelPreservesThePlayingVersionAndKeepsMotionOnItsOwnRig()`。按[Mac 模型配置](configuration.md#mac-models)装配林秋和双手；用 `HAPPYPIANIST_SWITCH_MODEL_SCORE`、`HAPPYPIANIST_SWITCH_MODEL_ACTION`、`HAPPYPIANIST_SWITCH_MODEL_ALTERNATE_ACTION` 传同谱原件、全身版和双手版。验证时钟保留、动作不串用，以及关舞台后改模型再打开。 |
+| 独立足部 | `sustainFootPlaysWithoutHandCalibration()`。用 `HAPPYPIANIST_FOOT_ONLY_CONFIGURATION` 传只有足部标定的装配舞台，验证脚部和踏板回程及不进入手部捕获。 |
+| 局部动作回放 | `embeddedClipRestoresThePerformerOutsideItsWindowAndKeepsTheFullScore()`。用 `HAPPYPIANIST_PERFORMANCE_SCORE`、`HAPPYPIANIST_PERFORMANCE_FILE` 传原谱和实际范围短于曲目的同版动作，检查进出区间时的姿态及音乐、琴键。 |
+| 同谱切换版本 | `switchingNativeMotionVersionsKeepsTheScoreAndStage()`。用 `HAPPYPIANIST_VARIANT_SCORE`、`HAPPYPIANIST_VARIANT_A`、`HAPPYPIANIST_VARIANT_B`、`HAPPYPIANIST_VARIANT_TIME` 传原谱、两份同模型动作及一处姿态有差异的秒数。 |
+| K.2 持键 | `aRemoteAttackCannotPullTheOldFingerOffBeforeRelease()`。进程读取 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_SCORE` 和 `TEST_RUNNER_HAPPYPIANIST_BEARING_K2_PERFORMANCE`，使用冻结原谱和计划。 |
+| 琴键前木条 | `frontRailEvidenceMatchesNativeDecodedPerformance()`。用 `HAPPYPIANIST_FRONT_RAIL_ARCHIVE` 指向 K.2 Trinity 的 `fingers-contact.hpperformance`，对照完整与按包围盒筛选的原面见证。 |
+
+装配变更后，用同一构建目录从非空备选清单切回空清单，检查没有遗留模型。
+音频时序、琴键机构和谱纸分别由 `RecitalAudioLifecycleTests`、`RecitalKeyboardClockTests` 和 `RecitalScorePaperTests` 覆盖。
+
+### 生成并冷读首个完整触键
+
+运行 `RecitalPerformerMotionHostTests/publishesAndPlaysTheOpeningStrokeOnTheNativeStage()`。
+传入 `HAPPYPIANIST_PERFORMER_STAGE_CONFIGURATION`、空输出目录 `HAPPYPIANIST_PERFORMER_MOTION_OUTPUT`，
+再用 `HAPPYPIANIST_PERFORMER_MOTION_SCORE`、`HAPPYPIANIST_PERFORMER_MOTION_PLAN` 指定同目录的原谱与无动作演奏文件。
+可用 `HAPPYPIANIST_PERFORMER_MOTION_FROM`／`HAPPYPIANIST_PERFORMER_MOTION_THROUGH` 指定起止物理音 ID。
+测试保留报告和发布拒绝原因；仅当整段连通才导出、冷读并验证首音的按、持、松。不以此代替[完整演出验收](#r1-quality)。
 
 ## 选择性测试与集中回归
 
@@ -372,7 +363,7 @@ CG-001 要求合法多 exporter corpus、实际音频输出及钢琴家盲评；
 默认测动作的实际区间；用 `HP_TOUCH_FROM` 和 `HP_TOUCH_THROUGH` 同时指定其中一段（秒）。
 `TOUCH_OUTPUT` 指向离线报告，含实际演奏包摘要与动作身份；不能挂为舞台触点附件。
 按[皮肤接触诊断](#真实皮肤接触与手部素材)解读样本；若需[独立按键观察](../Tools/Testing/native-motion-research.md#独立观察按键)，设置 `HP_TOUCH_STRIKES=1`。
-离散测量不保证连续路径，也不代替[木条检查](#运行入口)。测到空帧不等于该段没测量。
+离散测量不保证连续路径，也不代替[木条检查](#mac-motion-host)。测到空帧不等于该段没测量。
 
 ### 手部建模素材
 
@@ -381,7 +372,7 @@ CG-001 要求合法多 exporter corpus、实际音频输出及钢琴家盲评；
 
 ### 原生欣赏
 
-实际曲库 → 欣赏 Volume → 同版曲目与舞台 → 播放及返回。
+从实际曲库打开同版演出，完成播放和返回；本机验收走 Mac 舞台，Vision Pro 的 Volume 另验。
 分别验收：
 
 - 音乐与时钟：实际音源、非零 seek、暂停／恢复、自然结束、重播、尾音、路由变化及无残留发声；
@@ -394,37 +385,34 @@ CG-001 要求合法多 exporter corpus、实际音频输出及钢琴家盲评；
   静态舞台与音乐通过不等于人物演出通过；触键另做[离线测量](#离线指腹测量)。
 - 正式质量：[完整演出验收](#r1-quality)同时核对音乐、动作与播放。
 
-独立钢琴消费者验证实际模型、几何及机构，不链接 Recital、产品包或 App。
-先按 [Mac 欣赏](configuration.md#mac-recital) 组装完整本机包：
+<a id="mac-asset-probes"></a>
+#### Mac 资产与相机探针
+
+先按 [Mac 构建](configuration.md#mac-recital) 生成 Release 包（不必安装）。
+在仓库根目录、同一终端运行以下探针：钢琴探针不链接 App；相机探针使用完整林秋主模型，验证视角、变焦及鼠标与键盘输入。
 
 ```sh
-stage="$PWD/.build/mac-local-release/HappyPianistMac-local.app/Contents/Resources/R1Stage.bundle"
+stage="$PWD/.build/mac-local-release/Build/Products/Release/HappyPianistMac.app/Contents/Resources/R1Stage.bundle"
 mkdir -p .build/piano-stage
 xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos27.2 \
   -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
   Shared/PianoStage/PianoGeometry.swift Shared/PianoStage/GrandPiano.swift \
-  Tools/Build/test-piano-stage.swift -o .build/piano-stage/consumer
+  Tools/Build/test-piano-stage.swift -o .build/piano-stage/consumer &&
 .build/piano-stage/consumer "$stage/Models/Piano/piano.usdz" "$stage/Piano/piano-geometry.json"
 ```
 
 资产装配另由 `Tools/Build/test-install-recital-stage.py` 检查；
 Blender 资产检查使用 `Tools/Performer/tests/test_piano_asset.py` 与 `--python-exit-code 1`。
 
-#### Mac 相机
-
-先按 [Mac 欣赏](configuration.md#mac-recital) 组装完整本机包。
-用包内人物和钢琴验证两个机位、变焦与切换，并向舞台响应者交错投递拖动与键盘事件：
-
 ```sh
-stage="$PWD/.build/mac-local-release/HappyPianistMac-local.app/Contents/Resources/R1Stage.bundle"
 mkdir -p .build/mac-camera
 xcrun swiftc -swift-version 6 HappyPianistMac/RecitalHeadCamera.swift HappyPianistMac/RecitalCamera.swift \
   HappyPianistMac/RecitalCameraInput.swift \
-  Tools/Build/test-recital-camera.swift -o .build/mac-camera/consumer
+  Tools/Build/test-recital-camera.swift -o .build/mac-camera/consumer &&
 .build/mac-camera/consumer "$stage/Models/Performer/performer.usdz" "$stage/Models/Piano/piano.usdz"
 ```
 
-再在 [Mac 欣赏](configuration.md#mac-recital)确认默认第一人称可见双手和琴键，观众视角能近看演奏者和键盘。
+再按[播放与视角](recital.md#播放与视角)确认默认第一人称可见双手和琴键，观众视角能近看演奏者和键盘。
 保持拖拽并按 WASD，确认转向和移动可以同时进行；分别确认松键、失焦后停止移动。
 舞台获焦时，←／→跳转而不移动相机；进度滑块或其它控件获焦时，保留系统键盘行为。
 手动移动后重新选择当前视角，确认机位不变；切换到另一视角时重新取景，空格仍控制播放。
