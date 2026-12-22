@@ -226,34 +226,72 @@ enum RecitalEventMotion {
             let lengthAxis = simd_normalize(offset - across * simd_dot(offset, across))
             let length = simd_dot(offset, lengthAxis)
             let width = simd_distance(knuckles[0], knuckles[3])
-            let field = palm.filter {
-                let q = $0 - wrist
-                let u = simd_dot(q, lengthAxis) / length
-                return 0.08 < u && u < 0.97 && abs(simd_dot(q, across)) < width * 0.63
+            let bonePlane = simd_cross(lengthAxis, across)
+            let up = simd_dot(bonePlane, -down) >= 0 ? bonePlane : -bonePlane
+
+            struct Patch {
+                var coordinates = SIMD2<Double>.zero
+                var count = 0
+                var low = Double.infinity
+                var high = -Double.infinity
+
+                mutating func include(_ u: Double, _ v: Double, _ height: Double) {
+                    coordinates += .init(u, v)
+                    count += 1
+                    low = min(low, height)
+                    high = max(high, height)
+                }
+
+                var center: V {
+                    let xy = coordinates / Double(count)
+                    return .init(xy.x, xy.y, (low + high) / 2)
+                }
             }
-            guard field.count >= 20 else {
+
+            // Estimate the plane from actual covered patches, not from skin
+            // assumed to exist at a desired point. Use one middle-of-thickness
+            // sample per patch so a dense mesh edge cannot steer the wrist.
+            let divisions = 8
+            var patches = [Int: Patch]()
+            for point in palm {
+                let local = point - wrist
+                let u = simd_dot(local, lengthAxis)
+                let v = simd_dot(local, across)
+                let along = u / length
+                let acrossPalm = v / width + 0.5
+                guard 0.14 < along, along < 0.86, 0.02 < acrossPalm, acrossPalm < 0.98 else { continue }
+                let row = Int(along * Double(divisions))
+                let col = Int(acrossPalm * Double(divisions))
+                patches[row * divisions + col, default: Patch()].include(u, v, simd_dot(local, up))
+            }
+            let centers = patches.keys.sorted().map { patches[$0]!.center }
+            guard centers.count >= 6 else {
                 throw Generation.Failure.input("Native hand has no supported palm surface")
             }
-            func station(_ longitudinal: Double, _ lateral: Double) -> V {
-                func distance(_ point: V) -> Double {
-                    let q = point - wrist
-                    let a = simd_dot(q, lengthAxis) - longitudinal * length
-                    let b = simd_dot(q, across) - lateral * width
-                    return a * a + b * b
-                }
-                return field.sorted { distance($0) < distance($1) }.prefix(12).reduce(.zero, +) / 12
+            let midpoint = centers.reduce(.zero, +) / Double(centers.count)
+            var xx = 0.0, xy = 0.0, yy = 0.0, xh = 0.0, yh = 0.0
+            for center in centers {
+                let p = center - midpoint
+                xx += p.x * p.x
+                xy += p.x * p.y
+                yy += p.y * p.y
+                xh += p.x * p.z
+                yh += p.y * p.z
             }
-            let root = station(0.25, 0)
-            let index = station(0.78, 0.31)
-            let little = station(0.78, -0.31)
-            let l = (index + little) * 0.5 - root
-            let n = simd_cross(l, index - little)
-            guard simd_length(n) > 0, simd_length(l) > 0 else {
+            let determinant = xx * yy - xy * xy
+            guard determinant > 0, determinant.isFinite else {
                 throw Generation.Failure.input("Native hand palm surface is degenerate")
             }
-            palmLength = simd_length(l)
-            forward = l / palmLength
-            normal = simd_normalize(simd_dot(n, -down) >= 0 ? n : -n)
+            let forwardSlope = (yy * xh - xy * yh) / determinant
+            let sidewaysSlope = (xx * yh - xy * xh) / determinant
+            let fittedNormal = simd_normalize(up - forwardSlope * lengthAxis - sidewaysSlope * across)
+            let inPlane = lengthAxis - fittedNormal * simd_dot(lengthAxis, fittedNormal)
+            guard simd_length_squared(inPlane) > 0 else {
+                throw Generation.Failure.input("Native hand palm surface is degenerate")
+            }
+            normal = fittedNormal
+            forward = simd_normalize(inPlane)
+            palmLength = simd_dot(offset, forward)
         }
 
         func boardNormal(_ goal: Goal) -> V {

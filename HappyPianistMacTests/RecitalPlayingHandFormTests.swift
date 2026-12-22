@@ -24,6 +24,21 @@ struct RecitalPlayingHandFormTests {
         #expect(simd_dot(rolled.normal, tilt.act(flat.normal)) > 0.98)
     }
 
+    @Test func linQiuPalmCalibrationUsesTheCoveredPalmRatherThanWristSideSamples() async throws {
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
+        for hand in try engine.eventHands() {
+            let index = hand.digits[1].pivots[0]
+            let little = hand.digits[4].pivots[0]
+            let along = (index + little) * 0.5 - hand.wrist
+            var anatomicalNormal = simd_normalize(simd_cross(along, index - little))
+            if simd_dot(anatomicalNormal, -A.down) < 0 { anatomicalNormal = -anatomicalNormal }
+            #expect(simd_dot(hand.form.normal, anatomicalNormal) > cos(.pi / 6))
+            #expect(simd_dot(hand.form.forward, simd_normalize(along)) > 0.85)
+            #expect(abs(simd_dot(hand.form.normal, hand.form.forward)) < 1e-10)
+        }
+    }
+
     @Test func bothNativePalmsCanImproveTheirPlaneWithoutDrivingTheFingers() async throws {
         let stage = try await RecitalStageResources.bundled()
         let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
@@ -53,7 +68,7 @@ struct RecitalPlayingHandFormTests {
     @Test func nativeFingerArchMeasuresCurvatureAndPadDropIndependently() async throws {
         let stage = try await RecitalStageResources.bundled()
         let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)
-        for hand in try engine.eventHands() {
+        for (side, hand) in try engine.eventHands().enumerated() {
             let digit = 2
             let landmarks = try #require(hand.digits[digit].arch)
             let first = 7 + digit * 4
@@ -69,10 +84,26 @@ struct RecitalPlayingHandFormTests {
             relaxed.x[first + 3] = 0.16
             let restDigit = try observe(straight)
             let curvedDigit = try observe(relaxed)
+            let nativeHand = RecitalSkinSurface.Hand.allCases[side]
+            let pad = try #require(engine.pads.first { $0.hand == nativeHand && $0.finger == digit + 1 })
+            func nativeDrop(_ pose: A.State) throws -> Double {
+                var values = Array(repeating: 0.0, count: engine.parameters.count)
+                for j in 0..<27 { values[side * 27 + j] = pose.x[j] }
+                let worlds = try engine.kinematics.pose(values: values, points: []).worldMatrices
+                let skin = try engine.rig.skin.deform(engine.rig.nativePose(worlds: worlds))
+                let down = -pose.q.act(hand.form.normal)
+                return try #require(pad.vertices.map {
+                    simd_dot(V(skin[$0.part].positions[$0.index]) - pose.p, down)
+                }.max())
+            }
+            let lowerRest = try nativeDrop(straight)
+            let lowerCurved = try nativeDrop(relaxed)
+            #expect(lowerCurved > lowerRest)
             #expect(curvedDigit.rise > restDigit.rise)
-            #expect(curvedDigit.drop < restDigit.drop)
-            #expect(restDigit.deficit(to: curvedDigit) == SIMD2(curvedDigit.rise - restDigit.rise, 0))
-            #expect(curvedDigit.deficit(to: restDigit) == SIMD2(0, restDigit.drop - curvedDigit.drop))
+            #expect(curvedDigit.drop > restDigit.drop)
+            #expect(restDigit.deficit(to: curvedDigit) ==
+                SIMD2(curvedDigit.rise - restDigit.rise, curvedDigit.drop - restDigit.drop))
+            #expect(curvedDigit.deficit(to: restDigit) == SIMD2.zero)
 
             // A real transfer reorients the hand without itself flattening
             // or curling its unoccupied fingers.
