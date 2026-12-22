@@ -118,6 +118,70 @@ struct RecitalPlayingHandFormTests {
         }
     }
 
+    @Test func anAlreadySupportingHandKeepsItsOwnReferenceIfUsualArticulationCannotContinue() async throws {
+        typealias G = RecitalNativeMotionGeneration
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await G.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
+        let begin = 0.075, end = 0.127, dt = end - begin
+        let clock = [begin, end]
+        let prior = hands.map { hand in
+            var state = A.State()
+            state.setDigitAngles(.init(0.17, 0, 0.28, 0.13), for: 2)
+            state.limit(hand)
+            return state
+        }
+        let goals = try prior.enumerated().map { side, current in
+            let hand: RecitalSkinSurface.Hand = side == 0 ? .left : .right
+            let key = RecitalMotionKey(stage.geometry.keys[(side == 0 ? 48 : 69) - 21])
+            let midi = side == 0 ? 48 : 69
+            let note = try G.Event(id: "held-\(side)", attackEventIDs: ["held-\(side)"], midi: midi, hand: hand,
+                                   finger: 4, start: 0, strike: 0.035, release: 0.3, end: 0.345)
+            let cap = try A.ContactCap(engine.keyboard.keys[midi - 21])
+            let turn = A.Q(angle: Double(cap.angle), axis: A.keyAxis)
+            let approaching = try G.Event(id: "next-\(side)", attackEventIDs: ["next-\(side)"], midi: midi + 4, hand: hand,
+                                          finger: 5, start: 0.19, strike: 0.225, release: 0.4, end: 0.445)
+            let nextKey = RecitalMotionKey(stage.geometry.keys[approaching.midi - 21])
+            let nextCap = try A.ContactCap(engine.keyboard.keys[approaching.midi - 21])
+            var form = current
+            form.setDigitAngles(.init(0.31, 0, 0.52, 0.34), for: 2)
+            form.limit(hands[side])
+            return clock.map { time in
+                let held = A.Target(event: note, key: key, cap: cap, turn: turn, weight: 1,
+                    center: key.restingContact(finger: note.finger), normal: turn.act(-A.down), phase: 0,
+                    duty: note.handDuty(at: time), followsRearm: false)
+                let pending = A.Target(event: approaching, key: nextKey, cap: nextCap,
+                    turn: A.Q(angle: 0, axis: A.keyAxis), weight: 1,
+                    center: nextKey.restingContact(finger: approaching.finger), normal: -A.down,
+                    phase: approaching.start - time, duty: approaching.handDuty(at: time), followsRearm: false)
+                return A.Goal(t: time, blackFront: 0, whiteTop: 0, blackTop: 0,
+                    targets: [nil, nil, nil, held, nil], anchor: time == end, seed: form,
+                    nominal: current.p, carry: 0, transport: false, bearingInterval: nil, upcoming: [pending])
+            }
+        }
+        let initial = A.Sample(time: begin, values: prior.flatMap { state in (0..<27).map { state.x[$0] } })
+        var continued = [Double](), ordinary = [Double]()
+        for (side, hand) in hands.enumerated() {
+            let current = prior[side], goal = goals[side][1]
+            let continuation = try A.fingerPose(hand, goal, current, current, steps: 8)
+            let restarted = try A.fingerPose(hand, goal, current, goal.seed, steps: 8)
+            let measured = A.connectedFingers(from: current, toward: continuation, over: dt)
+            let old = A.connectedFingers(from: current, toward: restarted, over: dt)
+            #expect(measured.digitAngles(2) != old.digitAngles(2))
+            continued.append(contentsOf: (0..<27).map { measured.x[$0] })
+            ordinary.append(contentsOf: (0..<27).map { old.x[$0] })
+        }
+        let usual = try A.author(hands, goals, clock, continuing: initial, evidence: { _, after in
+            #expect(after.values != continued)
+            return after.values == ordinary ? nil : .outgoingPose
+        }, checkBudget: {})
+        #expect(usual.last?.values == ordinary)
+        let recovered = try A.author(hands, goals, clock, continuing: initial, evidence: { _, after in
+            after.values == continued ? nil : .outgoingPose
+        }, checkBudget: {})
+        #expect(recovered.last?.values == continued)
+    }
+
     @Test func aReturningFingerUsesTheClosedNeighborNotTheProjectedCap() async throws {
         let stage = try await RecitalStageResources.bundled()
         let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)

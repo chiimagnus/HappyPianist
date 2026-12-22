@@ -1458,7 +1458,41 @@ enum RecitalEventMotion {
             var complete: [GesturePrefix] = []
             var nearestBlock: (edge: ClosedRange<Double>, cause: EdgeRejection)?
             var closing: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+            var retries: [(parent: Int, variants: [[HandSegment]])] = []
             let offsets = 1...end - start
+            let retainsSupport = goals.map { plan in
+                plan[start].supportTargets.contains { old in
+                    old.duty == .hold && plan[start + 1].supportTargets.contains { next in
+                        next.event.id == old.event.id && next.duty == .hold
+                    }
+                }
+            }
+            func articulate(_ side: Int, along arm: [State], continueReference: Bool) throws -> [State] {
+                let hand = hands[side], plan = goals[side]
+                var span = [arm[0]]
+                for i in offsets {
+                    let goal = plan[start + i], previous = span.last!
+                    var local = arm[i]
+                    for j in 7..<27 { local.x[j] = previous.x[j] }
+                    var reference = local
+                    if !continueReference {
+                        for finger in 0..<5 where goal.targets[finger]?.followsKey != true {
+                            reference.setDigitAngles(goal.seed.digitAngles(finger), for: finger)
+                        }
+                    }
+                    let fitted = try fingerPose(hand, goal, local, reference, steps: 8)
+                    span.append(connectedFingers(from: previous, toward: fitted,
+                                                 over: clock[start + i] - clock[start + i - 1]))
+                }
+                return span
+            }
+            func supportLoss(_ side: Int, along span: [State]) -> SupportLoss {
+                offsets.reduce(into: SupportLoss()) { total, i in
+                    let t = start + i
+                    total.accumulate(requiredSupportLoss(hands[side], goals[side][t], span[i]),
+                                     over: clock[t] - clock[t - 1])
+                }
+            }
             func admit(_ parent: Int, _ left: HandSegment, _ right: HandSegment) throws {
                 try checkBudget()
                 let poses = (0...end - start).map { i in sample(start + i, left.poses[i], right.poses[i]) }
@@ -1605,20 +1639,7 @@ enum RecitalEventMotion {
                                                         following: clock[next] - clock[end], checkBudget: checkBudget)
                         else { continue }
                         outgoing = arm.outgoing
-                        // Now give each finger its own duty and freedom in
-                        // the chosen palm frame; the arm track is immutable.
-                        var span = [initial]
-                        for i in (start + 1)...end {
-                            let goal = plan[i], previous = span.last!
-                            var local = arm.poses[i - start]
-                            for j in 7..<27 { local.x[j] = previous.x[j] }
-                            var preferred = local
-                            for finger in 0..<5 where goal.targets[finger]?.followsKey != true {
-                                for j in (7 + 4 * finger)..<(11 + 4 * finger) { preferred.x[j] = goal.seed.x[j] }
-                            }
-                            let fitted = try fingerPose(hand, goal, local, preferred, steps: 8)
-                            span.append(connectedFingers(from: previous, toward: fitted, over: clock[i] - clock[i - 1]))
-                        }
+                        let span = try articulate(side, along: arm.poses, continueReference: false)
                         if !result.contains(where: { other in
                             !other.closingSupportOnly && other.outgoing == outgoing &&
                                 zip(other.poses, span).allSatisfy({ $0.x == $1.x })
@@ -1639,10 +1660,7 @@ enum RecitalEventMotion {
                         }
                     }
                     for index in result.indices {
-                        result[index].supportLoss = ((start + 1)...end).reduce(into: SupportLoss()) { total, knot in
-                            let loss = requiredSupportLoss(hand, plan[knot], result[index].poses[knot - start])
-                            total.accumulate(loss, over: clock[knot] - clock[knot - 1])
-                        }
+                        result[index].supportLoss = supportLoss(side, along: result[index].poses)
                     }
                     return result
                 }
@@ -1655,11 +1673,43 @@ enum RecitalEventMotion {
                         }
                     }
                 }
+                if complete.isEmpty, retainsSupport.contains(true) {
+                    retries.append((parent, variants))
+                }
             }
-            // Keep ordinary preparation whenever it gives a valid connection.
-            // A stationary close only rescues a seam that otherwise fails.
             if complete.isEmpty {
                 for candidate in closing { try admit(candidate.parent, candidate.left, candidate.right) }
+            }
+            // While a hand is still bearing the same key, its accepted finger
+            // shape can be a better reference than the neutral starting shape.
+            // Try that reference on the same palms only after ordinary failure.
+            if complete.isEmpty {
+                var both: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+                for (parent, variants) in retries {
+                    let ordinary = variants.map { $0.filter { !$0.closingSupportOnly } }
+                    let continued = try ordinary.enumerated().map { side, tracks in
+                        try tracks.map { segment -> HandSegment? in
+                            guard retainsSupport[side] else { return nil }
+                            try checkBudget()
+                            let span = try articulate(side, along: segment.poses, continueReference: true)
+                            guard zip(span, segment.poses).contains(where: { $0.x != $1.x }) else { return nil }
+                            return .init(poses: span, outgoing: segment.outgoing, approach: segment.approach,
+                                         supportLoss: supportLoss(side, along: span))
+                        }
+                    }
+                    for (i, left) in ordinary[0].enumerated() {
+                        for (j, right) in ordinary[1].enumerated() {
+                            if let a = continued[0][i] {
+                                try admit(parent, a, right)
+                                if let b = continued[1][j] { both.append((parent, a, b)) }
+                            }
+                            if let b = continued[1][j] { try admit(parent, left, b) }
+                        }
+                    }
+                }
+                if complete.isEmpty {
+                    for candidate in both { try admit(candidate.parent, candidate.left, candidate.right) }
+                }
             }
             complete.sort {
                 ($0.supportLoss.established, $0.supportLoss.total, $0.handForm) <
