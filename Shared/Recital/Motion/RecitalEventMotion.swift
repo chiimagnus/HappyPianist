@@ -1430,7 +1430,7 @@ enum RecitalEventMotion {
         let outgoing: Vars
         var approach: Double = 0
         var supportLoss = SupportLoss()
-        var closingSupportOnly = false
+        var supportOnlyFallback = false
     }
 
     private static func directionOfTravel(_ hand: Hand, _ state: State, _ rate: Vars) -> V {
@@ -1533,7 +1533,7 @@ enum RecitalEventMotion {
             let next = seams[min(k + 2, seams.count - 1)]
             var complete: [GesturePrefix] = []
             var nearestBlock: (edge: ClosedRange<Double>, cause: EdgeRejection)?
-            var closing: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+            var supported: [(parent: Int, left: HandSegment, right: HandSegment)] = []
             var retries: [(parent: Int, variants: [[HandSegment]])] = []
             let offsets = 1...end - start
             let pressing = goals.map { isolatedPressure($0, from: start, to: end) }
@@ -1645,21 +1645,20 @@ enum RecitalEventMotion {
                     }
                     var result: [HandSegment] = []
                     let held = plan[start].supportTargets.map(\.event.id)
-                    // A held key has not moved at the first release sample.
-                    // Keep the already supported pose as a choice through
-                    // that endpoint; a future key cannot end its support.
+                    // Until the key starts to rise, an established support
+                    // is still valid if the only change is a future target.
                     let closesHeldEdge = plan[end].targets.contains { $0?.duty.closesHeldEdge == true }
                     if !held.isEmpty, (0..<7).allSatisfy({ previous[$0] == 0 }),
                        (start...end).allSatisfy({ i in
-                           let duties = plan[i].targets.compactMap { $0 }
-                           let required = closesHeldEdge ? duties.filter { $0.duty != .free || $0.followsRearm } : duties
-                           return (closesHeldEdge || plan[i].upcoming.isEmpty) &&
-                               required.map(\.event.id) == held && required.allSatisfy {
-                                   $0.duty == .hold || (i == end && $0.duty.closesHeldEdge)
-                               }
+                           let required = plan[i].targets.compactMap { $0 }.filter { $0.duty != .free || $0.followsRearm }
+                           return required.map(\.event.id) == held &&
+                               required.allSatisfy { $0.duty == .hold || (i == end && $0.duty.closesHeldEdge) }
                        }) {
+                        let preparing = (start...end).contains { i in
+                            !plan[i].upcoming.isEmpty || plan[i].targets.contains { $0?.duty == .free }
+                        }
                         result.append(.init(poses: Array(repeating: initial, count: end - start + 1), outgoing: .zero,
-                                            closingSupportOnly: closesHeldEdge))
+                                            supportOnlyFallback: closesHeldEdge || preparing))
                     }
                     for choice in choices {
                         try checkBudget()
@@ -1718,7 +1717,7 @@ enum RecitalEventMotion {
                         outgoing = arm.outgoing
                         let span = try articulate(side, along: arm.poses, continueReference: false)
                         if !result.contains(where: { other in
-                            !other.closingSupportOnly && other.outgoing == outgoing &&
+                            !other.supportOnlyFallback && other.outgoing == outgoing &&
                                 zip(other.poses, span).allSatisfy({ $0.x == $1.x })
                         }) {
                             result.append(.init(poses: span, outgoing: outgoing))
@@ -1743,8 +1742,8 @@ enum RecitalEventMotion {
                 }
                 for left in variants[0] {
                     for right in variants[1] {
-                        if left.closingSupportOnly || right.closingSupportOnly {
-                            closing.append((parent, left, right))
+                        if left.supportOnlyFallback || right.supportOnlyFallback {
+                            supported.append((parent, left, right))
                         } else {
                             try admit(parent, left, right)
                         }
@@ -1755,7 +1754,7 @@ enum RecitalEventMotion {
                 }
             }
             if complete.isEmpty {
-                for candidate in closing { try admit(candidate.parent, candidate.left, candidate.right) }
+                for candidate in supported { try admit(candidate.parent, candidate.left, candidate.right) }
             }
             // While a hand is still bearing the same key, its accepted finger
             // shape can be a better reference than the neutral starting shape.
@@ -1763,7 +1762,7 @@ enum RecitalEventMotion {
             if complete.isEmpty {
                 var both: [(parent: Int, left: HandSegment, right: HandSegment)] = []
                 for (parent, variants) in retries {
-                    let ordinary = variants.map { $0.filter { !$0.closingSupportOnly } }
+                    let ordinary = variants.map { $0.filter { !$0.supportOnlyFallback } }
                     let continued = try ordinary.enumerated().map { side, tracks in
                         try tracks.map { segment -> HandSegment? in
                             guard retainsSupport[side] else { return nil }

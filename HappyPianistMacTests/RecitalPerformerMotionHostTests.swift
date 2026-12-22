@@ -170,7 +170,7 @@ struct RecitalPerformerMotionHostTests {
         #expect(next.handDuty(at: next.start) == .press)
     }
 
-    @Test func aStillLoadedHandCanReachItsReleaseBoundaryWithoutLeavingTheKey() async throws {
+    @Test func aStillLoadedHandCanKeepItsSupportUntilItsKeyBeginsToRise() async throws {
         typealias A = RecitalEventMotion
         typealias G = RecitalNativeMotionGeneration
         let stage = try await RecitalStageResources.bundled()
@@ -223,6 +223,13 @@ struct RecitalPerformerMotionHostTests {
             }, checkBudget: {})
         }
         #expect(try author(until: held.release).map(\.time) == [0.10, 0.12, held.release])
+        // An anticipated stroke may inform preparation, but only real
+        // duties can invalidate the last support-only candidate.
+        let stillHolding = held.release - 0.005
+        #expect(try author(until: stillHolding).last?.time == stillHolding)
+        #expect(try author(until: stillHolding, ordinaryAllowed: true).last?.time == stillHolding)
+        #expect(throws: G.Failure.self) { try author(until: stillHolding, otherStarting: true) }
+        #expect(throws: G.Failure.self) { try author(until: stillHolding, otherRearming: true) }
         #expect(try author(until: held.release, ordinaryAllowed: true).last?.time == held.release)
         #expect(throws: G.Failure.self) { try author(until: held.release.nextUp) }
         #expect(throws: G.Failure.self) { try author(until: held.release, otherStarting: true) }
