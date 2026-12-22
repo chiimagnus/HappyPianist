@@ -20,7 +20,7 @@ struct RecitalPerformerMotionHostTests {
         wrist.limit(hand)
         let finger = 2
         let idlePad = wrist.forward(hand, finger).samples(hand.digits[finger], -A.down).hit
-        let keys = stage.geometry.keys.map(A.Key.init)
+        let keys = stage.geometry.keys.map(RecitalMotionKey.init)
         let closest = try #require(keys.indices.min {
             abs(keys[$0].x - idlePad.x) < abs(keys[$1].x - idlePad.x)
         })
@@ -175,7 +175,7 @@ struct RecitalPerformerMotionHostTests {
         let clock = [0.0, 0.04, 0.08]
         let event = try G.Event(id: "remote", attackEventIDs: ["remote"], midi: 94, hand: .right,
             finger: 2, start: 0.04, strike: 0.075, release: 0.15, end: 0.195)
-        let key = A.Key(stage.geometry.keys[event.midi - 21])
+        let key = RecitalMotionKey(stage.geometry.keys[event.midi - 21])
         let cap = try A.ContactCap(engine.keyboard.keys[event.midi - 21])
         let guide = hands[1].wrist + .init(0.10, 0, 0)
         let goals = hands.enumerated().map { side, hand in
@@ -260,7 +260,7 @@ struct RecitalPerformerMotionHostTests {
 
         let other = try G.Event(id: "other-key", attackEventIDs: ["other-key"], midi: 41, hand: .right,
             finger: 4, start: event.start, strike: event.strike, release: event.release, end: event.end)
-        let otherKey = A.Key(stage.geometry.keys[other.midi - 21])
+        let otherKey = RecitalMotionKey(stage.geometry.keys[other.midi - 21])
         let otherCap = try A.ContactCap(engine.keyboard.keys[other.midi - 21])
         var disjoint = baseline
         disjoint.targets[3] = .init(event: other, key: otherKey, cap: otherCap,
@@ -319,7 +319,7 @@ struct RecitalPerformerMotionHostTests {
 
         let companion = try G.Event(id: "companion", attackEventIDs: ["companion"], midi: 43, hand: .right,
             finger: 5, start: handover.start, strike: handover.strike, release: handover.release, end: handover.end)
-        let companionKey = A.Key(stage.geometry.keys[companion.midi - 21])
+        let companionKey = RecitalMotionKey(stage.geometry.keys[companion.midi - 21])
         let companionCap = try A.ContactCap(engine.keyboard.keys[companion.midi - 21])
         var chord = descent
         chord.targets[4] = .init(event: companion, key: companionKey, cap: companionCap, turn: halfway, weight: 1,

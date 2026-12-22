@@ -102,7 +102,7 @@ extension RecitalNativeMotionGeneration.Report {
 struct RecitalFocusedShape {
     typealias Event = RecitalNativeMotionGeneration.Event
     let centers: [SIMD3<Double>]
-    let keys: [RecitalEventMotion.Key]
+    let keys: [RecitalMotionKey]
     let events: [Event]
 
     init(engine: RecitalNativeMotionGeneration.Engine, geometry: PianoGeometry, events: [Event]) throws {
@@ -117,7 +117,7 @@ struct RecitalFocusedShape {
             throw RecitalNativeMotionGeneration.Failure.missingBinding
         }
         self.centers = marks
-        self.keys = geometry.keys.map(RecitalEventMotion.Key.init)
+        self.keys = geometry.keys.map(RecitalMotionKey.init)
         self.events = events
     }
 

@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct RecitalBearingRouteTests {
-    private typealias Bearing = RecitalEventMotion.HandBearing
+    private typealias Bearing = RecitalHandBearing
     private typealias Knot = Bearing.LateralKnot
 
     @Test func reservesTheNextSupportBeforeTheMechanicalBoundary() throws {
@@ -80,7 +80,7 @@ struct RecitalBearingRouteTests {
         let stage = try await RecitalStageResources.bundled()
         let engine = try await G.Engine.capture(stage: stage)
         let hands = try engine.eventHands()
-        let keys = stage.geometry.keys.map(A.Key.init)
+        let keys = stage.geometry.keys.map(RecitalMotionKey.init)
         #expect(keys[70 - 21].black)
         let right = try G.Event(id: "black", attackEventIDs: ["black"], midi: 70, hand: .right,
             finger: 4, start: 0.15, strike: 0.185, release: 0.30, end: 0.345)
@@ -93,9 +93,9 @@ struct RecitalBearingRouteTests {
         let rightCandidate = hands.first { !$0.left }
         let leftHand = try #require(leftCandidate)
         let rightHand = try #require(rightCandidate)
-        let alone = try Bearing(hand: leftHand, keys: keys, events: [left]).route(through: times, checkBudget: {})
-        let both = try Bearing(hand: leftHand, keys: keys, events: [left, right, repeated]).route(through: times, checkBudget: {})
-        let black = try Bearing(hand: rightHand, keys: keys, events: [left, right, repeated]).route(through: times, checkBudget: {})
+        let alone = try A.supportGuide(for: leftHand, keys: keys, events: [left]).route(through: times, checkBudget: {})
+        let both = try A.supportGuide(for: leftHand, keys: keys, events: [left, right, repeated]).route(through: times, checkBudget: {})
+        let black = try A.supportGuide(for: rightHand, keys: keys, events: [left, right, repeated]).route(through: times, checkBudget: {})
         #expect(alone.map(\.bearing) == both.map(\.bearing))
         #expect(black[6].carry == 0 && black[7].carry == 0 && black[8].carry == 0)
         let support = try #require(black[8].bearingInterval)
@@ -110,7 +110,7 @@ struct RecitalBearingRouteTests {
         let rig = try await G.Engine.capture(stage: stage)
         let hands = try rig.eventHands()
         let right = try #require(hands.last)
-        let keys = stage.geometry.keys.map(A.Key.init)
+        let keys = stage.geometry.keys.map(RecitalMotionKey.init)
         let times = [0.0, 0.10, 0.16, 0.195, 0.30, 0.36, 0.3775, 0.395, 0.455, 0.50, 0.62]
         let midpoint = 6
         let old = try G.Event(id: "bearing", attackEventIDs: ["bearing"], midi: 60, hand: .right,
@@ -120,7 +120,7 @@ struct RecitalBearingRouteTests {
                 finger: 3, start: 0.36, strike: 0.395, release: 0.50, end: 0.545)
         }
         func sample(_ events: [G.Event]) throws -> Bearing.Sample {
-            try Bearing(hand: right, keys: keys, events: events).route(through: times, checkBudget: {})[midpoint]
+            try A.supportGuide(for: right, keys: keys, events: events).route(through: times, checkBudget: {})[midpoint]
         }
         let onlyHold = try sample([old])
         let current = try #require(onlyHold.bearingInterval)
