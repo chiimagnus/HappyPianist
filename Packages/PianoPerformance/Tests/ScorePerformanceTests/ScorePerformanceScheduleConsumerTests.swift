@@ -64,6 +64,35 @@ struct ScorePerformanceScheduleConsumerTests {
         #expect(schedule.timeSeconds(atTick: 480) == 1.0625)
     }
 
+    @Test func pianoAuditionSeekDoesNotRecreateAUnisonOverTheNextAttack() {
+        let notes = [
+            consumerNote(0, midi: 60, on: 0, off: 240, hand: .left),
+            consumerNote(1, midi: 60, on: 0, off: 360, hand: .right),
+            consumerNote(2, midi: 60, on: 480, off: 720, hand: .right),
+        ]
+        let plan = ScorePerformancePlan(id: .init(rawValue: "consumer|" + ScorePerformancePlan.r1PianoAuditionID),
+            sourceScoreIdentity: consumerPlan().sourceScoreIdentity,
+            order: .init(requested: .performed, applied: .performed),
+            resolution: .init(ticksPerQuarter: 480), noteEvents: notes, tempoEvents: [],
+            controllerEvents: [(120, UInt8(127)), (960, UInt8(0))].map { tick, value in
+                .init(sourceDirectionID: nil, performedOccurrenceIndex: 0, tick: tick,
+                      controllerNumber: 64, value: value, outputCapabilityRequirement: .continuousControlChange)
+            }, annotations: [], approximations: [])
+        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+        for start in [479, 480, 481] {
+            let timeline = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo,
+                                                           handSelection: .both, transportStartTick: start)
+            let attack = timeline.events.filter {
+                $0.tick == max(480, start) && ($0.kind == .noteOn(midi: 60, velocity: 96) || $0.kind == .noteOff(midi: 60))
+            }
+            let expected: [ScorePerformanceTimeline.EventKind] = start == 479
+                ? [.noteOff(midi: 60), .noteOn(midi: 60, velocity: 96)]
+                : [.noteOn(midi: 60, velocity: 96)]
+            #expect(attack.map(\.kind) == expected)
+            #expect(attack.last?.sourceEventID == notes[2].id.description)
+        }
+    }
+
     @Test func publicInvalidPhysicalPlanHasNoEventsContactsOrAnchors() {
         let plan = consumerPlan(id: "public-consumer|" + ScorePhysicalKeyPlan.r1PhysicalOwnershipID)
         let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)

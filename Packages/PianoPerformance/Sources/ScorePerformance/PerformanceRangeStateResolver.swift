@@ -34,7 +34,7 @@ struct PerformanceRangeStateResolver {
         }?.element.tick
         let allStrokes = plan.playbackKeyStrokes
         let strokes = allStrokes.filter { handSelection.allows(hand: $0.handAssignment.hand) }
-        let physical = plan.physicalKeyPlan != nil
+        let singlePianoKey = plan.usesPianoKeyPlayback
         let planEndTick = max(startTick + 1, allStrokes.map(\.physicalReleaseTick).max() ?? startTick + 1)
         let currentlyHeldMIDIs = Set(strokes.filter {
             $0.onTick <= startTick && startTick < $0.physicalReleaseTick
@@ -54,13 +54,13 @@ struct PerformanceRangeStateResolver {
                 approximation = .reattackedHeldNote(eventID: note.id)
                 offTick = note.physicalReleaseTick
             } else if let sustainIntervalStart, note.physicalReleaseTick > sustainIntervalStart {
-                if physical && (currentlyHeldMIDIs.contains(note.midiNote)
+                if singlePianoKey && (currentlyHeldMIDIs.contains(note.midiNote)
                     || latestSustainedByMIDI[note.midiNote] != note.id) { continue }
                 approximation = .reattackedSustainedNote(eventID: note.id)
                 // MIDI cannot resume several same-pitch sample tails independently.
                 // A one-tick reattack under CC64 restores only an acoustic approximation;
                 // it must release before the next attack and never become a held-key contact.
-                offTick = physical ? startTick + 1 : (nextSustainReleaseTick ?? planEndTick)
+                offTick = singlePianoKey ? startTick + 1 : (nextSustainReleaseTick ?? planEndTick)
             } else {
                 continue
             }

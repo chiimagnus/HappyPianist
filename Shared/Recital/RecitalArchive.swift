@@ -72,14 +72,14 @@ struct RecitalPerformance: Sendable {
 extension RecitalPerformance {
     /// Format 4 clock: keep the written ending (including trailing rests and pauses),
     /// every scheduled event and the mechanical release envelopes, then retain one second of room.
-    init(prepared: PreparedScorePerformance, physical: ScorePhysicalKeyPlan?,
+    init(prepared: PreparedScorePerformance, physical: ScorePhysicalKeyPlan?, playbackStrokes: [ScorePhysicalKeyStroke],
          schedule: ScorePerformanceTimeSchedule, contacts: PianoKeyContactTimeline,
          channelEvents: [ScorePerformanceChannelEvent], tickTime: (Int) -> Double) throws {
+        let strokes = Dictionary(uniqueKeysWithValues: playbackStrokes.map { ($0.id.description, $0) })
         if let physical {
             guard !physical.strokes.isEmpty, physical.strokes.count == contacts.contacts.count else {
                 throw RecitalArchiveError.inconsistentPerformance
             }
-            let strokes = Dictionary(uniqueKeysWithValues: physical.strokes.map { ($0.id.description, $0) })
             notes = try contacts.contacts.map { contact in
                 guard let stroke = strokes[contact.occurrenceID], let decision = stroke.performance,
                       let time = contact.onsetSeconds, let release = contact.releaseSeconds,
@@ -98,8 +98,8 @@ extension RecitalPerformance {
             notes = contacts.contacts.compactMap { contact in
                 guard (21...108).contains(contact.midiNote), let time = contact.onsetSeconds,
                       let release = contact.releaseSeconds, time.isFinite, release.isFinite,
-                      time >= 0, time < release else { return nil }
-                return Note(id: contact.occurrenceID, attackEventIDs: [contact.occurrenceID],
+                      time >= 0, time < release, let stroke = strokes[contact.occurrenceID] else { return nil }
+                return Note(id: contact.occurrenceID, attackEventIDs: stroke.attackEventIDs.map(\.description),
                     midi: contact.midiNote, time: time, release: release, velocity: contact.velocity,
                     hand: contact.hand, finger: nil, attackStart: time, releaseEnd: release)
             }
@@ -475,7 +475,8 @@ actor RecitalArchiveLoader {
             let predicted = prepared.coupledDamperEvents(bridges: damperBridges, leadInSeconds: leadInSeconds)
             channelEvents = ScorePerformanceChannelEvent.playbackOrdered(channelEvents + predicted)
         }
-        let performance = try RecitalPerformance(prepared: prepared, physical: physical,
+        let strokes = physical?.strokes ?? plan.playbackKeyStrokes
+        let performance = try RecitalPerformance(prepared: prepared, physical: physical, playbackStrokes: strokes,
             schedule: schedule, contacts: contacts, channelEvents: channelEvents, tickTime: time)
         let audioSequence = try RecitalMIDISequenceBuilder().buildSequence(from: channelEvents)
         guard audioSequence.durationSeconds <= performance.duration else {
@@ -483,9 +484,12 @@ actor RecitalArchiveLoader {
         }
         let notes = Dictionary(uniqueKeysWithValues: performance.notes.map { ($0.id, $0) })
         let intervals: [RecitalNotationInterval]
-        if let physical {
-            intervals = try physical.strokes.flatMap { stroke in
-                guard let note = notes[stroke.id.description] else { throw RecitalArchiveError.inconsistentPerformance }
+        if physical != nil || plan.isPianoAudition {
+            intervals = try strokes.flatMap { stroke -> [RecitalNotationInterval] in
+                guard let note = notes[stroke.id.description] else {
+                    if physical != nil { throw RecitalArchiveError.inconsistentPerformance }
+                    return []
+                }
                 return stroke.owners.map { owner in
                     RecitalNotationInterval(eventID: owner.noteEventID,
                         start: max(note.time, time(at: owner.startTick)), end: min(note.release, time(at: owner.endTick)))

@@ -159,7 +159,7 @@ public struct ScorePerformancePlanBuilder {
                 sourceIdentity.scoreRevision,
                 sourceIdentity.logicalInstrumentID,
                 order.applied.rawValue,
-                usesPianoOwnership && !includePhysicalKeyOwnership ? "r1-piano-audition-v1" : interpretationProfile.id,
+                usesPianoOwnership && !includePhysicalKeyOwnership ? ScorePerformancePlan.r1PianoAuditionID : interpretationProfile.id,
             ].joined(separator: "|")),
             sourceScoreIdentity: sourceIdentity,
             order: ScorePerformanceOrderSelection(musicXMLOrder: order),
@@ -286,17 +286,8 @@ private extension ScorePerformancePlanBuilder {
         }
 
         let byKey = Dictionary(grouping: events.indices, by: { events[$0].midiNote })
-        var attackMembers: [Int: [Int]] = [:]
-        for sameKey in byKey.values {
-            for group in Dictionary(grouping: sameKey, by: { events[$0].performedOnTick }).values {
-                let members = group.sorted {
-                    events[$0].velocity == events[$1].velocity
-                        ? events[$0].id.description < events[$1].id.description
-                        : events[$0].velocity > events[$1].velocity
-                }
-                attackMembers[members[0]] = members
-            }
-        }
+        let groups = ScorePhysicalKeyPlan.coincidentKeyAttackGroups(in: events)
+        let attackMembers = Dictionary(uniqueKeysWithValues: groups.map { ($0[0], $0) })
         let attackIndices = attackMembers.keys.sorted { eventOrder(events[$0], events[$1]) }
         var releases = events.map(\.performedOffTick)
         var handSources = Array(events.indices)

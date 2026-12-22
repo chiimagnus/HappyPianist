@@ -1,6 +1,7 @@
 import Foundation
 import RealityKit
 import ScorePreparation
+import ScorePerformance
 import Testing
 import simd
 @testable import HappyPianistMac
@@ -101,6 +102,81 @@ struct RecitalScoreMotionHostTests {
             #expect(stage == "physicalKeyPlan")
             #expect(reason.contains("physical-key-overlapping-logical-owners-unsupported"))
         }
+    }
+
+    @Test(arguments: ["Piano", "Flute"])
+    func aSharedKeyboardAttackKeepsEveryWrittenOwner(instrument: String) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let score = folder.appending(path: "shared-key.musicxml")
+        let midiProgram = instrument == "Piano" ? 1 : 74
+        try Data("""
+        <score-partwise version="4.0"><part-list><score-part id="P1"><part-name>\(instrument)</part-name>
+          <score-instrument id="I1"><instrument-name>\(instrument)</instrument-name></score-instrument>
+          <midi-instrument id="I1"><midi-channel>1</midi-channel><midi-program>\(midiProgram)</midi-program></midi-instrument>
+        </score-part></part-list>
+          <part id="P1"><measure number="1">
+            <attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+            <direction><sound tempo="120" damper-pedal="yes"/></direction>
+            <note dynamics="40"><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+            <note dynamics="80"><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>eighth</type><staff>2</staff></note>
+            <note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+            <direction><sound damper-pedal="no"/></direction>
+            <note><rest/><duration>4</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+          </measure></part>
+        </score-partwise>
+        """.utf8).write(to: score)
+
+        let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
+        let entries = try await loader.libraryChoices(for: score, songID: UUID(), title: "Shared key")
+        let reference = try await loader.load(try #require(entries.first))
+        let plan = reference.prepared.performancePlan
+        let voices = plan.noteEvents.filter { $0.midiNote == 60 }.sorted { $0.performedOffTick < $1.performedOffTick }
+        try #require(voices.count == 2 && voices[0].performedOffTick < voices[1].performedOffTick)
+        let velocity = try #require(voices.map(\.velocity).max())
+        try #require(Set(voices.map(\.velocity)).count == 2)
+        let attacks = reference.audioSequence.events.compactMap { event -> UInt8? in
+            if case let .noteOn(midi: 60, velocity: value) = event.kind { return value }
+            return nil
+        }
+        if instrument == "Flute" {
+            #expect(reference.preparationOptions == .referencePlayback)
+            #expect(attacks.count == 2)
+            return
+        }
+        #expect(attacks == [velocity])
+        #expect(reference.performance.notes.filter { $0.midi == 60 }.count == 1)
+        #expect(reference.performance.pedals.map(\.value) == [1, 0])
+        #expect(Set(voices.map(\.id)).isSubset(of: reference.notationOverlay(at: 1.1).activeEventIDs))
+        #expect(reference.notationOverlay(at: 1.4).activeEventIDs == [voices[1].id])
+        #expect(reference.notationOverlay(at: 1.55).activeEventIDs.isDisjoint(with: voices.map(\.id)))
+
+        let tempo = ScoreTempoMap(performanceEvents: plan.tempoEvents)
+        for tick in [voices[0].performedOnTick + 1, voices[0].performedOffTick + 1] {
+            let seek = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both, transportStartTick: tick)
+            #expect(seek.events.filter {
+                $0.tick == tick && $0.kind == .noteOn(midi: 60, velocity: velocity)
+            }.count == 1)
+            #expect(seek.events.filter {
+                if case .noteOn(midi: 60, velocity: _) = $0.kind { return true }
+                return false
+            }.count == 1)
+        }
+
+        let sustainedTick = voices[1].performedOffTick + 1
+        let sustained = ScorePerformanceTimeline.build(plan: plan, tempoMap: tempo, handSelection: .both,
+                                                        transportStartTick: sustainedTick)
+        #expect(sustained.events.filter { $0.kind == .noteOff(midi: 60) }.map(\.tick) == [sustainedTick + 1])
+        let scheduled = ScorePerformanceTimeSchedule(timeline: sustained,
+            tickToSeconds: { tempo.timeSeconds(atTick: $0) }, startTick: sustainedTick)
+        let resumed = PianoKeyContactTimeline(plan: plan, timeline: sustained, schedule: scheduled)
+        #expect(!resumed.contacts.contains { $0.midiNote == 60 })
+
+        let authored = try await loader.prepareNativeMotionProgram(for: reference)
+        #expect(authored.audioSequence.midiData == reference.audioSequence.midiData)
+        let attack = try #require(reference.performance.notes.first { $0.midi == 60 })
+        #expect(Set(attack.attackEventIDs) == Set(voices.map { $0.id.description }))
     }
 
     @Test func preparesAndPlaysAScoreWithoutAnActionArchive() async throws {

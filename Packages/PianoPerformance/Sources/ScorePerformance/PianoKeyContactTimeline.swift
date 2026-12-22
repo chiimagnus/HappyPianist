@@ -101,12 +101,12 @@ public struct PianoKeyContactTimeline: Equatable, Sendable {
         let sourceNotesByID = plan.noteEvents.reduce(into: [ScorePerformanceNoteEventID: ScorePerformanceNoteEvent]()) {
             if $0[$1.id] == nil { $0[$1.id] = $1 }
         }
-        let sustainedOnlyIDs: Set<ScorePerformanceNoteEventID> = plan.physicalKeyPlan == nil ? [] : Set(
+        let sustainedOnlyIDs: Set<ScorePerformanceNoteEventID> = plan.usesPianoKeyPlayback ? Set(
             timeline.rangeStartApproximations.compactMap {
                 if case let .reattackedSustainedNote(eventID) = $0 { return eventID }
                 return nil
             }
-        )
+        ) : []
         contacts = plan.playbackKeyStrokes.compactMap { stroke in
             let occurrenceID = stroke.id.description
             guard !sustainedOnlyIDs.contains(stroke.id), let note = sourceNotesByID[stroke.id],
