@@ -89,6 +89,77 @@ struct RecitalArrivalTurnTests {
                                  target: adjacent, seconds: 0.24, elapsed: 0.08, keyWidth: width) == nil)
     }
 
+    @Test func anIsolatedPressureCanKeepItsEndpointsAndUseTheActualKeyTravel() async throws {
+        typealias Motion = RecitalNativeMotionGeneration
+        let stage = try await RecitalStageResources.bundled()
+        let engine = try await Motion.Engine.capture(stage: stage)
+        let hands = try engine.eventHands()
+        let hand = hands[1]
+        let event = try Motion.Event(id: "strike", attackEventIDs: ["strike"], midi: 67, hand: .right,
+            finger: 3, start: 0.10, strike: 0.135, release: 0.25, end: 0.295)
+        let other = try Motion.Event(id: "previous", attackEventIDs: ["previous"], midi: 65, hand: .right,
+            finger: 2, start: 0.035, strike: 0.07, release: 0.20, end: 0.245)
+        let key = RecitalMotionKey(stage.geometry.keys[event.midi - 21])
+        let cap = try A.ContactCap(engine.keyboard.keys[event.midi - 21])
+        let times = [event.start, 0.10875, 0.1175, 0.12625, event.strike]
+        let keyMotion = try RecitalKeyMotion(notes: [.init(id: event.id, attackEventIDs: event.attackEventIDs,
+            midi: event.midi, time: event.strike, release: event.release, velocity: 64, hand: .right,
+            finger: event.finger, attackStart: event.start, releaseEnd: event.end)])
+        func section(alsoHolding: Bool = false, complete: Bool = true) -> A.HandGesture.Section {
+            let goals = times.map { t in
+                let depth = keyMotion.keyDepths(at: t)[event.midi - 21]
+                let turn = A.Q(angle: Double(cap.angle * depth), axis: A.keyAxis)
+                var targets = [A.Target?](repeating: nil, count: 5)
+                targets[2] = .init(event: event, key: key, cap: cap, turn: turn, weight: 1,
+                    center: key.restingContact(finger: event.finger), normal: turn.act(-A.down),
+                    phase: 0, duty: event.handDuty(at: t), followsRearm: false, keyDepth: depth)
+                if alsoHolding {
+                    targets[1] = .init(event: other, key: key, cap: cap, turn: turn, weight: 1,
+                        center: key.restingContact(finger: other.finger), normal: turn.act(-A.down),
+                        phase: 0, duty: .hold, followsRearm: false)
+                }
+                return A.Goal(t: t, blackFront: key.front, whiteTop: key.top, blackTop: key.top,
+                    targets: targets, anchor: t == event.strike, seed: .init(), nominal: hand.wrist,
+                    carry: 0, transport: false, bearingInterval: nil)
+            }
+            return A.HandGesture(hand: hand, plan: goals, clock: times, repeating: [])
+                .section(from: 0, through: complete ? 4 : 3, following: 4)
+        }
+        var start = A.State()
+        start.limit(hand)
+        var finish = start
+        let knuckle = 15
+        let direction: Double = hand.upper[knuckle] - start.x[knuckle] >= start.x[knuckle] - hand.lower[knuckle] ? 1 : -1
+        finish.x[knuckle] += 0.018 * direction
+        let steady = A.Vars.zero
+        let segment = A.HandSegment(poses: times.indices.map { i in
+            var pose = start
+            pose.x = start.x + (finish.x - start.x) * (Double(i) / 4)
+            return pose
+        }, outgoing: steady)
+        let mechanical = try #require(try section().rephasingPressure(segment, incoming: steady, checkBudget: {}))
+        #expect(mechanical.poses.first?.x == segment.poses.first?.x)
+        #expect(mechanical.poses.last?.x == segment.poses.last?.x)
+        #expect(mechanical.outgoing == steady)
+        #expect(mechanical.poses[1].x[knuckle] != segment.poses[1].x[knuckle])
+        let progress = (mechanical.poses[1].x[knuckle] - start.x[knuckle]) /
+            (finish.x[knuckle] - start.x[knuckle])
+        #expect(abs(progress - Double(keyMotion.keyDepths(at: times[1])[event.midi - 21])) < 0.000001)
+        #expect(progress < 0.25)
+        let compensated = try #require(try section().rephasingPressure(segment, incoming: steady,
+            compensatingChord: true, checkBudget: {}))
+        let adjusted = (compensated.poses[1].x[knuckle] - start.x[knuckle]) /
+            (finish.x[knuckle] - start.x[knuckle])
+        #expect(adjusted > 0 && adjusted < progress)
+        #expect(compensated.poses.first?.x == mechanical.poses.first?.x)
+        #expect(compensated.poses.last?.x == mechanical.poses.last?.x)
+        #expect(try section(alsoHolding: true).rephasingPressure(segment, incoming: steady, checkBudget: {}) == nil)
+        #expect(try section(complete: false).rephasingPressure(segment, incoming: steady, checkBudget: {}) == nil)
+        var alreadyMoving = steady
+        alreadyMoving[0] = 0.2
+        #expect(try section().rephasingPressure(segment, incoming: alreadyMoving, checkBudget: {}) == nil)
+    }
+
     @Test func routeObservationsIdentifyOnlyTheCheckedEdgesAndBacktrackedPairs() async throws {
         let stage = try await RecitalStageResources.bundled()
         let engine = try await RecitalNativeMotionGeneration.Engine.capture(stage: stage)

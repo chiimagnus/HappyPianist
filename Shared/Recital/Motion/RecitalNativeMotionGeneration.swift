@@ -163,7 +163,7 @@ enum RecitalNativeMotionGeneration {
     }
 
     struct Budget: Codable, Sendable {
-        // Iterations, probe spacing and hover height describe the legacy diagnostic solver only.
+        // Iterations also bound local terminal searches. Probe spacing and hover height are diagnostic.
         var maximumIterations = 80
         var maximumFrameInterval = 1.0 / 60
         var maximumSeconds = 30.0 * 60
@@ -1505,6 +1505,91 @@ enum RecitalNativeMotionGeneration {
                 return .success(.init(motion: edge, midpoint: middle))
             }
 
+            /// Search for a terminal shape from a real prepared press. These internal
+            /// samples are not the motion: the author verifies a continuous key-phase
+            /// candidate from the same entry and terminal states.
+            func pressureEnding(_ event: Event, along source: [RecitalEventMotion.Sample], request: Request,
+                                maximumIterations: Int, checkBudget: () throws -> Void) throws -> RecitalEventMotion.Sample? {
+                guard let first = source.first, first.time == event.start, source.last?.time == event.strike,
+                      source.count > 2, maximumIterations > 0 else { return nil }
+                try checkBudget()
+                let prepared = try sample(first, request: request)
+                guard prepared.eventVerified(for: request.events),
+                      let contact = prepared.encodedPoseMeasurement.contacts.first(where: { $0.occurrenceID == event.id }),
+                      let witness = contact.materialWitness else { return nil }
+                let pad = try engine.pad(event)
+                let triangle = pad.triangles[contact.compactTriangleIndex]
+                let weights = witness.barycentric
+                let points = [triangle.x, triangle.y, triangle.z].map { pad.material[$0] }
+                let drivers = Set(points.compactMap { $0.cmcCorrection?.driver })
+                guard drivers.count <= 1 else { return nil }
+                let correction = drivers.first.map { driver in
+                    let zero = Array(repeating: SIMD4<Double>.zero, count: points.compactMap {
+                        $0.cmcCorrection?.influenceOffsets.first?.count
+                    }.first!)
+                    return PianoHandKinematics.CMCCorrection(driver: driver, influenceOffsets: points.flatMap { point in
+                        point.cmcCorrection?.influenceOffsets ?? Array(repeating: zero, count: point.influences.count)
+                    })
+                }
+                let anchor = PianoHandKinematics.MaterialPoint(influences: points.enumerated().flatMap {
+                    i, point -> [PianoHandKinematics.Influence] in
+                    point.influences.map {
+                        .init(joint: $0.joint, localPosition: $0.localPosition, weight: $0.weight * weights[i])
+                    }
+                }, cmcCorrection: correction)
+                let key = engine.restingKeys[event.midi - 21]
+                let placed = try RecitalPianoContactSurface.reviewKey(key, depth: contact.depth)
+                // Aim inside the contact band rather than at the solid boundary. The real
+                // prepared gap limits the clearance we can borrow, not the acceptance test.
+                let room = Measurement.contactLimit - contact.nativeDistanceMeters
+                let lift = min(contact.nativeDistanceMeters, max(0, room / 2))
+                let site = placed.body.contactToKey * SIMD4(witness.nativePoint, 1) + SIMD4(0, lift, 0, 0)
+                let offset = event.hand == .left ? 0 : 27
+                let own = offset..<offset + 27
+                var previous = first
+                for guide in source.dropFirst() {
+                    try checkBudget()
+                    let time = guide.time
+                    let elapsed = time - previous.time
+                    let depths = request.keyMotion.keyDepths(at: time)
+                    let keys = try engine.keyboard.keys.map { try engine.keyboard.posedKey(midi: $0.midi, depth: depths[$0.midi - 21]) }
+                    let bodies = try engine.reviewKeys(depths)
+                    let current = bodies[event.midi - 21]
+                    let location = simd_inverse(current.body.contactToKey) * site
+                    var values = guide.values
+                    values[own] = previous.values[own]
+                    let hand = engine.kinematics
+                    let rotations = hand.rotations.enumerated().map { i, rotation -> PianoHandKinematics.Rotation in
+                        guard own.contains(i) else {
+                            return .init(joint: rotation.joint, axis: rotation.axis, range: values[i]...values[i])
+                        }
+                        let allowed = i < offset + 7
+                            ? elapsed * (RecitalEventMotion.maximumArmAngularRate / RecitalEventMotion.armTimeMargin)
+                            : RecitalEventMotion.allowedFingerTravel(over: elapsed)
+                        let lower = max(rotation.range.lowerBound, values[i] - allowed)
+                        let upper = min(rotation.range.upperBound, values[i] + allowed)
+                        return .init(joint: rotation.joint, axis: rotation.axis, range: lower...upper)
+                    }
+                    let kinematics = try PianoHandKinematics(joints: hand.joints, rotations: rotations, cmcDrivers: hand.cmcDrivers)
+                    let surface = try engine.constraints(keys: bodies) { values in
+                        let worlds = try engine.kinematics.pose(values: values, points: []).worldMatrices
+                        return try engine.rig.skin.deform(engine.rig.nativePose(worlds: worlds)).flatMap(\.positions)
+                    }
+                    let solved = try PianoHandContactSolver.solve(kinematics: kinematics, initial: values,
+                        contacts: [.init(vertices: pad.material, triangles: pad.triangles,
+                            referenceTriangle: contact.compactTriangleIndex, barycentric: weights, cap: current.cap)],
+                        clearanceGeometry: engine.clearanceGeometry(keys: keys), modelToContact: engine.rig.modelToContact,
+                        pointTargets: [.init(point: anchor, target: SIMD3(location.x, location.y, location.z))],
+                        maximumIterations: min(maximumIterations, 15), surfaceConstraints: surface)
+                    guard solved.termination == .residualThresholdsReached,
+                          RecitalEventMotion.canConnect(hands, from: previous.values, to: solved.values, elapsed: elapsed)
+                    else { return nil }
+                    previous = .init(time: time, values: solved.values)
+                }
+                let ending = try sample(previous, request: request)
+                return ending.eventVerified(for: request.events) ? previous : nil
+            }
+
             func rejection(_ a: RecitalEventMotion.Sample, _ b: RecitalEventMotion.Sample, request: Request)
             throws -> RecitalEventMotion.EdgeRejection? {
                 if case .failure(let cause) = try certify(a, b, request: request) { return cause }
@@ -1552,7 +1637,11 @@ enum RecitalNativeMotionGeneration {
                 try RecitalEventMotion.candidate(
                     hands, request: source, geometry: stage.geometry, keyboard: keyboard, duration: source.duration,
                     spreadIDs: spreadIDs, spread: spread,
-                    evidence: { try review.rejection($0, $1, request: source) }, checkBudget: checkBudget)
+                    evidence: { try review.rejection($0, $1, request: source) },
+                    pressureEnding: { event, track in
+                        try review.pressureEnding(event, along: track, request: source,
+                            maximumIterations: budget.maximumIterations, checkBudget: checkBudget)
+                    }, checkBudget: checkBudget)
             }
             var proposal = try propose(request, spreadIDs: spreadIDs)
             let times = proposal.map(\.time)

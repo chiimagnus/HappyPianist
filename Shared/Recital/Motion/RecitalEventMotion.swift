@@ -11,6 +11,7 @@ enum RecitalEventMotion {
     static let releaseHorizon = 0.48
     private static let wristSpeedMetersPerSecond = 2.4
     static let armTimeMargin = 1.25
+    static let maximumArmAngularRate = 5.85
     typealias Generation = RecitalNativeMotionGeneration
     typealias Event = Generation.Event
 
@@ -117,12 +118,12 @@ enum RecitalEventMotion {
         _ hands: [Hand], request: Generation.Request, geometry: PianoGeometry,
         keyboard: RecitalPianoContactSurface, duration: Double,
         spreadIDs: Set<String> = [], spread: Double = 0.05,
-        evidence: SegmentEvidence, checkBudget: () throws -> Void
+        evidence: SegmentEvidence, pressureEnding: PressureEnding? = nil, checkBudget: () throws -> Void
     ) throws -> [Sample] {
         let score = try gestureScore(hands, request: request, geometry: geometry, keyboard: keyboard,
                                      duration: duration, spreadIDs: spreadIDs, spread: spread, checkBudget: checkBudget)
         let path = try author(hands, score.goals, score.clock, repeating: score.repeating,
-                              evidence: evidence, checkBudget: checkBudget)
+                              evidence: evidence, pressureEnding: pressureEnding, checkBudget: checkBudget)
         return path.filter { request.window.contains($0.time) }
     }
 
@@ -675,6 +676,7 @@ enum RecitalEventMotion {
         let phase: Double
         let duty: Event.HandDuty
         let followsRearm: Bool
+        var keyDepth: Float = 0
         var closesProtectedHold = false
         var active: Bool { duty.requiresContact }
         var bearsKey: Bool { active || closesProtectedHold }
@@ -901,7 +903,7 @@ enum RecitalEventMotion {
                 if w > 0 {
                     targets[f] = Target(event: n, key: k, cap: cap, turn: turn, weight: w,
                                         center: center, normal: normal, phase: approach, duty: duty,
-                                        followsRearm: followsRearm,
+                                        followsRearm: followsRearm, keyDepth: depth,
                                         closesProtectedHold: phrase.contestedBearing && duty.closesHeldEdge)
                 }
             }
@@ -974,7 +976,7 @@ enum RecitalEventMotion {
 
     struct RouteProposal: Sendable {
         enum Kind: String, Sendable {
-            case ordinary, supportOnly, continuingSupport, carryingPressure
+            case ordinary, supportOnly, continuingSupport, mechanicalPressure, carryingPressure
         }
 
         let id: Int
@@ -992,6 +994,8 @@ enum RecitalEventMotion {
         case retained(frontier: [Int], reserve: Int?)
         case selected([Int])
     }
+
+    typealias PressureEnding = (_ event: Event, _ source: [Sample]) throws -> Sample?
 
     private struct GesturePair {
         let parent: Int
@@ -1013,7 +1017,7 @@ enum RecitalEventMotion {
     /// not a reason to bend a finger harder or move a previously chosen wrist.
     static func author(
         _ hands: [Hand], _ goals: [[Goal]], _ clock: [Double], repeating: [[ClosedRange<Double>]] = [],
-        continuing initial: Sample? = nil, evidence: SegmentEvidence,
+        continuing initial: Sample? = nil, evidence: SegmentEvidence, pressureEnding: PressureEnding? = nil,
         observeRoute: ((RouteObservation) throws -> Void)? = nil, checkBudget: () throws -> Void
     ) throws -> [Sample] {
         var update = PalmUpdate()
@@ -1186,6 +1190,57 @@ enum RecitalEventMotion {
                     if !complete.isEmpty { break }
                 }
             }
+            if complete.isEmpty, canCarryPressure {
+                // An endpoint can be usable even when ordinary interpolation into it is not.
+                // Keep the other hand's candidate and require the same native edge proof.
+                var pairedPressure: [GesturePair] = []
+                for (parent, variants) in retries {
+                    let phased = try sections.indices.map { side in
+                        try variants[side].compactMap { track in
+                            try sections[side].rephasingPressure(track, incoming: tree[parent].outgoing[side],
+                                                                 checkBudget: checkBudget)
+                        }
+                    }
+                    for left in phased[0] {
+                        for right in variants[1] { try admit(propose(parent, left, right, kind: .mechanicalPressure)) }
+                    }
+                    for right in phased[1] {
+                        for left in variants[0] { try admit(propose(parent, left, right, kind: .mechanicalPressure)) }
+                        for left in phased[0] {
+                            pairedPressure.append(try propose(parent, left, right, kind: .mechanicalPressure))
+                        }
+                    }
+                }
+                if complete.isEmpty {
+                    for candidate in pairedPressure { try admit(candidate) }
+                }
+            }
+            if complete.isEmpty, canCarryPressure, let pressureEnding {
+                for (parent, variants) in retries {
+                    guard let left = variants[0].first(where: { !$0.supportOnlyFallback }),
+                          let right = variants[1].first(where: { !$0.supportOnlyFallback }) else { continue }
+                    let pair = [left, right]
+                    for side in sections.indices {
+                        let incoming = tree[parent].outgoing[side]
+                        guard (0..<7).allSatisfy({ incoming[$0] == 0 }),
+                              let event = sections[side].pressureEvent, event.release > event.strike
+                        else { continue }
+                        try checkBudget()
+                        guard let ending = try pressureEnding(event, joinedPoses(left, right)),
+                              ending.time == event.strike else { continue }
+                        let endPose = preparationState(hands[side], ending, side: side)
+                        let previousCount = complete.count
+                        for compensated in [false, true] {
+                            guard let phased = try sections[side].rephasingPressure(pair[side], incoming: incoming,
+                                endingAt: endPose, compensatingChord: compensated, checkBudget: checkBudget)
+                            else { continue }
+                            try admit(propose(parent, side == 0 ? phased : left, side == 1 ? phased : right,
+                                              kind: .mechanicalPressure))
+                            if complete.count != previousCount { break }
+                        }
+                    }
+                }
+            }
             complete.sort {
                 ($0.supportLoss.established, $0.supportLoss.total, $0.handForm) <
                     ($1.supportLoss.established, $1.supportLoss.total, $1.handForm)
@@ -1335,7 +1390,7 @@ enum RecitalEventMotion {
         let d = y - x
         return max(
             (simd_distance(a.wrist, b.wrist) + extra) / wristSpeedMetersPerSecond,
-            max(ra, rb, rw, hypot(d[3], d[4]), hypot(d[5], d[6])) / 5.85)
+            max(ra, rb, rw, hypot(d[3], d[4]), hypot(d[5], d[6])) / maximumArmAngularRate)
     }
 }
 

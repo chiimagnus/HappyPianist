@@ -67,6 +67,7 @@ extension RecitalEventMotion {
             private var offsets: ClosedRange<Int> { 1...end - start }
             private var elapsed: Double { clock[end] - clock[start] }
             var canCarryPressure: Bool { pressureFinger != nil }
+            var pressureEvent: Event? { pressureFinger.flatMap { plan[start].targets[$0]?.event } }
 
             func alternatives(from initial: State, incoming previous: Vars, update: inout PalmUpdate,
                               checkBudget: () throws -> Void) throws -> [HandSegment] {
@@ -234,6 +235,64 @@ extension RecitalEventMotion {
                 guard zip(span, segment.poses).contains(where: { $0.x != $1.x }) else { return nil }
                 return .init(poses: span, outgoing: segment.outgoing, approach: segment.approach,
                              supportLoss: supportLoss(along: span))
+            }
+
+            // Reuse the same arm and digit endpoints, but time their shape change to the
+            // mechanical descent rather than wall time. A moving arm needs its own approach.
+            func rephasingPressure(_ segment: HandSegment, incoming: Vars, endingAt: State? = nil,
+                                   compensatingChord: Bool = false, checkBudget: () throws -> Void) throws -> HandSegment? {
+                guard let finger = pressureFinger, end - start > 1,
+                      (0..<7).allSatisfy({ incoming[$0] == 0 }),
+                      !segment.supportOnlyFallback, segment.poses.count == end - start + 1,
+                      let first = segment.poses.first, let last = endingAt ?? segment.poses.last,
+                      first.x != last.x else { return nil }
+                let depth = plan[start...end].map { Double($0.targets[finger]!.keyDepth) }
+                let travel = depth.last! - depth[0]
+                guard travel.isFinite, travel > 0 else { return nil }
+                var phase = depth.map { ($0 - depth[0]) / travel }
+                if compensatingChord {
+                    var excess = Array(repeating: 0.0, count: phase.count)
+                    for i in offsets {
+                        try checkBudget()
+                        let a = clock[start + i - 1], dt = clock[start + i] - a
+                        // Measure how far the encoded chord runs ahead of the actual
+                        // easing. Split the correction between the bordering poses
+                        // without moving the prepared entry or terminal support.
+                        for sample in 1..<256 {
+                            let u = Double(sample) / 256
+                            let t = a + dt * u
+                            let actual = Double(Float(RecitalKeyMotion.easedTravel((t - clock[start]) / elapsed)))
+                            let ahead = (1 - u) * phase[i - 1] + u * phase[i] - (actual - depth[0]) / travel
+                            if i == offsets.lowerBound {
+                                excess[i] = max(excess[i], ahead / u)
+                            } else if i == offsets.upperBound {
+                                excess[i - 1] = max(excess[i - 1], ahead / (1 - u))
+                            } else {
+                                excess[i - 1] = max(excess[i - 1], ahead)
+                                excess[i] = max(excess[i], ahead)
+                            }
+                        }
+                    }
+                    guard excess.contains(where: { $0 > 0 }) else { return nil }
+                    phase = zip(phase, excess).map { $0 - $1 / 2 }
+                }
+                guard zip(phase, phase.dropFirst()).allSatisfy({ $0 <= $1 }) else { return nil }
+                var poses = [first]
+                for i in offsets {
+                    try checkBudget()
+                    var next = last
+                    if i < offsets.upperBound {
+                        next.x = first.x + (last.x - first.x) * phase[i]
+                        next.refreshArm(hand)
+                    }
+                    guard canConnect(hand, poses.last!, next, clock[start + i] - clock[start + i - 1])
+                    else { return nil }
+                    poses.append(next)
+                }
+                guard segment.outgoing != .zero || zip(poses, segment.poses).contains(where: { $0.x != $1.x })
+                else { return nil }
+                return .init(poses: poses, outgoing: .zero, approach: segment.approach,
+                             supportLoss: supportLoss(along: poses))
             }
 
             func carryingPressure(from initial: State, incoming: Vars, clearanceShare: Double,

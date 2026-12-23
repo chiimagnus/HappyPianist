@@ -39,21 +39,21 @@ struct RecitalKeyMotion: Sendable {
         for stroke in strokes where stroke.start <= seconds && seconds <= stroke.end {
             let depth: Double
             if seconds < stroke.strike {
-                depth = Self.smooth((seconds - stroke.start) / (stroke.strike - stroke.start))
+                depth = Self.easedTravel((seconds - stroke.start) / (stroke.strike - stroke.start))
             } else if seconds < stroke.release {
                 depth = 1
                 pressedKey(stroke)
             } else if stroke.release == stroke.end {
                 depth = 0
             } else {
-                depth = 1 - Self.smooth((seconds - stroke.release) / (stroke.end - stroke.release))
+                depth = 1 - Self.easedTravel((seconds - stroke.release) / (stroke.end - stroke.release))
             }
             depths[stroke.midi - 21] = max(depths[stroke.midi - 21], Float(depth))
         }
         return depths
     }
 
-    private static func smooth(_ value: Double) -> Double {
+    static func easedTravel(_ value: Double) -> Double {
         let phase = min(1, max(0, value))
         return phase * phase * phase * (phase * (phase * 6 - 15) + 10)
     }
