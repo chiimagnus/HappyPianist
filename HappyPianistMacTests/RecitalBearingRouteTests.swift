@@ -101,6 +101,14 @@ struct RecitalBearingRouteTests {
         let support = try #require(black[8].bearingInterval)
         #expect(support.contains(black[8].bearing.x))
         #expect(abs(black[7].bearing.x - black[6].bearing.x) < 0.0002)
+
+        let releaseTimes = [right.start, right.strike, right.release, right.release.nextUp, right.end]
+        let single = try A.supportGuide(for: rightHand, keys: keys, events: [right])
+            .route(through: releaseTimes, checkBudget: {})
+        #expect(!single[2].contestedBearing)
+        #expect(single[2].bearingInterval == single[1].bearingInterval)
+        #expect(single[2].bearingInterval != nil)
+        #expect(single[3].bearingInterval == nil)
     }
 
     @Test func sameHandPressureSharesAnAvailableRegionWithoutReplacingItsHold() async throws {
@@ -150,6 +158,16 @@ struct RecitalBearingRouteTests {
         let closeGuide = try sample([old, close])
         #expect(closeGuide.bearingInterval == current)
         #expect(!closeGuide.contestedBearing)
+
+        let ending = try G.Event(id: old.id, attackEventIDs: old.attackEventIDs, midi: old.midi,
+            hand: old.hand, finger: old.finger, start: old.start, strike: old.strike,
+            release: close.strike, end: close.strike + 0.045)
+        let handoff = try A.supportGuide(for: right, keys: keys, events: [ending, close])
+            .route(through: [old.start, old.strike, close.start, close.strike, close.strike.nextUp], checkBudget: {})
+        #expect(!handoff[3].contestedBearing)
+        #expect(handoff[3].bearingInterval == current)
+        let receiving = try sample([close])
+        #expect(handoff[4].bearingInterval == receiving.bearingInterval)
 
         let far = try next(81)
         let onlyFar = try sample([far])

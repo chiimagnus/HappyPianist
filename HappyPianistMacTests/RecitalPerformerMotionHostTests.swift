@@ -51,6 +51,24 @@ struct RecitalPerformerMotionHostTests {
         var waiting = goal
         waiting.upcoming = active.supportTargets
         #expect(A.requiredSupportLoss(hand, waiting, wrist).total == 0)
+
+        func returning(at time: Double) -> A.Goal {
+            var targets = goal.targets
+            targets[finger] = .init(event: event, key: key, cap: cap, turn: turn, weight: 1,
+                center: cap.origin + turn.act(rest - cap.origin), normal: turn.act(-A.down), phase: 0,
+                duty: event.handDuty(at: time), followsRearm: false)
+            return .init(t: time, blackFront: key.front, whiteTop: key.top, blackTop: key.top,
+                targets: targets, anchor: true, seed: wrist, nominal: wrist.p, carry: 0, transport: false,
+                bearingInterval: nil)
+        }
+        let lastSupport = returning(at: event.release)
+        #expect(A.requiredSupportLoss(hand, lastSupport, wrist).total > 0)
+        let retained = try A.coordinatedSupport(hand, lastSupport, wrist, &update)
+        let retainedPad = retained.forward(hand, finger).samples(hand.digits[finger], -A.down).hit
+        #expect(abs(retainedPad.x - key.x) < abs(idlePad.x - key.x))
+        let after = returning(at: event.release.nextUp)
+        #expect(A.requiredSupportLoss(hand, after, wrist).total == 0)
+        #expect(try A.coordinatedSupport(hand, after, wrist, &update).x == wrist.x)
     }
 
 
@@ -478,8 +496,15 @@ struct RecitalPerformerMotionHostTests {
         #expect(A.handoffDuties(descent, from: handover.start)?.held.event.id == "remote")
         #expect(A.handoffDuties(descent, from: handover.start)?.incoming.event.id == "handover")
         #expect(release.supportTargets.map(\.event.id) == ["handover"])
+        #expect(!release.contestedBearing && release.targets[1]?.followsRearm == false)
         #expect(release.targets[1]?.duty.closesHeldEdge == true)
-        #expect(crossing(at: event.release.nextUp).targets[1]?.duty.closesHeldEdge == false)
+        #expect(release.targets[1]?.bearsKey == true)
+        #expect(release.targets[1]?.followsKey == true)
+        #expect(release.sharedSupportTargets.map(\.event.id) == ["remote", "handover"])
+        let duringReturn = crossing(at: event.release.nextUp)
+        #expect(duringReturn.targets[1]?.duty.closesHeldEdge == false)
+        #expect(duringReturn.targets[1]?.followsKey == false)
+        #expect(duringReturn.sharedSupportTargets.map(\.event.id) == ["handover"])
         #expect(A.handoffDuties(release, from: handover.start)?.held.event.id == "remote")
         #expect(A.handoffDuties(release, from: event.release) == nil)
 

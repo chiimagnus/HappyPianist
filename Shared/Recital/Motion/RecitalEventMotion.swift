@@ -677,9 +677,8 @@ enum RecitalEventMotion {
         let duty: Event.HandDuty
         let followsRearm: Bool
         var keyDepth: Float = 0
-        var closesProtectedHold = false
-        var active: Bool { duty.requiresContact }
-        var bearsKey: Bool { active || closesProtectedHold }
+        var active: Bool { duty.loadsKey }
+        var bearsKey: Bool { duty.requiresContact }
         var followsKey: Bool { bearsKey || followsRearm }
 
         func bearingError(at point: V) throws -> (rise: Double, normal: V, edge: Double, inward: V) {
@@ -788,7 +787,7 @@ enum RecitalEventMotion {
         // Nearer keys are a palm preparation, not a request to press.
         // A future duty of the same finger does not ask it to hold two keys.
         var sharedSupportTargets: [Target] {
-            let current = supportTargets
+            let current = targets.compactMap { $0?.bearsKey == true ? $0 : nil }
             let occupied = Set(current.map { $0.event.finger })
             return current + upcoming.filter { !occupied.contains($0.event.finger) }
         }
@@ -903,8 +902,7 @@ enum RecitalEventMotion {
                 if w > 0 {
                     targets[f] = Target(event: n, key: k, cap: cap, turn: turn, weight: w,
                                         center: center, normal: normal, phase: approach, duty: duty,
-                                        followsRearm: followsRearm, keyDepth: depth,
-                                        closesProtectedHold: phrase.contestedBearing && duty.closesHeldEdge)
+                                        followsRearm: followsRearm, keyDepth: depth)
                 }
             }
             let distance = focused.reduce(Double.infinity) { min($0, max(0, $1.start - t, t - $1.end)) }

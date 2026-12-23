@@ -191,10 +191,10 @@ struct RecitalHandBearing {
                 i += 1
             }
             let next = i < notes.count ? notes[i] : nil
-            let prior = active.filter { $0.strike < now && now <= $0.release }
-            let remaining = active.filter { now <= $0.strike }
-            let contestedBearing = intersection(prior).map { support in
-                remaining.contains { event in
+            let bearing = active.filter { $0.strike < now && $0.handDuty(at: now).requiresContact }
+            let pending = active.filter { now <= $0.strike }
+            let contestedBearing = intersection(bearing).map { support in
+                pending.contains { event in
                     let destination = range(event)
                     let span = max(destination.lowerBound - support.upperBound,
                                    support.lowerBound - destination.upperBound)
@@ -202,10 +202,8 @@ struct RecitalHandBearing {
                     return span > timing.wristSpeed * available
                 }
             } ?? false
-            let pending = contestedBearing ? remaining : active.filter { $0.handDuty(at: now) == .press }
             let firstArrival = pending.map(\.strike).min()
             let entering = pending.filter { $0.strike == firstArrival }
-            let bearing = contestedBearing ? prior : active.filter { $0.handDuty(at: now) == .hold }
             // A genuine overlap is available from the start of key
             // travel. If it does not share a region, retain the old
             // support; the native author still has to solve both duties.

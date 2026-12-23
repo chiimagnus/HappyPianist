@@ -51,7 +51,7 @@ enum RecitalNativeMotionGeneration {
             case hold
             case release(Double)
 
-            var requiresContact: Bool {
+            var loadsKey: Bool {
                 switch self {
                 case .press, .hold: true
                 case .free, .release: false
@@ -60,6 +60,7 @@ enum RecitalNativeMotionGeneration {
 
             // At zero release progress the key is still at full depth.
             var closesHeldEdge: Bool { self == .release(0) }
+            var requiresContact: Bool { loadsKey || closesHeldEdge }
         }
 
         /// The keyboard clock includes the key spring's travel. The finger
@@ -327,7 +328,7 @@ enum RecitalNativeMotionGeneration {
         }
         var passesContacts: Bool {
             contacts.allSatisfy {
-                !($0.duty.requiresContact || $0.duty.closesHeldEdge)
+                !$0.duty.requiresContact
                     || Self.supports(distance: $0.nativeDistanceMeters, inside: $0.nativeProjectionInside,
                                      normalDot: $0.nativeNormalDot, normalY: $0.nativeNormalY)
             }

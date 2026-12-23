@@ -574,7 +574,7 @@ extension RecitalEventMotion {
             guard arriving.filter({ $0.event.start == next.event.start }).count == 1 else { continue }
             let anchors = precise.filter {
                 $0.event.finger != next.event.finger && $0.event.start < next.event.start &&
-                $0.event.handDuty(at: start).requiresContact && goal.t <= $0.event.release
+                $0.event.handDuty(at: start).loadsKey && goal.t <= $0.event.release
             }
             if anchors.count == 1, let held = anchors.first { return (held, next) }
         }
