@@ -972,6 +972,33 @@ enum RecitalEventMotion {
         }
     }
 
+    struct RouteProposal: Sendable {
+        enum Kind: String, Sendable {
+            case ordinary, supportOnly, continuingSupport, carryingPressure
+        }
+
+        let id: Int
+        let parentID: Int?
+        let section: Int
+        let kind: Kind
+        let poses: [Sample]
+    }
+
+    enum RouteObservation: Sendable {
+        case proposed(RouteProposal)
+        case attempted(Int)
+        case rejected(id: Int, edge: Int, cause: EdgeRejection)
+        case admitted(Int)
+        case retained(frontier: [Int], reserve: Int?)
+        case selected([Int])
+    }
+
+    private struct GesturePair {
+        let parent: Int
+        let left, right: HandSegment
+        let proposalID: Int?
+    }
+
     private struct GesturePrefix {
         let parent: Int?
         let tail: [State]
@@ -979,13 +1006,15 @@ enum RecitalEventMotion {
         let section: [Sample]
         let supportLoss: SupportLoss
         let handForm: Double
+        let proposalID: Int?
     }
 
     /// Select an entire connected prefix. Native rejection is a broken link,
     /// not a reason to bend a finger harder or move a previously chosen wrist.
     static func author(
         _ hands: [Hand], _ goals: [[Goal]], _ clock: [Double], repeating: [[ClosedRange<Double>]] = [],
-        continuing initial: Sample? = nil, evidence: SegmentEvidence, checkBudget: () throws -> Void
+        continuing initial: Sample? = nil, evidence: SegmentEvidence,
+        observeRoute: ((RouteObservation) throws -> Void)? = nil, checkBudget: () throws -> Void
     ) throws -> [Sample] {
         var update = PalmUpdate()
         func sample(_ i: Int, _ left: State, _ right: State) -> Sample {
@@ -1017,24 +1046,41 @@ enum RecitalEventMotion {
             rest = try handsByScore.map { try $0.initialPose(update: &update) }
         }
         var tree = [GesturePrefix(parent: nil, tail: rest, outgoing: [.zero, .zero],
-                                  section: [sample(0, rest[0], rest[1])], supportLoss: .init(), handForm: 0)]
+                                  section: [sample(0, rest[0], rest[1])], supportLoss: .init(), handForm: 0, proposalID: nil)]
         var frontier = [0]
         var reserve: Int?
+        var nextProposalID = 0
         for k in seams.indices.dropLast() {
             try checkBudget()
             let start = seams[k], end = seams[k + 1], elapsed = clock[end] - clock[start]
             let next = seams[min(k + 2, seams.count - 1)]
             var complete: [GesturePrefix] = []
             var nearestBlock: (edge: ClosedRange<Double>, cause: EdgeRejection)?
-            var supported: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+            var supported: [GesturePair] = []
             var retries: [(parent: Int, variants: [[HandSegment]])] = []
             let offsets = 1...end - start
             let sections = handsByScore.map { $0.section(from: start, through: end, following: next) }
             let canContinueSupport = sections.contains(where: \.retainsSupport)
             let canCarryPressure = sections.contains(where: \.canCarryPressure)
-            func admit(_ parent: Int, _ left: HandSegment, _ right: HandSegment) throws {
+            func joinedPoses(_ left: HandSegment, _ right: HandSegment) -> [Sample] {
+                (0...end - start).map { offset in sample(start + offset, left.poses[offset], right.poses[offset]) }
+            }
+            func propose(_ parent: Int, _ left: HandSegment, _ right: HandSegment,
+                         kind: RouteProposal.Kind) throws -> GesturePair {
+                if let observeRoute {
+                    let proposal = RouteProposal(id: nextProposalID, parentID: tree[parent].proposalID,
+                        section: k, kind: kind, poses: joinedPoses(left, right))
+                    nextProposalID += 1
+                    try observeRoute(.proposed(proposal))
+                    return .init(parent: parent, left: left, right: right, proposalID: proposal.id)
+                }
+                return .init(parent: parent, left: left, right: right, proposalID: nil)
+            }
+            func admit(_ pair: GesturePair) throws {
                 try checkBudget()
-                let poses = (0...end - start).map { i in sample(start + i, left.poses[i], right.poses[i]) }
+                let (parent, left, right) = (pair.parent, pair.left, pair.right)
+                let poses = joinedPoses(left, right)
+                if let id = pair.proposalID { try observeRoute?(.attempted(id)) }
                 for i in offsets {
                     try checkBudget()
                     let before = poses[i - 1], after = poses[i]
@@ -1043,6 +1089,7 @@ enum RecitalEventMotion {
                         if nearestBlock == nil || before.time > nearestBlock!.edge.lowerBound {
                             nearestBlock = (before.time...after.time, cause)
                         }
+                        if let id = pair.proposalID { try observeRoute?(.rejected(id: id, edge: i, cause: cause)) }
                         return
                     }
                 }
@@ -1057,7 +1104,9 @@ enum RecitalEventMotion {
                 complete.append(.init(parent: parent, tail: [left.poses.last!, right.poses.last!],
                     outgoing: [left.outgoing, right.outgoing], section: Array(poses.dropFirst()),
                     supportLoss: supportLoss,
-                    handForm: tree[parent].handForm + form + elapsed * (left.approach + right.approach)))
+                    handForm: tree[parent].handForm + form + elapsed * (left.approach + right.approach),
+                    proposalID: pair.proposalID))
+                if let id = pair.proposalID { try observeRoute?(.admitted(id)) }
             }
             // Ordinarily follow the selected prefixes. A third, already
             // measured route is only tried if neither can enter this section.
@@ -1072,9 +1121,9 @@ enum RecitalEventMotion {
                 for left in variants[0] {
                     for right in variants[1] {
                         if left.supportOnlyFallback || right.supportOnlyFallback {
-                            supported.append((parent, left, right))
+                            supported.append(try propose(parent, left, right, kind: .supportOnly))
                         } else {
-                            try admit(parent, left, right)
+                            try admit(propose(parent, left, right, kind: .ordinary))
                         }
                     }
                 }
@@ -1083,13 +1132,13 @@ enum RecitalEventMotion {
                 }
             }
             if complete.isEmpty {
-                for candidate in supported { try admit(candidate.parent, candidate.left, candidate.right) }
+                for candidate in supported { try admit(candidate) }
             }
             // While a hand is still bearing the same key, its accepted finger
             // shape can be a better reference than the neutral starting shape.
             // Try that reference on the same palms only after ordinary failure.
             if complete.isEmpty {
-                var both: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+                var both: [GesturePair] = []
                 for (parent, variants) in retries {
                     let ordinary = variants.map { $0.filter { !$0.supportOnlyFallback } }
                     let continued = try ordinary.enumerated().map { side, tracks in
@@ -1098,15 +1147,17 @@ enum RecitalEventMotion {
                     for (i, left) in ordinary[0].enumerated() {
                         for (j, right) in ordinary[1].enumerated() {
                             if let a = continued[0][i] {
-                                try admit(parent, a, right)
-                                if let b = continued[1][j] { both.append((parent, a, b)) }
+                                try admit(propose(parent, a, right, kind: .continuingSupport))
+                                if let b = continued[1][j] {
+                                    both.append(try propose(parent, a, b, kind: .continuingSupport))
+                                }
                             }
-                            if let b = continued[1][j] { try admit(parent, left, b) }
+                            if let b = continued[1][j] { try admit(propose(parent, left, b, kind: .continuingSupport)) }
                         }
                     }
                 }
                 if complete.isEmpty {
-                    for candidate in both { try admit(candidate.parent, candidate.left, candidate.right) }
+                    for candidate in both { try admit(candidate) }
                 }
             }
             if complete.isEmpty, canCarryPressure {
@@ -1114,7 +1165,7 @@ enum RecitalEventMotion {
                 // use part of the existing contact room to clear nearby skin.
                 // Every choice is still certified as a complete two-hand path.
                 for share in [0.0, 0.5, 0.75] {
-                    var both: [(parent: Int, left: HandSegment, right: HandSegment)] = []
+                    var both: [GesturePair] = []
                     for (parent, variants) in retries {
                         let press = try sections.indices.map { side in
                             try sections[side].carryingPressure(from: tree[parent].tail[side],
@@ -1122,15 +1173,15 @@ enum RecitalEventMotion {
                                 update: &update, checkBudget: checkBudget)
                         }
                         if let left = press[0] {
-                            for right in variants[1] { try admit(parent, left, right) }
+                            for right in variants[1] { try admit(propose(parent, left, right, kind: .carryingPressure)) }
                         }
                         if let right = press[1] {
-                            for left in variants[0] { try admit(parent, left, right) }
-                            if let left = press[0] { both.append((parent, left, right)) }
+                            for left in variants[0] { try admit(propose(parent, left, right, kind: .carryingPressure)) }
+                            if let left = press[0] { both.append(try propose(parent, left, right, kind: .carryingPressure)) }
                         }
                     }
                     if complete.isEmpty {
-                        for candidate in both { try admit(candidate.parent, candidate.left, candidate.right) }
+                        for candidate in both { try admit(candidate) }
                     }
                     if !complete.isEmpty { break }
                 }
@@ -1172,11 +1223,17 @@ enum RecitalEventMotion {
                     tree.append(next)
                 }
             }
+            if let observeRoute {
+                try observeRoute(.retained(frontier: frontier.compactMap { tree[$0].proposalID },
+                                           reserve: reserve.flatMap { tree[$0].proposalID }))
+            }
         }
         guard var terminal = frontier.first else { throw Generation.Failure.unsupportedPose }
         var sections = [[Sample]]()
+        var selected = [Int]()
         while true {
             sections.append(tree[terminal].section)
+            if let id = tree[terminal].proposalID { selected.append(id) }
             guard let parent = tree[terminal].parent else { break }
             terminal = parent
         }
@@ -1184,6 +1241,7 @@ enum RecitalEventMotion {
         guard path.count == clock.count, path.allSatisfy({ $0.values.allSatisfy(\.isFinite) }) else {
             throw Generation.Failure.input("Incomplete or nonfinite authored palm route")
         }
+        if let observeRoute { try observeRoute(.selected(Array(selected.reversed()))) }
         return path
     }
 
