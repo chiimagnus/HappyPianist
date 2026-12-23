@@ -14,17 +14,37 @@ import Testing
 
 /// Explicit, local-only export. Replays an external clip; never invokes motion generation.
 struct RecitalTouchExportTests {
-    private enum TouchEvidence: String, Encodable, Sendable {
+    private enum TouchEvidence: String, Codable, Sendable {
         case contact, penetration, uncertain
     }
 
-    private struct TouchPoint: Encodable, Sendable {
+    private struct PenetrationWitness: Codable, Sendable {
+        let sourcePart: RecitalNativePartID
+        let sourceTriangle: Int
+        let barycentric: SIMD3<Double>
+        let pointInKey: SIMD3<Double>
+        let depthLowerBoundMeters: Double
+        let depthUpperBoundMeters: Double
+
+        init(_ witness: PianoSurfaceContactReview.Witness, sourceFaces: [RecitalNativeHandRig.FingerPad.Face]) {
+            let face = sourceFaces[witness.skinTriangleIndex]
+            sourcePart = face.part
+            sourceTriangle = face.triangle
+            barycentric = witness.barycentric
+            pointInKey = witness.pointInKey
+            depthLowerBoundMeters = witness.depthLowerBoundMeters
+            depthUpperBoundMeters = witness.depthUpperBoundMeters
+        }
+    }
+
+    private struct TouchPoint: Codable, Sendable {
         let midi: Int
         let hand: RecitalSkinSurface.Hand
         let finger: Int
         /// Unscaled key-local metres, before the key's current rotation.
         let position: SIMD3<Float>
         let evidence: TouchEvidence
+        let penetration: PenetrationWitness?
     }
 
     /// An empty sample records no touch; an unsampled time has no frame.
@@ -227,6 +247,50 @@ struct RecitalTouchExportTests {
                                  in: release.nextUp...nextAttack) == [release.nextUp, nextAttack])
     }
 
+    @Test(arguments: [false, true])
+    func exportsOnlyProvedKeyLocalDepthWithTheOriginalMaterialFace(_ reversed: Bool) throws {
+        typealias Triangle = PianoSurfaceContactReview.Triangle
+        let near = SIMD3<Double>(-0.01, 0, -0.01), far = SIMD3<Double>(-0.01, 0, 0.01)
+        let side = SIMD3<Double>(0.01, 0, -0.01), foot = SIMD3<Double>(-0.005, -0.01, -0.005)
+        let review = try PianoSurfaceContactReview(keyTriangles: [
+            .init(near, far, side), .init(foot, far, near), .init(foot, side, far), .init(foot, near, side)
+        ])
+        func patch(height: Double) -> Triangle {
+            .init([-0.004, height, -0.003], [-0.003, height, -0.003], [-0.004, height, -0.002])
+        }
+        let embedded = patch(height: -0.002)
+        let separated = patch(height: 0.001)
+        let original = RecitalNativeHandRig.FingerPad.Face(part: .init(modelID: "hand", partID: "skin"), triangle: 91)
+        let other = RecitalNativeHandRig.FingerPad.Face(part: .init(modelID: "another", partID: "pad"), triangle: 14)
+        let report = review.review(skinTriangles: reversed ? [embedded, separated] : [separated, embedded],
+                                   maximumStoredResults: 1)
+        let witness = try #require(report.witnesses.first)
+        #expect(report.status == .violation)
+        #expect(witness.skinTriangleIndex == (reversed ? 0 : 1))
+        let intrusion = PenetrationWitness(witness, sourceFaces: reversed ? [original, other] : [other, original])
+        let point = intrusion.barycentric
+        #expect(intrusion.pointInKey == embedded.a * point.x + embedded.b * point.y + embedded.c * point.z)
+        #expect(intrusion.depthLowerBoundMeters <= 0.002 && intrusion.depthUpperBoundMeters >= 0.002)
+        #expect(intrusion.depthUpperBoundMeters - intrusion.depthLowerBoundMeters < 1e-12)
+
+        let samples: [TouchPoint] = [
+            .init(midi: 69, hand: .right, finger: 2, position: .zero, evidence: .penetration, penetration: intrusion),
+            .init(midi: 70, hand: .right, finger: 2, position: .zero, evidence: .contact, penetration: nil),
+            .init(midi: 71, hand: .right, finger: 2, position: .zero, evidence: .uncertain, penetration: nil)
+        ]
+        let data = try JSONEncoder().encode(samples)
+        let decoded = try JSONDecoder().decode([TouchPoint].self, from: data)
+        let stored = try #require(decoded.first?.penetration)
+        #expect(stored.sourcePart == original.part)
+        #expect(stored.sourceTriangle == original.triangle)
+        #expect(stored.barycentric == point)
+        #expect(stored.pointInKey == intrusion.pointInKey)
+        #expect(stored.depthLowerBoundMeters == witness.depthLowerBoundMeters)
+        #expect(stored.depthUpperBoundMeters == witness.depthUpperBoundMeters)
+        #expect(decoded.map(\.evidence) == [.penetration, .contact, .uncertain])
+        #expect(decoded.dropFirst().allSatisfy { $0.penetration == nil })
+    }
+
     @Test func noteAuditSeparatesWrongKeyMissingEvidenceAndClippedBoundaries() throws {
         let played = RecitalPerformance.Note(id: "played", attackEventIDs: ["played"], midi: 61,
             time: 1, release: 2, velocity: 80, hand: .left, finger: 2, attackStart: 0.9, releaseEnd: 2.1)
@@ -234,10 +298,10 @@ struct RecitalTouchExportTests {
             time: 2.2, release: 3, velocity: 80, hand: .left, finger: 2, attackStart: 2.1, releaseEnd: 3.1)
         let unassigned = RecitalPerformance.Note(id: "unassigned", attackEventIDs: ["unassigned"], midi: 62,
             time: 1, release: 2, velocity: 80, hand: .unknown, finger: nil, attackStart: 1, releaseEnd: 2)
-        let target = TouchPoint(midi: 61, hand: .left, finger: 2, position: .zero, evidence: .contact)
-        let neighbor = TouchPoint(midi: 60, hand: .left, finger: 2, position: .zero, evidence: .penetration)
-        let otherHand = TouchPoint(midi: 61, hand: .right, finger: 2, position: .zero, evidence: .contact)
-        let otherFinger = TouchPoint(midi: 61, hand: .left, finger: 3, position: .zero, evidence: .contact)
+        let target = TouchPoint(midi: 61, hand: .left, finger: 2, position: .zero, evidence: .contact, penetration: nil)
+        let neighbor = TouchPoint(midi: 60, hand: .left, finger: 2, position: .zero, evidence: .penetration, penetration: nil)
+        let otherHand = TouchPoint(midi: 61, hand: .right, finger: 2, position: .zero, evidence: .contact, penetration: nil)
+        let otherFinger = TouchPoint(midi: 61, hand: .left, finger: 3, position: .zero, evidence: .contact, penetration: nil)
         let frames: [TouchFrame] = [
             .init(time: 1, points: [neighbor, otherHand, otherFinger]),
             .init(time: 1.2, points: [target]),
@@ -470,6 +534,7 @@ struct RecitalTouchExportTests {
                     let review = reviewers[index].review(skinTriangles: faces, maximumStoredResults: 1)
                     let evidence: TouchEvidence
                     let point: SIMD3<Double>
+                    let penetration: PenetrationWitness?
                     if let witness = review.witnesses.first {
                         // Report the actual intrusion projected onto the finite cap,
                         // not an arbitrary first zero-distance triangle pair.
@@ -477,6 +542,7 @@ struct RecitalTouchExportTests {
                         let hit = vertices[f.x] * b.x + vertices[f.y] * b.y + vertices[f.z] * b.z
                         point = try key.cap.closestContact(to: hit).point
                         evidence = .penetration
+                        penetration = .init(witness, sourceFaces: pad.sourceFaces)
                     } else {
                         if review.status == .clear && (simd_reduce_max(low - key.cap.maximum) > 0 ||
                             simd_reduce_max(key.cap.minimum - high) > 0) { continue }
@@ -487,9 +553,11 @@ struct RecitalTouchExportTests {
                         evidence = review.status == .clear && sample.projectionInside &&
                             simd_dot(sample.normal, contact.geometricNormal) <= PianoHandContactSolver.maximumNormalDot
                             ? .contact : .uncertain
+                        penetration = nil
                     }
                     points.append(.init(midi: key.midi, hand: pad.hand, finger: pad.finger,
-                                        position: SIMD3<Float>(local(point)), evidence: evidence))
+                                        position: SIMD3<Float>(local(point)), evidence: evidence,
+                                        penetration: penetration))
                 }
             }
             return .init(time: time, points: points)
