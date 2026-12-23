@@ -11,7 +11,9 @@ enum RecitalWholeMotionPreview {
     }
 
     static func author(engine: Motion.Engine, stage: LoadedRecitalStage, request: Motion.Request,
-                       scoreTitle: String, checkBudget: () throws -> Void) throws -> Take {
+                       scoreTitle: String,
+                       observeRoute: ((RecitalEventMotion.RouteObservation) throws -> Void)? = nil,
+                       checkBudget: () throws -> Void) throws -> Take {
         guard request.window == 0...request.duration else {
             throw Motion.Failure.input("A whole preview requires the whole musical clock")
         }
@@ -27,7 +29,7 @@ enum RecitalWholeMotionPreview {
         }
         let samples = try RecitalEventMotion.author(review.hands,
             intent.goals.map { goals in knots.map { goals[$0] } }, knots.map { intent.clock[$0] },
-            repeating: intent.repeating, evidence: { _, _ in nil }, checkBudget: checkBudget)
+            repeating: intent.repeating, evidence: { _, _ in nil }, observeRoute: observeRoute, checkBudget: checkBudget)
         let times = Set(samples.map(\.time))
         guard samples.first?.time == 0, samples.last?.time == request.duration,
               request.events.allSatisfy({ note in
