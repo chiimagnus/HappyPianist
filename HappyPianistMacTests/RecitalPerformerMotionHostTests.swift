@@ -93,7 +93,12 @@ struct RecitalPerformerMotionHostTests {
                     coreProjectionInside: distance < 0.0004, nativeProjectionInside: distance < 0.0004,
                     coreNormalDot: -1, nativeNormalDot: -1, coreNormalY: -1, nativeNormalY: -1, duty: e.handDuty(at: t),
                     compactTriangleIndex: 0, sourceModelID: "fixture", sourcePartID: "fixture",
-                    sourceTriangle: 0, sourceKeyCapTriangle: 0)
+                    sourceTriangle: 0, sourceKeyCapTriangle: 0,
+                    nativeSupport: missing.contains(e.id) ? nil : .init(distanceMeters: distance,
+                        compactTriangleIndex: 0, sourceModelID: "fixture", sourcePartID: "fixture",
+                        sourceTriangle: 0, sourceKeyCapTriangle: 0,
+                        material: .init(barycentric: [1, 0, 0], corePoint: [0, distance, 0],
+                            nativePoint: [0, distance, 0], capPoint: .zero)))
             }
             return .init(maximumCoreNativeDifferenceMeters: 0, lowestCoreVertexY: 1, lowestNativeVertexY: 1,
                 highestKeyCapY: 0, contacts: contacts, surface: surface)

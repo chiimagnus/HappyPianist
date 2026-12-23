@@ -2028,3 +2028,46 @@ private func solverRingBody() throws -> PianoContactGeometry.ClosedSurface {
     #expect(solved.steps.count == 1)
     #expect(solved.steps[0].sharedBacktrackingTrials <= 16)
 }
+
+@Test
+func aNearerOutsidePadPointCannotHideAnActualFiniteCapSupport() throws {
+    let cap = try solverCap(x: 0...0.001, z: 0...0.001)
+    let a = SIMD3<Double>(-0.00003, 0.00019, 0.00050)
+    let b = SIMD3<Double>(0.00003, 0.00024, 0.00050)
+    let c = SIMD3<Double>(0.00003, 0.00024, 0.00055)
+    let original = [a, b, c]
+    let face = SIMD3<Int>(0, 1, 2)
+    let nearest = try ContactSolver.measureContact(vertices: original, triangles: [face], cap: cap)
+    #expect(!nearest.projectionInside)
+    #expect(nearest.capContact.distanceMeters < ContactSolver.contactDistanceScaleMeters)
+    let evidence = try ContactSolver.contactEvidence(vertices: original, triangles: [face], cap: cap)
+    #expect(evidence.closest.capContact == nearest.capContact)
+    let support = try #require(evidence.support)
+    #expect(support.projectionInside)
+    let witness = support.capContact
+    #expect(witness.distanceMeters <= ContactSolver.contactDistanceScaleMeters)
+    #expect(simd_dot(support.normal, witness.geometricNormal) <= ContactSolver.maximumNormalDot)
+    #expect(simd_distance(witness.skinPoint,
+        a * witness.skinBarycentric.x + b * witness.skinBarycentric.y + c * witness.skinBarycentric.z) < 1e-12)
+    let outside = original.map { $0 - SIMD3<Double>(0.00004, 0, 0) }
+    #expect(try ContactSolver.contactEvidence(vertices: outside, triangles: [face], cap: cap).support == nil)
+    #expect(try ContactSolver.contactEvidence(vertices: original, triangles: [[0, 2, 1]], cap: cap).support == nil)
+    let below = original.map { $0 - SIMD3<Double>(0, 0.0003, 0) }
+    #expect(try ContactSolver.contactEvidence(vertices: below, triangles: [face], cap: cap).support == nil)
+}
+
+@Test
+func aDifferentCapsProjectionCannotQualifyANearbyLowerFacet() throws {
+    let up = SIMD3<Double>(0, 0.001, 0)
+    let low = solverCapTriangles(x: 0...0.001, z: 0...0.001)
+    let high = solverCapTriangles(x: 0.00105...0.00205, z: 0...0.001).map {
+        PianoContactGeometry.Triangle($0.a + up, $0.b + up, $0.c + up)
+    }
+    let cap = try PianoContactGeometry.KeyCap(triangles: low + high)
+    let pad: [SIMD3<Double>] = [[0.00108, 0.0001, 0.0005], [0.00111, 0.0001, 0.0005], [0.0011, 0.0001, 0.00055]]
+    let match = try ContactSolver.contactEvidence(vertices: pad, triangles: [[0, 1, 2]], cap: cap)
+    #expect(match.closest.projectionInside)
+    #expect(match.closest.capContact.triangleIndex < low.count)
+    #expect(match.closest.capContact.distanceMeters < ContactSolver.contactDistanceScaleMeters)
+    #expect(match.support == nil)
+}

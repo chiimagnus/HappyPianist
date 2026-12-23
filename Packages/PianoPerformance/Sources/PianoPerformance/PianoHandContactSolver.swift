@@ -65,6 +65,43 @@ public enum PianoHandContactSolver {
         return try sampleContact(vertices: vertices[...], triangles: triangles, cap: cap)
     }
 
+
+    public struct ContactEvidence: Sendable {
+        public let closest: ContactSample
+        public let support: ContactSample?
+    }
+
+    /// Keep the nearest pair for diagnostics and derivatives. A different
+    /// real material point may bear on the key without changing that pair.
+    public static func contactEvidence(vertices: [SIMD3<Double>], triangles: [SIMD3<Int>],
+                                       cap: KeyCap) throws -> ContactEvidence {
+        let closest = try measureContact(vertices: vertices, triangles: triangles, cap: cap)
+        guard closest.capContact.distanceMeters <= contactDistanceScaleMeters else {
+            return .init(closest: closest, support: nil)
+        }
+        if closest.projectionInside, closest.normal.y <= maximumNormalDot,
+           simd_dot(closest.normal, closest.capContact.geometricNormal) <= maximumNormalDot,
+           let directlyBelow = try cap.verticalContact(at: closest.capContact.skinPoint),
+           directlyBelow.triangleIndex == closest.capContact.triangleIndex, directlyBelow.signedVerticalGapMeters >= 0 {
+            return .init(closest: closest, support: closest)
+        }
+        var support: ContactSample?
+        for (i, ids) in triangles.enumerated() {
+            if i.isMultiple(of: 128) { try Task.checkCancellation() }
+            let a = vertices[ids.x], b = vertices[ids.y], c = vertices[ids.z]
+            let lo = simd_min(a, simd_min(b, c)), hi = simd_max(a, simd_max(b, c))
+            guard hi.x >= cap.minimum.x, lo.x <= cap.maximum.x, hi.z >= cap.minimum.z, lo.z <= cap.maximum.z,
+                  lo.y <= cap.maximum.y + contactDistanceScaleMeters else { continue }
+            let normal = simd_normalize(simd_cross(b - a, c - a))
+            let maximum = min(support?.capContact.distanceMeters ?? .infinity, contactDistanceScaleMeters)
+            guard let witness = try cap.supportWitness(on: .init(a, b, c), normal: normal,
+                    maximumDistance: maximum, maximumNormalDot: maximumNormalDot),
+                  witness.distanceMeters < (support?.capContact.distanceMeters ?? .infinity) else { continue }
+            support = .init(triangleIndex: i, capContact: witness, normal: normal, projectionInside: true)
+        }
+        return .init(closest: closest, support: support)
+    }
+
     /// A coupled travel limit for two axes on the same joint, measured
     /// from the initial pose, not from the previous nonlinear iteration.
     public struct JointPairTravel: Sendable {

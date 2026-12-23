@@ -210,6 +210,16 @@ enum RecitalNativeMotionGeneration {
         let sourceTriangle: Int
         let sourceKeyCapTriangle: Int
         var materialWitness: MaterialWitness? = nil
+        struct NativeSupport: Codable, Sendable {
+            let distanceMeters: Double
+            let compactTriangleIndex: Int
+            let sourceModelID: String
+            let sourcePartID: String
+            let sourceTriangle: Int
+            let sourceKeyCapTriangle: Int
+            let material: MaterialWitness
+        }
+        var nativeSupport: NativeSupport? = nil
     }
 
     struct MaterialPart: Codable, Sendable {
@@ -328,9 +338,7 @@ enum RecitalNativeMotionGeneration {
         }
         var passesContacts: Bool {
             contacts.allSatisfy {
-                !$0.duty.requiresContact
-                    || Self.supports(distance: $0.nativeDistanceMeters, inside: $0.nativeProjectionInside,
-                                     normalDot: $0.nativeNormalDot, normalY: $0.nativeNormalY)
+                !$0.duty.requiresContact || $0.nativeSupport != nil
             }
         }
 
@@ -1517,10 +1525,10 @@ enum RecitalNativeMotionGeneration {
                 let prepared = try sample(first, request: request)
                 guard prepared.eventVerified(for: request.events),
                       let contact = prepared.encodedPoseMeasurement.contacts.first(where: { $0.occurrenceID == event.id }),
-                      let witness = contact.materialWitness else { return nil }
+                      let witness = contact.nativeSupport else { return nil }
                 let pad = try engine.pad(event)
-                let triangle = pad.triangles[contact.compactTriangleIndex]
-                let weights = witness.barycentric
+                let triangle = pad.triangles[witness.compactTriangleIndex]
+                let weights = witness.material.barycentric
                 let points = [triangle.x, triangle.y, triangle.z].map { pad.material[$0] }
                 let drivers = Set(points.compactMap { $0.cmcCorrection?.driver })
                 guard drivers.count <= 1 else { return nil }
@@ -1542,9 +1550,9 @@ enum RecitalNativeMotionGeneration {
                 let placed = try RecitalPianoContactSurface.reviewKey(key, depth: contact.depth)
                 // Aim inside the contact band rather than at the solid boundary. The real
                 // prepared gap limits the clearance we can borrow, not the acceptance test.
-                let room = Measurement.contactLimit - contact.nativeDistanceMeters
-                let lift = min(contact.nativeDistanceMeters, max(0, room / 2))
-                let site = placed.body.contactToKey * SIMD4(witness.nativePoint, 1) + SIMD4(0, lift, 0, 0)
+                let room = Measurement.contactLimit - witness.distanceMeters
+                let lift = min(witness.distanceMeters, max(0, room / 2))
+                let site = placed.body.contactToKey * SIMD4(witness.material.nativePoint, 1) + SIMD4(0, lift, 0, 0)
                 let offset = event.hand == .left ? 0 : 27
                 let own = offset..<offset + 27
                 var previous = first
@@ -1578,7 +1586,7 @@ enum RecitalNativeMotionGeneration {
                     }
                     let solved = try PianoHandContactSolver.solve(kinematics: kinematics, initial: values,
                         contacts: [.init(vertices: pad.material, triangles: pad.triangles,
-                            referenceTriangle: contact.compactTriangleIndex, barycentric: weights, cap: current.cap)],
+                            referenceTriangle: witness.compactTriangleIndex, barycentric: weights, cap: current.cap)],
                         clearanceGeometry: engine.clearanceGeometry(keys: keys), modelToContact: engine.rig.modelToContact,
                         pointTargets: [.init(point: anchor, target: SIMD3(location.x, location.y, location.z))],
                         maximumIterations: min(maximumIterations, 15), surfaceConstraints: surface)
@@ -2265,25 +2273,36 @@ enum RecitalNativeMotionGeneration {
                 let region = try pad(event), cap = keys[event.midi - 21].cap
                 let predicted = region.vertices.map { core[partOffsets[$0.part] + $0.index] }
                 let a = try PianoHandContactSolver.measureContact(vertices: predicted, triangles: region.triangles, cap: cap)
-                let b = try region.measure(surfaces: surfaces, cap: cap)
-                let face = region.triangles[b.triangleIndex]
-                let barycentric = b.capContact.skinBarycentric
-                let corePoint = predicted[face.x] * barycentric.x + predicted[face.y] * barycentric.y
-                    + predicted[face.z] * barycentric.z
+                let duty = event.handDuty(at: time)
+                let native = try region.contactEvidence(surfaces: surfaces, cap: cap, requiresSupport: duty.requiresContact)
+                let b = native.closest
+                func material(_ sample: PianoHandContactSolver.ContactSample) -> ContactMeasurement.MaterialWitness {
+                    let face = region.triangles[sample.triangleIndex]
+                    let weights = sample.capContact.skinBarycentric
+                    let corePoint = predicted[face.x] * weights.x + predicted[face.y] * weights.y + predicted[face.z] * weights.z
+                    return .init(barycentric: weights, corePoint: corePoint, nativePoint: sample.capContact.skinPoint,
+                                 capPoint: sample.capContact.point)
+                }
+                let support = native.support.map { witness -> ContactMeasurement.NativeSupport in
+                    let source = region.sourceFaces[witness.triangleIndex]
+                    return .init(distanceMeters: witness.capContact.distanceMeters, compactTriangleIndex: witness.triangleIndex,
+                        sourceModelID: source.part.modelID, sourcePartID: source.part.partID, sourceTriangle: source.triangle,
+                        sourceKeyCapTriangle: keyboard.keys[event.midi - 21].capTriangleIndices[witness.capContact.triangleIndex],
+                        material: material(witness))
+                }
                 return ContactMeasurement(occurrenceID: event.id, hand: event.hand.rawValue, finger: event.finger,
                     midi: event.midi, depth: keys[event.midi - 21].depth,
                     coreDistanceMeters: a.capContact.distanceMeters, nativeDistanceMeters: b.capContact.distanceMeters,
                     coreProjectionInside: a.projectionInside, nativeProjectionInside: b.projectionInside,
                     coreNormalDot: simd_dot(a.normal, a.capContact.geometricNormal),
                     nativeNormalDot: simd_dot(b.normal, b.capContact.geometricNormal),
-                    coreNormalY: a.normal.y, nativeNormalY: b.normal.y, duty: event.handDuty(at: time),
+                    coreNormalY: a.normal.y, nativeNormalY: b.normal.y, duty: duty,
                     compactTriangleIndex: b.triangleIndex,
                     sourceModelID: region.sourceFaces[b.triangleIndex].part.modelID,
                     sourcePartID: region.sourceFaces[b.triangleIndex].part.partID,
                     sourceTriangle: region.sourceFaces[b.triangleIndex].triangle,
                     sourceKeyCapTriangle: keyboard.keys[event.midi - 21].capTriangleIndices[b.capContact.triangleIndex],
-                    materialWitness: .init(barycentric: barycentric, corePoint: corePoint,
-                                           nativePoint: b.capContact.skinPoint, capPoint: b.capContact.point))
+                    materialWitness: material(b), nativeSupport: support)
             }
             return .init(maximumCoreNativeDifferenceMeters: zip(core, actual).map {
                 simd_distance($0.0, SIMD3<Double>($0.1))

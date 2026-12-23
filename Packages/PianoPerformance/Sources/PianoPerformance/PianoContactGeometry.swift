@@ -53,7 +53,7 @@ public enum PianoContactGeometry {
     /// Zero distance means the surfaces touch or intersect; it does not certify nonpenetration.
     public struct KeyCapTriangleContact: Equatable, Sendable {
         public let skinPoint: SIMD3<Double>
-        /// Closest point on the selected finite cap facet.
+        /// Paired point on the selected finite cap facet.
         public let point: SIMD3<Double>
         /// Material coordinates in the supplied skin triangle, in a/b/c order.
         public let skinBarycentric: SIMD3<Double>
@@ -351,6 +351,65 @@ public enum PianoContactGeometry {
             return .init(skinPoint: skinPoint, point: capPoint, skinBarycentric: barycentric,
                          geometricNormal: normal, distanceMeters: nearest,
                          triangleIndex: selected, signedNormalGapMeters: gap)
+        }
+
+        /// A real material point above the finite cap, independent of the
+        /// unconstrained closest pair. Its vertical witness is conservative on a
+        /// slope and does not establish nonpenetration of the surrounding skin.
+        func supportWitness(on skin: Triangle, normal: SIMD3<Double>,
+                            maximumDistance: Double, maximumNormalDot: Double) throws -> KeyCapTriangleContact? {
+            guard normal.y <= maximumNormalDot else { return nil }
+            struct Vertex {
+                let point: SIMD3<Double>
+                let barycentric: SIMD3<Double>
+            }
+            func clipped(_ polygon: [Vertex], inside: (SIMD3<Double>) -> Double) -> [Vertex] {
+                guard var previous = polygon.last else { return [] }
+                var result: [Vertex] = []
+                var previousSide = inside(previous.point)
+                for current in polygon {
+                    let currentSide = inside(current.point)
+                    if (previousSide < 0) != (currentSide < 0) {
+                        let t = previousSide / (previousSide - currentSide)
+                        result.append(Vertex(point: previous.point + t * (current.point - previous.point),
+                            barycentric: previous.barycentric + t * (current.barycentric - previous.barycentric)))
+                    }
+                    if currentSide >= 0 { result.append(current) }
+                    previous = current
+                    previousSide = currentSide
+                }
+                return result
+            }
+            func edgeSide(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ point: SIMD3<Double>) -> Double {
+                (b.z - a.z) * (point.x - a.x) - (b.x - a.x) * (point.z - a.z)
+            }
+            let material = [Vertex(point: skin.a, barycentric: [1, 0, 0]),
+                            Vertex(point: skin.b, barycentric: [0, 1, 0]),
+                            Vertex(point: skin.c, barycentric: [0, 0, 1])]
+            var best: KeyCapTriangleContact?
+            for face in faces {
+                guard simd_dot(normal, face.normal) <= maximumNormalDot else { continue }
+                let t = face.triangle
+                var edged = clipped(material) { edgeSide(t.a, t.b, $0) }
+                edged = clipped(edged) { edgeSide(t.b, t.c, $0) }
+                edged = clipped(edged) { edgeSide(t.c, t.a, $0) }
+                let above = clipped(edged) { simd_dot($0 - t.a, face.normal) }
+                guard !above.isEmpty else { continue }
+                let count = Double(above.count)
+                let center = Vertex(point: above.map(\.point).reduce(.zero, +) / count,
+                    barycentric: above.map(\.barycentric).reduce(.zero, +) / count)
+                for vertex in above + [center] {
+                    guard let cap = try verticalContact(at: vertex.point),
+                          cap.signedVerticalGapMeters >= 0, cap.signedVerticalGapMeters <= maximumDistance,
+                          simd_dot(normal, cap.geometricNormal) <= maximumNormalDot,
+                          cap.signedVerticalGapMeters < (best?.distanceMeters ?? .infinity) else { continue }
+                    best = KeyCapTriangleContact(skinPoint: vertex.point, point: cap.point,
+                        skinBarycentric: vertex.barycentric, geometricNormal: cap.geometricNormal,
+                        distanceMeters: cap.signedVerticalGapMeters, triangleIndex: cap.triangleIndex,
+                        signedNormalGapMeters: simd_dot(vertex.point - cap.point, cap.geometricNormal))
+                }
+            }
+            return best
         }
 
         /// Intersects world vertical with the finite cap, including its edges and excluding holes.

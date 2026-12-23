@@ -58,6 +58,22 @@ struct RecitalNativeHandRig: Sendable {
         /// Measure the same original region on a newly deformed native Float surface.
         func measure(surfaces: [RecitalSkinSurface.Surface],
                      cap: PianoContactGeometry.KeyCap) throws -> PianoHandContactSolver.ContactSample {
+            try PianoHandContactSolver.measureContact(vertices: nativeVertices(in: surfaces),
+                triangles: triangles, cap: cap)
+        }
+
+        func contactEvidence(surfaces: [RecitalSkinSurface.Surface], cap: PianoContactGeometry.KeyCap,
+                             requiresSupport: Bool)
+        throws -> (closest: PianoHandContactSolver.ContactSample, support: PianoHandContactSolver.ContactSample?) {
+            let positions = try nativeVertices(in: surfaces)
+            if requiresSupport {
+                let measured = try PianoHandContactSolver.contactEvidence(vertices: positions, triangles: triangles, cap: cap)
+                return (measured.closest, measured.support)
+            }
+            return (try PianoHandContactSolver.measureContact(vertices: positions, triangles: triangles, cap: cap), nil)
+        }
+
+        private func nativeVertices(in surfaces: [RecitalSkinSurface.Surface]) throws -> [SIMD3<Double>] {
             guard vertices.allSatisfy({ vertex in
                 guard surfaces.indices.contains(vertex.part) else { return false }
                 let surface = surfaces[vertex.part]
@@ -70,9 +86,7 @@ struct RecitalNativeHandRig: Sendable {
             }) else {
                 throw Failure.invalidFingerPad(hand, finger)
             }
-            return try PianoHandContactSolver.measureContact(vertices: vertices.map {
-                SIMD3<Double>(surfaces[$0.part].positions[$0.index])
-            }, triangles: triangles, cap: cap)
+            return vertices.map { SIMD3<Double>(surfaces[$0.part].positions[$0.index]) }
         }
     }
 
