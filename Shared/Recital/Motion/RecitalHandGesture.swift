@@ -213,17 +213,9 @@ extension RecitalEventMotion {
                 var span = [arm[0]]
                 for i in offsets {
                     let goal = plan[start + i], previous = span.last!
-                    var local = arm[i]
-                    for j in 7..<27 { local.x[j] = previous.x[j] }
-                    var reference = local
-                    if !continueReference {
-                        for finger in 0..<5 where goal.targets[finger]?.followsKey != true {
-                            reference.setDigitAngles(goal.seed.digitAngles(finger), for: finger)
-                        }
-                    }
-                    let fitted = try fingerPose(hand, goal, local, reference, steps: 8)
-                    span.append(connectedFingers(from: previous, toward: fitted,
-                                                 over: clock[start + i] - clock[start + i - 1]))
+                    let step = try articulateDigits(hand, goal, along: arm[i], from: previous,
+                        elapsed: clock[start + i] - clock[start + i - 1], continueReference: continueReference)
+                    span.append(step.reachable)
                 }
                 return span
             }

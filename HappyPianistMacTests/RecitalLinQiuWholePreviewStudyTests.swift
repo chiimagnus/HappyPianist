@@ -83,6 +83,12 @@ struct RecitalLinQiuWholePreviewStudyTests {
             }
             try await withTaskCancellationHandler { try await audit.value } onCancel: { audit.cancel() }
         }
+        if env["LINQIU_WHOLE_PREVIEW_FIT_AUDIT"] == "1" {
+            let audit = Task.detached {
+                try Self.auditFits(authored, engine: engine, stage: stage, request: request, to: out)
+            }
+            try await withTaskCancellationHandler { try await audit.value } onCancel: { audit.cancel() }
+        }
         let session = RecitalSession(loader: reopened, initiallyMuted: true)
         await session.select(selected)?.value
         try #require(session.canPlay)
@@ -137,11 +143,6 @@ struct RecitalLinQiuWholePreviewStudyTests {
         let afterDisk: Geometry?
         let sameNativePoseAfterDisk: Bool
         let sameNativePoseAsBaseline: Bool?
-    }
-
-    nonisolated private static func sameNativePose(_ first: Pose, _ second: Pose) -> Bool {
-        first.time == second.time && first.morphs == second.morphs && first.joints.count == second.joints.count &&
-            zip(first.joints, second.joints).allSatisfy { $0.nativeTransform.matrix == $1.nativeTransform.matrix }
     }
 
     private struct FitContact: Encodable {
@@ -300,6 +301,130 @@ struct RecitalLinQiuWholePreviewStudyTests {
             normalDot: simd_dot(sample.normal, sample.capContact.geometricNormal), normalY: sample.normal.y)
     }
 
+    private struct FixedPalmProbe: Encodable {
+        let termination: String
+        let contact: FitContact
+        let connectsAtAllowedRate: Bool
+        let passesNativeGeometry: Bool?
+    }
+
+    private struct AttackFit: Encodable {
+        let occurrenceID: String
+        let phase: String
+        let time: Double
+        let elapsed: Double?
+        let matchesOrdinaryReplay: Bool
+        let fitted: FitContact?
+        let selected: FitContact
+        let fixedPalm: FixedPalmProbe?
+        let fixedPalmAtRate: FixedPalmProbe?
+    }
+
+    nonisolated private static func auditFits(_ take: RecitalWholeMotionPreview.Take, engine: Motion.Engine,
+        stage: LoadedRecitalStage, request: Motion.Request, to out: URL
+    ) throws {
+        typealias Author = RecitalEventMotion
+        let review = try engine.gestureReview(request: request, stage: stage)
+        let hands = review.hands
+        let intent = try Author.gestureScore(hands, request: request, geometry: stage.geometry, keyboard: engine.keyboard,
+            duration: request.duration, checkBudget: { try Task.checkCancellation() })
+        let authoredIndex = Dictionary(uniqueKeysWithValues: take.samples.enumerated().map { ($0.element.time, $0.offset) })
+        let goalIndex = Dictionary(uniqueKeysWithValues: intent.clock.enumerated().map { ($0.element, $0.offset) })
+        func observe(_ event: Motion.Event, phase: String, time: Double) throws -> AttackFit {
+            try Task.checkCancellation()
+            guard let index = authoredIndex[time], let intentIndex = goalIndex[time],
+                  let pad = engine.pads.first(where: { $0.hand == event.hand && $0.finger == event.finger })
+            else { throw RecitalCompleteMotionError.coverage }
+            let keyDepth = request.keyMotion.keyDepths(at: time)[event.midi - 21]
+            let key = try engine.keyboard.posedKey(midi: event.midi, depth: keyDepth)
+            let current = take.samples[index]
+            let side = event.hand == .left ? 0 : 1
+            let hand = hands[side], goal = intent.goals[side][intentIndex]
+            let selected = Author.preparationState(hand, current, side: side)
+            func controls(_ pose: Author.State) -> [Double] {
+                var values = current.values
+                for offset in 0..<27 { values[side * 27 + offset] = pose.x[offset] }
+                return values
+            }
+            func contact(_ values: [Double]) throws -> FitContact {
+                try Self.contact(engine, pad: pad, values: values, cap: key.cap)
+            }
+            let actual = try contact(current.values)
+            guard index > 0 else {
+                return .init(occurrenceID: event.id, phase: phase, time: time, elapsed: nil,
+                    matchesOrdinaryReplay: false, fitted: nil, selected: actual, fixedPalm: nil, fixedPalmAtRate: nil)
+            }
+            let before = take.samples[index - 1]
+            let previous = Author.preparationState(hand, before, side: side)
+            let elapsed = current.time - before.time
+            let step = try Author.articulateDigits(hand, goal, along: selected, from: previous,
+                elapsed: elapsed, continueReference: false)
+            let matches = step.reachable.x == selected.x
+            let fitted = matches ? try contact(controls(step.fitted)) : nil
+            func fixedPalmProbe(atRate: Bool) throws -> FixedPalmProbe {
+                let first = side * 27 + 7 + (event.finger - 1) * 4
+                let digits = first..<(first + 4)
+                let travel = Author.allowedFingerTravel(over: elapsed)
+                var initial = current.values
+                let rotations = engine.kinematics.rotations.enumerated().map { index, original in
+                    let range: ClosedRange<Double>
+                    if digits.contains(index) {
+                        if atRate {
+                            initial[index] = before.values[index]
+                            let lower = max(original.range.lowerBound, initial[index] - travel)
+                            let upper = min(original.range.upperBound, initial[index] + travel)
+                            range = lower...upper
+                        } else {
+                            range = original.range
+                        }
+                    } else {
+                        range = initial[index]...initial[index]
+                    }
+                    return PianoHandKinematics.Rotation(joint: original.joint, axis: original.axis, range: range)
+                }
+                let local = try PianoHandKinematics(joints: engine.kinematics.joints, rotations: rotations,
+                    cmcDrivers: engine.kinematics.cmcDrivers)
+                let jointTravel: [PianoHandContactSolver.JointPairTravel] = atRate
+                    ? [.init(axes: .init(first, first + 1), radius: travel)] : []
+                let solved = try PianoHandContactSolver.solve(kinematics: local, initial: initial,
+                    contacts: [pad.contact(cap: key.cap)], modelToContact: engine.rig.modelToContact,
+                    maximumIterations: 40, jointTravel: jointTravel)
+                let geometry = try contact(solved.values)
+                let connected = Author.canConnect(hands, from: before.values, to: solved.values, elapsed: elapsed)
+                let strict = geometry.supportsCap && connected
+                    ? try review.sample(.init(time: time, values: solved.values), request: request).eventVerified(for: request.events)
+                    : nil
+                return .init(termination: String(describing: solved.termination), contact: geometry,
+                    connectsAtAllowedRate: connected, passesNativeGeometry: strict)
+            }
+            let fixedPalm = !actual.supportsCap && fitted?.supportsCap != true ? try fixedPalmProbe(atRate: false) : nil
+            let fixedPalmAtRate = !actual.supportsCap ? try fixedPalmProbe(atRate: true) : nil
+            return .init(occurrenceID: event.id, phase: phase, time: time, elapsed: elapsed,
+                matchesOrdinaryReplay: matches, fitted: fitted, selected: actual, fixedPalm: fixedPalm,
+                fixedPalmAtRate: fixedPalmAtRate)
+        }
+        let attacks = try request.events.flatMap {
+            [try observe($0, phase: "pressStart", time: $0.start), try observe($0, phase: "strike", time: $0.strike)]
+        }
+        struct Report: Encodable {
+            let identities: Motion.Identities
+            let sourceMotionSHA256: String
+            let attacks: [AttackFit]
+        }
+        let hash = take.export.provenance.sourceMotionSHA256
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(Report(identities: request.identities, sourceMotionSHA256: hash, attacks: attacks))
+        let url = out.appending(path: "attack-fit-audit.json")
+        try data.write(to: url, options: .withoutOverwriting)
+        print("LINQIU_FIT_AUDIT", url.path, attacks.count, RecitalStageResources.digest(data), hash)
+    }
+
+    nonisolated private static func sameNativePose(_ first: Pose, _ second: Pose) -> Bool {
+        first.time == second.time && first.morphs == second.morphs && first.joints.count == second.joints.count &&
+            zip(first.joints, second.joints).allSatisfy { $0.nativeTransform.matrix == $1.nativeTransform.matrix }
+    }
+
     nonisolated private static func audit(_ authored: RecitalWholeMotionPreview.Take, decoded: RecitalResearchMotion,
         baseline: RecitalResearchMotion?, review: Motion.Engine.GestureReview, request: Motion.Request, to out: URL
     ) async throws {
@@ -316,11 +441,7 @@ struct RecitalLinQiuWholePreviewStudyTests {
         if let matchingBaseline, try matchingBaseline.binding.jointPaths() != review.paths {
             throw RecitalCompleteMotionError.binding
         }
-        var triangleOwners = Array(repeating: false, count: review.engine.triangles.count)
-        for (part, skin) in zip(review.engine.parts, review.engine.rig.skin.parts) where skin.hand == .left {
-            for index in part.triangles { triangleOwners[index] = true }
-        }
-        let triangleHands = triangleOwners
+        let triangleHands = triangleOwners(review.engine)
         let lanes = min(8, ProcessInfo.processInfo.activeProcessorCount, frames.count)
         let samples = try await withThrowingTaskGroup(of: [AuditSample].self) { group in
             for lane in 0..<lanes {

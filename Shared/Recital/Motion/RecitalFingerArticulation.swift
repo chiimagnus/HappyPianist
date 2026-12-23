@@ -3,6 +3,24 @@ import simd
 extension RecitalEventMotion {
     typealias FingerAngles = SIMD4<Double>
 
+    static func articulateDigits(
+        _ hand: Hand, _ goal: Goal, along palm: State, from previous: State,
+        elapsed: Double, continueReference: Bool
+    ) throws -> (fitted: State, reachable: State) {
+        var local = palm
+        for finger in 0..<5 {
+            local.setDigitAngles(previous.digitAngles(finger), for: finger)
+        }
+        var reference = local
+        if !continueReference {
+            for finger in 0..<5 where goal.targets[finger]?.followsKey != true {
+                reference.setDigitAngles(goal.seed.digitAngles(finger), for: finger)
+            }
+        }
+        let fitted = try fingerPose(hand, goal, local, reference, steps: 8)
+        return (fitted, connectedFingers(from: previous, toward: fitted, over: elapsed))
+    }
+
     private struct PassiveFingerForm {
         let geometry: FingerMaterialArch
         let target: FingerMaterialArch.Measure
