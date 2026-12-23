@@ -53,7 +53,6 @@ struct RecitalPreparationReuseTests {
         }
         let version = try #require(candidate)
         #expect(version.id == RecitalStageResources.digest(bytes))
-        #expect(version.title == title)
         #expect(version.motionPhysicalIdentity == identity)
         #expect(offset == bytes.count)
     }

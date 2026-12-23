@@ -268,10 +268,8 @@ actor RecitalArchiveLoader {
                     throw RecitalArchiveError.hashMismatch(performanceFile.lastPathComponent)
                 }
                 let envelope = try JSONDecoder().decode(RecitalPerformanceFile.self, from: bytes)
-                guard try RecitalPerformanceFile.checkedTitle(envelope.title, version: envelope.version,
-                    damperInterpretation: envelope.damperInterpretation) == entry.title else {
-                    throw RecitalArchiveError.inconsistentPerformance
-                }
+                try RecitalPerformanceFile.validateFormat(envelope.version,
+                    damperInterpretation: envelope.damperInterpretation)
                 return try await loadPerformance(envelope, for: entry, source: source)
             }
             return try await loadScore(for: entry, source: source)

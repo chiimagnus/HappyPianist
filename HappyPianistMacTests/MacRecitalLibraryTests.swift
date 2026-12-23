@@ -219,7 +219,7 @@ struct MacRecitalLibraryTests {
         await session.retire()
     }
 
-    @Test(arguments: ["version", "title", "planJSON"])
+    @Test(arguments: ["version", "planJSON"])
     func invalidPerformanceEnvelopeDoesNotBecomeAnEdition(_ field: String) async throws {
         let directory = try isolatedDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -229,8 +229,7 @@ struct MacRecitalLibraryTests {
         var invalid = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         switch field {
         case "version": invalid[field] = 2
-        case "planJSON": invalid[field] = ""
-        default: invalid[field] = " "
+        default: invalid[field] = ""
         }
         try JSONSerialization.data(withJSONObject: invalid).write(to: file)
         let choices = try await stageLoader().libraryChoices(for: score, songID: UUID(), title: "Original")
@@ -389,6 +388,76 @@ struct MacRecitalLibraryTests {
         await missing.retire()
     }
 
+    @MainActor @Test func renamedVersionUsesItsFileNameAndRestoresItsExactBytes() async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = directory.lastPathComponent
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fixture = try await makeRecitalArchiveFixture(parent: directory)
+        let source = fixture.directory.appending(path: "score.musicxml")
+        let id = UUID()
+        let original = try performanceFile(fixture, title: "包内旧曲名 · 旧版", root: fixture.directory)
+        let loader = stageLoader()
+        let choices = try await loader.libraryChoices(for: source, songID: id, title: "曲谱")
+        let edition = try #require(choices.first { $0.source?.performanceFile == original })
+        let session = RecitalSession(loader: loader, initiallyMuted: true, defaults: defaults)
+        await session.select(edition)?.value
+        try #require(session.program?.entry.id == edition.id)
+        await session.retire()
+
+        let filename = "双手_对照 · A.2"
+        let renamed = fixture.directory.appending(path: filename + ".hpperformance")
+        let renumbered = fixture.directory.appending(path: "曲谱 · 原始版.musicxml")
+        try FileManager.default.moveItem(at: original, to: renamed)
+        try FileManager.default.moveItem(at: source, to: renumbered)
+
+        // Put a different valid file at the stale hint to test that it never steals the restored choice.
+        var decoy = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: renamed)) as? [String: Any])
+        decoy["title"] = "其他版本"
+        try JSONSerialization.data(withJSONObject: decoy, options: [.sortedKeys]).write(to: original)
+        let restarted = RecitalSession(loader: stageLoader(), initiallyMuted: true, defaults: defaults)
+        await restarted.restoreLastLibrarySelection { requested in
+            #expect(requested == id)
+            return ResolvedSongLibraryEntry(
+                entry: SongLibraryEntry(id: id, displayName: "曲谱 · 原始版"), scoreURL: renumbered)
+        }
+        let restored = try #require(restarted.program?.entry)
+        #expect(restored.id == edition.id)
+        #expect(restored.source?.performanceFile == renamed)
+        #expect(restored.title == filename)
+        #expect(!restarted.isPlaying)
+        await restarted.retire()
+    }
+
+    @Test func samePerformanceFileNameUnderDifferentScoresLoadsItsOwnPlan() async throws {
+        let directory = try isolatedDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let one = try await makeRecitalArchiveFixture(parent: directory)
+        let two = try await makeRecitalArchiveFixture(alternate: true, parent: directory)
+        let loader = stageLoader()
+        var hashes = Set<String>()
+        for fixture in [one, two] {
+            let score = fixture.directory.appending(path: "score.musicxml")
+            let source = try performanceFile(fixture, title: "不应出现在曲库的标题", root: fixture.directory)
+            let renamed = fixture.directory.appending(path: "林秋双手 · 对照.hpperformance")
+            try FileManager.default.moveItem(at: source, to: renamed)
+            // A package's optional display metadata does not participate in identity or presentation.
+            var envelope = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: renamed)) as? [String: Any])
+            envelope["title"] = hashes.isEmpty ? nil : 42
+            try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys]).write(to: renamed)
+            let choices = try await loader.libraryChoices(for: score, songID: UUID(), title: "谱")
+            let choice = try #require(choices.first { $0.source?.performanceFile != nil })
+            #expect(choice.title == "林秋双手 · 对照")
+            #expect(choice.source?.performanceFile == renamed)
+            let loaded = try await loader.load(choice)
+            #expect(loaded.entry.title == choice.title)
+            #expect(loaded.scoreHash == RecitalStageResources.digest(try Data(contentsOf: score)))
+            hashes.insert(loaded.scoreHash)
+        }
+        #expect(hashes.count == 2)
+    }
+
     @Test func browsingFiltersTitlesWithoutChangingTheSelectedScoreIdentity() {
         let first = SongLibraryEntry(id: UUID(), displayName: "Petzold_Menuet")
         let namesake = SongLibraryEntry(id: UUID(), displayName: first.displayName)
@@ -424,8 +493,9 @@ struct MacRecitalLibraryTests {
         let other = try await makeRecitalArchiveFixture(alternate: true, parent: directory)
         let score = base.directory.appending(path: "score.musicxml")
         let identicalName = other.directory.appending(path: score.lastPathComponent)
-        let firstFile = try performanceFile(base, title: "Original", root: base.directory)
-        let secondFile = try performanceFile(variant, title: "Prepare one second longer", root: base.directory)
+        let firstFile = try performanceFile(base, title: "Original", root: base.directory, fileName: "Original")
+        let secondFile = try performanceFile(variant, title: "Prepare one second longer", root: base.directory,
+                                             fileName: "Prepare one second longer")
         let unrelated = try performanceFile(other, title: "Wrong score", root: base.directory)
         let sameNameElsewhere = base.directory.appending(path: "similarly-named-score.hpperformance")
         try FileManager.default.copyItem(at: firstFile, to: sameNameElsewhere)
@@ -467,7 +537,8 @@ struct MacRecitalLibraryTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let fixture = try await makeRecitalArchiveFixture(parent: directory)
         let score = fixture.directory.appending(path: "score.musicxml")
-        let sharedFile = try performanceFile(fixture, title: "Shared timing", root: fixture.directory)
+        let sharedFile = try performanceFile(fixture, title: "Shared timing", root: fixture.directory,
+                                             fileName: "Shared timing")
         let header = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: sharedFile)) as? [String: Any])
         let scoreHash = RecitalStageResources.digest(try Data(contentsOf: score))
         let plan = try #require(header["planJSON"] as? String)
@@ -568,9 +639,10 @@ struct MacRecitalLibraryTests {
         try #require(!session.isLoading && !session.isBusy)
     }
 
-    private func performanceFile(_ fixture: RecitalArchiveFixture, title: String, root: URL) throws -> URL {
+    private func performanceFile(_ fixture: RecitalArchiveFixture, title: String, root: URL,
+                                 fileName: String? = nil) throws -> URL {
         let bytes = try String(contentsOf: fixture.directory.appending(path: "plan.json"), encoding: .utf8)
-        let file = root.appending(path: UUID().uuidString + ".hpperformance")
+        let file = root.appending(path: (fileName ?? UUID().uuidString) + ".hpperformance")
         try JSONSerialization.data(withJSONObject: ["version": 1, "title": title, "planJSON": bytes],
             options: [.sortedKeys]).write(to: file)
         return file

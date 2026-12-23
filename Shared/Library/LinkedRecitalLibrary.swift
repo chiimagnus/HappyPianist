@@ -14,7 +14,6 @@ struct RecitalPerformanceFile: Decodable, Sendable {
     static let fileExtension = "hpperformance"
     static let maximumBytes = 96 * 1_048_576
     let version: Int
-    let title: String
     let planJSON: String
     let damperInterpretation: PianoDamperInterpretation?
     let motion: RecitalResearchMotion.Document?
@@ -26,7 +25,6 @@ struct RecitalPerformanceFile: Decodable, Sendable {
 
     struct Version {
         let id: String
-        let title: String
         let motionPhysicalIdentity: String?
     }
 
@@ -38,7 +36,6 @@ struct RecitalPerformanceFile: Decodable, Sendable {
         #endif
 
         let version: Int
-        let title: String
         let planJSON: String
         let damperInterpretation: PianoDamperInterpretation?
         #if os(macOS)
@@ -55,16 +52,17 @@ struct RecitalPerformanceFile: Decodable, Sendable {
             let physicalKeyPlan: Physical?
         }
 
-        func matchingTitle(scoreHash: String) throws -> String? {
-            guard !planJSON.isEmpty, planJSON.utf8.count <= 64 * 1_048_576 else { return nil }
+        func matches(scoreHash: String) throws -> Bool {
+            guard !planJSON.isEmpty, planJSON.utf8.count <= 64 * 1_048_576 else { return false }
             let plan = try JSONDecoder().decode(ScoreIdentity.self, from: Data(planJSON.utf8))
-            guard plan.sourceScoreIdentity.scoreRevision == scoreHash else { return nil }
+            guard plan.sourceScoreIdentity.scoreRevision == scoreHash else { return false }
             if let configuration = plan.physicalKeyPlan?.planning?.configuration {
-                guard configuration.matchesDamperInterpretation(damperInterpretation) else { return nil }
+                guard configuration.matchesDamperInterpretation(damperInterpretation) else { return false }
             } else if damperInterpretation != nil {
-                return nil
+                return false
             }
-            return try RecitalPerformanceFile.checkedTitle(title, version: version, damperInterpretation: damperInterpretation)
+            try RecitalPerformanceFile.validateFormat(version, damperInterpretation: damperInterpretation)
+            return true
         }
     }
 
@@ -82,12 +80,11 @@ struct RecitalPerformanceFile: Decodable, Sendable {
                 header.append(125) // Close the top-level object before the optional motion.
                 guard let decoded = try? JSONDecoder().decode(Header.self, from: header) else { continue }
                 #if os(macOS)
-                guard try decoded.matchingTitle(scoreHash: scoreHash) != nil else { return nil }
+                guard try decoded.matches(scoreHash: scoreHash) else { return nil }
                 break prefix
                 #else
-                guard let title = try decoded.matchingTitle(scoreHash: scoreHash) else { return nil }
-                return Version(id: try finishDigest(prefix: bytes, read: read), title: title,
-                               motionPhysicalIdentity: nil)
+                guard try decoded.matches(scoreHash: scoreHash) else { return nil }
+                return Version(id: try finishDigest(prefix: bytes, read: read), motionPhysicalIdentity: nil)
                 #endif
             }
         }
@@ -108,16 +105,15 @@ struct RecitalPerformanceFile: Decodable, Sendable {
 
     private static func inspectComplete(_ bytes: Data, scoreHash: String) throws -> Version? {
         let header = try JSONDecoder().decode(Header.self, from: bytes)
-        guard let title = try header.matchingTitle(scoreHash: scoreHash) else { return nil }
+        guard try header.matches(scoreHash: scoreHash) else { return nil }
         #if os(macOS)
         if let motion = header.motion {
             guard header.version == 1, motion.identities.score == scoreHash,
                   !motion.identities.physicalConfiguration.isEmpty else { return nil }
         }
-        return Version(id: RecitalStageResources.digest(bytes), title: title,
-                       motionPhysicalIdentity: header.motion?.identities.physicalConfiguration)
+        return Version(id: RecitalStageResources.digest(bytes), motionPhysicalIdentity: header.motion?.identities.physicalConfiguration)
         #else
-        return Version(id: RecitalStageResources.digest(bytes), title: title, motionPhysicalIdentity: nil)
+        return Version(id: RecitalStageResources.digest(bytes), motionPhysicalIdentity: nil)
         #endif
     }
 
@@ -136,17 +132,11 @@ struct RecitalPerformanceFile: Decodable, Sendable {
     }
     #endif
 
-    static func checkedTitle(_ title: String, version: Int,
-                             damperInterpretation: PianoDamperInterpretation?) throws -> String {
-        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let recognized = switch (version, damperInterpretation) {
-        case (1, nil), (2, .jointFingeringV2?): true
-        default: false
+    static func validateFormat(_ version: Int, damperInterpretation: PianoDamperInterpretation?) throws {
+        switch (version, damperInterpretation) {
+        case (1, nil), (2, .jointFingeringV2?): break
+        default: throw RecitalArchiveError.inconsistentPerformance
         }
-        guard recognized, !text.isEmpty, text.utf8.count <= 500 else {
-            throw RecitalArchiveError.inconsistentPerformance
-        }
-        return text
     }
 }
 
@@ -247,7 +237,7 @@ extension RecitalArchiveLoader {
                 guard let version = try RecitalPerformanceFile.matchingVersion(scoreHash: source.scoreHash, read: {
                     try handle.read(upToCount: $0) ?? Data()
                 }), expectedID == nil || expectedID == version.id else { return nil }
-                return .init(id: version.id, title: version.title, composer: "", manifest: "",
+                return .init(id: version.id, title: file.deletingPathExtension().lastPathComponent, composer: "", manifest: "",
                     source: .init(songID: source.songID, scoreURL: source.scoreURL, scoreHash: source.scoreHash,
                                   performanceFile: file, folderURL: source.folderURL,
                                   motionPhysicalIdentity: version.motionPhysicalIdentity))

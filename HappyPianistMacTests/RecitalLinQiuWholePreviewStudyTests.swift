@@ -13,6 +13,23 @@ struct RecitalLinQiuWholePreviewStudyTests {
     private typealias Motion = RecitalNativeMotionGeneration
     private typealias Pose = RecitalCompleteMotionDocument.Pose
 
+    @Test func outputNameUsesTheTimeOfGenerationAndAddsSecondsOnCollision() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let generation = Date(timeIntervalSince1970: 1_798_004_420)
+        let zone = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+        let minute = RecitalWholeMotionPreview.performanceURL(for: "林秋双手", generatedAt: generation,
+            in: directory, timeZone: zone)
+        #expect(minute.lastPathComponent == "林秋双手 · 2026-12-23 13-40.hpperformance")
+        let original = Data("existing take".utf8)
+        try original.write(to: minute, options: .withoutOverwriting)
+        let second = RecitalWholeMotionPreview.performanceURL(for: "林秋双手", generatedAt: generation,
+            in: directory, timeZone: zone)
+        #expect(second.lastPathComponent == "林秋双手 · 2026-12-23 13-40-20.hpperformance")
+        #expect(try Data(contentsOf: minute) == original)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["LINQIU_WHOLE_PREVIEW_DESTINATION"] != nil))
     func exportThenColdReadTheWholeCharacterPreview() async throws {
         let env = ProcessInfo.processInfo.environment
@@ -41,14 +58,15 @@ struct RecitalLinQiuWholePreviewStudyTests {
                 try route?.record($0)
             } : nil
             let take = try RecitalWholeMotionPreview.author(engine: engine, stage: stage, request: request,
-                scoreTitle: scoreName, observeRoute: observer, checkBudget: check)
+                observeRoute: observer, checkBudget: check)
             try route?.write(authorSHA256: take.export.provenance.sourceMotionSHA256, to: out)
             return take
         }
         let authored = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
         let take = authored.export
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let performanceURL = out.appending(path: "\(take.title).hpperformance")
+        let performanceURL = RecitalWholeMotionPreview.performanceURL(
+            for: take.title, generatedAt: .now, in: out)
         let sourceURL = out.appending(path: original.lastPathComponent)
         try FileManager.default.copyItem(at: original, to: sourceURL)
         struct Header: Encodable {
@@ -66,6 +84,7 @@ struct RecitalLinQiuWholePreviewStudyTests {
         let reopened = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService())
         let library = try await reopened.libraryChoices(for: sourceURL, songID: songID, title: scoreName)
         let selected = try #require(library.first { $0.source?.performanceFile == performanceURL })
+        #expect(selected.title == performanceURL.deletingPathExtension().lastPathComponent)
         let playable = try await reopened.load(selected)
         let decoded = try #require(playable.researchMotion)
         #expect(decoded.window == 0...request.duration)

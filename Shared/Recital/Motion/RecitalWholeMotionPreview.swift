@@ -10,8 +10,20 @@ enum RecitalWholeMotionPreview {
         let export: Motion.ResearchExport
     }
 
+    static func performanceURL(for performer: String, generatedAt: Date, in directory: URL,
+                               timeZone: TimeZone = .current) -> URL {
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.calendar = Calendar(identifier: .gregorian)
+        stamp.timeZone = timeZone
+        stamp.dateFormat = "yyyy-MM-dd HH-mm"
+        let minute = directory.appending(path: "\(performer) · \(stamp.string(from: generatedAt)).hpperformance")
+        guard FileManager.default.fileExists(atPath: minute.path) else { return minute }
+        stamp.dateFormat = "yyyy-MM-dd HH-mm-ss"
+        return directory.appending(path: "\(performer) · \(stamp.string(from: generatedAt)).hpperformance")
+    }
+
     static func author(engine: Motion.Engine, stage: LoadedRecitalStage, request: Motion.Request,
-                       scoreTitle: String,
                        observeRoute: ((RecitalEventMotion.RouteObservation) throws -> Void)? = nil,
                        checkBudget: () throws -> Void) throws -> Take {
         guard request.window == 0...request.duration else {
@@ -56,7 +68,7 @@ enum RecitalWholeMotionPreview {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let bytes = try encoder.encode(ProvenanceTrack(times: samples.map(\.time), values: samples.map(\.values)))
-        let export = Motion.ResearchExport(title: "\(scoreTitle) · \(stage.configuration.performer.title)整曲观感预览",
+        let export = Motion.ResearchExport(title: stage.configuration.performer.title,
             identities: request.identities, provenance: .init(sourceMotionSHA256: RecitalStageResources.digest(bytes),
                 method: "同谱同版原生手势作者，保留机械音事件的低密度观感预览。",
                 morphs: "保持该人物实际静态绑定", limitations: ["尚未通过严格手部几何复验。"]),

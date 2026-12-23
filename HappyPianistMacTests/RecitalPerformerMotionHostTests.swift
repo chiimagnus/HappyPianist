@@ -946,7 +946,7 @@ struct RecitalPerformerMotionHostTests {
         let loader = RecitalArchiveLoader(rootURL: nil, preparation: ScorePreparationService(),
                                          stageConfigurationURL: stageURL)
         let songID = UUID()
-        let choices = try await loader.libraryChoices(for: scoreURL, songID: songID, title: input.title)
+        let choices = try await loader.libraryChoices(for: scoreURL, songID: songID, title: scoreURL.deletingPathExtension().lastPathComponent)
         let song = try #require(choices.first { $0.source?.performanceFile == planURL })
         let source = try await loader.load(song)
         try #require(!source.hasPerformerMotion && source.planHash == RecitalStageResources.digest(Data(input.planJSON.utf8)))

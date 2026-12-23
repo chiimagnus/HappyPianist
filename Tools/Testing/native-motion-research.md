@@ -93,7 +93,8 @@ xcodebuild test -project "$HP_MOTION_SOURCE/HappyPianist.xcodeproj" \
 | `HAPPYPIANIST_PERFORMER_MOTION_PLAN` | 原谱旁同版、无动作的 `.hpperformance` |
 | `LINQIU_WHOLE_PREVIEW_DESTINATION` | 隔离宿主可写的空目录 |
 
-测试用稀疏轨迹保留机械事件，输出原谱和动作并冷读播放。该入口不做严格几何复验；
+测试用稀疏轨迹保留机械事件，输出原谱和动作并冷读播放。动作名用模型和本机生成日期、时间；同一分钟重名时精确到秒，不覆盖原件。
+该入口不做严格几何复验；
 输出交给[整曲验收](../../docs/testing.md#whole-motion-preview)，不更新原件或安装包。
 
 排查错键时加 `LINQIU_WHOLE_PREVIEW_AUDIT=1`，输出 `motion-layer-audit.json`。
